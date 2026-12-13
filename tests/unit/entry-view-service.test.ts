@@ -66,7 +66,7 @@ describe('EntryViewService', () => {
     });
   });
 
-  it('sortiert Zuletzt-verwendet nach Nutzung statt Bearbeitungsdatum', () => {
+  it('sortiert Zuletzt-verwendet nach Nutzung statt Bearbeitungsdatum', async () => {
     const olderUse = {
       ...credentialEntry({ id: 'older', title: 'A', updatedAt: '2026-07-14T12:00:00.000Z' }),
       lastUsedAt: '2026-07-13T12:00:00.000Z',
@@ -76,11 +76,13 @@ describe('EntryViewService', () => {
       lastUsedAt: '2026-07-14T12:00:00.000Z',
     };
     expect(
-      new EntryViewService().list([olderUse, newerUse], query('recent')).map(({ id }) => id),
+      (await new EntryViewService().listAsync([olderUse, newerUse], query('recent'))).map(
+        ({ id }) => id,
+      ),
     ).toEqual(['newer', 'older']);
   });
 
-  it('sortiert Titel synchron und asynchron exakt wie der frühere localeCompare-Vergleich', async () => {
+  it('sortiert Titel exakt wie der frühere localeCompare-Vergleich', async () => {
     // Umlauts, ß, case-only differences, digits, punctuation and empty titles.
     const titles = [
       'Zebra',
@@ -133,36 +135,35 @@ describe('EntryViewService', () => {
       .map(({ id }) => id);
     const service = new EntryViewService();
 
-    expect(service.list(entries, query('all')).map(({ id }) => id)).toEqual(expected);
     expect((await service.listAsync(entries, query('all'))).map(({ id }) => id)).toEqual(expected);
     // 'apfel', 'Apfel' and 'APFEL' are equal for this order and keep their input order.
     expect(expected.indexOf('entry-2') - expected.indexOf('entry-1')).toBe(1);
     expect(expected.indexOf('entry-3') - expected.indexOf('entry-2')).toBe(1);
   });
 
-  it('berechnet den Sicherheitsstatus bei unveraenderten Eintraegen nur einmal', () => {
-    const scan = vi.fn(() => ({ findings: [] }));
-    const service = new EntryViewService({ scan } as never);
+  it('berechnet den Sicherheitsstatus bei unveraenderten Eintraegen nur einmal', async () => {
+    const scanAsync = vi.fn(() => Promise.resolve({ findings: [] }));
+    const service = new EntryViewService({ scanAsync } as never);
     const entries = [credentialEntry({ id: 'cached-entry' })];
 
-    service.list(entries, query('all'));
-    service.list(entries, { ...query('favorites'), search: 'cached' });
+    await service.listAsync(entries, query('all'));
+    await service.listAsync(entries, { ...query('favorites'), search: 'cached' });
 
-    expect(scan).toHaveBeenCalledTimes(1);
+    expect(scanAsync).toHaveBeenCalledTimes(1);
   });
 
-  it('aktualisiert den Sicherheitsstatus nach einer Eintragsaenderung', () => {
-    const scan = vi.fn(() => ({ findings: [] }));
-    const service = new EntryViewService({ scan } as never);
+  it('aktualisiert den Sicherheitsstatus nach einer Eintragsaenderung', async () => {
+    const scanAsync = vi.fn(() => Promise.resolve({ findings: [] }));
+    const service = new EntryViewService({ scanAsync } as never);
     const entry = credentialEntry({ id: 'changed-entry' });
 
-    service.list([entry], query('all'));
-    service.list([{ ...entry, updatedAt: '2026-07-16T12:00:00.000Z' }], query('all'));
+    await service.listAsync([entry], query('all'));
+    await service.listAsync([{ ...entry, updatedAt: '2026-07-16T12:00:00.000Z' }], query('all'));
 
-    expect(scan).toHaveBeenCalledTimes(2);
+    expect(scanAsync).toHaveBeenCalledTimes(2);
   });
 
-  it('wendet intelligente Ansichten deterministisch und kombinierbar an', () => {
+  it('wendet intelligente Ansichten deterministisch und kombinierbar an', async () => {
     const current = new Date('2026-07-21T12:00:00.000Z');
     const service = new EntryViewService(undefined, () => current);
     const recent = credentialEntry({
@@ -194,37 +195,40 @@ describe('EntryViewService', () => {
     });
 
     expect(
-      service
-        .list([old, recent, future], { ...query('all'), smartView: 'recently-changed' })
-        .map(({ id }) => id),
+      (
+        await service.listAsync([old, recent, future], {
+          ...query('all'),
+          smartView: 'recently-changed',
+        })
+      ).map(({ id }) => id),
     ).toEqual(['recent']);
     expect(
-      service
-        .list([old, recent], { ...query('all'), smartView: 'without-folder' })
-        .map(({ id }) => id),
+      (
+        await service.listAsync([old, recent], { ...query('all'), smartView: 'without-folder' })
+      ).map(({ id }) => id),
     ).toEqual(['recent']);
     expect(
-      service
-        .list([old, recent], { ...query('all'), smartView: 'without-tags' })
-        .map(({ id }) => id),
+      (await service.listAsync([old, recent], { ...query('all'), smartView: 'without-tags' })).map(
+        ({ id }) => id,
+      ),
     ).toEqual(['recent']);
     expect(
-      service
-        .list([old, recent], { ...query('all'), smartView: 'rotation-due' })
-        .map(({ id }) => id),
+      (await service.listAsync([old, recent], { ...query('all'), smartView: 'rotation-due' })).map(
+        ({ id }) => id,
+      ),
     ).toEqual(['old']);
     expect(
-      service
-        .list([old, recent], {
+      (
+        await service.listAsync([old, recent], {
           ...query('all'),
           smartView: 'without-folder',
           search: 'recent',
         })
-        .map(({ id }) => id),
+      ).map(({ id }) => id),
     ).toEqual(['recent']);
   });
 
-  it('findet fehlende Zwei-Faktor-Konfigurationen, Anhänge und Tags normalisiert', () => {
+  it('findet fehlende Zwei-Faktor-Konfigurationen, Anhänge und Tags normalisiert', async () => {
     const service = new EntryViewService();
     const withoutTotp = {
       ...credentialEntry({ id: 'without-totp' }),
@@ -253,19 +257,25 @@ describe('EntryViewService', () => {
     };
 
     expect(
-      service
-        .list([withTotp, withoutTotp], { ...query('all'), smartView: 'without-two-factor' })
-        .map(({ id }) => id),
+      (
+        await service.listAsync([withTotp, withoutTotp], {
+          ...query('all'),
+          smartView: 'without-two-factor',
+        })
+      ).map(({ id }) => id),
     ).toEqual(['without-totp']);
     expect(
-      service
-        .list([withTotp, withoutTotp], { ...query('all'), smartView: 'with-attachments' })
-        .map(({ id }) => id),
+      (
+        await service.listAsync([withTotp, withoutTotp], {
+          ...query('all'),
+          smartView: 'with-attachments',
+        })
+      ).map(({ id }) => id),
     ).toEqual(['without-totp']);
     expect(
-      service
-        .list([withTotp, withoutTotp], { ...query('all'), tags: [' arbeit '] })
-        .map(({ id }) => id),
+      (
+        await service.listAsync([withTotp, withoutTotp], { ...query('all'), tags: [' arbeit '] })
+      ).map(({ id }) => id),
     ).toEqual(['without-totp']);
   });
 

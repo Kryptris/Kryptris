@@ -365,53 +365,10 @@ export class EntryViewService {
     this.pendingSecurityReports.clear();
   }
 
-  public list(entries: readonly VaultEntry[], query: EntryListQuery): EntrySummary[] {
-    const report = this.securityReportFor(entries);
-    const findingsByEntry = new Map<string, SecurityFinding[]>();
-    for (const finding of report.findings) {
-      const existing = findingsByEntry.get(finding.entryId) ?? [];
-      existing.push(finding);
-      findingsByEntry.set(finding.entryId, existing);
-    }
-    const normalizedSearch = query.search.trim().normalize('NFKC').toLocaleLowerCase('de');
-    return entries
-      .filter((entry) => {
-        const deleted = entry.deletedAt !== null;
-        if (query.view === 'trash' ? !deleted : deleted) return false;
-        if (query.view === 'favorites' && !entry.favorite) return false;
-        if (query.view === 'recent' && entry.lastUsedAt === null) return false;
-        if (query.types.length > 0 && !query.types.includes(entry.data.type)) return false;
-        if (
-          query.tags.length > 0 &&
-          !query.tags.every((tag) =>
-            entry.tags.some((entryTag) => normalizeTagKey(entryTag) === normalizeTagKey(tag)),
-          )
-        )
-          return false;
-        if (query.folderId !== null && entry.folderId !== query.folderId) return false;
-        if (!matchesSmartView(entry, query.smartView ?? null, this.now(), this.lifecycle))
-          return false;
-        const severity = highestSeverity(findingsByEntry.get(entry.id) ?? []);
-        if (query.security.length > 0 && !query.security.includes(severity)) return false;
-        return normalizedSearch.length === 0 || entrySearchText(entry).includes(normalizedSearch);
-      })
-      .sort((left, right) => {
-        if (query.view === 'recent') {
-          return (right.lastUsedAt ?? '').localeCompare(left.lastUsedAt ?? '');
-        }
-        if (query.smartView === 'recently-changed') {
-          return right.updatedAt.localeCompare(left.updatedAt);
-        }
-        return TITLE_COLLATOR.compare(left.title, right.title);
-      })
-      .map((entry) => toEntrySummary(entry, highestSeverity(findingsByEntry.get(entry.id) ?? [])));
-  }
-
   /**
    * Lists large vaults without monopolising Electron's main-process event loop.
-   * The synchronous API remains available for small, local callers that cannot
-   * cross an asynchronous boundary. Every yield is immediately followed by the
-   * supplied authorization check so locking invalidates an in-flight result.
+   * Every yield is immediately followed by the supplied authorization check so
+   * locking invalidates an in-flight result.
    */
   public async listAsync(
     entries: readonly VaultEntry[],
@@ -525,17 +482,6 @@ export class EntryViewService {
     execution.assertAuthorized();
     const report = await this.securityReportForAsync(entries, execution);
     execution.assertAuthorized();
-    return report;
-  }
-
-  private securityReportFor(entries: readonly VaultEntry[]): SecurityReport {
-    const { activeEntries, revision } = securityReportInput(entries);
-    const cached = this.securityReports.get(revision);
-    if (cached !== undefined) return cached;
-
-    const report = this.security.scan(activeEntries, { now: this.now() });
-    this.securityReports.clear();
-    this.securityReports.set(revision, report);
     return report;
   }
 

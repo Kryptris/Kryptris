@@ -53,6 +53,8 @@
     { "class": "keyboard-walk-qwerty", "password": "zxcvbnm,./", "score": 1 },
     { "class": "keyboard-walk-qwerty", "password": "1qaz2wsx3edc", "score": 1 },
     { "class": "keyboard-walk-qwerty", "password": "poiuytrewq", "score": 0 },
+    { "class": "keyboard-walk-qwerty", "password": "tyuiop[]\\", "score": 1 },
+    { "class": "keyboard-walk-qwerty", "password": "`1234567890-=", "score": 1 },
     { "class": "dictionary-de", "password": "sonnenschein", "score": 1 },
     { "class": "dictionary-de", "password": "fussball", "score": 1 },
     { "class": "dictionary-de", "password": "schmetterling", "score": 1 },

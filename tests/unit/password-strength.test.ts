@@ -44,7 +44,11 @@ describe('evaluatePassword', () => {
 
   it('erkennt auch Läufe mit Umschalttaste und auf dem US-Layout', () => {
     expect(evaluatePassword('QWERTZUIOP').score).toBeLessThanOrEqual(1);
-    expect(evaluatePassword('zxcvbnm,./').score).toBeLessThanOrEqual(1);
+    // Both run over keys that only neighbour each other on the US layout and are in no word
+    // list, so they score 3 when only the QWERTZ graph reaches zxcvbn. 'zxcvbnm,./' would not
+    // show that: it is a listed password and scores 1 without any graph.
+    expect(evaluatePassword('tyuiop[]\\').score).toBeLessThanOrEqual(1);
+    expect(evaluatePassword('`1234567890-=').score).toBeLessThanOrEqual(1);
   });
 
   it('bewertet ein langes Zufallspasswort weiterhin als sehr stark', () => {

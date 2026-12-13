@@ -262,7 +262,7 @@ der Leistungsarbeiten ab:
   Ein Bericht aus dem Cache nennt als `generatedAt` den Zeitpunkt seiner Berechnung; zeitabhängige
   Befunde (Rotation, Ablauf-Erinnerung, Alter) gelten für diesen Zeitpunkt, so wie der
   Sicherheitsstatus in der Liste. Der Bericht wird neu berechnet, sobald sich ein aktiver Eintrag
-  ändert, und nach jedem Sperren.
+  ändert, sobald ein neuer UTC-Tag begonnen hat, und nach jedem Sperren.
 - Die Liste sortiert Titel mit einem einzigen `Intl.Collator` statt mit `localeCompare()` samt
   Optionen, das für jeden Vergleich einen neuen Collator anlegt. Die Reihenfolge ist dieselbe. Diese
   Sortierung war der Block, der die Event-Loop auch bei der warmen Liste anhielt.

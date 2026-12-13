@@ -40,6 +40,7 @@ interface ResolvedEntryViewListAsyncOptions {
 }
 
 const ASYNC_BATCH_SIZE = 10;
+const DAY_MS = 24 * 60 * 60 * 1_000;
 // One shared collator: localeCompare with options builds a new one for every comparison.
 const TITLE_COLLATOR = new Intl.Collator('de', { sensitivity: 'base' });
 
@@ -471,8 +472,10 @@ export class EntryViewService {
    * to a list of the same revision costs one computation instead of two.
    * A cached report is returned unchanged: generatedAt is the moment it was
    * computed, and its time-dependent findings (rotation, expiry reminder, age)
-   * are as of that moment, exactly the state the list shows. The report is
-   * shared with the cache and must not be modified by the caller.
+   * are as of that moment, exactly the state the list shows. It is valid for
+   * the UTC day it was computed on, the unit rotation and reminder dates are
+   * due in, so a session that stays unlocked overnight sees what became due.
+   * The report is shared with the cache and must not be modified by the caller.
    */
   public async securityReportAsync(
     entries: readonly VaultEntry[],
@@ -489,7 +492,8 @@ export class EntryViewService {
     entries: readonly VaultEntry[],
     options: ResolvedEntryViewListAsyncOptions,
   ): Promise<SecurityReport> {
-    const { activeEntries, revision } = securityReportInput(entries);
+    const now = this.now();
+    const { activeEntries, revision } = securityReportInput(entries, now);
     options.assertAuthorized();
     const cached = this.securityReports.get(revision);
     if (cached !== undefined) {
@@ -499,7 +503,7 @@ export class EntryViewService {
 
     const pending =
       this.pendingSecurityReports.get(revision) ??
-      this.startSecurityReportScan(activeEntries, revision, options);
+      this.startSecurityReportScan(activeEntries, revision, now, options);
     const report = await pending;
     options.assertAuthorized();
     return report;
@@ -508,12 +512,14 @@ export class EntryViewService {
   private startSecurityReportScan(
     activeEntries: readonly VaultEntry[],
     revision: string,
+    now: Date,
     options: ResolvedEntryViewListAsyncOptions,
   ): Promise<SecurityReport> {
     const generation = this.securityReportGeneration;
     const pending = this.scanAndCacheSecurityReport(
       activeEntries,
       revision,
+      now,
       generation,
       options,
     ).finally(() => {
@@ -528,11 +534,12 @@ export class EntryViewService {
   private async scanAndCacheSecurityReport(
     activeEntries: readonly VaultEntry[],
     revision: string,
+    now: Date,
     generation: number,
     options: ResolvedEntryViewListAsyncOptions,
   ): Promise<SecurityReport> {
     const report = await this.security.scanAsync(activeEntries, {
-      now: this.now(),
+      now,
       assertAuthorized: options.assertAuthorized,
       batchSize: options.batchSize,
       yieldControl: options.yieldControl,
@@ -650,18 +657,23 @@ function matchesSmartView(
   }
 }
 
-function securityReportInput(entries: readonly VaultEntry[]): {
+function securityReportInput(
+  entries: readonly VaultEntry[],
+  now: Date,
+): {
   readonly activeEntries: VaultEntry[];
   readonly revision: string;
 } {
   const activeEntries = entries.filter((entry) => entry.deletedAt === null);
-  const revision = activeEntries
+  const entryRevision = activeEntries
     .map(
       (entry) =>
         `${entry.id}:${entry.updatedAt}:${entry.secretChangedAt}:${JSON.stringify(entry.lifecycle)}`,
     )
     .sort()
     .join('|');
+  // Findings also depend on the date: a report from an earlier UTC day is recomputed.
+  const revision = `${Math.floor(now.getTime() / DAY_MS)}|${entryRevision}`;
   return { activeEntries, revision };
 }
 

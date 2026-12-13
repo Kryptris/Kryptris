@@ -476,6 +476,27 @@ describe('EntryViewService', () => {
     const security = new SecurityCheckService();
     const scanAsync = vi.spyOn(security, 'scanAsync');
     const service = new EntryViewService(security, () => now);
+    const entry = credentialEntry({ id: 'unchanged' });
+
+    const computed = await service.securityReportAsync([entry]);
+    now = new Date('2026-07-21T23:59:59.999Z');
+    const cached = await service.securityReportAsync([entry]);
+    const recomputed = await service.securityReportAsync([
+      { ...entry, updatedAt: '2026-07-21T13:00:00.000Z' },
+    ]);
+
+    // Like the list, the report of an unchanged revision is as of its computation.
+    expect(cached).toBe(computed);
+    expect(cached.generatedAt).toBe('2026-07-21T12:00:00.000Z');
+    expect(recomputed.generatedAt).toBe('2026-07-21T23:59:59.999Z');
+    expect(scanAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it('berechnet Bericht und Liste neu, sobald ein neuer UTC-Tag begonnen hat', async () => {
+    let now = new Date('2026-07-21T23:59:59.000Z');
+    const security = new SecurityCheckService();
+    const scanAsync = vi.spyOn(security, 'scanAsync');
+    const service = new EntryViewService(security, () => now);
     const entry = {
       ...credentialEntry({ id: 'rotating' }),
       lifecycle: {
@@ -487,19 +508,18 @@ describe('EntryViewService', () => {
       },
     };
 
-    const computed = await service.securityReportAsync([entry]);
-    now = new Date('2026-07-23T12:00:00.000Z');
-    const cached = await service.securityReportAsync([entry]);
-    const recomputed = await service.securityReportAsync([
-      { ...entry, updatedAt: '2026-07-23T12:00:00.000Z' },
-    ]);
+    const before = await service.securityReportAsync([entry]);
+    const listedBefore = await service.listAsync([entry], query('all'));
+    now = new Date('2026-07-22T00:00:00.000Z');
+    const after = await service.securityReportAsync([entry]);
+    const listedAfter = await service.listAsync([entry], query('all'));
+    const sameDay = await service.securityReportAsync([entry]);
 
-    // Like the list, the report of an unchanged revision is as of its computation.
-    expect(cached).toBe(computed);
-    expect(cached.generatedAt).toBe('2026-07-21T12:00:00.000Z');
-    expect(cached.findings.map(({ kind }) => kind)).not.toContain('rotation-due');
-    expect(recomputed.generatedAt).toBe('2026-07-23T12:00:00.000Z');
-    expect(recomputed.findings.map(({ kind }) => kind)).toContain('rotation-due');
+    expect(before.findings.map(({ kind }) => kind)).not.toContain('rotation-due');
+    expect(after.generatedAt).toBe('2026-07-22T00:00:00.000Z');
+    expect(after.findings.map(({ kind }) => kind)).toContain('rotation-due');
+    expect(listedAfter[0]?.securityState).not.toBe(listedBefore[0]?.securityState);
+    expect(sameDay).toBe(after);
     expect(scanAsync).toHaveBeenCalledTimes(2);
   });
 

@@ -404,6 +404,25 @@ describe('VaultaController: Sicherheitscheck eines Tresors', () => {
     expect(privateSecurityReports(harness.entryViews).size).toBe(0);
   });
 
+  it('zeigt in einer über Nacht entsperrten Sitzung, was inzwischen fällig wurde', async () => {
+    const harness = await createHarness([
+      credential('Bestand', 'Eigenes-Synthetik-Geheimnis-3!kW#91'),
+    ]);
+    const first = await harness.controller.scanSecurity(harness.vaultId);
+    await harness.controller.listEntries(listQuery(harness.vaultId));
+    expect(first.findings.map(({ kind }) => kind)).not.toContain('old');
+
+    const later = new Date(Date.now() + 400 * 24 * 60 * 60 * 1_000);
+    Reflect.set(harness.entryViews, 'now', () => later);
+    const second = await harness.controller.scanSecurity(harness.vaultId);
+    await harness.controller.listEntries(listQuery(harness.vaultId));
+
+    expect(second.generatedAt).toBe(later.toISOString());
+    expect(second.findings.map(({ kind }) => kind)).toContain('old');
+    // The list of the new day is served by that second scan as well.
+    expect(harness.scanAsync).toHaveBeenCalledTimes(2);
+  });
+
   it('prüft den aktuellen Tresor erneut, wenn der Bericht währenddessen verworfen wird', async () => {
     const harness = await createHarness([credential('Bestand', SHARED_PASSWORD)]);
     const gate = holdNextScan(harness);

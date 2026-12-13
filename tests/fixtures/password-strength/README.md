@@ -22,8 +22,7 @@ dem deutschen QWERTZ-Layout wie `yxcvbnm,.-` als stark; seit 4.3.0 werden sie er
 - `pattern`: Wiederholungen, Folgen und Datumsangaben
 - `generator-20`, `random-16`, `random-32`: Zufallspasswörter, die 20 Zeichen im Stil der
   Generator-Voreinstellung
-- `token` und `wifi-hex-63`: Hex- und Base64-Schlüssel; bewusst nur wenige, weil jeder davon die
-  Prüfung spürbar verlängert
+- `token` und `wifi-hex-63`: Hex- und Base64-Schlüssel
 - `user-inputs`: Passwörter, die Titel, Benutzername, Webseite oder Tags des Eintrags enthalten;
   `userInputs` wird wie im Sicherheitscheck an die Bewertung übergeben
 

@@ -131,7 +131,7 @@ export interface RealisticWorkloadBenchmarkResult {
   readonly coldList: RealisticListBenchmarkTiming;
   /**
    * What the renderer requests right after unlock: the security scan and the first list at the
-   * same time. Both analyse every password on their own and share the event loop.
+   * same time. Both are served by one shared scan that analyses every password once.
    */
   readonly coldListWithConcurrentSecurityScan: PerformanceBenchmarkTiming & {
     readonly listDurationMs: number;

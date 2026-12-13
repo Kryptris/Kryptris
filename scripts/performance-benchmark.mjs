@@ -16,12 +16,12 @@ function usage() {
   return [
     'Verwendung: corepack pnpm benchmark:performance [-- [--output <datei>] [--realistic-5000]]',
     '',
-    'Fuehrt nach einem lokalen Build die festen Main-Prozess-Benchmarks mit 1.000-/5.000-/10.000-Eintraegen aus.',
+    'Führt nach einem lokalen Build die festen Main-Prozess-Benchmarks mit 1.000-/5.000-/10.000-Einträgen aus.',
     'Danach folgt der realistische Datensatz mit 100, 300 und 1.000 Einträgen.',
     '--realistic-5000 misst zusätzlich 5.000 Einträge.',
-    'Ohne --output wird ausschliesslich JSON auf stdout geschrieben.',
+    'Ohne --output wird ausschließlich JSON auf stdout geschrieben.',
     'Mit --output wird die Datei neu mit exklusivem Schreibzugriff angelegt; vorhandene Dateien',
-    'werden nie ueberschrieben.',
+    'werden nie überschrieben.',
   ].join('\n');
 }
 

@@ -17,7 +17,14 @@ const tagNameSchema = z
   .pipe(z.string().min(1).max(80));
 const shortTextSchema = z.string().max(2_000);
 const longTextSchema = z.string().max(1_000_000);
-const passwordSchema = z.string().min(12).max(1_024);
+// zod counts string length in code points since 4.6. Passwords stay bounded in UTF-16 units: the
+// renderer forms and the main services measure `length`, and every earlier build accepted
+// passwords in that unit, so a password with emoji that protects an existing vault package or
+// profile must not become too short for the IPC layer.
+function passwordLengthSchema(minimum: number, maximum: number) {
+  return z.string().refine((value) => value.length >= minimum && value.length <= maximum);
+}
+const passwordSchema = passwordLengthSchema(12, 1_024);
 export const recoveryKeySchema = z.string().min(32).max(256);
 const colorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const fieldPathSchema = z
@@ -791,17 +798,17 @@ export const IPC_REQUEST_SCHEMAS: Record<string, z.ZodType> = {
   'vaulta:vault-package:export': z
     .object({
       vaultId: idSchema,
-      exportPassword: z.string().min(12).max(4_096),
+      exportPassword: passwordLengthSchema(12, 4_096),
       includeAttachments: z.boolean(),
     })
     .strict(),
   'vaulta:vault-package:preview-import': z
-    .object({ exportPassword: z.string().min(12).max(4_096) })
+    .object({ exportPassword: passwordLengthSchema(12, 4_096) })
     .strict(),
   'vaulta:vault-package:import': z
     .object({
       token: idSchema,
-      exportPassword: z.string().min(12).max(4_096),
+      exportPassword: passwordLengthSchema(12, 4_096),
       targetVaultName: z
         .string()
         .trim()

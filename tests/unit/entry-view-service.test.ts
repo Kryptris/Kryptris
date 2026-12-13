@@ -80,6 +80,66 @@ describe('EntryViewService', () => {
     ).toEqual(['newer', 'older']);
   });
 
+  it('sortiert Titel synchron und asynchron exakt wie der frühere localeCompare-Vergleich', async () => {
+    // Umlauts, ß, case-only differences, digits, punctuation and empty titles.
+    const titles = [
+      'Zebra',
+      'apfel',
+      'Apfel',
+      'APFEL',
+      'Äpfel',
+      'äpfel',
+      'Aepfel',
+      'Ärger',
+      'Arger',
+      'Straße',
+      'Strasse',
+      'STRASSE',
+      'strasse 2',
+      'ß',
+      'ss',
+      'Öl',
+      'Ol',
+      'Oel',
+      'öl',
+      'Über',
+      'Uber',
+      'ueber',
+      'Müller',
+      'Mueller',
+      'muller',
+      'Zürich',
+      'zurich',
+      '10 Konto',
+      '9 Konto',
+      '2 Konto',
+      '100',
+      'Konto 10',
+      'Konto 9',
+      'konto 2',
+      '',
+      ' ',
+      '',
+      'é',
+      'e',
+      'E',
+      '_intern',
+      '-privat',
+      '@handle',
+    ];
+    const entries = titles.map((title, index) => credentialEntry({ id: `entry-${index}`, title }));
+    const expected = [...entries]
+      .sort((left, right) => left.title.localeCompare(right.title, 'de', { sensitivity: 'base' }))
+      .map(({ id }) => id);
+    const service = new EntryViewService();
+
+    expect(service.list(entries, query('all')).map(({ id }) => id)).toEqual(expected);
+    expect((await service.listAsync(entries, query('all'))).map(({ id }) => id)).toEqual(expected);
+    // 'apfel', 'Apfel' and 'APFEL' are equal for this order and keep their input order.
+    expect(expected.indexOf('entry-2') - expected.indexOf('entry-1')).toBe(1);
+    expect(expected.indexOf('entry-3') - expected.indexOf('entry-2')).toBe(1);
+  });
+
   it('berechnet den Sicherheitsstatus bei unveraenderten Eintraegen nur einmal', () => {
     const scan = vi.fn(() => ({ findings: [] }));
     const service = new EntryViewService({ scan } as never);

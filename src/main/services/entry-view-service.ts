@@ -40,6 +40,8 @@ interface ResolvedEntryViewListAsyncOptions {
 }
 
 const ASYNC_BATCH_SIZE = 10;
+// One shared collator: localeCompare with options builds a new one for every comparison.
+const TITLE_COLLATOR = new Intl.Collator('de', { sensitivity: 'base' });
 
 function text(
   path: string,
@@ -400,7 +402,7 @@ export class EntryViewService {
         if (query.smartView === 'recently-changed') {
           return right.updatedAt.localeCompare(left.updatedAt);
         }
-        return left.title.localeCompare(right.title, 'de', { sensitivity: 'base' });
+        return TITLE_COLLATOR.compare(left.title, right.title);
       })
       .map((entry) => toEntrySummary(entry, highestSeverity(findingsByEntry.get(entry.id) ?? [])));
   }
@@ -468,7 +470,7 @@ export class EntryViewService {
       if (query.smartView === 'recently-changed') {
         return right.updatedAt.localeCompare(left.updatedAt);
       }
-      return left.title.localeCompare(right.title, 'de', { sensitivity: 'base' });
+      return TITLE_COLLATOR.compare(left.title, right.title);
     });
     execution.assertAuthorized();
 

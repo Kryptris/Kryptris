@@ -7,10 +7,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as PasswordStrengthModule from '../../src/main/services/password-strength';
 
+const dialogMock = vi.hoisted(() => ({
+  showMessageBox: vi.fn(),
+  showOpenDialog: vi.fn(),
+  showSaveDialog: vi.fn(),
+}));
+
 vi.mock('electron', () => ({
   clipboard: { writeText: vi.fn(), readText: vi.fn(() => ''), clear: vi.fn() },
   desktopCapturer: { getSources: vi.fn(() => Promise.resolve([])) },
-  dialog: { showOpenDialog: vi.fn(), showSaveDialog: vi.fn() },
+  dialog: dialogMock,
   nativeImage: { createFromPath: vi.fn() },
 }));
 
@@ -346,6 +352,74 @@ describe('VaultaController: Passwortstärke-Memo', () => {
 
     await leave(harness.controller);
 
+    evaluatePassword(SHARED_PASSWORD, ['Bestand']);
+    expect(check).toHaveBeenCalledTimes(3);
+  });
+
+  it('sperrt eine Sitzung wieder, die sich vor die Wiederherstellung geschoben hat', async () => {
+    const harness = await createHarness([credential('Bestand', SHARED_PASSWORD)]);
+    dialogMock.showOpenDialog.mockResolvedValue({
+      canceled: false,
+      filePaths: ['synthetisch.vaulta-backup'],
+    });
+    dialogMock.showMessageBox.mockResolvedValue({ response: 1, checkboxChecked: false });
+    const restoreBackup = vi.fn(() => {
+      // Nothing may be authenticated while the profile on disk is replaced.
+      expect(authentication.getState()).toBe('locked');
+      return Promise.resolve();
+    });
+    Reflect.set(harness.controller, 'backups', {
+      inspectBackup: () => Promise.resolve(),
+      restoreBackup,
+    });
+    const authentication = Reflect.get(harness.controller, 'authentication') as {
+      begin(): number;
+      complete(profileUnlocked: boolean, epoch: number): void;
+      getState(): string;
+    };
+    // Holds the state broadcast of the lock that precedes the restore.
+    let announceLock: () => void = () => undefined;
+    const lockBroadcast = new Promise<void>((resolve) => {
+      announceLock = resolve;
+    });
+    let releaseBroadcast: () => void = () => undefined;
+    const broadcastReleased = new Promise<void>((resolve) => {
+      releaseBroadcast = resolve;
+    });
+    const emitState = vi
+      .fn(() => Promise.resolve({}))
+      .mockImplementationOnce(async () => {
+        announceLock();
+        await broadcastReleased;
+        return {};
+      });
+    Reflect.set(harness.controller, 'emitState', emitState);
+
+    const restore = harness.controller.restoreBackup({
+      credential: { type: 'master', value: MASTER_PASSWORD },
+    });
+    await lockBroadcast;
+    // Stand-in for controller.unlock(): the same queue and the same gate transitions.
+    const operations = Reflect.get(harness.controller, 'authenticationOperations') as {
+      run<T>(operation: () => Promise<T>): Promise<T>;
+    };
+    await operations.run(async () => {
+      const epoch = authentication.begin();
+      await harness.profile.unlock(MASTER_PASSWORD);
+      authentication.complete(true, epoch);
+    });
+    await harness.controller.listEntries(listQuery(harness.vaultId));
+    evaluatePassword(SHARED_PASSWORD, ['Bestand']);
+    evaluatePassword(SHARED_PASSWORD, ['Bestand']);
+    expect(check).toHaveBeenCalledTimes(2);
+    releaseBroadcast();
+    await restore;
+
+    expect(restoreBackup).toHaveBeenCalledTimes(1);
+    expect(authentication.getState()).toBe('locked');
+    expect(harness.profile.isUnlocked()).toBe(false);
+    expect(privateSecurityReports(harness.entryViews).size).toBe(0);
+    expect((Reflect.get(harness.vaults, 'documentCache') as Map<string, unknown>).size).toBe(0);
     evaluatePassword(SHARED_PASSWORD, ['Bestand']);
     expect(check).toHaveBeenCalledTimes(3);
   });

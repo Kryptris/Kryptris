@@ -2401,6 +2401,10 @@ export class VaultaController {
     if (confirmation.response !== 1) return null;
     await this.lock();
     return this.authenticationOperations.run(async () => {
+      // An unlock can enter this queue while the lock above still broadcasts its
+      // state. It has completed by now, so the session it opened is locked again
+      // here, where nothing can authenticate until the profile has been replaced.
+      await this.lock();
       if (input.credential.type !== 'recovery') {
         try {
           await this.backups.restoreBackup({

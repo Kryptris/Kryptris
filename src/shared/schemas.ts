@@ -273,7 +273,19 @@ const storedIdentifierSchema = z
   .string()
   .max(128)
   .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/u);
-const storedTimestampSchema = z.iso.datetime();
+const isoDatetimeSchema = z.iso.datetime();
+// zod made the seconds mandatory in 4.6. Everything the app writes comes from Date.toISOString(),
+// but earlier builds also read "2026-01-01T10:00Z", and a stored document that opened before must
+// not turn into corrupt data through a library update. The accepted grammar is therefore pinned
+// here: zod's UTC datetime, plus the same without seconds.
+export const storedTimestampSchema = z
+  .string()
+  .refine(
+    (value) =>
+      isoDatetimeSchema.safeParse(
+        value.length === 17 && value.endsWith('Z') ? `${value.slice(0, 16)}:00Z` : value,
+      ).success,
+  );
 const storedCustomFieldSchema = z
   .object({
     id: storedIdentifierSchema,
@@ -404,8 +416,8 @@ export const savedViewRecordSchema = z
     name: titleSchema,
     filters: savedViewFiltersSchema,
     order: z.number().int().min(0).max(100_000),
-    createdAt: z.iso.datetime(),
-    updatedAt: z.iso.datetime(),
+    createdAt: storedTimestampSchema,
+    updatedAt: storedTimestampSchema,
   })
   .strict();
 
@@ -450,7 +462,7 @@ const duplicateReferenceSchema = z
   .object({
     vaultId: idSchema,
     entryId: idSchema,
-    updatedAt: z.iso.datetime(),
+    updatedAt: storedTimestampSchema,
   })
   .strict();
 const mergeFieldSchema = z
@@ -670,7 +682,7 @@ export const IPC_REQUEST_SCHEMAS: Record<string, z.ZodType> = {
     .object({
       vaultId: idSchema,
       entryId: idSchema,
-      updatedAt: z.iso.datetime().optional(),
+      updatedAt: storedTimestampSchema.optional(),
     })
     .strict(),
   'vaulta:entry:restore': z.object({ vaultId: idSchema, entryId: idSchema }).strict(),

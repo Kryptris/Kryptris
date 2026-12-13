@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { VaultaError } from '../../shared/errors';
 import type { BreachListStatusDto } from '../../shared/models';
+import { storedTimestampSchema } from '../../shared/schemas';
 import type { OfflineBreachIndexBuildResult } from './offline-breach-service';
 
 export const BREACH_LIST_NAMESPACE = 'offline-breach-list';
@@ -14,7 +15,7 @@ const manifestSchema = z
     listFormat: z.literal('sha1-count-v1'),
     sourceLabel: z.string().min(1).max(120),
     sourceDate: z.iso.date(),
-    importedAt: z.iso.datetime(),
+    importedAt: storedTimestampSchema,
     sourceSha256: z.string().regex(/^[0-9a-f]{64}$/u),
     indexSha256: z.string().regex(/^[0-9a-f]{64}$/u),
     recordCount: z.number().int().min(1).max(1_000_000_000),

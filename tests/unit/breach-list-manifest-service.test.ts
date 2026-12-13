@@ -62,4 +62,19 @@ describe('BreachListManifestService', () => {
       'geschützten Metadaten',
     );
   });
+
+  it('liest den Importzeitpunkt in derselben Zeitstempel-Grammatik wie Tresorinhalte', () => {
+    const service = new BreachListManifestService();
+    const manifest = service.create(
+      build,
+      { sourceLabel: 'Test', sourceDate: '2026-07-25' },
+      new Date('2026-07-26T12:00:00.000Z'),
+    );
+
+    const withoutSeconds = { ...manifest, importedAt: '2026-07-26T12:00Z' };
+    expect(service.parse(withoutSeconds)).toEqual(withoutSeconds);
+    expect(() => service.parse({ ...manifest, importedAt: '2026-07-26T12:00' })).toThrow(
+      'geschützten Metadaten',
+    );
+  });
 });

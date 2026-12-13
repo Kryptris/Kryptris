@@ -3,7 +3,12 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { entryInputSchema, vaultDocumentV2Schema } from '../../src/shared/schemas';
+import {
+  entryInputSchema,
+  IPC_REQUEST_SCHEMAS,
+  savedViewRecordSchema,
+  vaultDocumentV2Schema,
+} from '../../src/shared/schemas';
 import {
   parseVaultDocumentV1,
   parseVaultDocumentV2,
@@ -173,6 +178,135 @@ describe('VaultDocument V1/V2', () => {
     };
 
     expect(entryInputSchema.safeParse(input).success).toBe(false);
+  });
+
+  // The grammar of stored timestamps is part of the read contract: a library update must not
+  // decide which existing documents still open.
+  const readableTimestamps = [
+    '2026-06-07T08:09:10.000Z',
+    '2026-06-07T08:09:10Z',
+    '2026-06-07T08:09:10.123456Z',
+    '2026-06-07T08:09Z',
+    '2024-02-29T23:59Z',
+  ];
+  const unreadableTimestamps = [
+    '2026-06-07T08:09:10.000',
+    '2026-06-07T08:09',
+    '2026-06-07T08:09:10+02:00',
+    '2026-06-07T08:09+02:00',
+    '2026-06-07T08Z',
+    '2026-06-07T08:09z',
+    '2026-06-07t08:09:10Z',
+    '2026-06-07 08:09:10Z',
+    '2026-02-30T08:09Z',
+    '2026-06-07T24:00Z',
+    '2026-06-07T08:60Z',
+    '2026-06-07T08:09:10Z\n',
+    '',
+  ];
+
+  it('liest gespeicherte UTC-Zeitstempel mit und ohne Sekunden und nichts anderes', async () => {
+    const v1 = await readFixture('vault-document-v1.json');
+    const v2 = await readFixture('vault-document-v2.json');
+    const documentFields = ['createdAt', 'updatedAt'];
+    const entryFields = ['createdAt', 'updatedAt', 'secretChangedAt', 'lastUsedAt', 'deletedAt'];
+
+    const withTimestamp = (
+      document: Record<string, unknown>,
+      target: 'document' | 'entry',
+      field: string,
+      value: string,
+    ): Record<string, unknown> => {
+      const result = structuredClone(document);
+      const entry = (result.entries as Array<Record<string, unknown>>)[0];
+      if (entry === undefined) throw new Error('Fixture-Eintrag fehlt');
+      (target === 'document' ? result : entry)[field] = value;
+      return result;
+    };
+    const cases = [
+      ...documentFields.map((field) => ({ target: 'document' as const, field })),
+      ...entryFields.map((field) => ({ target: 'entry' as const, field })),
+    ];
+
+    for (const { target, field } of cases) {
+      for (const value of readableTimestamps) {
+        const changedV2 = withTimestamp(v2, target, field, value);
+        expect(parseVaultDocumentV2(changedV2, vaultId), `${field} ${value}`).toBe(changedV2);
+        const changedV1 = withTimestamp(v1, target, field, value);
+        expect(parseVaultDocumentV1(changedV1, vaultId), `${field} ${value}`).toBe(changedV1);
+      }
+      for (const value of unreadableTimestamps) {
+        expect(
+          () => parseVaultDocumentV2(withTimestamp(v2, target, field, value), vaultId),
+          `${field} ${JSON.stringify(value)}`,
+        ).toThrowError(expect.objectContaining({ code: 'CORRUPT_DATA' }));
+        expect(
+          () => parseVaultDocumentV1(withTimestamp(v1, target, field, value), vaultId),
+          `${field} ${JSON.stringify(value)}`,
+        ).toThrowError(expect.objectContaining({ code: 'CORRUPT_DATA' }));
+      }
+    }
+  });
+
+  it('nimmt einen lesbaren Zeitstempel auch als Revisionsangabe und in Ansichten an', () => {
+    const trash = IPC_REQUEST_SCHEMAS['vaulta:entry:trash'];
+    if (trash === undefined) throw new Error('Schema fehlt');
+    const reference = { vaultId, entryId: '10000000-0000-4000-8000-000000000002' };
+    const savedView = {
+      id: '10000000-0000-4000-8000-000000000003',
+      vaultId,
+      name: 'Ansicht',
+      filters: {
+        search: '',
+        view: 'all',
+        types: [],
+        tags: [],
+        folderId: null,
+        security: [],
+        smartView: null,
+      },
+      order: 0,
+      createdAt: '2026-06-07T08:09:10.000Z',
+    };
+
+    for (const updatedAt of readableTimestamps) {
+      expect(trash.safeParse({ ...reference, updatedAt }).success, updatedAt).toBe(true);
+      expect(savedViewRecordSchema.safeParse({ ...savedView, updatedAt }).success).toBe(true);
+    }
+    for (const updatedAt of unreadableTimestamps) {
+      expect(trash.safeParse({ ...reference, updatedAt }).success, updatedAt).toBe(false);
+      expect(savedViewRecordSchema.safeParse({ ...savedView, updatedAt }).success).toBe(false);
+    }
+  });
+
+  it('lehnt einen eigenen __proto__-Schlüssel in strikten Objekten ab', async () => {
+    const v2 = await readFixture('vault-document-v2.json');
+    // JSON.parse creates an own property; an object literal would set the prototype instead.
+    const withOwnProto = (value: unknown): Record<string, unknown> =>
+      JSON.parse(`${JSON.stringify(value).slice(0, -1)},"__proto__":{"polluted":true}}`) as Record<
+        string,
+        unknown
+      >;
+
+    const pollutedDocument = withOwnProto(v2);
+    expect(Object.keys(pollutedDocument)).toContain('__proto__');
+    expect(() => parseVaultDocumentV2(pollutedDocument, vaultId)).toThrowError(
+      expect.objectContaining({ code: 'CORRUPT_DATA' }),
+    );
+
+    const pollutedEntry = structuredClone(v2);
+    const entries = pollutedEntry.entries as Array<Record<string, unknown>>;
+    entries[0] = withOwnProto(entries[0]);
+    expect(() => parseVaultDocumentV2(pollutedEntry, vaultId)).toThrowError(
+      expect.objectContaining({ code: 'CORRUPT_DATA' }),
+    );
+
+    const restore = IPC_REQUEST_SCHEMAS['vaulta:entry:restore'];
+    if (restore === undefined) throw new Error('Schema fehlt');
+    const reference = { vaultId, entryId: '10000000-0000-4000-8000-000000000002' };
+    expect(restore.safeParse(reference).success).toBe(true);
+    expect(restore.safeParse(withOwnProto(reference)).success).toBe(false);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 });
 

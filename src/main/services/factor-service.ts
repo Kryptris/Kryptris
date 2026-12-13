@@ -20,6 +20,7 @@ import type {
   WebAuthnAuthenticationResult,
   WebAuthnRegistrationResult,
 } from '../../shared/models';
+import { storedTimestampSchema } from '../../shared/schemas';
 import type { ProfileFactorStateUpdate } from './profile-service';
 import { TotpService } from './totp-service';
 
@@ -43,7 +44,7 @@ const publicFactorSchema = z
             .array(z.enum(['ble', 'cable', 'hybrid', 'internal', 'nfc', 'smart-card', 'usb']))
             .max(10),
           mode: z.enum(['prf', 'presence']),
-          createdAt: z.string().datetime(),
+          createdAt: storedTimestampSchema,
         })
         .strict(),
     ),

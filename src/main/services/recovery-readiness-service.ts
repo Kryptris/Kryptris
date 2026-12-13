@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { VaultaError } from '../../shared/errors';
+import { storedTimestampSchema } from '../../shared/schemas';
 
 export const RECOVERY_READINESS_NAMESPACE = 'recovery-readiness';
 export const RECOVERY_READINESS_STALE_DAYS = 180;
@@ -11,7 +12,7 @@ const MAX_BACKOFF_SECONDS = 60;
 
 const recoveryReadinessRecordSchema = z
   .object({
-    testedAt: z.iso.datetime(),
+    testedAt: storedTimestampSchema,
     success: z.boolean(),
   })
   .strict();

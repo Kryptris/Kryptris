@@ -14,13 +14,14 @@ import type {
   SecurityReport,
   SecuritySeverity,
 } from '../../shared/models';
+import { storedTimestampSchema } from '../../shared/schemas';
 
 const BACKUP_STALE_AFTER_MS = 48 * 60 * 60 * 1_000;
 export const INTEGRITY_STATUS_NAMESPACE = 'integrity-status';
 
 const integrityStatusSchema = z
   .object({
-    checkedAt: z.iso.datetime(),
+    checkedAt: storedTimestampSchema,
     success: z.boolean(),
     findingCount: z.number().int().min(0).max(1_000_000),
   })

@@ -173,6 +173,11 @@ const REUSED_ORDINALS: readonly number[] = BLOCK_SCHEDULE.map(
  * Creates deterministic entries with realistic password lengths and structures. Everything is
  * derived from a fixed seed; nothing here is a real secret, a real account or personal data, and
  * the data is never persisted. The note of every entry names its password class.
+ *
+ * The entries are valid stored entries, but only below the IPC layer: their ids, the vault id
+ * and the folder ids are readable names, not UUIDs, and the folders exist in no vault. A profile
+ * for measurements through the real app has to give every entry a UUID and its own vault id,
+ * otherwise the list loads while detail, edit, favourite and trash requests are rejected.
  */
 export function createRealisticBenchmarkEntries(entryCount: number): VaultEntry[] {
   if (

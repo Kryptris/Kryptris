@@ -61,7 +61,8 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   um ein Vielfaches schneller; Eintragsliste und Sicherheitscheck großer Tresore liegen dadurch
   deutlich früher vor. Tastaturmuster wie `yxcvbnm,.-` werden jetzt erkannt, sodass einzelne
   Passwörter neu als schwächer gelten und zusätzliche Befunde erscheinen können. Wenige Passwörter
-  mit einem englischen Wort vom Anfang der Diceware-Wortliste werden dagegen etwas stärker bewertet.
+  mit einem englischen Wort vom Anfang der Diceware-Wortliste werden dagegen etwas stärker bewertet;
+  bei einzelnen davon, etwa `Afar1992#`, entfällt dadurch der bisherige Befund „Schwaches Passwort“.
 
 ### Behoben
 

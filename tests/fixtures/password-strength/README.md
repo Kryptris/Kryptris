@@ -11,6 +11,11 @@ Aufgezeichnet ist das tatsächliche Verhalten, auch wo es erkennbar falsch ist, 
 kein Soll, sondern ein Vergleichsstand. Bis `@zxcvbn-ts/core` 4.1.2 galten auch einfache Läufe auf
 dem deutschen QWERTZ-Layout wie `yxcvbnm,.-` als stark; seit 4.3.0 werden sie erkannt.
 
+Dasselbe Update hat auch in die andere Richtung gewirkt: Passwörter mit einem englischen Wort vom
+Anfang der Diceware-Liste gelten seit 4.3.0 als eine Stufe stärker. `Afar1992#`, `Animation1975-`
+oder `ouch.absurd` stiegen von Score 2 auf 3 und verloren damit den Befund „Schwaches Passwort“. Die
+Klasse `diceware-en` hält diesen Stand fest, damit eine weitere Verschiebung auffällt.
+
 ## Klassen
 
 - `short-weak`: kurze, verbreitete Passwörter
@@ -18,6 +23,8 @@ dem deutschen QWERTZ-Layout wie `yxcvbnm,.-` als stark; seit 4.3.0 werden sie er
 - `keyboard-walk-qwerty`: dieselben Läufe auf dem US-Layout als Vergleich
 - `dictionary-de` und `dictionary-de-leet`: deutsche Wörter ohne und mit Zeichenersetzung
 - `word-year-symbol`: Wort, Jahr und Sonderzeichen
+- `diceware-en`: englische Wörter der Diceware-Liste vom Anfang und vom Ende des Alphabets, allein,
+  mit Ziffern, mit Jahr und Sonderzeichen und zu zweit
 - `passphrase`: mehrere Wörter
 - `pattern`: Wiederholungen, Folgen und Datumsangaben
 - `generator-20`, `random-16`, `random-32`: Zufallspasswörter, die 20 Zeichen im Stil der

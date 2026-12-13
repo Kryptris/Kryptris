@@ -53,11 +53,12 @@ describe('Passwortstärke-Regressionskorpus', () => {
 
   it('deckt alle Passwortklassen ohne Dubletten ab', () => {
     expect(corpus.entries.length).toBeGreaterThanOrEqual(150);
-    expect(corpus.entries.length).toBeLessThanOrEqual(200);
+    expect(corpus.entries.length).toBeLessThanOrEqual(250);
     expect(
       new Set(corpus.entries.map((entry) => JSON.stringify([entry.password, entry.userInputs]))),
     ).toHaveLength(corpus.entries.length);
     expect([...new Set(corpus.entries.map((entry) => entry.class))].sort()).toEqual([
+      'diceware-en',
       'dictionary-de',
       'dictionary-de-leet',
       'generator-20',
@@ -74,7 +75,7 @@ describe('Passwortstärke-Regressionskorpus', () => {
       'word-year-symbol',
     ]);
     expect(corpus.entries.map((entry) => entry.password)).toEqual(
-      expect.arrayContaining(['yxcvbnm,.-', 'poiuztrewq', '1qay2wsx3edc']),
+      expect.arrayContaining(['yxcvbnm,.-', 'poiuztrewq', '1qay2wsx3edc', 'Afar1992#']),
     );
     for (const entry of corpus.entries) {
       expect([0, 1, 2, 3, 4]).toContain(entry.score);

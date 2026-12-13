@@ -38,6 +38,10 @@ export const getErrorMessage = (error: unknown): string => {
   return 'Die Aktion konnte nicht abgeschlossen werden.';
 };
 
+/** A request the main process rejected because the app was locked while it ran. */
+export const isLockedError = (error: unknown): boolean =>
+  error instanceof Error && (error as { code?: unknown }).code === 'LOCKED';
+
 const customField = (order: number): CustomField => ({
   id: crypto.randomUUID(),
   label: '',

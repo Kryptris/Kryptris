@@ -31,7 +31,7 @@ import type {
   TagSummary,
 } from '../../shared/models';
 import type { EntryFilters, Notify, WorkspaceSection } from '../types';
-import { createEntryFromTemplate, getErrorMessage, toEntryInput } from '../utils';
+import { createEntryFromTemplate, getErrorMessage, isLockedError, toEntryInput } from '../utils';
 import { AuditView, BackupView } from './BackupAuditViews';
 import { DataQualityViews } from './DataQualityViews';
 import { EntryDetailPanel } from './EntryDetailPanel';
@@ -245,7 +245,10 @@ export function VaultWorkspace({ state, onStateChange, notify }: VaultWorkspaceP
           'Es wurden keine Daten übertragen.',
         );
       } catch (error: unknown) {
-        notify('error', 'Sicherheitscheck fehlgeschlagen', getErrorMessage(error));
+        // Nothing failed when a lock ended the check; the lock screen needs no error toast.
+        if (!isLockedError(error)) {
+          notify('error', 'Sicherheitscheck fehlgeschlagen', getErrorMessage(error));
+        }
       } finally {
         securityRequests.current.delete(activeVaultId);
         setSecurityLoading((current) => ({ ...current, [activeVaultId]: false }));
@@ -408,7 +411,8 @@ export function VaultWorkspace({ state, onStateChange, notify }: VaultWorkspaceP
         setEntrySelection(nextSelectedEntryIds, nextSelectedEntryId);
       }
     } catch (error: unknown) {
-      if (!isCurrentRequest()) return;
+      // The rejection of a lock arrives before this workspace unmounts; it is not a failure.
+      if (!isCurrentRequest() || isLockedError(error)) return;
       notify('error', 'Einträge konnten nicht geladen werden', getErrorMessage(error));
       setEntries([]);
       setEntrySelection([], null);

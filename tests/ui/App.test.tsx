@@ -569,6 +569,36 @@ describe('Vaulta Renderer', () => {
     expect(await screen.findByPlaceholderText('Tresor durchsuchen')).toBeInTheDocument();
   });
 
+  it('meldet eine Sperre während des Ladens nicht als Fehler, andere Fehler weiterhin', async () => {
+    const rejection = (code: string) =>
+      Object.assign(new Error('Vaulta wurde während des Vorgangs gesperrt.'), { code });
+    const lockedApi = createApi(unlockedState);
+    vi.mocked(lockedApi.entries.list).mockRejectedValue(rejection('LOCKED'));
+    vi.mocked(lockedApi.security.scan).mockRejectedValue(rejection('LOCKED'));
+    window.vaulta = lockedApi;
+
+    const locked = render(<App />);
+    await waitFor(() => expect(lockedApi.entries.list).toHaveBeenCalled());
+    await waitFor(() => expect(lockedApi.security.scan).toHaveBeenCalled());
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByText('Einträge konnten nicht geladen werden')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sicherheitscheck fehlgeschlagen')).not.toBeInTheDocument();
+    locked.unmount();
+
+    const failingApi = createApi(unlockedState);
+    vi.mocked(failingApi.entries.list).mockRejectedValue(rejection('INTERNAL'));
+    vi.mocked(failingApi.security.scan).mockRejectedValue(rejection('INTERNAL'));
+    window.vaulta = failingApi;
+
+    render(<App />);
+
+    expect(await screen.findByText('Einträge konnten nicht geladen werden')).toBeInTheDocument();
+    expect(await screen.findByText('Sicherheitscheck fehlgeschlagen')).toBeInTheDocument();
+  });
+
   it('maskiert Geheimnisse und kopiert sie ohne Wert-Rückgabe', async () => {
     const api = createApi(unlockedState);
     window.vaulta = api;

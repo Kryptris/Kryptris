@@ -6,9 +6,10 @@ hat. Der Test `tests/unit/password-strength-corpus.test.ts` schlägt bei jeder A
 sichtbar, welche Bewertungen sich durch eine Änderung an der Stärkeprüfung oder ein Update von
 zxcvbn-ts verschieben.
 
-Aufgezeichnet ist das tatsächliche Verhalten, auch wo es erkennbar falsch ist, zum Beispiel bei
-Tastaturläufen auf dem deutschen QWERTZ-Layout. Der Korpus ist damit kein Soll, sondern ein
-Vergleichsstand.
+Aufgezeichnet ist das tatsächliche Verhalten, auch wo es erkennbar falsch ist, zum Beispiel
+`ichliebedich` mit Score 3 oder der Tastaturlauf `yaq1xsw2cde3` mit Score 4. Der Korpus ist damit
+kein Soll, sondern ein Vergleichsstand. Bis `@zxcvbn-ts/core` 4.1.2 galten auch einfache Läufe auf
+dem deutschen QWERTZ-Layout wie `yxcvbnm,.-` als stark; seit 4.3.0 werden sie erkannt.
 
 ## Klassen
 

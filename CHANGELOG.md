@@ -57,6 +57,11 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   Transaktionsartefakte und verschachtelte ZIP-/ASAR-Inhalte.
 - Der Detailabruf wird bei Auswahl- und Tresorwechseln revisionsgebunden verworfen; die E2E-Prüfung
   bewertet Papierkorbmutationen anhand des dauerhaften Listenstatus statt eines kurzlebigen Toasts.
+- Die Passwortstärke-Prüfung verwendet `@zxcvbn-ts/core` 4.3.0 und bewertet realistische Passwörter
+  um ein Vielfaches schneller; Eintragsliste und Sicherheitscheck großer Tresore liegen dadurch
+  deutlich früher vor. Tastaturmuster wie `yxcvbnm,.-` werden jetzt erkannt, sodass einzelne
+  Passwörter neu als schwächer gelten und zusätzliche Befunde erscheinen können. Wenige Passwörter
+  mit einem englischen Wort vom Anfang der Diceware-Wortliste werden dagegen etwas stärker bewertet.
 
 ### Behoben
 

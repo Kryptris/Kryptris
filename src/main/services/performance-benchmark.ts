@@ -22,7 +22,7 @@ export const REALISTIC_BENCHMARK_SIZES = [100, 300, 1_000, 5_000] as const;
 
 export type RealisticBenchmarkSize = (typeof REALISTIC_BENCHMARK_SIZES)[number];
 
-/** 5,000 realistic entries are opt-in: every list in that run re-analyses passwords for minutes. */
+/** 5,000 realistic entries are opt-in. */
 export const DEFAULT_REALISTIC_BENCHMARK_SIZES = [
   100, 300, 1_000,
 ] as const satisfies readonly RealisticBenchmarkSize[];

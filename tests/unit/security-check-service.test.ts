@@ -31,6 +31,16 @@ describe('SecurityCheckService', () => {
     expect(report.counts.critical).toBeGreaterThan(0);
   });
 
+  it('meldet einen QWERTZ-Tastaturlauf als schwaches Passwort', () => {
+    const report = service.scan([credentialEntry({ id: 'walk', password: 'yxcvbnm,.-' })], {
+      now: new Date('2026-07-14T00:00:00.000Z'),
+    });
+
+    expect(report.findings.filter((finding) => finding.kind === 'weak')).toEqual([
+      expect.objectContaining({ entryId: 'walk', severity: 'critical' }),
+    ]);
+  });
+
   it('ueberspringt Eintraege im Papierkorb', () => {
     const report = service.scan([
       credentialEntry({ password: 'password', deletedAt: '2026-01-01T00:00:00.000Z' }),

@@ -49,28 +49,29 @@ Stand: 13. Dezember 2026
 Die Eintragsliste wartet auf die Stärkebewertung jedes einzelnen Passworts. Der synthetische Datensatz
 oben verwendet bewusst kurze Markierungen wie `x!1a` mit drei bis fünf Zeichen. Deren Bewertung kostet
 weniger als eine Millisekunde, sodass die Tabelle oben vor allem das Scheduling der Scans misst. Echte
-Passwörter sind länger, und der Aufwand der Bewertung wächst mit Länge und Zeichenvielfalt stark. Mit
-dem festgeschriebenen `@zxcvbn-ts/core` 4.1.2 kostete ein Passwort im unten genannten Container im
-Mittel:
+Passwörter sind länger, und mit `@zxcvbn-ts/core` 4.1.2 wuchs der Aufwand der Bewertung mit Länge und
+Zeichenvielfalt stark. Im unten genannten Container kostete ein Passwort im Mittel:
 
-| Passwortklasse                           | Mittlere Bewertungszeit |
-| ---------------------------------------- | ----------------------: |
-| Markierung des synthetischen Datensatzes |                  0,4 ms |
-| `keyboard-walk`                          |                    2 ms |
-| `leet-word`                              |                    6 ms |
-| `random-16`                              |                   16 ms |
-| `passphrase`                             |                   19 ms |
-| `reused`                                 |                   26 ms |
-| `word-year-symbol`                       |                   29 ms |
-| `generator-20`                           |                   60 ms |
-| `random-32`                              |                  146 ms |
-| `token`                                  |                  246 ms |
-| `wifi-hex-63`                            |                  624 ms |
+| Passwortklasse                           | Mittlere Bewertungszeit mit 4.1.2 | mit 4.3.0 |
+| ---------------------------------------- | --------------------------------: | --------: |
+| Markierung des synthetischen Datensatzes |                            0,4 ms |   0,06 ms |
+| `keyboard-walk`                          |                              2 ms |    0,5 ms |
+| `leet-word`                              |                              6 ms |    0,4 ms |
+| `random-16`                              |                             16 ms |    0,5 ms |
+| `passphrase`                             |                             19 ms |    1,2 ms |
+| `reused`                                 |                             26 ms |    0,5 ms |
+| `word-year-symbol`                       |                             29 ms |    0,6 ms |
+| `generator-20`                           |                             60 ms |    0,5 ms |
+| `random-32`                              |                            146 ms |    0,8 ms |
+| `token`                                  |                            246 ms |    1,3 ms |
+| `wifi-hex-63`                            |                            624 ms |    2,6 ms |
 
 Die Klassen sind im nächsten Abschnitt beschrieben. Gemittelt wurde über die 300 Einträge des
 realistischen und die 1.000 Einträge des synthetischen Datensatzes, jeweils mit denselben
 Zusatzangaben (Titel, Benutzername, Webseite, Tags), die auch der Sicherheitscheck übergibt. Im
-realistischen Mix sind das rund 68 ms je Eintrag.
+realistischen Mix waren das mit 4.1.2 rund 68 ms je Eintrag, mit 4.3.0 sind es rund 0,65 ms. Die
+Spalte für 4.3.0 ist das Mittel aus zwei Läufen, die bei so kurzen Zeiten um bis zu 50 % voneinander
+abwichen.
 
 Der bisherige Benchmark hat damit den größten Kostenblock der Eintragsliste nicht erfasst. Er bleibt
 unverändert bestehen, damit ältere Werte vergleichbar bleiben.
@@ -118,7 +119,7 @@ Autorisierungs-Callback und `SecurityCheckService.scanAsync()`, beide mit der pr
 
 Ohne weitere Angabe laufen 100, 300 und 1.000 Einträge. 5.000 Einträge kommen nur mit
 `--realistic-5000` dazu, weil allein dieser Teil mit 4.1.2 nach den Werten unten hochgerechnet über
-20 Minuten dauert:
+20 Minuten dauerte (mit 4.3.0 wenige Sekunden):
 
 ```powershell
 corepack pnpm benchmark:performance -- --realistic-5000 --output docs\performance-benchmark-YYYY-MM-DD.json
@@ -150,6 +151,65 @@ steht dabei pro Durchlauf länger, weil Liste und Sicherheitscheck im selben Dur
 aus zehn Einträgen bewerten. Die Liste nach einer einzigen Metadatenänderung kostet so viel wie die
 kalte Liste. Der Lauf mit 5.000 Einträgen wurde für diese Ausgangswerte nicht ausgeführt. Der
 Rohdatensatz dieses Laufs liegt nicht im Repository.
+
+### Werte nach dem Update auf `@zxcvbn-ts/core` 4.3.0
+
+`@zxcvbn-ts/core` 4.3.0 sucht Wörterbuchtreffer über einen Präfixindex statt für jede Teilzeichenkette
+einzeln. Die folgenden Werte stammen wieder aus **einem einzelnen Lauf** am 13. Dezember 2026 im
+selben Container, mit demselben Datensatz und denselben Wörterbüchern; die Spalte „4.1.2“ wiederholt
+die Ausgangswerte von oben.
+
+| Einträge | Ablauf                                 |   4.1.2 |   4.3.0 | Faktor |
+| -------: | -------------------------------------- | ------: | ------: | -----: |
+|      100 | Kalte Liste                            |   6,3 s |   31 ms |    204 |
+|      100 | Kalte Liste neben dem Sicherheitscheck |  11,9 s |   54 ms |    219 |
+|      100 | Warme Liste                            |  1,9 ms |  1,5 ms |      – |
+|      100 | Liste nach einer Änderung              |   6,0 s |   25 ms |    242 |
+|      300 | Kalte Liste                            |  19,3 s |   87 ms |    221 |
+|      300 | Kalte Liste neben dem Sicherheitscheck |  35,6 s |  163 ms |    218 |
+|      300 | Warme Liste                            |  6,1 ms |  6,1 ms |      – |
+|      300 | Liste nach einer Änderung              |  20,1 s |   96 ms |    209 |
+|    1.000 | Kalte Liste                            |  66,5 s |  271 ms |    245 |
+|    1.000 | Kalte Liste neben dem Sicherheitscheck | 135,7 s |  594 ms |    228 |
+|    1.000 | Warme Liste                            | 23,9 ms | 24,1 ms |      – |
+|    1.000 | Liste nach einer Änderung              |  67,2 s |  302 ms |    223 |
+
+Längste Blockade der Event-Loop:
+
+| Einträge | Ablauf                                 |    4.1.2 |   4.3.0 |
+| -------: | -------------------------------------- | -------: | ------: |
+|      100 | Kalte Liste                            | 1.107 ms |  4,9 ms |
+|      100 | Kalte Liste neben dem Sicherheitscheck | 1.714 ms |  6,7 ms |
+|      100 | Warme Liste                            |   1,6 ms |  1,3 ms |
+|      100 | Liste nach einer Änderung              |   953 ms |  3,8 ms |
+|      300 | Kalte Liste                            | 1.159 ms |  5,6 ms |
+|      300 | Kalte Liste neben dem Sicherheitscheck | 2.157 ms | 10,6 ms |
+|      300 | Warme Liste                            |   5,0 ms |  5,3 ms |
+|      300 | Liste nach einer Änderung              | 1.246 ms |  6,9 ms |
+|    1.000 | Kalte Liste                            | 1.336 ms | 19,5 ms |
+|    1.000 | Kalte Liste neben dem Sicherheitscheck | 2.710 ms | 29,4 ms |
+|    1.000 | Warme Liste                            |  20,7 ms | 21,4 ms |
+|    1.000 | Liste nach einer Änderung              | 1.348 ms | 19,9 ms |
+
+Die Bewertung aller Passwörter kostet damit rund ein Zweihundertstel der bisherigen Zeit. Zwei weitere
+Läufe direkt danach brauchten bei 1.000 Einträgen 315 und 226 ms für die kalte Liste und 398 und
+434 ms neben dem Sicherheitscheck; bei so kurzen Zeiten weichen einzelne Läufe um ein Drittel
+voneinander ab. Die warme Liste bewertet nichts und ist unverändert. Ihre Blockade ist bei
+1.000 Einträgen inzwischen so lang wie die der kalten Liste. Was an Blockade bleibt, stammt also nicht
+mehr aus der Stärkebewertung.
+
+Ein zusätzlicher Lauf mit `--realistic-5000` brauchte für 5.000 Einträge 1,1 s für die kalte Liste,
+2,1 s neben dem Sicherheitscheck, 128 ms für die warme Liste und 1,1 s nach einer Änderung. Die
+längste Blockade lag dabei in allen vier Abläufen zwischen 117 und 129 ms.
+
+Der Sicherheitscheck meldet im Datensatz mit 1.000 Einträgen jetzt 1.457 statt 1.442 Befunde. Die
+15 zusätzlichen Befunde sind Tastaturläufe auf dem deutschen Layout, die 4.1.2 nicht erkannt hat,
+weil die Tastaturbelegungen aus `@zxcvbn-ts/language-common` 4.1.2 in einer Form ankamen, die der
+Abgleich nicht auswerten konnte. Kein Eintrag des Datensatzes hat einen Befund verloren.
+
+Auch der synthetische Datensatz oben läuft im selben Container schneller: Die kalte Liste mit 10.000
+Einträgen brauchte 0,54 s statt 11,4 s, bei unveränderten Befundzahlen. Die Tabelle vom August auf
+Windows wurde nicht neu gemessen. Die Rohdatensätze dieser Läufe liegen nicht im Repository.
 
 ## Bewusste Abnahmegrenze
 

@@ -4038,23 +4038,31 @@ export class VaultaController {
    * describes that newer vault; the other fields are the entry as saved here.
    */
   private async summaryForSavedEntry(entry: VaultEntry, epoch: number): Promise<EntrySummary> {
+    const options = { assertAuthorized: () => this.assertAuthenticated(epoch) };
     for (;;) {
       this.assertAuthenticated(epoch);
-      const document = await this.vaults.readVault(entry.vaultId);
-      this.assertAuthenticated(epoch);
       try {
-        const summary = await this.entryViews.summaryAsync(entry, document.entries, {
-          assertAuthorized: () => this.assertAuthenticated(epoch),
-        });
+        const document = await this.vaults.readVault(entry.vaultId);
+        this.assertAuthenticated(epoch);
+        const summary = await this.entryViews.summaryAsync(entry, document.entries, options);
         this.assertAuthenticated(epoch);
         return summary;
       } catch (error) {
+        const code = error instanceof VaultaError ? error.code : null;
+        if (code === 'LOCKED') throw error;
         // A vault-wide change (merge, batch, trash sweep) invalidated the report
         // mid-scan. The save itself is durable and must not be reported as
         // failed, so the state is recomputed from the vault as it is now.
-        if (!(error instanceof VaultaError) || error.code !== 'CANCELLED') throw error;
+        if (code !== 'CANCELLED') break;
       }
     }
+    // Reading or scanning the rest of the vault failed after the save was
+    // committed. Rejecting now would keep the editor open, and a second submit
+    // of a new entry would store it twice. The entry is rated on its own
+    // instead; the list request that follows reports the failure.
+    const summary = await this.entryViews.summaryAsync(entry, [entry], options);
+    this.assertAuthenticated(epoch);
+    return summary;
   }
 
   /**

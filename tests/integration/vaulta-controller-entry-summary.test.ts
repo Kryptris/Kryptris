@@ -239,6 +239,50 @@ describe('VaultaController: Eintragsübersicht nach dem Speichern', () => {
     await harness.controller.listEntries(listQuery(harness.vaultId));
     expect(harness.scanAsync).toHaveBeenCalledTimes(2);
   });
+
+  it.each([
+    [
+      'der Tresorbericht scheitert',
+      (harness: Harness) => {
+        harness.scanAsync.mockRejectedValueOnce(new Error('Synthetischer Scanner-Fehler'));
+      },
+    ],
+    [
+      'der Tresor danach nicht lesbar ist',
+      (harness: Harness) => {
+        // The audit record is written between the committed save and the summary.
+        harness.audit.record.mockImplementationOnce(() => {
+          vi.spyOn(harness.vaults, 'readVault').mockRejectedValueOnce(
+            new Error('Synthetischer Lesefehler'),
+          );
+          return Promise.resolve();
+        });
+      },
+    ],
+  ])(
+    'meldet einen gespeicherten Eintrag nicht als Fehler, wenn %s',
+    async (_name, breakSummary) => {
+      const harness = await createHarness([credential('Bestand', SHARED_PASSWORD)]);
+      breakSummary(harness);
+
+      const created = await harness.controller.createEntry({
+        vaultId: harness.vaultId,
+        entry: credential('Gespeichert trotz Fehler', SHARED_PASSWORD),
+      });
+
+      // Rated on its own: the reuse with the other entry is not known yet.
+      expect(created).toMatchObject({ title: 'Gespeichert trotz Fehler', securityState: 'info' });
+      const stored = await harness.vaults.readVault(harness.vaultId);
+      expect(
+        stored.entries.filter((entry) => entry.title === 'Gespeichert trotz Fehler'),
+      ).toHaveLength(1);
+      const listed = await harness.controller.listEntries(listQuery(harness.vaultId));
+      expect(listed.find((entry) => entry.id === created.id)).toEqual({
+        ...created,
+        securityState: 'critical',
+      });
+    },
+  );
 });
 
 describe('VaultaController: Passwortstärke-Memo', () => {

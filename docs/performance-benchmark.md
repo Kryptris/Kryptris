@@ -101,15 +101,19 @@ Titel, den es bereits gibt. Ein kleinerer Datensatz ist immer der Anfang des gr�
 
 ### Gemessene Abläufe
 
-Gemessen wird der Weg, den auch der Controller nimmt: `EntryViewService.listAsync()` mit
-Autorisierungs-Callback und `SecurityCheckService.scanAsync()`, beide mit der produktiven Batchgröße.
+Gemessen wird der Weg, den auch der Controller nimmt: `EntryViewService.listAsync()` für die Liste und
+`EntryViewService.securityReportAsync()` für den Sicherheitscheck des Tresors, beide mit
+Autorisierungs-Callback und der produktiven Batchgröße. Bis zu den
+[Werten nach Stufe 1](#werte-nach-stufe-1) lief der Sicherheitscheck als eigener
+`SecurityCheckService.scanAsync()`.
 
 - **Kalte Liste:** die erste Liste einer Sitzung. Sie ist erst fertig, wenn jedes Passwort bewertet
   ist.
 - **Kalte Liste neben dem Sicherheitscheck:** Direkt nach dem Entsperren fordert der Renderer den
-  Sicherheitscheck und die erste Liste gleichzeitig an. Beide gehen jeden Eintrag durch und teilen
-  sich die Event-Loop; bis zum [Bewertungs-Memo](#werte-mit-bewertungs-memo) bewerteten auch beide
-  jedes Passwort selbst. Angegeben ist die Zeit, bis die Liste vorliegt.
+  Sicherheitscheck und die erste Liste gleichzeitig an. Seit Stufe 1 teilen sich beide einen Scan.
+  Davor ging jeder für sich jeden Eintrag durch, und bis zum
+  [Bewertungs-Memo](#werte-mit-bewertungs-memo) bewerteten auch beide jedes Passwort selbst.
+  Angegeben ist die Zeit, bis die Liste vorliegt.
 - **Warme Liste:** dieselbe Liste erneut, solange der Sicherheitsreport noch im Speicher liegt.
 - **Liste nach einer Änderung:** die Liste, nachdem ein einziger Eintrag als Favorit markiert wurde.
   Das ändert kein Geheimnis, setzt aber `updatedAt`. Der Sicherheitsreport wird dadurch vollständig
@@ -246,6 +250,80 @@ Liste. Die längste Blockade lag zwischen 119 und 154 ms.
 
 Befunde und Listeneinträge sind mit und ohne Memo identisch. Die Rohdatensätze dieser Läufe liegen
 nicht im Repository.
+
+### Werte nach Stufe 1
+
+Nach dem Update auf 4.3.0 und dem Bewertungs-Memo schließen zwei weitere Änderungen die erste Stufe
+der Leistungsarbeiten ab:
+
+- Der Sicherheitscheck eines einzelnen Tresors nimmt seinen Bericht aus demselben Scan wie die
+  Eintragsliste. Fordert der Renderer beides gleichzeitig oder nacheinander für denselben Stand des
+  Tresors an, läuft ein Scan statt zwei, und eine Sperre beendet ihn für beide beim nächsten Eintrag.
+  Ein Bericht aus dem Cache nennt als `generatedAt` den Zeitpunkt seiner Berechnung; zeitabhängige
+  Befunde (Rotation, Ablauf-Erinnerung, Alter) gelten für diesen Zeitpunkt, so wie der
+  Sicherheitsstatus in der Liste. Der Bericht wird neu berechnet, sobald sich ein aktiver Eintrag
+  ändert, und nach jedem Sperren.
+- Die Liste sortiert Titel mit einem einzigen `Intl.Collator` statt mit `localeCompare()` samt
+  Optionen, das für jeden Vergleich einen neuen Collator anlegt. Die Reihenfolge ist dieselbe. Diese
+  Sortierung war der Block, der die Event-Loop auch bei der warmen Liste anhielt.
+
+Die folgenden Werte stammen aus **einem einzelnen Lauf** am 13. Dezember 2026 im selben Container;
+die übrigen Spalten wiederholen die Läufe von oben.
+
+| Einträge | Ablauf                                 |   4.1.2 |   4.3.0 | mit Memo | nach Stufe 1 |
+| -------: | -------------------------------------- | ------: | ------: | -------: | -----------: |
+|      100 | Kalte Liste                            |   6,3 s |   31 ms |    47 ms |        53 ms |
+|      100 | Kalte Liste neben dem Sicherheitscheck |  11,9 s |   54 ms |    33 ms |        36 ms |
+|      100 | Warme Liste                            |  1,9 ms |  1,5 ms |   1,6 ms |       0,5 ms |
+|      100 | Liste nach einer Änderung              |   6,0 s |   25 ms |   4,3 ms |       1,7 ms |
+|      300 | Kalte Liste                            |  19,3 s |   87 ms |    87 ms |        97 ms |
+|      300 | Kalte Liste neben dem Sicherheitscheck |  35,6 s |  163 ms |    93 ms |        95 ms |
+|      300 | Warme Liste                            |  6,1 ms |  6,1 ms |   6,4 ms |       1,7 ms |
+|      300 | Liste nach einer Änderung              |  20,1 s |   96 ms |   9,1 ms |       5,3 ms |
+|    1.000 | Kalte Liste                            |  66,5 s |  271 ms |   290 ms |       315 ms |
+|    1.000 | Kalte Liste neben dem Sicherheitscheck | 135,7 s |  594 ms |   458 ms |       277 ms |
+|    1.000 | Warme Liste                            | 23,9 ms | 24,1 ms |  29,7 ms |       6,0 ms |
+|    1.000 | Liste nach einer Änderung              |  67,2 s |  302 ms |    47 ms |        14 ms |
+
+Längste Blockade der Event-Loop:
+
+| Einträge | Ablauf                                 |    4.1.2 |   4.3.0 | mit Memo | nach Stufe 1 |
+| -------: | -------------------------------------- | -------: | ------: | -------: | -----------: |
+|      100 | Kalte Liste                            | 1.107 ms |  4,9 ms |  11,2 ms |      13,2 ms |
+|      100 | Kalte Liste neben dem Sicherheitscheck | 1.714 ms |  6,7 ms |   4,1 ms |       4,5 ms |
+|      100 | Warme Liste                            |   1,6 ms |  1,3 ms |   1,3 ms |       0,1 ms |
+|      100 | Liste nach einer Änderung              |   953 ms |  3,8 ms |   1,6 ms |       0,2 ms |
+|      300 | Kalte Liste                            | 1.159 ms |  5,6 ms |   5,7 ms |       4,6 ms |
+|      300 | Kalte Liste neben dem Sicherheitscheck | 2.157 ms | 10,6 ms |   6,0 ms |       4,4 ms |
+|      300 | Warme Liste                            |   5,0 ms |  5,3 ms |   5,3 ms |       0,4 ms |
+|      300 | Liste nach einer Änderung              | 1.246 ms |  6,9 ms |   5,8 ms |       0,5 ms |
+|    1.000 | Kalte Liste                            | 1.336 ms | 19,5 ms |  21,6 ms |       5,4 ms |
+|    1.000 | Kalte Liste neben dem Sicherheitscheck | 2.710 ms | 29,4 ms |  26,9 ms |       6,3 ms |
+|    1.000 | Warme Liste                            |  20,7 ms | 21,4 ms |  25,4 ms |       1,3 ms |
+|    1.000 | Liste nach einer Änderung              | 1.348 ms | 19,9 ms |  20,9 ms |       1,2 ms |
+
+Die erste Liste neben dem Sicherheitscheck kostet jetzt so viel wie die erste Liste allein; im Lauf
+der Tabelle lag der Sicherheitscheck bei 1.000 Einträgen nach 276 ms vor, die Liste nach 277 ms. Drei
+weitere Läufe brauchten bei 1.000 Einträgen 230, 218 und 273 ms neben dem Sicherheitscheck, bei 244,
+269 und 301 ms für die kalte Liste allein, 3,2 bis 5,9 ms für die warme Liste und 9,7 bis 14,3 ms
+nach einer Änderung. Die längste Blockade lag bei 1.000 Einträgen in allen vier Läufen und allen
+Abläufen zwischen 0,7 und 6,3 ms. Die kalte Liste mit 100 Einträgen ist die erste Messung jedes
+Laufs; ihre Blockade lag in den vier Läufen zwischen 8 und 14 ms.
+
+Der Zeitgewinn des gemeinsamen Scans ist klein und liegt innerhalb der Streuung einzelner Läufe: Der
+zweite Durchlauf war seit dem Bewertungs-Memo bereits billig, und der Wert von 458 ms in der Spalte
+„mit Memo“ ist der oben genannte Ausreißer. Gesichert ist, dass nach dem Entsperren nur noch ein Scan
+läuft statt zwei. Ein Lauf nur mit dem gemeinsamen Scan, noch ohne den Collator, brauchte bei
+1.000 Einträgen 232 ms neben dem Sicherheitscheck, aber weiterhin 26,5 ms für die warme Liste bei
+18,8 ms Blockade. Die kürzere warme Liste und die kürzere Blockade stammen also vom Collator.
+
+Ein zusätzlicher Lauf mit `--realistic-5000` brauchte für 5.000 Einträge 1,3 s für die kalte Liste,
+1,4 s neben dem Sicherheitscheck, 16 ms für die warme Liste (mit 4.3.0: 128 ms) und 53 ms nach einer
+Änderung (mit Memo: 214 ms). Die längste Blockade lag zwischen 3,4 und 11,7 ms (mit Memo: 119 bis
+154 ms).
+
+Die Befundzahlen und die Ergebniszahlen der Listen sind in allen Läufen unverändert (1.457 Befunde
+bei 1.000 Einträgen). Die Rohdatensätze dieser Läufe liegen nicht im Repository.
 
 ## Bewusste Abnahmegrenze
 

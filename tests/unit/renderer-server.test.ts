@@ -1,4 +1,5 @@
 import { request as httpRequest } from 'node:http';
+import { createServer } from 'node:net';
 import { resolve } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -46,7 +47,9 @@ describe('RendererServer', () => {
     expect(head.headers['content-length']).toBe(String(Buffer.byteLength(script.body)));
   });
 
-  it('liefert dieselbe localhost-Origin ueber IPv4 und IPv6 aus', async () => {
+  it('liefert dieselbe localhost-Origin ueber IPv4 und IPv6 aus', async ({ skip }) => {
+    // Without an IPv6 loopback the server intentionally listens on IPv4 only.
+    skip(!(await hasIpv6Loopback()), 'IPv6-Loopback (::1) ist auf diesem System nicht verfügbar.');
     const ipv4 = await request(origin, '/', 'GET', undefined, '127.0.0.1');
     const ipv6 = await request(origin, '/', 'GET', undefined, '::1');
     const resolvedLocalhost = await request(origin, '/', 'GET', undefined, 'localhost');
@@ -107,5 +110,23 @@ function request(
     );
     request.on('error', reject);
     request.end();
+  });
+}
+
+// Mirrors isUnavailableIpv6 in src/main/renderer-server.ts: only a genuinely missing IPv6
+// loopback counts as unavailable, every other bind error still fails the test.
+function hasIpv6Loopback(): Promise<boolean> {
+  return new Promise((resolveProbe, reject) => {
+    const probe = createServer();
+    probe.once('error', (error: NodeJS.ErrnoException) => {
+      if (['EAFNOSUPPORT', 'EADDRNOTAVAIL', 'ENETUNREACH'].includes(error.code ?? '')) {
+        resolveProbe(false);
+        return;
+      }
+      reject(error);
+    });
+    probe.listen({ port: 0, host: '::1', ipv6Only: true }, () => {
+      probe.close(() => resolveProbe(true));
+    });
   });
 }

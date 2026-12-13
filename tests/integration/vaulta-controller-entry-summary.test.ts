@@ -199,7 +199,12 @@ describe('VaultaController: Eintragsübersicht nach dem Speichern', () => {
   });
 
   it('gibt nach einer Sperre während des Berichts nichts zurück und behält keinen Bericht', async () => {
-    const harness = await createHarness([credential('Bestand', SHARED_PASSWORD)]);
+    // More entries than one scanner batch, so an unchecked scan would not stop by itself.
+    const harness = await createHarness(
+      Array.from({ length: 12 }, (_, index) =>
+        credential(`Bestand ${index}`, `Synthetik-Geheimnis-${index}!kW#91`),
+      ),
+    );
     const gate = holdNextScan(harness);
 
     const pending = harness.controller.createEntry({
@@ -208,9 +213,12 @@ describe('VaultaController: Eintragsübersicht nach dem Speichern', () => {
     });
     await gate.started;
     await harness.controller.lock();
+    vi.mocked(evaluatePassword).mockClear();
     gate.release();
 
     await expect(pending).rejects.toMatchObject({ code: 'LOCKED' });
+    // The scan released after the lock must not rate a single password.
+    expect(evaluatePassword).not.toHaveBeenCalled();
     expect(harness.scanAsync).toHaveBeenCalledTimes(1);
     expect(privateSecurityReports(harness.entryViews).size).toBe(0);
     // The save itself was durable before the lock.
@@ -349,6 +357,14 @@ describe('VaultaController: Passwortstärke-Memo', () => {
       (harness: Harness) => harness.controller.scanSecurity(harness.vaultId),
     ],
     ['Bericht', (harness: Harness) => harness.controller.generateReport()],
+    [
+      'Speichern',
+      (harness: Harness) =>
+        harness.controller.createEntry({
+          vaultId: harness.vaultId,
+          entry: credential('Während des Speicherns gesperrt', SHARED_PASSWORD),
+        }),
+    ],
   ])('bewertet nach einer Sperre im laufenden %s nichts mehr', async (_name, start) => {
     const harness = await createHarness(
       Array.from({ length: 12 }, (_, index) =>

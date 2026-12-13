@@ -191,6 +191,14 @@ export function EntryList({
     list.scrollTop = maxScrollTop;
   }, [maxScrollTop, scrollTop]);
 
+  const listMounted = !loading && sorted.length > 0;
+  useLayoutEffect(() => {
+    // A reload replaces the list element with the loading state. The new element starts at the
+    // top without a scroll event, so the virtual window has to follow it; otherwise it keeps
+    // rendering the rows of the old scroll position and the visible part of the list is empty.
+    if (listMounted && listRef.current !== null) setScrollTop(listRef.current.scrollTop);
+  }, [listMounted]);
+
   useLayoutEffect(() => {
     if (primaryEntryId === null) {
       previousPrimaryEntryId.current = null;

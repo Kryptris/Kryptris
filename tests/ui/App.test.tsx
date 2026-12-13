@@ -1627,6 +1627,46 @@ describe('Vaulta Renderer', () => {
     expect(within(entryList).getAllByRole('option').length).toBeLessThan(40);
   });
 
+  it('zeigt nach dem Neuladen einer gescrollten Liste wieder Zeilen am Listenanfang', async () => {
+    const state: AppState = {
+      ...unlockedState,
+      vaults: [{ ...unlockedState.vaults[0]!, entryCount: 300 }],
+    };
+    const api = createApi(state);
+    const summaries: EntrySummary[] = Array.from({ length: 300 }, (_, index) => ({
+      ...entrySummary,
+      id: `synthetic-entry-${String(index + 1).padStart(3, '0')}`,
+      title: `Synthetischer Eintrag ${String(index + 1).padStart(3, '0')}`,
+      favorite: false,
+      tags: [],
+    }));
+    vi.mocked(api.entries.list).mockResolvedValue(summaries);
+    vi.mocked(api.entries.getDetail).mockImplementation(async ({ entryId }) => ({
+      ...entryDetail,
+      id: entryId,
+    }));
+    window.vaulta = api;
+
+    render(<App />);
+    const entryList = await screen.findByRole('listbox');
+    await within(entryList).findByText('Synthetischer Eintrag 001');
+
+    entryList.scrollTop = 9_000;
+    fireEvent.scroll(entryList);
+    await within(entryList).findByText('Synthetischer Eintrag 101');
+    expect(within(entryList).queryByText('Synthetischer Eintrag 001')).not.toBeInTheDocument();
+
+    // The reload swaps the list for the loading state; the new list element starts at the top.
+    fireEvent.click(screen.getByRole('button', { name: 'Aktualisieren' }));
+    await waitFor(() => expect(api.entries.list).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole('listbox')).not.toBe(entryList));
+    const reloadedList = screen.getByRole('listbox');
+
+    expect(reloadedList.scrollTop).toBe(0);
+    expect(await within(reloadedList).findByText('Synthetischer Eintrag 001')).toBeInTheDocument();
+    expect(within(reloadedList).queryByText('Synthetischer Eintrag 101')).not.toBeInTheDocument();
+  });
+
   it('entprellt die Suche und verwirft eine verspÃ¤tete Antwort der vorherigen Abfrage', async () => {
     const api = createApi(unlockedState);
     let resolveOlderSearch: (entries: EntrySummary[]) => void = () => undefined;

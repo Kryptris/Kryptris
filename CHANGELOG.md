@@ -69,6 +69,8 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
 - Authentifizierte historische V2-Tresorinhalte ohne den damals noch nicht persistierten
   `lifecycle`-Block werden eng begrenzt kompatibel in den atomaren V1→V2-Migrations- beziehungsweise
   Paketimportpfad übernommen. Partielle oder sonst ungültige V2-Daten bleiben fail-closed abgelehnt.
+- Die Eintragsliste zeigt nach dem Speichern, Löschen oder Aktualisieren in einer gescrollten Liste
+  wieder Zeilen an; zuvor blieb der sichtbare Bereich leer, bis weitergescrollt wurde.
 
 ### Sicherheit
 

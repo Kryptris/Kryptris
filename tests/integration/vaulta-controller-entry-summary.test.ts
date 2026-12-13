@@ -32,7 +32,7 @@ import {
   evaluatePassword,
 } from '../../src/main/services/password-strength';
 import { ProfileService } from '../../src/main/services/profile-service';
-import type { SecurityCheckService } from '../../src/main/services/security-check-service';
+import { SecurityCheckService } from '../../src/main/services/security-check-service';
 import { VaultService } from '../../src/main/services/vault-service';
 import { VaultaController } from '../../src/main/vaulta-controller';
 
@@ -299,8 +299,12 @@ describe('VaultaController: Passwortstärke-Memo', () => {
   });
 
   it.each([
-    ['Sicherheitscheck', (controller: VaultaController) => controller.scanSecurity()],
-    ['Bericht', (controller: VaultaController) => controller.generateReport()],
+    ['Sicherheitscheck', (harness: Harness) => harness.controller.scanSecurity()],
+    [
+      'Sicherheitscheck eines Tresors',
+      (harness: Harness) => harness.controller.scanSecurity(harness.vaultId),
+    ],
+    ['Bericht', (harness: Harness) => harness.controller.generateReport()],
   ])('bewertet nach einer Sperre im laufenden %s nichts mehr', async (_name, start) => {
     const harness = await createHarness(
       Array.from({ length: 12 }, (_, index) =>
@@ -313,9 +317,108 @@ describe('VaultaController: Passwortstärke-Memo', () => {
       return evaluate.apply(this, args);
     });
 
-    await expect(start(harness.controller)).rejects.toMatchObject({ code: 'LOCKED' });
+    await expect(start(harness)).rejects.toMatchObject({ code: 'LOCKED' });
 
     expect(check).toHaveBeenCalledTimes(10);
+  });
+});
+
+describe('VaultaController: Sicherheitscheck eines Tresors', () => {
+  beforeEach(() => {
+    clearPasswordStrengthMemo();
+    vi.mocked(evaluatePassword).mockClear();
+  });
+
+  afterEach(async () => {
+    for (const controller of controllers.splice(0)) controller.dispose();
+    await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  });
+
+  it('teilt sich mit der gleichzeitigen und der folgenden Liste einen Scan', async () => {
+    const harness = await createHarness([
+      credential('Zebra', SHARED_PASSWORD),
+      credential('Ärger', SHARED_PASSWORD),
+      credential('apfel', 'passwort'),
+      credential('Eigen', 'Eigenes-Synthetik-Geheimnis-3!kW#91'),
+      credential('Im Papierkorb', 'passwort'),
+    ]);
+    const stored = await harness.vaults.readVault(harness.vaultId);
+    const trashed = stored.entries.find((entry) => entry.title === 'Im Papierkorb');
+    if (trashed === undefined) throw new Error('Der Papierkorb-Eintrag fehlt.');
+    await harness.vaults.moveEntryToTrash(harness.vaultId, trashed.id);
+    const independentScan = vi.spyOn(controllerScanner(harness.controller), 'scanAsync');
+    const startedAt = Date.now();
+
+    const [report, listed] = await Promise.all([
+      harness.controller.scanSecurity(harness.vaultId),
+      harness.controller.listEntries(listQuery(harness.vaultId)),
+    ]);
+    const repeated = await harness.controller.scanSecurity(harness.vaultId);
+    await harness.controller.listEntries(listQuery(harness.vaultId));
+
+    expect(harness.scanAsync).toHaveBeenCalledTimes(1);
+    expect(independentScan).not.toHaveBeenCalled();
+    expect(evaluatePassword).toHaveBeenCalledTimes(4);
+    // The same result as the independent scan of the active entries that it replaces.
+    const document = await harness.vaults.readVault(harness.vaultId);
+    const independent = await new SecurityCheckService().scanAsync(
+      document.entries.filter((entry) => entry.deletedAt === null),
+    );
+    expect({ ...report, generatedAt: independent.generatedAt }).toEqual(independent);
+    expect(report.counts).toEqual({ good: 0, info: 4, warning: 0, critical: 3 });
+    expect(Date.parse(report.generatedAt)).toBeGreaterThanOrEqual(startedAt);
+    expect(Date.parse(report.generatedAt)).toBeLessThanOrEqual(Date.now());
+    expect(repeated).toEqual(report);
+    expect(listed.map((entry) => [entry.title, entry.securityState])).toEqual([
+      ['apfel', 'critical'],
+      ['Ärger', 'critical'],
+      ['Eigen', 'info'],
+      ['Zebra', 'critical'],
+    ]);
+  });
+
+  it('bricht mit der gleichzeitigen Liste am nächsten Eintrag ab, wenn der Tresor gesperrt wird', async () => {
+    const harness = await createHarness(
+      Array.from({ length: 25 }, (_, index) =>
+        credential(`Bestand ${index}`, `Synthetik-Geheimnis-${index}!kW#91`),
+      ),
+    );
+    const real = harness.scanAsync.getMockImplementation();
+    if (real === undefined) throw new Error('Der Scanner ist nicht instrumentiert.');
+    // The scanner yields after ten entries; the lock lands in exactly that gap.
+    harness.scanAsync.mockImplementationOnce((entries, options) =>
+      real(entries, { ...options, yieldControl: () => harness.controller.lock() }),
+    );
+
+    await Promise.all([
+      expect(harness.controller.scanSecurity(harness.vaultId)).rejects.toMatchObject({
+        code: 'LOCKED',
+      }),
+      expect(harness.controller.listEntries(listQuery(harness.vaultId))).rejects.toMatchObject({
+        code: 'LOCKED',
+      }),
+    ]);
+
+    expect(harness.scanAsync).toHaveBeenCalledTimes(1);
+    expect(evaluatePassword).toHaveBeenCalledTimes(10);
+    expect(privateSecurityReports(harness.entryViews).size).toBe(0);
+  });
+
+  it('prüft den aktuellen Tresor erneut, wenn der Bericht währenddessen verworfen wird', async () => {
+    const harness = await createHarness([credential('Bestand', SHARED_PASSWORD)]);
+    const gate = holdNextScan(harness);
+
+    const pending = harness.controller.scanSecurity(harness.vaultId);
+    await gate.started;
+    await harness.vaults.createEntry(harness.vaultId, credential('Währenddessen', SHARED_PASSWORD));
+    harness.entryViews.clearCaches();
+    gate.release();
+
+    const report = await pending;
+    expect(report.findings.filter((finding) => finding.kind === 'reused')).toHaveLength(2);
+    expect(harness.scanAsync).toHaveBeenCalledTimes(2);
+    await harness.controller.listEntries(listQuery(harness.vaultId));
+    expect(harness.scanAsync).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -460,6 +563,11 @@ function listQuery(vaultId: string): EntryListQuery {
     folderId: null,
     security: [],
   };
+}
+
+/** The scanner the controller uses for scans that are not bound to one vault's list. */
+function controllerScanner(controller: VaultaController): SecurityCheckService {
+  return Reflect.get(controller, 'security') as SecurityCheckService;
 }
 
 function privateSecurityReports(entryViews: EntryViewService): Map<string, unknown> {

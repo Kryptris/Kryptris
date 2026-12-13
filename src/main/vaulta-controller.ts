@@ -1632,8 +1632,8 @@ export class VaultaController {
 
   public async scanSecurity(vaultId?: string): Promise<SecurityReport> {
     const epoch = this.requireUnlocked();
-    const documents =
-      vaultId === undefined ? await this.readAllVaults() : [await this.vaults.readVault(vaultId)];
+    if (vaultId !== undefined) return this.securityReportForVault(vaultId, epoch);
+    const documents = await this.readAllVaults();
     this.assertAuthenticated(epoch);
     const report = await this.security.scanAsync(
       documents.flatMap((document) => document.entries).filter((entry) => entry.deletedAt === null),
@@ -4052,6 +4052,30 @@ export class VaultaController {
         // A vault-wide change (merge, batch, trash sweep) invalidated the report
         // mid-scan. The save itself is durable and must not be reported as
         // failed, so the state is recomputed from the vault as it is now.
+        if (!(error instanceof VaultaError) || error.code !== 'CANCELLED') throw error;
+      }
+    }
+  }
+
+  /**
+   * One vault's report comes from the scan the entry list runs for the same
+   * revision, so the two requests the workspace sends after unlock cost one scan.
+   */
+  private async securityReportForVault(vaultId: string, epoch: number): Promise<SecurityReport> {
+    for (;;) {
+      this.assertAuthenticated(epoch);
+      const document = await this.vaults.readVault(vaultId);
+      this.assertAuthenticated(epoch);
+      try {
+        const report = await this.entryViews.securityReportAsync(document.entries, {
+          assertAuthorized: () => this.assertAuthenticated(epoch),
+        });
+        this.assertAuthenticated(epoch);
+        return report;
+      } catch (error) {
+        // A vault-wide change (merge, batch, trash sweep) invalidated the shared
+        // report mid-scan. The check itself did not fail, so it is repeated on
+        // the vault as it is now.
         if (!(error instanceof VaultaError) || error.code !== 'CANCELLED') throw error;
       }
     }

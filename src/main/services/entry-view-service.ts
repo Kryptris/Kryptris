@@ -5,6 +5,7 @@ import type {
   EntryListQuery,
   EntrySummary,
   SecurityFinding,
+  SecurityReport,
   SecuritySeverity,
   SmartViewKind,
   VaultEntry,
@@ -346,8 +347,8 @@ function toEntrySummary(entry: VaultEntry, securityState: SecuritySeverity): Ent
 }
 
 export class EntryViewService {
-  private readonly securityReports = new Map<string, SecurityFinding[]>();
-  private readonly pendingSecurityReports = new Map<string, Promise<SecurityFinding[]>>();
+  private readonly securityReports = new Map<string, SecurityReport>();
+  private readonly pendingSecurityReports = new Map<string, Promise<SecurityReport>>();
   private securityReportGeneration = 0;
 
   public constructor(
@@ -505,42 +506,62 @@ export class EntryViewService {
     );
   }
 
-  private securityReportFor(entries: readonly VaultEntry[]): { findings: SecurityFinding[] } {
+  /**
+   * Returns the security report for a vault's active entries from the cached,
+   * coalesced scan behind listAsync and summaryAsync, so a scan requested next
+   * to a list of the same revision costs one computation instead of two.
+   * A cached report is returned unchanged: generatedAt is the moment it was
+   * computed, and its time-dependent findings (rotation, expiry reminder, age)
+   * are as of that moment, exactly the state the list shows. The report is
+   * shared with the cache and must not be modified by the caller.
+   */
+  public async securityReportAsync(
+    entries: readonly VaultEntry[],
+    options: EntryViewListAsyncOptions = {},
+  ): Promise<SecurityReport> {
+    const execution = resolveAsyncOptions(options);
+    execution.assertAuthorized();
+    const report = await this.securityReportForAsync(entries, execution);
+    execution.assertAuthorized();
+    return report;
+  }
+
+  private securityReportFor(entries: readonly VaultEntry[]): SecurityReport {
     const { activeEntries, revision } = securityReportInput(entries);
     const cached = this.securityReports.get(revision);
-    if (cached !== undefined) return { findings: cached };
+    if (cached !== undefined) return cached;
 
-    const findings = this.security.scan(activeEntries).findings;
+    const report = this.security.scan(activeEntries, { now: this.now() });
     this.securityReports.clear();
-    this.securityReports.set(revision, findings);
-    return { findings };
+    this.securityReports.set(revision, report);
+    return report;
   }
 
   private async securityReportForAsync(
     entries: readonly VaultEntry[],
     options: ResolvedEntryViewListAsyncOptions,
-  ): Promise<{ findings: SecurityFinding[] }> {
+  ): Promise<SecurityReport> {
     const { activeEntries, revision } = securityReportInput(entries);
     options.assertAuthorized();
     const cached = this.securityReports.get(revision);
     if (cached !== undefined) {
       options.assertAuthorized();
-      return { findings: cached };
+      return cached;
     }
 
     const pending =
       this.pendingSecurityReports.get(revision) ??
       this.startSecurityReportScan(activeEntries, revision, options);
-    const findings = await pending;
+    const report = await pending;
     options.assertAuthorized();
-    return { findings };
+    return report;
   }
 
   private startSecurityReportScan(
     activeEntries: readonly VaultEntry[],
     revision: string,
     options: ResolvedEntryViewListAsyncOptions,
-  ): Promise<SecurityFinding[]> {
+  ): Promise<SecurityReport> {
     const generation = this.securityReportGeneration;
     const pending = this.scanAndCacheSecurityReport(
       activeEntries,
@@ -561,8 +582,9 @@ export class EntryViewService {
     revision: string,
     generation: number,
     options: ResolvedEntryViewListAsyncOptions,
-  ): Promise<SecurityFinding[]> {
+  ): Promise<SecurityReport> {
     const report = await this.security.scanAsync(activeEntries, {
+      now: this.now(),
       assertAuthorized: options.assertAuthorized,
       batchSize: options.batchSize,
       yieldControl: options.yieldControl,
@@ -574,9 +596,9 @@ export class EntryViewService {
       throw new VaultaError('CANCELLED', 'Die Eintragsliste wurde zwischenzeitlich invalidiert.');
     }
     this.securityReports.clear();
-    this.securityReports.set(revision, report.findings);
+    this.securityReports.set(revision, report);
     options.assertAuthorized();
-    return report.findings;
+    return report;
   }
 
   public detail(entry: VaultEntry): EntryDetail {

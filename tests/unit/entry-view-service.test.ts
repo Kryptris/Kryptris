@@ -6,6 +6,7 @@ import {
   SecurityCheckService,
   type SecurityScanOptions,
 } from '../../src/main/services/security-check-service';
+import { EntryLifecycleService } from '../../src/main/services/entry-lifecycle-service';
 import { EntryViewService } from '../../src/main/services/entry-view-service';
 import { credentialEntry } from './service-fixtures';
 
@@ -358,6 +359,126 @@ describe('EntryViewService', () => {
 
     expect(summary).toEqual(listed.find(({ id }) => id === 'shared-entry'));
     expect(scanAsync).toHaveBeenCalledTimes(1);
+    expect(privatePendingSecurityReports(service).size).toBe(0);
+  });
+
+  it('liefert den Sicherheitsbericht aus demselben Scan wie eine parallele Liste', async () => {
+    const now = new Date('2026-07-21T12:00:00.000Z');
+    const security = new SecurityCheckService();
+    const scanAsync = vi.spyOn(security, 'scanAsync');
+    const service = new EntryViewService(security, () => now);
+    const vault = [
+      credentialEntry({ id: 'first', title: 'Zebra', password: 'Geteilt-Synthetisch-7!xQ#42' }),
+      credentialEntry({ id: 'second', title: 'Ärger', password: 'Geteilt-Synthetisch-7!xQ#42' }),
+      credentialEntry({ id: 'weak', title: 'apfel', password: 'passwort' }),
+      credentialEntry({
+        id: 'trashed',
+        password: 'passwort',
+        deletedAt: '2026-07-20T12:00:00.000Z',
+      }),
+    ];
+
+    const [report, listed] = await Promise.all([
+      service.securityReportAsync(vault),
+      service.listAsync(vault, query('all')),
+    ]);
+    const again = await service.securityReportAsync(vault);
+
+    expect(scanAsync).toHaveBeenCalledTimes(1);
+    expect(privatePendingSecurityReports(service).size).toBe(0);
+    // The same result as the independent scan of the active entries that it replaces.
+    expect(report).toEqual(
+      await new SecurityCheckService().scanAsync(
+        vault.filter((entry) => entry.deletedAt === null),
+        { now },
+      ),
+    );
+    expect(report.findings.map(({ id }) => id)).toEqual(
+      expect.arrayContaining(['first:reused', 'second:reused', 'weak:weak', 'first:old']),
+    );
+    expect(report.findings.some(({ entryId }) => entryId === 'trashed')).toBe(false);
+    expect(again).toBe(report);
+    expect(listed.find(({ id }) => id === 'first')?.securityState).toBe('critical');
+  });
+
+  it('gibt den gecachten Sicherheitsbericht mit seinem Berechnungszeitpunkt zurück, bis sich die Revision ändert', async () => {
+    let now = new Date('2026-07-21T12:00:00.000Z');
+    const security = new SecurityCheckService();
+    const scanAsync = vi.spyOn(security, 'scanAsync');
+    const service = new EntryViewService(security, () => now);
+    const entry = {
+      ...credentialEntry({ id: 'rotating' }),
+      lifecycle: {
+        rotationIntervalDays: 90,
+        nextRotationDate: '2026-07-22',
+        rotationExcluded: false,
+        twoFactorStatus: 'active' as const,
+        expiryReminderDate: null,
+      },
+    };
+
+    const computed = await service.securityReportAsync([entry]);
+    now = new Date('2026-07-23T12:00:00.000Z');
+    const cached = await service.securityReportAsync([entry]);
+    const recomputed = await service.securityReportAsync([
+      { ...entry, updatedAt: '2026-07-23T12:00:00.000Z' },
+    ]);
+
+    // Like the list, the report of an unchanged revision is as of its computation.
+    expect(cached).toBe(computed);
+    expect(cached.generatedAt).toBe('2026-07-21T12:00:00.000Z');
+    expect(cached.findings.map(({ kind }) => kind)).not.toContain('rotation-due');
+    expect(recomputed.generatedAt).toBe('2026-07-23T12:00:00.000Z');
+    expect(recomputed.findings.map(({ kind }) => kind)).toContain('rotation-due');
+    expect(scanAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it('bricht den Sicherheitsbericht am nächsten Eintrag ab, wenn die Authentisierung endet', async () => {
+    const lifecycle = new EntryLifecycleService();
+    const inspected = vi.spyOn(lifecycle, 'status');
+    const service = new EntryViewService(new SecurityCheckService(lifecycle));
+    const entries = Array.from({ length: 25 }, (_value, index) =>
+      credentialEntry({ id: `entry-${index}`, title: `Titel ${index}` }),
+    );
+    let authorized = true;
+    const assertAuthorized = (): void => {
+      if (!authorized) throw new VaultaError('LOCKED', 'Der Tresor wurde gesperrt.');
+    };
+    const yieldControl = vi.fn(() => {
+      authorized = false;
+      return Promise.resolve();
+    });
+
+    await expect(
+      service.securityReportAsync(entries, { assertAuthorized, batchSize: 10, yieldControl }),
+    ).rejects.toMatchObject({ code: 'LOCKED' });
+
+    expect(yieldControl).toHaveBeenCalledTimes(1);
+    expect(inspected).toHaveBeenCalledTimes(10);
+    expect(privateSecurityReports(service).size).toBe(0);
+    expect(privatePendingSecurityReports(service).size).toBe(0);
+  });
+
+  it('verwirft den Sicherheitsbericht, wenn die Caches während des Scans geleert werden', async () => {
+    const security = new SecurityCheckService();
+    const scanAsync = vi.spyOn(security, 'scanAsync');
+    const service = new EntryViewService(security);
+    const entries = Array.from({ length: 11 }, (_value, index) =>
+      credentialEntry({ id: `entry-${index}`, title: `Titel ${index}` }),
+    );
+    // The invalidation lands while the scan is parked at its first yield.
+    const yieldControl = vi.fn(async () => {
+      await Promise.resolve();
+      service.clearCaches();
+    });
+
+    const report = service.securityReportAsync(entries, { batchSize: 10, yieldControl });
+    const list = service.listAsync(entries, query('all'));
+
+    await expect(report).rejects.toMatchObject({ code: 'CANCELLED' });
+    await expect(list).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(scanAsync).toHaveBeenCalledTimes(1);
+    expect(privateSecurityReports(service).size).toBe(0);
     expect(privatePendingSecurityReports(service).size).toBe(0);
   });
 });

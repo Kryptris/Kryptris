@@ -122,7 +122,7 @@ describe('Performance-Benchmark-Fixture', () => {
       dataset: 'realistic-synthetic-v1',
       scope: {
         entryList:
-          'EntryViewService.listAsync with an authorization callback: cold, cold next to SecurityCheckService.scanAsync, warm, and after one favourite toggle',
+          'EntryViewService.listAsync with an authorization callback: cold, cold next to EntryViewService.securityReportAsync, warm, and after one favourite toggle',
         eventLoop: 'longest gap between two event-loop turns while the measured calls run',
       },
       datasets: [],

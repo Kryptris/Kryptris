@@ -172,7 +172,7 @@ export interface PerformanceBenchmarkReport {
   readonly realistic: {
     readonly dataset: 'realistic-synthetic-v1';
     readonly scope: {
-      readonly entryList: 'EntryViewService.listAsync with an authorization callback: cold, cold next to SecurityCheckService.scanAsync, warm, and after one favourite toggle';
+      readonly entryList: 'EntryViewService.listAsync with an authorization callback: cold, cold next to EntryViewService.securityReportAsync, warm, and after one favourite toggle';
       readonly eventLoop: 'longest gap between two event-loop turns while the measured calls run';
     };
     readonly datasets: RealisticBenchmarkDatasetResult[];
@@ -281,7 +281,7 @@ export async function runPerformanceBenchmark(
       dataset: 'realistic-synthetic-v1',
       scope: {
         entryList:
-          'EntryViewService.listAsync with an authorization callback: cold, cold next to SecurityCheckService.scanAsync, warm, and after one favourite toggle',
+          'EntryViewService.listAsync with an authorization callback: cold, cold next to EntryViewService.securityReportAsync, warm, and after one favourite toggle',
         eventLoop: 'longest gap between two event-loop turns while the measured calls run',
       },
       datasets: realisticDatasets,
@@ -291,9 +291,9 @@ export async function runPerformanceBenchmark(
 
 /**
  * Measures the list requests of one unlocked session the way VaultaController serves them: a
- * long-lived EntryViewService that is called with an authorization callback, and a separate
- * SecurityCheckService for the scan the renderer requests next to its first list. Exported so
- * that tests can run the measurement on a few cheap entries.
+ * long-lived EntryViewService that is called with an authorization callback, and that also
+ * serves the security report the renderer requests next to its first list. Exported so that
+ * tests can run the measurement on a few cheap entries.
  */
 export async function benchmarkRealisticWorkload(
   entries: readonly VaultEntry[],
@@ -327,11 +327,8 @@ export async function benchmarkRealisticWorkload(
   const concurrent = await measureWithEventLoopProbe(async () => {
     const startedAt = performance.now();
     // Same order as the renderer's effects; the scan mirrors VaultaController.scanSecurity.
-    const scan = new SecurityCheckService()
-      .scanAsync(
-        entries.filter((entry) => entry.deletedAt === null),
-        { now },
-      )
+    const scan = unlockedViews
+      .securityReportAsync(entries, { assertAuthorized })
       .then((report) => ({ findingCount: report.findings.length, ms: elapsedMs(startedAt) }));
     const list = unlockedViews
       .listAsync(entries, query, { assertAuthorized })

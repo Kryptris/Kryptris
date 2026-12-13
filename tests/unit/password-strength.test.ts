@@ -149,25 +149,50 @@ describe('Passwortstärke-Memo', () => {
   });
 
   it('verwirft beim Leeren alle Bewertungen', () => {
+    const memo = memoMap();
     evaluatePassword('Sommer2019!', ['Bank']);
     evaluatePassword('Winter2020?');
+    expect(memo.size).toBe(3);
 
     clearPasswordStrengthMemo();
+    // Not merely unreachable under a new key: nothing derived from a secret stays in memory.
+    expect(memo.size).toBe(0);
     evaluatePassword('Sommer2019!', ['Bank']);
     evaluatePassword('Winter2020?');
 
-    expect(check).toHaveBeenCalledTimes(4);
+    expect(check).toHaveBeenCalledTimes(5);
+    expect(memo.size).toBe(2);
   });
 
-  it('wechselt beim Leeren den Schlüssel und legt kein Passwort als Schlüssel ab', () => {
+  it('legt nur HMAC-Werte und Bewertungen ab, kein Passwort und keine Zusatzangabe', () => {
+    const memo = memoMap();
+    evaluatePassword('Sommer2019!', ['Bank', 'anna@example.invalid']);
+
+    expect(memo.size).toBe(2);
+    for (const [key, value] of memo) {
+      // A base64 SHA-256 tag and nothing else.
+      expect(key).toMatch(/^[A-Za-z0-9+/]{43}=$/);
+      expect(Object.keys(value as object).sort()).toEqual(['crackTime', 'label', 'score']);
+    }
+    const stored = JSON.stringify([...memo]);
+    for (const secret of ['Sommer2019!', 'Sommer', 'Bank', 'anna@example.invalid']) {
+      expect(stored).not.toContain(secret);
+    }
+  });
+
+  it('überschreibt beim Leeren den alten Schlüssel und verwendet einen neuen', () => {
     evaluatePassword('Sommer2019!');
-    const before = Buffer.from(vi.mocked(createHmac).mock.calls[0]?.[1] as Buffer);
+    // The buffer the memo itself holds, not a copy: clearing must zero exactly this one.
+    const oldKey = vi.mocked(createHmac).mock.calls[0]?.[1] as Buffer;
+    const before = Buffer.from(oldKey);
 
     clearPasswordStrengthMemo();
     evaluatePassword('Sommer2019!');
     const after = Buffer.from(vi.mocked(createHmac).mock.calls[1]?.[1] as Buffer);
 
     expect(before).toHaveLength(32);
+    expect(before.equals(Buffer.alloc(32))).toBe(false);
+    expect(oldKey.equals(Buffer.alloc(32))).toBe(true);
     expect(after).toHaveLength(32);
     expect(after.equals(before)).toBe(false);
     expect(after.equals(Buffer.alloc(32))).toBe(false);
@@ -221,3 +246,26 @@ describe('Passwortstärke-Memo', () => {
     expect(check).toHaveBeenCalledTimes(2);
   });
 });
+
+/**
+ * The memo's own Map, found through the rating a probe call stores in it. The module does not
+ * export it; the tests still have to see that it is emptied and what it holds.
+ */
+function memoMap(): Map<string, unknown> {
+  const set = vi.spyOn(Map.prototype, 'set');
+  try {
+    evaluatePassword('Memo-Sonde-7!');
+    const index = set.mock.calls.findIndex(
+      ([key, value]) =>
+        typeof key === 'string' &&
+        typeof value === 'object' &&
+        value !== null &&
+        'crackTime' in value,
+    );
+    const memo: unknown = set.mock.contexts[index];
+    if (!(memo instanceof Map)) throw new Error('Das Memo wurde nicht gefunden.');
+    return memo as Map<string, unknown>;
+  } finally {
+    set.mockRestore();
+  }
+}

@@ -570,30 +570,56 @@ describe('Vaulta Renderer', () => {
   });
 
   it('meldet eine Sperre während des Ladens nicht als Fehler, andere Fehler weiterhin', async () => {
-    const rejection = (code: string) =>
-      Object.assign(new Error('Vaulta wurde während des Vorgangs gesperrt.'), { code });
-    const lockedApi = createApi(unlockedState);
-    vi.mocked(lockedApi.entries.list).mockRejectedValue(rejection('LOCKED'));
-    vi.mocked(lockedApi.security.scan).mockRejectedValue(rejection('LOCKED'));
-    window.vaulta = lockedApi;
+    // As it arrives in the renderer: the context bridge keeps the message, not the error code.
+    const rejection = () => new Error('Vaulta wurde während des Vorgangs gesperrt.');
+    const pendingApi = (lockBeforeRejection: boolean) => {
+      const api = createApi(unlockedState);
+      const lockListeners: Array<() => void> = [];
+      vi.mocked(api.events.onLocked).mockImplementation((listener) => {
+        lockListeners.push(listener);
+        return vi.fn();
+      });
+      const rejections: Array<(error: Error) => void> = [];
+      const pending = () =>
+        new Promise<never>((_resolve, reject) => {
+          rejections.push(reject);
+        });
+      vi.mocked(api.entries.list).mockImplementation(pending);
+      vi.mocked(api.security.scan).mockImplementation(pending);
+      return {
+        api,
+        // The main process sends the lock event first and then rejects what the lock interrupted.
+        settle: () => {
+          if (lockBeforeRejection) for (const listener of lockListeners) listener();
+          for (const reject of rejections) reject(rejection());
+        },
+      };
+    };
 
-    const locked = render(<App />);
-    await waitFor(() => expect(lockedApi.entries.list).toHaveBeenCalled());
-    await waitFor(() => expect(lockedApi.security.scan).toHaveBeenCalled());
+    const locked = pendingApi(true);
+    window.vaulta = locked.api;
+    const lockedView = render(<App />);
+    await waitFor(() => expect(locked.api.entries.list).toHaveBeenCalled());
+    await waitFor(() => expect(locked.api.security.scan).toHaveBeenCalled());
     await act(async () => {
+      locked.settle();
       await Promise.resolve();
     });
 
+    expect(await screen.findByLabelText('Master-Passwort')).toBeInTheDocument();
     expect(screen.queryByText('Einträge konnten nicht geladen werden')).not.toBeInTheDocument();
     expect(screen.queryByText('Sicherheitscheck fehlgeschlagen')).not.toBeInTheDocument();
-    locked.unmount();
+    lockedView.unmount();
 
-    const failingApi = createApi(unlockedState);
-    vi.mocked(failingApi.entries.list).mockRejectedValue(rejection('INTERNAL'));
-    vi.mocked(failingApi.security.scan).mockRejectedValue(rejection('INTERNAL'));
-    window.vaulta = failingApi;
-
+    const failing = pendingApi(false);
+    window.vaulta = failing.api;
     render(<App />);
+    await waitFor(() => expect(failing.api.entries.list).toHaveBeenCalled());
+    await waitFor(() => expect(failing.api.security.scan).toHaveBeenCalled());
+    await act(async () => {
+      failing.settle();
+      await Promise.resolve();
+    });
 
     expect(await screen.findByText('Einträge konnten nicht geladen werden')).toBeInTheDocument();
     expect(await screen.findByText('Sicherheitscheck fehlgeschlagen')).toBeInTheDocument();

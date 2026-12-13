@@ -31,7 +31,7 @@ import type {
   TagSummary,
 } from '../../shared/models';
 import type { EntryFilters, Notify, WorkspaceSection } from '../types';
-import { createEntryFromTemplate, getErrorMessage, isLockedError, toEntryInput } from '../utils';
+import { createEntryFromTemplate, getErrorMessage, toEntryInput } from '../utils';
 import { AuditView, BackupView } from './BackupAuditViews';
 import { DataQualityViews } from './DataQualityViews';
 import { EntryDetailPanel } from './EntryDetailPanel';
@@ -124,6 +124,11 @@ export function VaultWorkspace({ state, onStateChange, notify }: VaultWorkspaceP
   const securityRequests = useRef(new Set<string>());
   const localReportRequest = useRef(false);
   const entryListRequestGeneration = useRef(0);
+  // Set by the lock event itself. The main process sends it before it rejects the requests the
+  // lock interrupted, and React unmounts this workspace only after those rejections arrived.
+  // The error code cannot be used instead: custom error properties do not cross the context
+  // bridge.
+  const lockedRef = useRef(false);
   const detailRequestGeneration = useRef(0);
   const selectedEntryIdRef = useRef<string | null>(null);
   const selectedEntryIdsRef = useRef<string[]>([]);
@@ -174,6 +179,14 @@ export function VaultWorkspace({ state, onStateChange, notify }: VaultWorkspaceP
       entryListRequestGeneration.current += 1;
       detailRequestGeneration.current += 1;
     },
+    [],
+  );
+
+  useEffect(
+    () =>
+      window.vaulta.events.onLocked(() => {
+        lockedRef.current = true;
+      }),
     [],
   );
 
@@ -246,7 +259,7 @@ export function VaultWorkspace({ state, onStateChange, notify }: VaultWorkspaceP
         );
       } catch (error: unknown) {
         // Nothing failed when a lock ended the check; the lock screen needs no error toast.
-        if (!isLockedError(error)) {
+        if (!lockedRef.current) {
           notify('error', 'Sicherheitscheck fehlgeschlagen', getErrorMessage(error));
         }
       } finally {
@@ -412,7 +425,7 @@ export function VaultWorkspace({ state, onStateChange, notify }: VaultWorkspaceP
       }
     } catch (error: unknown) {
       // The rejection of a lock arrives before this workspace unmounts; it is not a failure.
-      if (!isCurrentRequest() || isLockedError(error)) return;
+      if (!isCurrentRequest() || lockedRef.current) return;
       notify('error', 'Einträge konnten nicht geladen werden', getErrorMessage(error));
       setEntries([]);
       setEntrySelection([], null);

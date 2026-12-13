@@ -14,6 +14,9 @@ export class AuthenticationSession {
   private challengeId: string | null = null;
   private epoch = 0;
 
+  /** `onLocked` runs on every transition to the locked state, also after a failed unlock. */
+  public constructor(private readonly onLocked: () => void = () => undefined) {}
+
   public begin(): number {
     if (this.state !== 'locked') {
       throw new VaultaError(
@@ -60,6 +63,7 @@ export class AuthenticationSession {
     this.epoch += 1;
     this.state = 'locked';
     this.challengeId = null;
+    this.onLocked();
   }
 
   public isAuthenticated(profileUnlocked: boolean): boolean {

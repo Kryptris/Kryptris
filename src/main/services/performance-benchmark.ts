@@ -9,6 +9,7 @@ import {
 } from '../../shared/models';
 import { DuplicateService } from './duplicate-service';
 import { EntryViewService } from './entry-view-service';
+import { clearPasswordStrengthMemo } from './password-strength';
 import { createRealisticBenchmarkEntries } from './performance-benchmark-realistic-fixture';
 import { SecurityCheckService } from './security-check-service';
 
@@ -301,6 +302,8 @@ export async function benchmarkRealisticWorkload(
   const assertAuthorized = (): void => undefined;
   const query = baseQuery();
 
+  // Every session below starts as the app does after unlocking: without remembered ratings.
+  clearPasswordStrengthMemo();
   const views = new EntryViewService(undefined, () => now);
   const coldList = await measureWithEventLoopProbe(() =>
     views.listAsync(entries, query, { assertAuthorized }),
@@ -319,6 +322,7 @@ export async function benchmarkRealisticWorkload(
   );
 
   // A second session, because the scan and the first list only overlap right after unlock.
+  clearPasswordStrengthMemo();
   const unlockedViews = new EntryViewService(undefined, () => now);
   const concurrent = await measureWithEventLoopProbe(async () => {
     const startedAt = performance.now();
@@ -381,6 +385,7 @@ async function benchmarkEntryList(
   entries: readonly VaultEntry[],
   now: Date,
 ): Promise<EntryListBenchmarkResult> {
+  clearPasswordStrengthMemo();
   const service = new EntryViewService(undefined, () => now);
   const fullQuery = baseQuery();
   const coldList = await measure(() => service.listAsync(entries, fullQuery));
@@ -408,6 +413,7 @@ async function benchmarkSecurityScan(
 ): Promise<SecurityScanBenchmarkResult> {
   let fullProgressEvents = 0;
   let fullYieldCount = 0;
+  clearPasswordStrengthMemo();
   const fullScan = await measure(() =>
     new SecurityCheckService().scanAsync(entries, {
       now,
@@ -442,6 +448,7 @@ async function benchmarkSecurityCancellation(
   now: Date,
 ): Promise<SecurityScanBenchmarkResult['cancellation']> {
   const controller = new AbortController();
+  clearPasswordStrengthMemo();
   const startedAt = performance.now();
   let firstYieldAt: number | null = null;
   let yieldCount = 0;

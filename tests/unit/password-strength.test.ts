@@ -1,6 +1,25 @@
-import { describe, expect, it } from 'vitest';
+import { ZxcvbnFactory } from '@zxcvbn-ts/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { evaluatePassword } from '../../src/main/services/password-strength';
+import type * as NodeCrypto from 'node:crypto';
+
+/** Exposes the HMAC key of the memo without changing any result. */
+vi.mock('node:crypto', async (importOriginal) => {
+  const original = await importOriginal<typeof NodeCrypto>();
+  return { ...original, createHmac: vi.fn(original.createHmac) };
+});
+
+import { createHmac } from 'node:crypto';
+
+import { PasswordGeneratorService } from '../../src/main/services/password-generator-service';
+import { createRealisticBenchmarkEntries } from '../../src/main/services/performance-benchmark-realistic-fixture';
+import {
+  clearPasswordStrengthMemo,
+  evaluatePassword,
+  evaluatePasswordUncached,
+  PASSWORD_STRENGTH_MEMO_LIMIT,
+} from '../../src/main/services/password-strength';
+import { SecurityCheckService } from '../../src/main/services/security-check-service';
 
 describe('evaluatePassword', () => {
   // These walks only rate as weak when the keyboard graphs reach zxcvbn in the shape it expects.
@@ -34,5 +53,171 @@ describe('evaluatePassword', () => {
       label: 'Sehr stark',
       crackTime: 'Jahrhunderte',
     });
+  });
+});
+
+describe('Passwortstärke-Memo', () => {
+  const check = vi.spyOn(ZxcvbnFactory.prototype, 'check');
+
+  beforeEach(() => {
+    clearPasswordStrengthMemo();
+    check.mockClear();
+    vi.mocked(createHmac).mockClear();
+  });
+
+  afterEach(() => {
+    check.mockReset();
+  });
+
+  it('bewertet dasselbe Passwort mit denselben Zusatzangaben nur einmal', () => {
+    const first = evaluatePassword('Sommer2019!', ['Bank', 'anna@example.invalid']);
+    const second = evaluatePassword('Sommer2019!', ['Bank', 'anna@example.invalid']);
+    // Blank inputs never reach the evaluator, so they are not part of the key either.
+    const third = evaluatePassword('Sommer2019!', ['Bank', '  ', 'anna@example.invalid', '']);
+
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(second).toEqual(first);
+    expect(third).toEqual(first);
+  });
+
+  it.each([
+    ['anderen Zusatzangaben', ['Sommer2019!', ['Bank']], ['Sommer2019!', ['Sommer']]],
+    ['fehlenden Zusatzangaben', ['Sommer2019!', ['Bank']], ['Sommer2019!', []]],
+    ['anderer Reihenfolge', ['geheim', ['a', 'b']], ['geheim', ['b', 'a']]],
+    ['verschobener Grenze zwischen Angaben', ['geheim', ['ab', 'c']], ['geheim', ['a', 'bc']]],
+    ['verschobener Grenze zum Passwort', ['geheim1', ['2']], ['geheim', ['12']]],
+    ['zusammengefügten Angaben', ['geheim', ['a', 'b']], ['geheim', ['ab']]],
+  ] as [string, [string, string[]], [string, string[]]][])(
+    'bewertet bei %s erneut',
+    (_name, left, right) => {
+      evaluatePassword(...left);
+      evaluatePassword(...right);
+
+      expect(check).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('liefert für die Zusatzangaben das Ergebnis der eigenen Bewertung', () => {
+    const plain = evaluatePassword('Mustermann1984');
+    const withName = evaluatePassword('Mustermann1984', ['Mustermann']);
+
+    expect(withName.score).toBeLessThan(plain.score);
+    expect(evaluatePassword('Mustermann1984')).toEqual(plain);
+    expect(evaluatePassword('Mustermann1984', ['Mustermann'])).toEqual(withName);
+  });
+
+  it('liefert mit und ohne Memo dasselbe Ergebnis', () => {
+    for (const [password, inputs] of [
+      ['kT9#mQ2$vL8@xR4&pW6z', []],
+      ['yxcvbnm,.-', ['Tastatur']],
+      ['Sommer2019!', ['Sommer', 'anna@example.invalid', 'https://bank.example.invalid']],
+      ['', []],
+    ] as [string, string[]][]) {
+      const expected = evaluatePasswordUncached(password, inputs);
+
+      expect(evaluatePassword(password, inputs)).toEqual(expected);
+      expect(evaluatePassword(password, inputs)).toEqual(expected);
+    }
+  });
+
+  it('lässt den Sicherheitsbericht unverändert', () => {
+    const entries = createRealisticBenchmarkEntries(100);
+    const options = { now: new Date('2030-01-01T12:00:00.000Z') };
+    const service = new SecurityCheckService();
+
+    const cold = service.scan(entries, options);
+    const evaluations = check.mock.calls.length;
+    const warm = service.scan(entries, options);
+
+    expect(evaluations).toBeGreaterThan(90);
+    expect(check).toHaveBeenCalledTimes(evaluations);
+    expect(warm).toEqual(cold);
+    clearPasswordStrengthMemo();
+    expect(service.scan(entries, options)).toEqual(cold);
+    expect(check).toHaveBeenCalledTimes(evaluations * 2);
+  });
+
+  it('gibt jedem Aufrufer ein eigenes Ergebnisobjekt', () => {
+    const first = evaluatePassword('Sommer2019!');
+    const expected = { ...first };
+    first.score = -1;
+    first.label = 'verändert';
+
+    expect(evaluatePassword('Sommer2019!')).toEqual(expected);
+    expect(evaluatePassword('Sommer2019!')).not.toBe(evaluatePassword('Sommer2019!'));
+    expect(check).toHaveBeenCalledTimes(1);
+  });
+
+  it('verwirft beim Leeren alle Bewertungen', () => {
+    evaluatePassword('Sommer2019!', ['Bank']);
+    evaluatePassword('Winter2020?');
+
+    clearPasswordStrengthMemo();
+    evaluatePassword('Sommer2019!', ['Bank']);
+    evaluatePassword('Winter2020?');
+
+    expect(check).toHaveBeenCalledTimes(4);
+  });
+
+  it('wechselt beim Leeren den Schlüssel und legt kein Passwort als Schlüssel ab', () => {
+    evaluatePassword('Sommer2019!');
+    const before = Buffer.from(vi.mocked(createHmac).mock.calls[0]?.[1] as Buffer);
+
+    clearPasswordStrengthMemo();
+    evaluatePassword('Sommer2019!');
+    const after = Buffer.from(vi.mocked(createHmac).mock.calls[1]?.[1] as Buffer);
+
+    expect(before).toHaveLength(32);
+    expect(after).toHaveLength(32);
+    expect(after.equals(before)).toBe(false);
+    expect(after.equals(Buffer.alloc(32))).toBe(false);
+  });
+
+  it('bleibt begrenzt und beginnt an der Obergrenze von vorn', () => {
+    check.mockReturnValue({
+      score: 4,
+      crackTimes: { offlineSlowHashingXPerSecond: { display: 'synthetisch' } },
+    } as ReturnType<ZxcvbnFactory['check']>);
+    for (let index = 0; index < PASSWORD_STRENGTH_MEMO_LIMIT; index += 1) {
+      evaluatePassword(`synthetisch-${index}`);
+    }
+    evaluatePassword('synthetisch-0');
+    expect(check).toHaveBeenCalledTimes(PASSWORD_STRENGTH_MEMO_LIMIT);
+
+    evaluatePassword('eins-zu-viel');
+    evaluatePassword('synthetisch-0');
+
+    expect(check).toHaveBeenCalledTimes(PASSWORD_STRENGTH_MEMO_LIMIT + 2);
+  });
+
+  it('nimmt Werte des Generators nicht auf', () => {
+    const generated = new PasswordGeneratorService().generate({
+      mode: 'password',
+      length: 24,
+      uppercase: true,
+      lowercase: true,
+      numbers: true,
+      symbols: true,
+      excludeSimilar: false,
+      excludedCharacters: '',
+      requiredCharacters: '',
+      minimumUppercase: 1,
+      minimumLowercase: 1,
+      minimumNumbers: 1,
+      minimumSymbols: 1,
+      wordCount: 6,
+      separator: '-',
+      capitalizeWords: false,
+      includeNumber: false,
+    });
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(createHmac).not.toHaveBeenCalled();
+
+    expect(evaluatePassword(generated.value)).toEqual({
+      score: generated.score,
+      label: generated.label,
+      crackTime: generated.crackTime,
+    });
+    expect(check).toHaveBeenCalledTimes(2);
   });
 });

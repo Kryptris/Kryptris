@@ -111,6 +111,7 @@ import { IntegrityCheckService } from './services/integrity-check-service';
 import { LocalJobCoordinator, type LocalJobProgress } from './services/local-job-coordinator';
 import { OfflineBreachService } from './services/offline-breach-service';
 import { PasswordGeneratorService } from './services/password-generator-service';
+import { clearPasswordStrengthMemo } from './services/password-strength';
 import {
   createVaultDocumentEmbeddedMigrationAdapter,
   PersistentMigrationService,
@@ -725,7 +726,8 @@ export class VaultaController {
   private pendingSetupSession: { pendingId: string; epoch: number } | null = null;
   private automaticBackupRunning = false;
   private automaticBackupWarningSent = false;
-  private readonly authentication = new AuthenticationSession();
+  // Strength ratings are derived from secrets; no way into the locked state may keep them.
+  private readonly authentication = new AuthenticationSession(clearPasswordStrengthMemo);
   private readonly authenticationOperations = new SerialExecutor();
   private readonly factorOperations = new SerialExecutor();
   private readonly settingsOperations = new SerialExecutor();
@@ -1635,6 +1637,7 @@ export class VaultaController {
     this.assertAuthenticated(epoch);
     const report = await this.security.scanAsync(
       documents.flatMap((document) => document.entries).filter((entry) => entry.deletedAt === null),
+      { assertAuthorized: () => this.assertAuthenticated(epoch) },
     );
     this.assertAuthenticated(epoch);
     return report;
@@ -3593,7 +3596,9 @@ export class VaultaController {
     const epoch = this.requireUnlocked();
     const vaults = await this.readAllVaults();
     this.assertAuthenticated(epoch);
-    const report = await this.reports.generateAsync(vaults);
+    const report = await this.reports.generateAsync(vaults, {
+      assertAuthorized: () => this.assertAuthenticated(epoch),
+    });
     this.assertAuthenticated(epoch);
     return report;
   }

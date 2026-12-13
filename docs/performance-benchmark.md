@@ -107,12 +107,13 @@ Autorisierungs-Callback und `SecurityCheckService.scanAsync()`, beide mit der pr
 - **Kalte Liste:** die erste Liste einer Sitzung. Sie ist erst fertig, wenn jedes Passwort bewertet
   ist.
 - **Kalte Liste neben dem Sicherheitscheck:** Direkt nach dem Entsperren fordert der Renderer den
-  Sicherheitscheck und die erste Liste gleichzeitig an. Beide bewerten jedes Passwort selbst und
-  teilen sich die Event-Loop. Angegeben ist die Zeit, bis die Liste vorliegt.
+  Sicherheitscheck und die erste Liste gleichzeitig an. Beide gehen jeden Eintrag durch und teilen
+  sich die Event-Loop; bis zum [Bewertungs-Memo](#werte-mit-bewertungs-memo) bewerteten auch beide
+  jedes Passwort selbst. Angegeben ist die Zeit, bis die Liste vorliegt.
 - **Warme Liste:** dieselbe Liste erneut, solange der Sicherheitsreport noch im Speicher liegt.
 - **Liste nach einer Änderung:** die Liste, nachdem ein einziger Eintrag als Favorit markiert wurde.
   Das ändert kein Geheimnis, setzt aber `updatedAt`. Der Sicherheitsreport wird dadurch vollständig
-  verworfen, und jedes Passwort wird neu bewertet.
+  verworfen und neu berechnet; bis zum Bewertungs-Memo wurde dabei jedes Passwort neu bewertet.
 - **Längste Blockade der Event-Loop:** der längste Abstand zwischen zwei Durchläufen der Event-Loop,
   während die Messung läuft. So lange kann der Main-Prozess keine andere Anfrage beginnen, etwa einen
   IPC-Aufruf des Renderers.
@@ -210,6 +211,41 @@ Abgleich nicht auswerten konnte. Kein Eintrag des Datensatzes hat einen Befund v
 Auch der synthetische Datensatz oben läuft im selben Container schneller: Die kalte Liste mit 10.000
 Einträgen brauchte 0,54 s statt 11,4 s, bei unveränderten Befundzahlen. Die Tabelle vom August auf
 Windows wurde nicht neu gemessen. Die Rohdatensätze dieser Läufe liegen nicht im Repository.
+
+### Werte mit Bewertungs-Memo
+
+`evaluatePassword()` merkt sich die Bewertung je Kombination aus Passwort und Zusatzangaben für die
+Dauer der entsperrten Sitzung. Abgelegt wird sie unter einem HMAC mit einem zufälligen
+Sitzungsschlüssel, nie unter dem Passwort selbst. Beim Sperren werden alle Bewertungen und der
+Schlüssel verworfen; der Passwortgenerator nutzt das Memo nicht. Der Benchmark leert das Memo vor
+jeder kalten Messung, sodass „kalt“ weiterhin den Zustand direkt nach dem Entsperren beschreibt.
+
+Die folgenden Werte stammen aus **einem einzelnen Lauf** am 13. Dezember 2026 im selben Container;
+die Spalte „4.3.0“ wiederholt die Werte von oben. Kalte und warme Liste bewerten so viel
+beziehungsweise so wenig wie zuvor und sind deshalb nicht aufgeführt.
+
+| Einträge | Ablauf                                 |  4.3.0 | mit Memo |
+| -------: | -------------------------------------- | -----: | -------: |
+|      100 | Kalte Liste neben dem Sicherheitscheck |  54 ms |    33 ms |
+|      100 | Liste nach einer Änderung              |  25 ms |   4,3 ms |
+|      300 | Kalte Liste neben dem Sicherheitscheck | 163 ms |    93 ms |
+|      300 | Liste nach einer Änderung              |  96 ms |   9,1 ms |
+|    1.000 | Kalte Liste neben dem Sicherheitscheck | 594 ms |   458 ms |
+|    1.000 | Liste nach einer Änderung              | 302 ms |    47 ms |
+
+Nach einer Metadatenänderung wird kein Passwort mehr neu bewertet; übrig bleibt der Durchlauf über
+alle Einträge. Neben dem Sicherheitscheck wird jedes Passwort nur noch einmal bewertet statt zweimal.
+Drei weitere Läufe brauchten bei 1.000 Einträgen 318, 276 und 254 ms neben dem Sicherheitscheck, bei
+290, 275 und 244 ms für die kalte Liste allein, und 33, 40 und 35 ms nach einer Änderung. Der Wert
+von 458 ms in der Tabelle ist also ein Ausreißer nach oben. Die längste Blockade der Event-Loop
+bleibt in allen Abläufen, wie sie war (bei 1.000 Einträgen 19 bis 31 ms).
+
+Ein zusätzlicher Lauf mit `--realistic-5000` brauchte für 5.000 Einträge 1,3 s neben dem
+Sicherheitscheck (zuvor 2,1 s) und 214 ms nach einer Änderung (zuvor 1,1 s), bei 1,4 s für die kalte
+Liste. Die längste Blockade lag zwischen 119 und 154 ms.
+
+Befunde und Listeneinträge sind mit und ohne Memo identisch. Die Rohdatensätze dieser Läufe liegen
+nicht im Repository.
 
 ## Bewusste Abnahmegrenze
 

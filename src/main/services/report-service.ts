@@ -14,6 +14,7 @@ import { SecurityCheckService } from './security-check-service';
 export interface LocalReportOptions {
   oldestLimit?: number;
   now?: Date;
+  assertAuthorized?: () => void;
 }
 
 interface ReportState {
@@ -40,7 +41,12 @@ export class ReportService {
     options: LocalReportOptions = {},
   ): Promise<LocalReport> {
     const state = this.createState(vaults, options);
-    const security = await this.securityService.scanAsync(state.activeEntries, { now: state.now });
+    const security = await this.securityService.scanAsync(state.activeEntries, {
+      now: state.now,
+      ...(options.assertAuthorized === undefined
+        ? {}
+        : { assertAuthorized: options.assertAuthorized }),
+    });
     return this.createReport(state, security);
   }
 

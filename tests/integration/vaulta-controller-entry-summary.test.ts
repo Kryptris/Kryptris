@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
+import { ZxcvbnFactory } from '@zxcvbn-ts/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as PasswordStrengthModule from '../../src/main/services/password-strength';
@@ -26,7 +27,10 @@ import {
 } from '../../src/shared/models';
 import { KeyDerivationService } from '../../src/main/security/key-derivation';
 import type { EntryViewService } from '../../src/main/services/entry-view-service';
-import { evaluatePassword } from '../../src/main/services/password-strength';
+import {
+  clearPasswordStrengthMemo,
+  evaluatePassword,
+} from '../../src/main/services/password-strength';
 import { ProfileService } from '../../src/main/services/profile-service';
 import type { SecurityCheckService } from '../../src/main/services/security-check-service';
 import { VaultService } from '../../src/main/services/vault-service';
@@ -234,6 +238,84 @@ describe('VaultaController: Eintragsübersicht nach dem Speichern', () => {
     expect(harness.scanAsync).toHaveBeenCalledTimes(2);
     await harness.controller.listEntries(listQuery(harness.vaultId));
     expect(harness.scanAsync).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('VaultaController: Passwortstärke-Memo', () => {
+  // Counts the evaluations that actually reach zxcvbn, past the memo.
+  const evaluate = Reflect.get(ZxcvbnFactory.prototype, 'check');
+  const check = vi.spyOn(ZxcvbnFactory.prototype, 'check');
+
+  beforeEach(() => {
+    clearPasswordStrengthMemo();
+    check.mockClear();
+  });
+
+  afterEach(async () => {
+    check.mockReset();
+    for (const controller of controllers.splice(0)) controller.dispose();
+    await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  });
+
+  it('bewertet nach einer Metadatenänderung kein Passwort erneut', async () => {
+    const harness = await createHarness([
+      credential('Bestand A', SHARED_PASSWORD),
+      credential('Bestand B', 'Eigenes-Synthetik-Geheimnis-3!kW#91'),
+      credential('Bestand C', 'Weiteres-Synthetik-Geheimnis-5!pT#27'),
+    ]);
+    const before = await harness.controller.listEntries(listQuery(harness.vaultId));
+    const target = before.find((entry) => entry.title === 'Bestand A');
+    if (target === undefined) throw new Error('Der Bestandseintrag fehlt.');
+    expect(check).toHaveBeenCalledTimes(3);
+
+    await harness.controller.updateEntry({
+      vaultId: harness.vaultId,
+      entryId: target.id,
+      entry: { ...credential('Bestand A', SHARED_PASSWORD), favorite: true },
+    });
+    const listed = await harness.controller.listEntries(listQuery(harness.vaultId));
+
+    expect(harness.scanAsync).toHaveBeenCalledTimes(2);
+    expect(check).toHaveBeenCalledTimes(3);
+    expect(listed.map((entry) => entry.securityState)).toEqual(
+      before.map((entry) => entry.securityState),
+    );
+  });
+
+  it.each([
+    ['beim Sperren', (controller: VaultaController) => controller.lock()],
+    ['beim Beenden', (controller: VaultaController) => Promise.resolve(controller.dispose())],
+  ])('verwirft das Memo %s', async (_name, leave) => {
+    const harness = await createHarness([credential('Bestand', SHARED_PASSWORD)]);
+    await harness.controller.listEntries(listQuery(harness.vaultId));
+    evaluatePassword(SHARED_PASSWORD, ['Bestand']);
+    evaluatePassword(SHARED_PASSWORD, ['Bestand']);
+    expect(check).toHaveBeenCalledTimes(2);
+
+    await leave(harness.controller);
+
+    evaluatePassword(SHARED_PASSWORD, ['Bestand']);
+    expect(check).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    ['Sicherheitscheck', (controller: VaultaController) => controller.scanSecurity()],
+    ['Bericht', (controller: VaultaController) => controller.generateReport()],
+  ])('bewertet nach einer Sperre im laufenden %s nichts mehr', async (_name, start) => {
+    const harness = await createHarness(
+      Array.from({ length: 12 }, (_, index) =>
+        credential(`Bestand ${index}`, `Synthetik-Geheimnis-${index}!kW#91`),
+      ),
+    );
+    // The scanner yields after ten entries; the lock lands in exactly that gap.
+    check.mockImplementation(function (this: ZxcvbnFactory, ...args) {
+      if (check.mock.calls.length === 10) setImmediate(() => void harness.controller.lock());
+      return evaluate.apply(this, args);
+    });
+
+    await expect(start(harness.controller)).rejects.toMatchObject({ code: 'LOCKED' });
+
+    expect(check).toHaveBeenCalledTimes(10);
   });
 });
 

@@ -3,7 +3,7 @@ import { randomInt } from 'node:crypto';
 import { VaultaError } from '../../shared/errors';
 import type { GeneratedSecret, PasswordGeneratorOptions } from '../../shared/models';
 import { GERMAN_PASSPHRASE_WORDS } from './german-word-list';
-import { evaluatePassword } from './password-strength';
+import { evaluatePasswordUncached } from './password-strength';
 
 const UPPERCASE = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const LOWERCASE = 'abcdefghijklmnopqrstuvwxyz';
@@ -24,7 +24,8 @@ export class PasswordGeneratorService {
       options.mode === 'password'
         ? this.generatePassword(options)
         : this.generatePassphrase(options);
-    const strength = evaluatePassword(value);
+    // A freshly generated value never recurs, so it must not occupy the strength memo.
+    const strength = evaluatePasswordUncached(value);
 
     return { value, ...strength };
   }

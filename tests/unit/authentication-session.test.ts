@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { AuthenticationSession } from '../../src/main/services/authentication-session';
 
@@ -42,5 +42,26 @@ describe('AuthenticationSession', () => {
     expect(session.cancelChallenge('challenge-1')).toBe(true);
     expect(session.cancelChallenge('challenge-1')).toBe(false);
     expect(session.getState()).toBe('locked');
+  });
+
+  it('meldet jeden Übergang in den gesperrten Zustand', () => {
+    const onLocked = vi.fn();
+    const session = new AuthenticationSession(onLocked);
+
+    session.complete(true, session.begin());
+    expect(onLocked).not.toHaveBeenCalled();
+    session.reset();
+    expect(onLocked).toHaveBeenCalledTimes(1);
+
+    session.awaitChallenge('challenge-1', session.begin());
+    expect(session.cancelChallenge('challenge-1')).toBe(true);
+    expect(onLocked).toHaveBeenCalledTimes(2);
+
+    const epoch = session.begin();
+    expect(() => session.complete(false, epoch)).toThrowError(
+      expect.objectContaining({ code: 'LOCKED' }),
+    );
+    expect(session.getState()).toBe('locked');
+    expect(onLocked).toHaveBeenCalledTimes(3);
   });
 });

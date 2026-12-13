@@ -1,9 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
+
+import { ZxcvbnFactory } from '@zxcvbn-ts/core';
+import { describe, expect, it, vi } from 'vitest';
 
 import { VaultaError } from '../../src/shared/errors';
 import type { VaultEntry } from '../../src/shared/models';
 import { vaultEntryV2Schema } from '../../src/shared/schemas';
 import { DuplicateService } from '../../src/main/services/duplicate-service';
+import { clearPasswordStrengthMemo } from '../../src/main/services/password-strength';
 import {
   DEFAULT_REALISTIC_BENCHMARK_SIZES,
   PERFORMANCE_BENCHMARK_SIZES,
@@ -16,6 +20,7 @@ import {
   REALISTIC_BENCHMARK_MIX,
   createRealisticBenchmarkEntries,
 } from '../../src/main/services/performance-benchmark-realistic-fixture';
+import { SecurityCheckService } from '../../src/main/services/security-check-service';
 
 function passwordClassOf(entry: VaultEntry): string {
   return /\((?<passwordClass>[a-z0-9-]+)\)$/u.exec(entry.note)?.groups?.passwordClass ?? '';
@@ -91,7 +96,7 @@ describe('Performance-Benchmark-Fixture', () => {
   });
 
   it('kennzeichnet die gemessenen Main-Prozess-Pfade und ihre Cache- und Batch-Semantik', async () => {
-    const report = await runPerformanceBenchmark({ sizes: [1_000], realisticSizes: [] });
+    const report = await runPerformanceBenchmark({ sizes: [1_000], realisticSizes: [100] });
     const dataset = report.datasets[0]!;
 
     expect(report.scope).toEqual({
@@ -125,8 +130,18 @@ describe('Performance-Benchmark-Fixture', () => {
           'EntryViewService.listAsync with an authorization callback: cold, cold next to EntryViewService.securityReportAsync, warm, and after one favourite toggle',
         eventLoop: 'longest gap between two event-loop turns while the measured calls run',
       },
-      datasets: [],
+      datasets: [expect.objectContaining({ entryCount: 100 })],
     });
+    // Every flow ran over the whole realistic dataset of the requested size.
+    expect(report.realistic.datasets[0]).toMatchObject({
+      coldList: { resultCount: 100 },
+      coldListWithConcurrentSecurityScan: { resultCount: 100 },
+      warmList: { resultCount: 100 },
+      listAfterSingleMetadataEdit: { resultCount: 100, editedEntryCount: 1 },
+    });
+    expect(
+      report.realistic.datasets[0]?.coldListWithConcurrentSecurityScan.findingCount,
+    ).toBeGreaterThan(100);
   });
 });
 
@@ -137,6 +152,11 @@ describe('Realistische Performance-Benchmark-Fixture', () => {
     expect(createRealisticBenchmarkEntries(1_000)).toEqual(largest);
     expect(createRealisticBenchmarkEntries(100)).toEqual(largest.slice(0, 100));
     expect(createRealisticBenchmarkEntries(300)).toEqual(largest.slice(0, 300));
+    // The documented columns are only comparable while the fixture stays byte-identical. A
+    // deliberate change of the fixture needs a new dataset name and new baseline measurements.
+    expect(createHash('sha256').update(JSON.stringify(largest)).digest('hex')).toBe(
+      '571d31fd064ba72334bf1a521601a8085c6d871808350f429e4d59d096510422',
+    );
     expect(new Set(largest.map((entry) => entry.id))).toHaveLength(1_000);
     for (const entry of largest) {
       expect(vaultEntryV2Schema.safeParse(entry).success).toBe(true);
@@ -247,44 +267,90 @@ describe('Realistische Performance-Benchmark-Fixture', () => {
   });
 
   it('misst kalte, gleichzeitige, warme und nach einer Metadatenänderung erneute Listen', async () => {
-    // Only cheap password classes: the full fixture costs seconds per list on purpose.
+    // A few entries are enough: the test checks what is measured, not how long it takes.
     const entries = createRealisticBenchmarkEntries(300)
       .filter((entry) => ['leet-word', 'keyboard-walk'].includes(passwordClassOf(entry)))
       .slice(0, 12);
     expect(entries).toHaveLength(12);
-
-    const result = await benchmarkRealisticWorkload(entries, new Date('2030-01-01T12:00:00.000Z'));
-
-    expect(Object.keys(result).sort()).toEqual([
-      'coldList',
-      'coldListWithConcurrentSecurityScan',
-      'listAfterSingleMetadataEdit',
-      'warmList',
-    ]);
-    expect(result.coldList.resultCount).toBe(12);
-    expect(result.warmList.resultCount).toBe(12);
-    expect(result.listAfterSingleMetadataEdit).toMatchObject({
-      resultCount: 12,
-      editedEntryCount: 1,
+    const now = new Date('2030-01-01T12:00:00.000Z');
+    const scanAsync = vi.spyOn(SecurityCheckService.prototype, 'scanAsync');
+    const evaluate = Reflect.get(ZxcvbnFactory.prototype, 'check');
+    const blockedMs = 5;
+    const check = vi.spyOn(ZxcvbnFactory.prototype, 'check').mockImplementation(function (
+      this: ZxcvbnFactory,
+      ...args
+    ) {
+      // One rating per cold scan holds the event loop for a known time.
+      if (args[0] === passwordOf(entries[0]!)) {
+        const blockedUntil = performance.now() + blockedMs;
+        while (performance.now() < blockedUntil);
+      }
+      return evaluate.apply(this, args);
     });
-    expect(result.coldListWithConcurrentSecurityScan.resultCount).toBe(12);
-    expect(result.coldListWithConcurrentSecurityScan.findingCount).toBeGreaterThan(0);
-    for (const timing of [
-      result.coldList,
-      result.coldListWithConcurrentSecurityScan,
-      result.warmList,
-      result.listAfterSingleMetadataEdit,
-    ]) {
-      expect(timing.durationMs).toBeGreaterThan(0);
-      expect(timing.longestEventLoopStallMs).toBeGreaterThan(0);
-      // A stall is part of the measured call.
-      expect(timing.longestEventLoopStallMs).toBeLessThanOrEqual(timing.durationMs);
+    try {
+      // The ratings one cold scan needs. They stay in the memo, so a benchmark that did not
+      // start its sessions cold would need none.
+      clearPasswordStrengthMemo();
+      await new SecurityCheckService().scanAsync(entries, { now });
+      const ratingsPerColdScan = check.mock.calls.length;
+      expect(ratingsPerColdScan).toBeGreaterThanOrEqual(10);
+      check.mockClear();
+      scanAsync.mockClear();
+
+      const result = await benchmarkRealisticWorkload(entries, now);
+
+      // Two cold sessions rate everything once each; the warm list and the list after the edit
+      // rate nothing, and the security check next to the list shares the list's scan.
+      expect(check).toHaveBeenCalledTimes(2 * ratingsPerColdScan);
+      // Cold list, list after the edit, and one scan for list and check of the second session.
+      expect(scanAsync).toHaveBeenCalledTimes(3);
+      expect(scanAsync.mock.calls.map(([scanned]) => scanned.length)).toEqual([12, 12, 12]);
+      const [coldEntries, editedEntries] = scanAsync.mock.calls.map(([scanned]) => scanned);
+      const changed = editedEntries!.filter(
+        (entry, index) =>
+          entry.updatedAt !== coldEntries![index]!.updatedAt &&
+          entry.favorite !== coldEntries![index]!.favorite,
+      );
+      expect(changed).toHaveLength(1);
+      expect(result.coldList.longestEventLoopStallMs).toBeGreaterThanOrEqual(blockedMs);
+      expect(
+        result.coldListWithConcurrentSecurityScan.longestEventLoopStallMs,
+      ).toBeGreaterThanOrEqual(blockedMs);
+
+      expect(Object.keys(result).sort()).toEqual([
+        'coldList',
+        'coldListWithConcurrentSecurityScan',
+        'listAfterSingleMetadataEdit',
+        'warmList',
+      ]);
+      expect(result.coldList.resultCount).toBe(12);
+      expect(result.warmList.resultCount).toBe(12);
+      expect(result.listAfterSingleMetadataEdit).toMatchObject({
+        resultCount: 12,
+        editedEntryCount: 1,
+      });
+      expect(result.coldListWithConcurrentSecurityScan.resultCount).toBe(12);
+      expect(result.coldListWithConcurrentSecurityScan.findingCount).toBeGreaterThan(0);
+      for (const timing of [
+        result.coldList,
+        result.coldListWithConcurrentSecurityScan,
+        result.warmList,
+        result.listAfterSingleMetadataEdit,
+      ]) {
+        expect(timing.durationMs).toBeGreaterThan(0);
+        expect(timing.longestEventLoopStallMs).toBeGreaterThan(0);
+        // A stall is part of the measured call.
+        expect(timing.longestEventLoopStallMs).toBeLessThanOrEqual(timing.durationMs);
+      }
+      expect(result.coldListWithConcurrentSecurityScan.durationMs).toBeGreaterThanOrEqual(
+        Math.max(
+          result.coldListWithConcurrentSecurityScan.listDurationMs,
+          result.coldListWithConcurrentSecurityScan.scanDurationMs,
+        ),
+      );
+    } finally {
+      check.mockRestore();
+      scanAsync.mockRestore();
     }
-    expect(result.coldListWithConcurrentSecurityScan.durationMs).toBeGreaterThanOrEqual(
-      Math.max(
-        result.coldListWithConcurrentSecurityScan.listDurationMs,
-        result.coldListWithConcurrentSecurityScan.scanDurationMs,
-      ),
-    );
   });
 });

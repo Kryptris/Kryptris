@@ -9,6 +9,7 @@ import {
 } from '../../shared/models';
 import { DuplicateService } from './duplicate-service';
 import { EntryViewService } from './entry-view-service';
+import { createRealisticBenchmarkEntries } from './performance-benchmark-realistic-fixture';
 import { SecurityCheckService } from './security-check-service';
 
 /** The only data set sizes tracked by the extension-roadmap performance gate. */
@@ -16,9 +17,24 @@ export const PERFORMANCE_BENCHMARK_SIZES = [1_000, 5_000, 10_000] as const;
 
 export type PerformanceBenchmarkSize = (typeof PERFORMANCE_BENCHMARK_SIZES)[number];
 
+/** Data set sizes of the realistic fixture, which costs far more per entry than the synthetic one. */
+export const REALISTIC_BENCHMARK_SIZES = [100, 300, 1_000, 5_000] as const;
+
+export type RealisticBenchmarkSize = (typeof REALISTIC_BENCHMARK_SIZES)[number];
+
+/** 5,000 realistic entries are opt-in: every list in that run re-analyses passwords for minutes. */
+export const DEFAULT_REALISTIC_BENCHMARK_SIZES = [
+  100, 300, 1_000,
+] as const satisfies readonly RealisticBenchmarkSize[];
+
 export interface PerformanceBenchmarkOptions {
   /** A subset of the fixed roadmap sizes. Defaults to every size in ascending order. */
   readonly sizes?: readonly number[];
+  /**
+   * A subset of the realistic sizes. Defaults to 100, 300 and 1,000 entries; an empty list skips
+   * the realistic fixture.
+   */
+  readonly realisticSizes?: readonly number[];
   /** Makes lifecycle and security checks deterministic. Defaults to a fixed UTC instant. */
   readonly now?: Date;
 }
@@ -100,6 +116,44 @@ export interface PerformanceBenchmarkDatasetResult {
   readonly duplicateScan: DuplicateScanBenchmarkResult;
 }
 
+export interface RealisticListBenchmarkTiming extends PerformanceBenchmarkTiming {
+  readonly resultCount: number;
+  /**
+   * The longest time during which the event loop could not start another task, for example an
+   * IPC request of the renderer, while the measured calls were running.
+   */
+  readonly longestEventLoopStallMs: number;
+}
+
+export interface RealisticWorkloadBenchmarkResult {
+  /** First list of a session: every password is analysed before the list resolves. */
+  readonly coldList: RealisticListBenchmarkTiming;
+  /**
+   * What the renderer requests right after unlock: the security scan and the first list at the
+   * same time. Both analyse every password on their own and share the event loop.
+   */
+  readonly coldListWithConcurrentSecurityScan: PerformanceBenchmarkTiming & {
+    readonly listDurationMs: number;
+    readonly scanDurationMs: number;
+    readonly resultCount: number;
+    readonly findingCount: number;
+    readonly longestEventLoopStallMs: number;
+  };
+  /** The same list again while EntryViewService still holds its security report. */
+  readonly warmList: RealisticListBenchmarkTiming;
+  /**
+   * The list after one favourite toggle, which changes no secret but bumps the entry's
+   * updatedAt exactly as VaultService.toggleFavorite does.
+   */
+  readonly listAfterSingleMetadataEdit: RealisticListBenchmarkTiming & {
+    readonly editedEntryCount: 1;
+  };
+}
+
+export interface RealisticBenchmarkDatasetResult extends RealisticWorkloadBenchmarkResult {
+  readonly entryCount: RealisticBenchmarkSize;
+}
+
 export interface PerformanceBenchmarkReport {
   readonly schemaVersion: 1;
   readonly generatedAt: string;
@@ -113,10 +167,20 @@ export interface PerformanceBenchmarkReport {
   };
   readonly environment: PerformanceBenchmarkEnvironment;
   readonly datasets: PerformanceBenchmarkDatasetResult[];
+  /** Realistic password lengths and structures, measured through the controller's list path. */
+  readonly realistic: {
+    readonly dataset: 'realistic-synthetic-v1';
+    readonly scope: {
+      readonly entryList: 'EntryViewService.listAsync with an authorization callback: cold, cold next to SecurityCheckService.scanAsync, warm, and after one favourite toggle';
+      readonly eventLoop: 'longest gap between two event-loop turns while the measured calls run';
+    };
+    readonly datasets: RealisticBenchmarkDatasetResult[];
+  };
 }
 
 const DEFAULT_NOW = new Date('2030-01-01T12:00:00.000Z');
 const FIXTURE_TIMESTAMP = '2029-12-01T12:00:00.000Z';
+const METADATA_EDIT_TIMESTAMP = '2029-12-31T12:00:00.000Z';
 const DUPLICATE_PAIR_INTERVAL = 200;
 
 /**
@@ -176,6 +240,7 @@ export async function runPerformanceBenchmark(
   options: PerformanceBenchmarkOptions = {},
 ): Promise<PerformanceBenchmarkReport> {
   const sizes = validateBenchmarkSizes(options.sizes);
+  const realisticSizes = validateRealisticSizes(options.realisticSizes);
   const now = validateNow(options.now);
   const datasets: PerformanceBenchmarkDatasetResult[] = [];
 
@@ -186,6 +251,14 @@ export async function runPerformanceBenchmark(
       entryList: await benchmarkEntryList(entries, now),
       securityScan: await benchmarkSecurityScan(entries, now),
       duplicateScan: await benchmarkDuplicateScan(entries),
+    });
+  }
+
+  const realisticDatasets: RealisticBenchmarkDatasetResult[] = [];
+  for (const entryCount of realisticSizes) {
+    realisticDatasets.push({
+      entryCount,
+      ...(await benchmarkRealisticWorkload(createRealisticBenchmarkEntries(entryCount), now)),
     });
   }
 
@@ -203,6 +276,90 @@ export async function runPerformanceBenchmark(
     },
     environment: benchmarkEnvironment(),
     datasets,
+    realistic: {
+      dataset: 'realistic-synthetic-v1',
+      scope: {
+        entryList:
+          'EntryViewService.listAsync with an authorization callback: cold, cold next to SecurityCheckService.scanAsync, warm, and after one favourite toggle',
+        eventLoop: 'longest gap between two event-loop turns while the measured calls run',
+      },
+      datasets: realisticDatasets,
+    },
+  };
+}
+
+/**
+ * Measures the list requests of one unlocked session the way VaultaController serves them: a
+ * long-lived EntryViewService that is called with an authorization callback, and a separate
+ * SecurityCheckService for the scan the renderer requests next to its first list. Exported so
+ * that tests can run the measurement on a few cheap entries.
+ */
+export async function benchmarkRealisticWorkload(
+  entries: readonly VaultEntry[],
+  now: Date,
+): Promise<RealisticWorkloadBenchmarkResult> {
+  const assertAuthorized = (): void => undefined;
+  const query = baseQuery();
+
+  const views = new EntryViewService(undefined, () => now);
+  const coldList = await measureWithEventLoopProbe(() =>
+    views.listAsync(entries, query, { assertAuthorized }),
+  );
+  const warmList = await measureWithEventLoopProbe(() =>
+    views.listAsync(entries, query, { assertAuthorized }),
+  );
+  const editedIndex = Math.floor(entries.length / 2);
+  const editedEntries = entries.map((entry, index) =>
+    index === editedIndex
+      ? { ...entry, favorite: !entry.favorite, updatedAt: METADATA_EDIT_TIMESTAMP }
+      : entry,
+  );
+  const listAfterEdit = await measureWithEventLoopProbe(() =>
+    views.listAsync(editedEntries, query, { assertAuthorized }),
+  );
+
+  // A second session, because the scan and the first list only overlap right after unlock.
+  const unlockedViews = new EntryViewService(undefined, () => now);
+  const concurrent = await measureWithEventLoopProbe(async () => {
+    const startedAt = performance.now();
+    // Same order as the renderer's effects; the scan mirrors VaultaController.scanSecurity.
+    const scan = new SecurityCheckService()
+      .scanAsync(
+        entries.filter((entry) => entry.deletedAt === null),
+        { now },
+      )
+      .then((report) => ({ findingCount: report.findings.length, ms: elapsedMs(startedAt) }));
+    const list = unlockedViews
+      .listAsync(entries, query, { assertAuthorized })
+      .then((summaries) => ({ resultCount: summaries.length, ms: elapsedMs(startedAt) }));
+    const [scanResult, listResult] = await Promise.all([scan, list]);
+    return { scan: scanResult, list: listResult };
+  });
+
+  return {
+    coldList: listTiming(coldList),
+    coldListWithConcurrentSecurityScan: {
+      durationMs: concurrent.durationMs,
+      listDurationMs: concurrent.result.list.ms,
+      scanDurationMs: concurrent.result.scan.ms,
+      resultCount: concurrent.result.list.resultCount,
+      findingCount: concurrent.result.scan.findingCount,
+      longestEventLoopStallMs: concurrent.longestEventLoopStallMs,
+    },
+    warmList: listTiming(warmList),
+    listAfterSingleMetadataEdit: { ...listTiming(listAfterEdit), editedEntryCount: 1 },
+  };
+}
+
+function listTiming(measurement: {
+  readonly durationMs: number;
+  readonly longestEventLoopStallMs: number;
+  readonly result: readonly unknown[];
+}): RealisticListBenchmarkTiming {
+  return {
+    durationMs: measurement.durationMs,
+    resultCount: measurement.result.length,
+    longestEventLoopStallMs: measurement.longestEventLoopStallMs,
   };
 }
 
@@ -404,6 +561,56 @@ async function measure<T>(
   return { durationMs: elapsedMs(startedAt), result };
 }
 
+async function measureWithEventLoopProbe<T>(operation: () => Promise<T>): Promise<
+  PerformanceBenchmarkTiming & {
+    readonly longestEventLoopStallMs: number;
+    readonly result: T;
+  }
+> {
+  const startedAt = performance.now();
+  const probe = startEventLoopStallProbe();
+  try {
+    const result = await operation();
+    const longestEventLoopStallMs = probe.stop();
+    return { durationMs: elapsedMs(startedAt), longestEventLoopStallMs, result };
+  } finally {
+    // A failed operation must not leave the probe spinning.
+    probe.stop();
+  }
+}
+
+/**
+ * Records the longest gap between two turns of the event loop. The probe runs once per turn,
+ * next to the setImmediate yields of the measured services, so a gap is the time during which
+ * the process could not have started any other task.
+ */
+function startEventLoopStallProbe(): { stop: () => number } {
+  let active = true;
+  let longestGapMs = 0;
+  let lastTurnAt = performance.now();
+  const recordTurn = (): void => {
+    const turnAt = performance.now();
+    longestGapMs = Math.max(longestGapMs, turnAt - lastTurnAt);
+    lastTurnAt = turnAt;
+  };
+  const tick = (): void => {
+    if (!active) return;
+    recordTurn();
+    setImmediate(tick);
+  };
+  setImmediate(tick);
+  return {
+    stop: () => {
+      if (active) {
+        // The stretch since the last turn belongs to the measurement as well.
+        recordTurn();
+        active = false;
+      }
+      return Number(longestGapMs.toFixed(3));
+    },
+  };
+}
+
 function elapsedMs(startedAt: number): number {
   return Number((performance.now() - startedAt).toFixed(3));
 }
@@ -428,6 +635,20 @@ function validateBenchmarkSizes(values: readonly number[] | undefined): Performa
   }
   for (const value of requested) validateEntryCount(value);
   const unique = [...new Set(requested)] as PerformanceBenchmarkSize[];
+  return unique.sort((left, right) => left - right);
+}
+
+function validateRealisticSizes(values: readonly number[] | undefined): RealisticBenchmarkSize[] {
+  const requested = values === undefined ? [...DEFAULT_REALISTIC_BENCHMARK_SIZES] : [...values];
+  for (const value of requested) {
+    if (!REALISTIC_BENCHMARK_SIZES.includes(value as RealisticBenchmarkSize)) {
+      throw new VaultaError(
+        'INVALID_INPUT',
+        'Die Größe des realistischen Benchmark-Datensatzes ist nicht zugelassen.',
+      );
+    }
+  }
+  const unique = [...new Set(requested)] as RealisticBenchmarkSize[];
   return unique.sort((left, right) => left - right);
 }
 

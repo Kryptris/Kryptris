@@ -14,32 +14,43 @@ const compiledBenchmarkPath = path.resolve(
 
 function usage() {
   return [
-    'Verwendung: corepack pnpm benchmark:performance [-- --output <datei>]',
+    'Verwendung: corepack pnpm benchmark:performance [-- [--output <datei>] [--realistic-5000]]',
     '',
     'Fuehrt nach einem lokalen Build die festen Main-Prozess-Benchmarks mit 1.000-/5.000-/10.000-Eintraegen aus.',
+    'Danach folgt der realistische Datensatz mit 100, 300 und 1.000 Einträgen; das dauert mehrere Minuten,',
+    'solange jede Liste alle Passwörter neu bewertet. --realistic-5000 misst zusätzlich 5.000 Einträge.',
     'Ohne --output wird ausschliesslich JSON auf stdout geschrieben.',
     'Mit --output wird die Datei neu mit exklusivem Schreibzugriff angelegt; vorhandene Dateien',
     'werden nie ueberschrieben.',
   ].join('\n');
 }
 
-function parseOutputPath(argumentsList) {
+function parseArguments(argumentsList) {
   // `pnpm run <script> -- --output <path>` preserves the script separator in
   // `process.argv` when this command itself delegates through npm. Accept that
   // standard form as well as a direct `node scripts/performance-benchmark.mjs`
   // invocation without weakening the strictly bounded option grammar.
   const normalizedArguments = argumentsList[0] === '--' ? argumentsList.slice(1) : argumentsList;
-  if (normalizedArguments.length === 0) return null;
   if (normalizedArguments.length === 1 && ['--help', '-h'].includes(normalizedArguments[0]))
     return 'help';
-  if (normalizedArguments.length !== 2 || normalizedArguments[0] !== '--output') {
-    throw new Error(`Unbekannte Benchmark-Option.\n\n${usage()}`);
+  let outputPath = null;
+  let includeRealistic5000 = false;
+  for (let index = 0; index < normalizedArguments.length; index += 1) {
+    const argument = normalizedArguments[index];
+    if (argument === '--realistic-5000' && !includeRealistic5000) {
+      includeRealistic5000 = true;
+    } else if (argument === '--output' && outputPath === null) {
+      index += 1;
+      const output = normalizedArguments[index]?.trim();
+      if (output === undefined || output.length === 0) {
+        throw new Error(`Der Ausgabeort fehlt.\n\n${usage()}`);
+      }
+      outputPath = path.resolve(process.cwd(), output);
+    } else {
+      throw new Error(`Unbekannte Benchmark-Option.\n\n${usage()}`);
+    }
   }
-  const output = normalizedArguments[1]?.trim();
-  if (output === undefined || output.length === 0) {
-    throw new Error(`Der Ausgabeort fehlt.\n\n${usage()}`);
-  }
-  return path.resolve(process.cwd(), output);
+  return { outputPath, includeRealistic5000 };
 }
 
 async function loadBenchmark() {
@@ -58,12 +69,15 @@ async function loadBenchmark() {
 }
 
 try {
-  const outputPath = parseOutputPath(process.argv.slice(2));
-  if (outputPath === 'help') {
+  const parsed = parseArguments(process.argv.slice(2));
+  if (parsed === 'help') {
     console.log(usage());
   } else {
+    const { outputPath, includeRealistic5000 } = parsed;
     const benchmark = await loadBenchmark();
-    const report = await benchmark.runPerformanceBenchmark();
+    const report = await benchmark.runPerformanceBenchmark(
+      includeRealistic5000 ? { realisticSizes: benchmark.REALISTIC_BENCHMARK_SIZES } : {},
+    );
     const serialized = `${JSON.stringify(report, null, 2)}\n`;
     if (outputPath === null) {
       process.stdout.write(serialized);

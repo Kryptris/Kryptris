@@ -80,7 +80,9 @@ Einträgen und misst nur Main-Prozess-Pfade. Der Benchmark misst weder IPC-/Stru
 noch React-/Chromium-Rendering, den ersten sichtbaren UI-Feedback-Zeitpunkt oder Renderer-Frames.
 Diese UI-Ziele bleiben deshalb ein separater manueller/extern messbarer Abnahmenachweis. Der bislang
 aufgezeichnete Einzellauf ist in [Leistungsnachweis Welle 12](docs/performance-benchmark.md) und als
-[Rohdatensatz](docs/performance-benchmark-2026-08-13.json) dokumentiert.
+[Rohdatensatz](docs/performance-benchmark-2026-08-13.json) dokumentiert. Anschließend misst derselbe
+Befehl einen ebenfalls erfundenen Datensatz mit realistisch langen Passwörtern (100, 300 und 1.000
+Einträge, mit `--realistic-5000` zusätzlich 5.000); das dauert mehrere Minuten.
 
 `pnpm make` erzeugt unter `release/` einen NSIS-Installer und portable ZIPs für x64 und ARM64. Die erste Ausgabe ist gemäß Produktentscheidung nicht codesigniert; Windows SmartScreen kann warnen. Updates und Deinstallation löschen `%APPDATA%\Vaulta` niemals automatisch, damit bestehende Daten erhalten bleiben.
 

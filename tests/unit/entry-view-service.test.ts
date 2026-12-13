@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { VaultaError } from '../../src/shared/errors';
 import type { EntryListQuery, VaultEntry } from '../../src/shared/models';
-import type { SecurityScanOptions } from '../../src/main/services/security-check-service';
+import {
+  SecurityCheckService,
+  type SecurityScanOptions,
+} from '../../src/main/services/security-check-service';
 import { EntryViewService } from '../../src/main/services/entry-view-service';
 import { credentialEntry } from './service-fixtures';
 
@@ -309,6 +312,52 @@ describe('EntryViewService', () => {
     expect(yieldControl).toHaveBeenCalledTimes(1);
     expect(assertAuthorized.mock.calls.length).toBeGreaterThan(10);
     expect(privateSecurityReports(service).size).toBe(0);
+    expect(privatePendingSecurityReports(service).size).toBe(0);
+  });
+
+  it('fasst einen Eintrag mit dem Status des ganzen Tresors zusammen, ohne dessen Bericht zu ersetzen', async () => {
+    const security = new SecurityCheckService();
+    const scan = vi.spyOn(security, 'scan');
+    const scanAsync = vi.spyOn(security, 'scanAsync');
+    const service = new EntryViewService(security);
+    const first = credentialEntry({ id: 'first', password: 'Geteilt-Synthetisch-7!xQ#42' });
+    const second = credentialEntry({ id: 'second', password: 'Geteilt-Synthetisch-7!xQ#42' });
+    const trashed = credentialEntry({
+      id: 'trashed',
+      password: 'Geteilt-Synthetisch-7!xQ#42',
+      deletedAt: '2026-07-20T12:00:00.000Z',
+    });
+    const vault = [first, second, trashed];
+
+    const listed = await service.listAsync(vault, query('all'));
+    const summary = await service.summaryAsync(first, vault);
+    const trashedSummary = await service.summaryAsync(trashed, vault);
+
+    expect(summary).toEqual(listed.find(({ id }) => id === 'first'));
+    expect(summary.securityState).toBe('critical');
+    expect(trashedSummary).toMatchObject({
+      id: 'trashed',
+      securityState: 'good',
+      deletedAt: '2026-07-20T12:00:00.000Z',
+    });
+    expect(scan).not.toHaveBeenCalled();
+    expect(scanAsync).toHaveBeenCalledTimes(1);
+    expect(privateSecurityReports(service).size).toBe(1);
+  });
+
+  it('koalesziert eine Eintragszusammenfassung mit einer parallelen Liste derselben Revision', async () => {
+    const security = new SecurityCheckService();
+    const scanAsync = vi.spyOn(security, 'scanAsync');
+    const service = new EntryViewService(security);
+    const entries = [credentialEntry({ id: 'shared-entry' }), credentialEntry({ id: 'other' })];
+
+    const [summary, listed] = await Promise.all([
+      service.summaryAsync(entries[0]!, entries),
+      service.listAsync(entries, query('all')),
+    ]);
+
+    expect(summary).toEqual(listed.find(({ id }) => id === 'shared-entry'));
+    expect(scanAsync).toHaveBeenCalledTimes(1);
     expect(privatePendingSecurityReports(service).size).toBe(0);
   });
 });

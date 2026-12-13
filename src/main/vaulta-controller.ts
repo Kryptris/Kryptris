@@ -101,6 +101,7 @@ import {
 } from './services/duplicate-service';
 import { EntryTransactionService } from './services/entry-transaction-service';
 import { EntryLifecycleService } from './services/entry-lifecycle-service';
+import { entrySubtitle } from './services/entry-utils';
 import { EntryViewService } from './services/entry-view-service';
 import { ExportService } from './services/export-service';
 import { FactorService } from './services/factor-service';
@@ -655,19 +656,6 @@ function decodeQrImage(image: NativeImage): string | null {
     rgba[offset + 3] = bgra[offset + 3] ?? 255;
   }
   return jsQR(rgba, size.width, size.height, { inversionAttempts: 'attemptBoth' })?.data ?? null;
-}
-
-function defaultListQuery(vaultId: string): EntryListQuery {
-  return {
-    vaultId,
-    search: '',
-    view: 'all',
-    types: [],
-    tags: [],
-    folderId: null,
-    security: [],
-    smartView: null,
-  };
 }
 
 export class VaultaController {
@@ -1272,21 +1260,21 @@ export class VaultaController {
   }
 
   public async createEntry(input: EntryCreateInput): Promise<EntrySummary> {
-    this.requireUnlocked();
+    const epoch = this.requireUnlocked();
     const entry = await this.vaults.createEntry(input.vaultId, input.entry);
     await this.audit.record({ type: 'entry-created', vaultId: input.vaultId, entryId: entry.id });
-    return this.summaryForEntry(entry);
+    return this.summaryForSavedEntry(entry, epoch);
   }
 
   public async updateEntry(input: EntryUpdateInput): Promise<EntrySummary> {
-    this.requireUnlocked();
+    const epoch = this.requireUnlocked();
     const entry = await this.vaults.updateEntry(input.vaultId, input.entryId, input.entry);
     await this.audit.record({
       type: 'entry-updated',
       vaultId: input.vaultId,
       entryId: input.entryId,
     });
-    return this.summaryForEntry(entry);
+    return this.summaryForSavedEntry(entry, epoch);
   }
 
   public async moveEntryToTrash(input: EntryTrashInput): Promise<void> {
@@ -4037,11 +4025,31 @@ export class VaultaController {
     });
   }
 
-  private summaryForEntry(entry: VaultEntry): EntrySummary {
-    const summary = this.entryViews.list([entry], defaultListQuery(entry.vaultId))[0];
-    if (summary === undefined)
-      throw new VaultaError('INTERNAL', 'Die Eintragsübersicht konnte nicht erstellt werden.');
-    return summary;
+  /**
+   * Summarises an entry that this call has already saved durably. Its security
+   * state comes from the report over the vault's current entries, so reuse
+   * across entries is reflected and the report is warm for the list request
+   * that follows a save. If another change committed in between, the state
+   * describes that newer vault; the other fields are the entry as saved here.
+   */
+  private async summaryForSavedEntry(entry: VaultEntry, epoch: number): Promise<EntrySummary> {
+    for (;;) {
+      this.assertAuthenticated(epoch);
+      const document = await this.vaults.readVault(entry.vaultId);
+      this.assertAuthenticated(epoch);
+      try {
+        const summary = await this.entryViews.summaryAsync(entry, document.entries, {
+          assertAuthorized: () => this.assertAuthenticated(epoch),
+        });
+        this.assertAuthenticated(epoch);
+        return summary;
+      } catch (error) {
+        // A vault-wide change (merge, batch, trash sweep) invalidated the report
+        // mid-scan. The save itself is durable and must not be reported as
+        // failed, so the state is recomputed from the vault as it is now.
+        if (!(error instanceof VaultaError) || error.code !== 'CANCELLED') throw error;
+      }
+    }
   }
 
   private summaryForVault(document: VaultDocument): VaultSummary {
@@ -4064,13 +4072,12 @@ export class VaultaController {
     entry: VaultEntry,
     vaultName?: string,
   ): DuplicateCandidateSideDto {
-    const summary = this.summaryForEntry(entry);
     return {
       vaultId: entry.vaultId,
       entryId: entry.id,
       updatedAt: entry.updatedAt,
-      title: summary.title,
-      subtitle: summary.subtitle,
+      title: entry.title,
+      subtitle: entrySubtitle(entry),
       ...(vaultName === undefined ? {} : { vaultName }),
     };
   }

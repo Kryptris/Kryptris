@@ -329,6 +329,22 @@ function highestSeverity(findings: SecurityFinding[]): SecuritySeverity {
   );
 }
 
+function toEntrySummary(entry: VaultEntry, securityState: SecuritySeverity): EntrySummary {
+  return {
+    id: entry.id,
+    vaultId: entry.vaultId,
+    type: entry.data.type,
+    title: entry.title,
+    subtitle: entrySubtitle(entry),
+    favorite: entry.favorite,
+    tags: [...entry.tags],
+    folderId: entry.folderId,
+    securityState,
+    updatedAt: entry.updatedAt,
+    deletedAt: entry.deletedAt,
+  };
+}
+
 export class EntryViewService {
   private readonly securityReports = new Map<string, SecurityFinding[]>();
   private readonly pendingSecurityReports = new Map<string, Promise<SecurityFinding[]>>();
@@ -385,19 +401,7 @@ export class EntryViewService {
         }
         return left.title.localeCompare(right.title, 'de', { sensitivity: 'base' });
       })
-      .map((entry) => ({
-        id: entry.id,
-        vaultId: entry.vaultId,
-        type: entry.data.type,
-        title: entry.title,
-        subtitle: entrySubtitle(entry),
-        favorite: entry.favorite,
-        tags: [...entry.tags],
-        folderId: entry.folderId,
-        securityState: highestSeverity(findingsByEntry.get(entry.id) ?? []),
-        updatedAt: entry.updatedAt,
-        deletedAt: entry.deletedAt,
-      }));
+      .map((entry) => toEntrySummary(entry, highestSeverity(findingsByEntry.get(entry.id) ?? [])));
   }
 
   /**
@@ -471,23 +475,34 @@ export class EntryViewService {
     for (let index = 0; index < matchingEntries.length; index += 1) {
       execution.assertAuthorized();
       const entry = matchingEntries[index]!;
-      summaries.push({
-        id: entry.id,
-        vaultId: entry.vaultId,
-        type: entry.data.type,
-        title: entry.title,
-        subtitle: entrySubtitle(entry),
-        favorite: entry.favorite,
-        tags: [...entry.tags],
-        folderId: entry.folderId,
-        securityState: highestSeverity(findingsByEntry.get(entry.id) ?? []),
-        updatedAt: entry.updatedAt,
-        deletedAt: entry.deletedAt,
-      });
+      summaries.push(toEntrySummary(entry, highestSeverity(findingsByEntry.get(entry.id) ?? [])));
       if (isBatchBoundary(index, execution)) await checkpoint(execution);
     }
     execution.assertAuthorized();
     return summaries;
+  }
+
+  /**
+   * Summarises one entry with the security state the whole vault's report
+   * assigns to it, so findings that depend on other entries (reused passwords)
+   * are included. The report is the cached, coalesced one that listAsync uses:
+   * a valid report is reused and a missing one is computed once for both.
+   * An entry outside the report (trashed or no longer in the vault) is 'good',
+   * exactly as the trash list shows it.
+   */
+  public async summaryAsync(
+    entry: VaultEntry,
+    vaultEntries: readonly VaultEntry[],
+    options: EntryViewListAsyncOptions = {},
+  ): Promise<EntrySummary> {
+    const execution = resolveAsyncOptions(options);
+    execution.assertAuthorized();
+    const report = await this.securityReportForAsync(vaultEntries, execution);
+    execution.assertAuthorized();
+    return toEntrySummary(
+      entry,
+      highestSeverity(report.findings.filter((finding) => finding.entryId === entry.id)),
+    );
   }
 
   private securityReportFor(entries: readonly VaultEntry[]): { findings: SecurityFinding[] } {

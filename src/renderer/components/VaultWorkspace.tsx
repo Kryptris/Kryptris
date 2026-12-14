@@ -32,6 +32,7 @@ import type {
 import { useVaultData } from '../hooks/useVaultData';
 import type { EntryFilters, Notify, WorkspaceSection } from '../types';
 import { createEntryFromTemplate, getErrorMessage, toEntryInput } from '../utils';
+import { sortEntries, type SortMode } from '../view-policy';
 import { AuditView, BackupView } from './BackupAuditViews';
 import { DataQualityViews } from './DataQualityViews';
 import { EntryDetailPanel } from './EntryDetailPanel';
@@ -89,6 +90,7 @@ export function VaultWorkspace({
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filters, setFilters] = useState<EntryFilters>(EMPTY_FILTERS);
   const [entries, setEntries] = useState<EntrySummary[]>([]);
+  const [listSort, setListSort] = useState<SortMode>('updated');
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   const [selectedEntryIds, setSelectedEntryIds] = useState<string[]>([]);
   const [detail, setDetail] = useState<EntryDetail | null>(null);
@@ -583,6 +585,7 @@ export function VaultWorkspace({
     setSidebarOpen(false);
   };
 
+  const displayedEntries = useMemo(() => sortEntries(entries, listSort), [entries, listSort]);
   const selectedSummary = entries.find((entry) => entry.id === selectedEntryId) ?? null;
   // A detail request may finish after the user has already selected another entry or
   // switched vaults. Never render actions from that stale response: destructive
@@ -1178,9 +1181,9 @@ export function VaultWorkspace({
         {isEntrySection ? (
           <>
             <EntryList
-              key={sidebarOpen ? 'sidebar-open' : 'sidebar-closed'}
               section={section}
-              entries={entries}
+              entries={displayedEntries}
+              sort={listSort}
               primaryEntryId={selectedEntryId}
               selectedEntryIds={selectedEntryIds}
               filters={filters}
@@ -1215,6 +1218,7 @@ export function VaultWorkspace({
                 setActiveSavedViewId(null);
                 setEntrySelection([], null);
               }}
+              onSortChange={setListSort}
               onSelectionChange={changeSelection}
               onNew={() => setEditor({ type: filters.types[0] ?? 'credential' })}
               onToggleFavorite={(entry) => void toggleFavorite(entry)}

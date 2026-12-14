@@ -1563,6 +1563,69 @@ describe('Vaulta Renderer', () => {
     await waitFor(() => expect(menu).toHaveFocus());
   });
 
+  it('behält Liste, Sortierung, Scrollposition und offenen Filter, wenn die Offcanvas-Navigation auf- und zugeht', async () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    const api = createApi(unlockedState);
+    // Main lists by title. Entry 001 is the newest, the others get newer with their number, so
+    // "Zuletzt geändert" shows 001, 120, 119, … and differs from the title order below row 1.
+    const summaries: EntrySummary[] = Array.from({ length: 120 }, (_, index) => ({
+      ...entrySummary,
+      id: `synthetic-entry-${String(index + 1).padStart(3, '0')}`,
+      title: `Synthetischer Eintrag ${String(index + 1).padStart(3, '0')}`,
+      updatedAt: new Date(Date.UTC(2026, 0, index === 0 ? 200 : index + 1)).toISOString(),
+    }));
+    vi.mocked(api.entries.list).mockResolvedValue(summaries);
+    vi.mocked(api.entries.getDetail).mockImplementation(async ({ entryId }) => ({
+      ...entryDetail,
+      id: entryId,
+    }));
+    window.vaulta = api;
+    render(<App />);
+
+    const entryList = await screen.findByRole('listbox', { name: 'Tresoreinträge' });
+    expect(await within(entryList).findByText('Synthetischer Eintrag 120')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Sortierung ändern' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Titel A–Z' }));
+    entryList.scrollTop = 2_700;
+    fireEvent.scroll(entryList);
+    await within(entryList).findByText('Synthetischer Eintrag 031');
+    fireEvent.click(screen.getByRole('button', { name: 'Einträge filtern' }));
+    expect(screen.getByRole('dialog', { name: 'Filter' })).toBeInTheDocument();
+
+    const expectUnchangedList = () => {
+      expect(screen.getByRole('listbox', { name: 'Tresoreinträge' })).toBe(entryList);
+      expect(entryList.scrollTop).toBe(2_700);
+      // Row 31 of the title order; "Zuletzt geändert" would show entry 091 at this position.
+      expect(
+        within(entryList).getByText('Synthetischer Eintrag 031').closest('[role="option"]'),
+      ).toHaveAttribute('aria-posinset', '31');
+      expect(within(entryList).queryByText('Synthetischer Eintrag 091')).not.toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: 'Filter' })).toBeInTheDocument();
+    };
+    const navigation = document.querySelector<HTMLElement>('aside.sidebar');
+    if (!navigation) throw new Error('Hauptnavigation fehlt');
+    const menu = screen.getByRole('button', { name: 'Navigation öffnen' });
+
+    fireEvent.click(menu);
+    await waitFor(() => expect(navigation).not.toHaveAttribute('inert'));
+    expectUnchangedList();
+
+    fireEvent.click(menu);
+    await waitFor(() => expect(navigation).toHaveAttribute('inert'));
+    expectUnchangedList();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sortierung ändern' }));
+    expect(screen.getByRole('menuitemradio', { name: 'Titel A–Z' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(api.entries.list).toHaveBeenCalledTimes(1);
+  });
+
   it('navigiert den Tresorwähler per Pfeilen, Home und Ende und gibt Fokus zurück', async () => {
     const state: AppState = {
       ...unlockedState,

@@ -21,13 +21,15 @@ import {
   type SecuritySeverity,
 } from '../../shared/models';
 import type { EntryFilters, WorkspaceSection } from '../types';
-import { sortEntries, type SortMode } from '../view-policy';
+import type { SortMode } from '../view-policy';
 import { EntryIcon } from './EntryIcon';
 import { Button, EmptyState, IconButton, LoadingState } from './ui';
 
 interface EntryListProps {
   section: WorkspaceSection;
+  /** Rows in displayed order: the workspace sorts them. */
   entries: EntrySummary[];
+  sort: SortMode;
   primaryEntryId: string | null;
   selectedEntryIds: string[];
   filters: EntryFilters;
@@ -36,6 +38,7 @@ interface EntryListProps {
   focusMode: boolean;
   toolbar?: ReactNode;
   onFiltersChange: (filters: EntryFilters) => void;
+  onSortChange: (sort: SortMode) => void;
   onSelectionChange: (entryIds: string[], primaryEntryId: string | null) => void;
   onNew: () => void;
   onToggleFavorite: (entry: EntrySummary) => void;
@@ -55,6 +58,7 @@ const SECTION_TITLES: Partial<Record<WorkspaceSection, string>> = {
 export function EntryList({
   section,
   entries,
+  sort,
   primaryEntryId,
   selectedEntryIds,
   filters,
@@ -63,12 +67,12 @@ export function EntryList({
   focusMode,
   toolbar,
   onFiltersChange,
+  onSortChange,
   onSelectionChange,
   onNew,
   onToggleFavorite,
 }: EntryListProps) {
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [sort, setSort] = useState<SortMode>('updated');
   const [sortOpen, setSortOpen] = useState(false);
   const [selectionAnchorId, setSelectionAnchorId] = useState<string | null>(null);
   const [focusedEntryId, setFocusedEntryId] = useState<string | null>(null);
@@ -79,10 +83,9 @@ export function EntryList({
   const pendingFocusEntryId = useRef<string | null>(null);
   const previousPrimaryEntryId = useRef<string | null>(null);
 
-  const sorted = useMemo(() => sortEntries(entries, sort), [entries, sort]);
   const sortedIndexById = useMemo(
-    () => new Map(sorted.map((entry, index) => [entry.id, index])),
-    [sorted],
+    () => new Map(entries.map((entry, index) => [entry.id, index])),
+    [entries],
   );
 
   const knownTags = useMemo(
@@ -101,26 +104,26 @@ export function EntryList({
     (filters.folderId ? 1 : 0);
   const selectedSet = useMemo(() => new Set(selectedEntryIds), [selectedEntryIds]);
   const allVisibleSelected =
-    sorted.length > 0 && sorted.every((entry) => selectedSet.has(entry.id));
+    entries.length > 0 && entries.every((entry) => selectedSet.has(entry.id));
   const preferredFocusEntryId =
     focusedEntryId !== null && sortedIndexById.has(focusedEntryId)
       ? focusedEntryId
       : primaryEntryId !== null && sortedIndexById.has(primaryEntryId)
         ? primaryEntryId
-        : (sorted[0]?.id ?? null);
-  const maxScrollTop = Math.max(0, sorted.length * VIRTUAL_ROW_HEIGHT - viewportHeight);
+        : (entries[0]?.id ?? null);
+  const maxScrollTop = Math.max(0, entries.length * VIRTUAL_ROW_HEIGHT - viewportHeight);
   const effectiveScrollTop = Math.min(scrollTop, maxScrollTop);
 
   const virtualRange = useMemo(() => {
     const firstVisibleIndex = Math.min(
-      Math.max(0, sorted.length - 1),
+      Math.max(0, entries.length - 1),
       Math.floor(effectiveScrollTop / VIRTUAL_ROW_HEIGHT),
     );
     const visibleRows = Math.ceil(viewportHeight / VIRTUAL_ROW_HEIGHT);
     const start = Math.max(0, firstVisibleIndex - VIRTUAL_OVERSCAN);
-    const end = Math.min(sorted.length, firstVisibleIndex + visibleRows + VIRTUAL_OVERSCAN);
+    const end = Math.min(entries.length, firstVisibleIndex + visibleRows + VIRTUAL_OVERSCAN);
     return { start, end };
-  }, [effectiveScrollTop, sorted.length, viewportHeight]);
+  }, [effectiveScrollTop, entries.length, viewportHeight]);
   const preferredFocusIndex =
     preferredFocusEntryId === null ? undefined : sortedIndexById.get(preferredFocusEntryId);
   const rovingFocusEntryId =
@@ -128,7 +131,7 @@ export function EntryList({
     preferredFocusIndex >= virtualRange.start &&
     preferredFocusIndex < virtualRange.end
       ? preferredFocusEntryId
-      : (sorted[virtualRange.start]?.id ?? null);
+      : (entries[virtualRange.start]?.id ?? null);
 
   const scrollEntryIntoView = useCallback(
     (index: number) => {
@@ -165,7 +168,7 @@ export function EntryList({
     const observer = new ResizeObserver(updateViewportHeight);
     observer.observe(list);
     return () => observer.disconnect();
-  }, [sorted.length]);
+  }, [entries.length]);
 
   useEffect(() => {
     const list = listRef.current;
@@ -173,7 +176,7 @@ export function EntryList({
     list.scrollTop = maxScrollTop;
   }, [maxScrollTop, scrollTop]);
 
-  const listMounted = !loading && sorted.length > 0;
+  const listMounted = !loading && entries.length > 0;
   useLayoutEffect(() => {
     // A reload replaces the list element with the loading state. The new element starts at the
     // top without a scroll event, so the virtual window has to follow it; otherwise it keeps
@@ -218,7 +221,7 @@ export function EntryList({
       if (anchorIndex !== undefined && currentIndex !== undefined) {
         const [start, end] =
           anchorIndex <= currentIndex ? [anchorIndex, currentIndex] : [currentIndex, anchorIndex];
-        const rangeIds = sorted.slice(start, end + 1).map((item) => item.id);
+        const rangeIds = entries.slice(start, end + 1).map((item) => item.id);
         const next = options.toggle ? [...new Set([...selectedEntryIds, ...rangeIds])] : rangeIds;
         onSelectionChange(next, entry.id);
         return;
@@ -236,7 +239,7 @@ export function EntryList({
   };
 
   const focusEntryAt = (index: number, selectRange: boolean) => {
-    const target = sorted[index];
+    const target = entries[index];
     if (target === undefined) return;
     setFocusedEntryId(target.id);
     pendingFocusEntryId.current = target.id;
@@ -259,7 +262,7 @@ export function EntryList({
               className="select-visible"
               aria-pressed={allVisibleSelected}
               onClick={() => {
-                const next = allVisibleSelected ? [] : sorted.map((entry) => entry.id);
+                const next = allVisibleSelected ? [] : entries.map((entry) => entry.id);
                 onSelectionChange(next, next[0] ?? null);
                 setSelectionAnchorId(next[0] ?? null);
               }}
@@ -312,7 +315,7 @@ export function EntryList({
                     aria-checked={sort === value}
                     key={value}
                     onClick={() => {
-                      setSort(value);
+                      onSortChange(value);
                       setSortOpen(false);
                     }}
                   >
@@ -330,7 +333,7 @@ export function EntryList({
 
       {loading ? (
         <LoadingState label="Einträge werden entschlüsselt …" />
-      ) : sorted.length === 0 ? (
+      ) : entries.length === 0 ? (
         <EmptyState
           title={section === 'trash' ? 'Papierkorb ist leer' : 'Keine Einträge gefunden'}
           description={
@@ -360,9 +363,9 @@ export function EntryList({
         >
           <div
             className="entry-list__spacer"
-            style={{ height: `${String(sorted.length * VIRTUAL_ROW_HEIGHT)}px` }}
+            style={{ height: `${String(entries.length * VIRTUAL_ROW_HEIGHT)}px` }}
           >
-            {sorted.slice(virtualRange.start, virtualRange.end).map((entry, visibleIndex) => {
+            {entries.slice(virtualRange.start, virtualRange.end).map((entry, visibleIndex) => {
               const index = virtualRange.start + visibleIndex;
               return (
                 <div
@@ -371,7 +374,7 @@ export function EntryList({
                   aria-selected={selectedSet.has(entry.id)}
                   aria-current={primaryEntryId === entry.id ? 'true' : undefined}
                   aria-posinset={index + 1}
-                  aria-setsize={sorted.length}
+                  aria-setsize={entries.length}
                   tabIndex={rovingFocusEntryId === entry.id ? 0 : -1}
                   key={entry.id}
                   style={{ transform: `translateY(${String(index * VIRTUAL_ROW_HEIGHT)}px)` }}
@@ -398,13 +401,13 @@ export function EntryList({
                     }
                     const targetIndex =
                       event.key === 'ArrowDown'
-                        ? Math.min(sorted.length - 1, index + 1)
+                        ? Math.min(entries.length - 1, index + 1)
                         : event.key === 'ArrowUp'
                           ? Math.max(0, index - 1)
                           : event.key === 'Home'
                             ? 0
                             : event.key === 'End'
-                              ? sorted.length - 1
+                              ? entries.length - 1
                               : null;
                     if (targetIndex === null) return;
                     event.preventDefault();

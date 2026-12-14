@@ -1903,6 +1903,11 @@ describe('Vaulta Renderer', () => {
       render(<App />);
 
       const lock = await screen.findByRole('button', { name: /^Jetzt sperren/u });
+      // findByRole can return before React ran the effects of the commit it saw, and the
+      // countdown's interval is one of them. Without it the faked clock would tick nothing.
+      await act(async () => {
+        await Promise.resolve();
+      });
       const label = (countdown: string) => `Jetzt sperren. Automatische Sperre in ${countdown}`;
       expect(lock).toHaveAccessibleName(label('05:00'));
       act(() => {

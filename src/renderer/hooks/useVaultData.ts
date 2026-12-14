@@ -9,6 +9,7 @@ import type {
   SavedView,
   SecurityReport,
   TagSummary,
+  VaultChangedEvent,
   VaultChangeKind,
 } from '../../shared/models';
 import {
@@ -64,6 +65,13 @@ export interface VaultData {
   refresh: () => void;
   /** The view as of the last commit, for a handler that continues after an await. */
   current: () => { vaultId: string | null; detailEntryId: string | null; queryKey: string | null };
+  /**
+   * For a handler that changes the view after its own write (show the saved entry, follow a
+   * renamed tag): until the returned function is called, announced changes wait, so that the
+   * refresh they cause is built from the view the handler leaves behind and never from the one
+   * before. Requests caused by the view itself are not held back. Releasing twice is harmless.
+   */
+  holdRefresh: () => () => void;
 }
 
 /** The revision of the last event of each kind main announced for one vault. */
@@ -83,6 +91,20 @@ interface Targets {
 type Slot<Value> = SettledResource<Value> | null;
 
 const NO_REVISIONS: Revisions = { content: 0, usage: 0, views: 0 };
+
+function recordChanges(
+  revisions: ReadonlyMap<string, Revisions>,
+  events: readonly VaultChangedEvent[],
+): ReadonlyMap<string, Revisions> {
+  const next = new Map(revisions);
+  for (const event of events) {
+    next.set(event.vaultId, {
+      ...(next.get(event.vaultId) ?? NO_REVISIONS),
+      [event.kind]: event.revision,
+    });
+  }
+  return next;
+}
 const EMPTY_ENTRIES: EntrySummary[] = [];
 const EMPTY_FOLDERS: Folder[] = [];
 const EMPTY_TAGS: TagSummary[] = [];
@@ -161,6 +183,8 @@ export function useVaultData(input: VaultDataInput): VaultData {
   const targetsRef = useRef(targets);
   const notifyRef = useRef(notify);
   const resourcesRef = useRef<LatestResource[]>([]);
+  const holdsRef = useRef(0);
+  const heldChangesRef = useRef<VaultChangedEvent[]>([]);
 
   // After every commit the current targets are published and every resource makes sure that a
   // request for its target is settled or on the way. Nothing else starts a request.
@@ -225,17 +249,14 @@ export function useVaultData(input: VaultDataInput): VaultData {
       resourcesRef.current = [];
     };
     const removeChanged = window.vaulta.events.onVaultChanged((event) => {
-      setRevisions((current) =>
-        new Map(current).set(event.vaultId, {
-          ...(current.get(event.vaultId) ?? NO_REVISIONS),
-          [event.kind]: event.revision,
-        }),
-      );
+      if (holdsRef.current > 0) heldChangesRef.current.push(event);
+      else setRevisions((current) => recordChanges(current, [event]));
     });
     // Main sends the lock event before it rejects the requests the lock interrupted: from here on
     // nothing is delivered, nothing is asked, and nothing of the ended session is kept (ADR-0004).
     const removeLocked = window.vaulta.events.onLocked(() => {
       stop();
+      heldChangesRef.current = [];
       setList(null);
       setDetail(null);
       setFolders(null);
@@ -256,6 +277,19 @@ export function useVaultData(input: VaultDataInput): VaultData {
     detailEntryId: targetsRef.current.detailEntryId,
     queryKey: targetsRef.current.list?.key ?? null,
   });
+  const holdRefresh = (): (() => void) => {
+    holdsRef.current += 1;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      holdsRef.current -= 1;
+      if (holdsRef.current > 0 || heldChangesRef.current.length === 0) return;
+      const held = heldChangesRef.current;
+      heldChangesRef.current = [];
+      setRevisions((current) => recordChanges(current, held));
+    };
+  };
 
   const overviewValue = valueFor(overview, targets.overview);
   const listValue = valueFor(list, listTarget);
@@ -289,5 +323,6 @@ export function useVaultData(input: VaultDataInput): VaultData {
     overviewLoading: targets.overview !== null && overview?.key !== targets.overview.key,
     refresh,
     current,
+    holdRefresh,
   };
 }

@@ -2797,6 +2797,112 @@ describe('Vaulta Renderer', () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
+  const allEntries: EntryListQuery = {
+    vaultId: 'vault-1',
+    search: '',
+    view: 'all',
+    types: [],
+    tags: [],
+    folderId: null,
+    security: [],
+    smartView: null,
+  };
+  /** The hook alone, settled, with a list on screen; `rerender` changes the query. */
+  const renderSettledVaultData = async (api: VaultaApi) => {
+    window.vaulta = api;
+    const notify = vi.fn();
+    const hook = renderHook(
+      ({ query }: { query: EntryListQuery }) =>
+        useVaultData({
+          vaultId: 'vault-1',
+          query,
+          searchPending: false,
+          detailEntryId: null,
+          overviewVisible: true,
+          notify,
+        }),
+      { initialProps: { query: allEntries } },
+    );
+    await waitFor(() => expect(hook.result.current.entries).toEqual([entrySummary]));
+    await waitFor(() => expect(hook.result.current.overview).not.toBeNull());
+    await settle();
+    return hook;
+  };
+
+  it('hält gemeldete Änderungen zurück, bis der Handler die Ansicht geändert hat, und fragt dann einmal', async () => {
+    const api = createApi(unlockedState);
+    const { result } = await renderSettledVaultData(api);
+    const calls = countBridgeCalls(api);
+
+    const release = result.current.holdRefresh();
+    act(() => {
+      main(api).vaultChanged();
+      main(api).vaultChanged();
+    });
+    await settle();
+    expect(countBridgeCalls(api)).toBe(calls);
+
+    act(() => release());
+    await settle();
+    expect(api.entries.list).toHaveBeenCalledTimes(2);
+    expect(vaultDataCalls(api)).toEqual({ folders: 2, tags: 2, savedViews: 2, overview: 2 });
+    // Released once: a second call changes nothing, and later changes are followed at once.
+    act(() => release());
+    act(() => {
+      main(api).vaultChanged();
+    });
+    await settle();
+    expect(api.entries.list).toHaveBeenCalledTimes(3);
+  });
+
+  it('fragt eine geänderte Abfrage sofort ab, auch während Änderungsmeldungen zurückgehalten werden', async () => {
+    const api = createApi(unlockedState);
+    const { result, rerender } = await renderSettledVaultData(api);
+
+    const release = result.current.holdRefresh();
+    act(() => {
+      main(api).vaultChanged();
+    });
+    rerender({ query: { ...allEntries, search: 'Git' } });
+    await settle();
+
+    expect(vi.mocked(api.entries.list).mock.calls.map(([query]) => query.search)).toEqual([
+      '',
+      'Git',
+    ]);
+    expect(vaultDataCalls(api)).toEqual({ folders: 1, tags: 1, savedViews: 1, overview: 1 });
+    act(() => release());
+    await settle();
+    expect(vi.mocked(api.entries.list).mock.calls.map(([query]) => query.search)).toEqual([
+      '',
+      'Git',
+      'Git',
+    ]);
+  });
+
+  it('gibt zurückgehaltene Änderungsmeldungen erst frei, wenn kein Handler sie mehr zurückhält', async () => {
+    const api = createApi(unlockedState);
+    const { result } = await renderSettledVaultData(api);
+    const calls = countBridgeCalls(api);
+
+    const releaseFirst = result.current.holdRefresh();
+    const releaseSecond = result.current.holdRefresh();
+    act(() => {
+      main(api).vaultChanged();
+    });
+    act(() => {
+      releaseFirst();
+      // Not a second release: the other handler is still at work.
+      releaseFirst();
+    });
+    await settle();
+    expect(countBridgeCalls(api)).toBe(calls);
+
+    act(() => releaseSecond());
+    await settle();
+    expect(api.entries.list).toHaveBeenCalledTimes(2);
+  });
+
   // Main lists by title: Alpha, Beta, Gamma. "Zuletzt geändert" shows Beta, Gamma, Alpha.
   const alpha: EntrySummary = {
     ...entrySummary,

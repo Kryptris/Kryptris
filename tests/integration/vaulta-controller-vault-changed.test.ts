@@ -846,6 +846,89 @@ describe('VaultaController: Anwendungszustand nach einer Inhaltsänderung', () =
   });
 });
 
+describe('VaultaController: Tageswechsel', () => {
+  afterEach(async () => {
+    await cleanUp();
+    vi.useRealTimers();
+  });
+
+  it('meldet nach Mitternacht UTC jeden Tresor als Inhaltsänderung und sendet keinen Zustand', async () => {
+    fakeClock(new Date('2026-07-14T23:58:30.000Z'));
+    const harness = await createHarness();
+
+    vi.advanceTimersByTime(60_000);
+    await harness.statePushesSettled();
+    expect(harness.events).toEqual([]);
+    vi.advanceTimersByTime(60_000);
+    await vi.waitFor(() => expect(harness.events).toHaveLength(2));
+
+    expect(harness.events.map((event) => event.vaultId).sort()).toEqual(
+      [harness.vaultId, harness.otherVaultId].sort(),
+    );
+    for (const event of harness.events) {
+      expect(Object.keys(event).sort()).toEqual(['kind', 'revision', 'vaultId']);
+      expect(event.kind).toBe('content');
+    }
+    expect(harness.events[1]?.revision).toBeGreaterThan(harness.events[0]?.revision ?? 0);
+    // Nothing was written: the counts in the application state are unchanged.
+    await harness.statePushesSettled();
+    expect(harness.states).toEqual([]);
+    // Once per day.
+    vi.advanceTimersByTime(180_000);
+    await harness.statePushesSettled();
+    expect(harness.events).toHaveLength(2);
+  });
+
+  it('prüft den Tag nach einer Sperre nicht mehr und nach dem Entsperren wieder', async () => {
+    fakeClock(new Date('2026-07-14T23:58:30.000Z'));
+    const harness = await createHarness();
+    expect(dayChangeTimer(harness)).not.toBeNull();
+
+    await harness.controller.lock();
+    expect(dayChangeTimer(harness)).toBeNull();
+    vi.advanceTimersByTime(180_000);
+    await harness.statePushesSettled();
+    expect(harness.events).toEqual([]);
+
+    await harness.controller.unlock({ masterPassword: MASTER_PASSWORD });
+    expect(dayChangeTimer(harness)).not.toBeNull();
+    harness.controller.dispose();
+    expect(dayChangeTimer(harness)).toBeNull();
+  });
+
+  it('meldet einer beendeten Sitzung keinen Tageswechsel', async () => {
+    fakeClock(new Date('2026-07-14T23:59:30.000Z'));
+    const harness = await createHarness();
+    const vaults = vaultService(harness);
+    const listVaults = vaults.listVaults.bind(vaults);
+    let release: () => void = () => undefined;
+    const reached = new Promise<void>((resolveReached) => {
+      // The day check has begun to read the vaults when the session ends.
+      vi.spyOn(vaults, 'listVaults').mockImplementationOnce(async () => {
+        resolveReached();
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return listVaults();
+      });
+    });
+
+    vi.advanceTimersByTime(60_000);
+    await reached;
+    await harness.controller.lock();
+    await harness.controller.unlock({ masterPassword: MASTER_PASSWORD });
+    harness.events.length = 0;
+    release();
+    await harness.statePushesSettled();
+    await harness.controller.listVaults();
+
+    expect(harness.events).toEqual([]);
+    // The new session is heard.
+    await createEntry(harness);
+    expect(harness.events).toHaveLength(1);
+  });
+});
+
 describe('VaultaController: Frist der automatischen Sperre', () => {
   afterEach(async () => {
     await cleanUp();
@@ -989,10 +1072,15 @@ async function createHarness(): Promise<Harness> {
 }
 
 /** Fakes the clock and the timers of the controller; file and crypto work keep running for real. */
-function fakeClock(): void {
+function fakeClock(now?: Date): void {
   vi.useFakeTimers({
     toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+    ...(now === undefined ? {} : { now }),
   });
+}
+
+function dayChangeTimer(harness: Harness): unknown {
+  return Reflect.get(harness.controller, 'dayChangeTimer');
 }
 
 function scheduledStatePush(harness: Harness): unknown {

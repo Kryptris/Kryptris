@@ -299,6 +299,8 @@ const LAST_BACKUP_NAMESPACE = 'last-automatic-backup';
 const AUTOMATIC_BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1_000;
 const AUTOMATIC_BACKUP_CHECK_MS = 60 * 60 * 1_000;
 const PENDING_SETUP_TIMEOUT_MS = 5 * 60 * 1_000;
+const DAY_MS = 24 * 60 * 60 * 1_000;
+const DAY_CHANGE_CHECK_INTERVAL_MS = 60 * 1_000;
 const MAX_QR_IMAGE_BYTES = 20 * 1024 * 1024;
 const DATA_QUALITY_FIX_TTL_MS = 5 * 60 * 1_000;
 const INTEGRITY_REPORT_TTL_MS = 30 * 60 * 1_000;
@@ -679,6 +681,7 @@ export class VaultaController {
   private readonly onAutoLockDeadlineChanged: (event: AutoLockDeadlineEvent) => void;
   private vaultRevision = 0;
   private scheduledStatePush: NodeJS.Immediate | null = null;
+  private dayChangeTimer: NodeJS.Timeout | null = null;
   private readonly onLocked: () => void;
   private readonly onBackgroundWarning: (message: string) => void;
   private readonly desktopSettingsPolicy: DesktopSettingsPolicy | null;
@@ -873,6 +876,7 @@ export class VaultaController {
     this.clearPendingSetupSession();
     this.authentication.reset();
     this.cancelScheduledStatePush();
+    this.cancelDayChangeSignal();
     this.autoLock.stop();
     this.clipboard.dispose();
     this.factors.clearPending();
@@ -938,6 +942,7 @@ export class VaultaController {
     this.authentication.reset();
     if (wasAuthenticated) this.pendingLockAuditEvents += 1;
     this.cancelScheduledStatePush();
+    this.cancelDayChangeSignal();
     this.autoLock.stop();
     this.clipboard.clearOwnedValue();
     this.factors.clearPending();
@@ -4023,6 +4028,7 @@ export class VaultaController {
     this.autoLock.start(this.settings.autoLockSeconds);
     this.configureAutomaticBackups();
     this.configureTrashRetention();
+    this.armDayChangeSignal();
   }
 
   /**
@@ -4060,6 +4066,38 @@ export class VaultaController {
     } catch {
       // The write is durable; a closing window must not turn it into a failure.
     }
+  }
+
+  /**
+   * Rotation, reminder and age findings fall due by UTC day, so on a new day
+   * everything derived from a vault may differ although nothing was written.
+   * The day is compared once a minute instead of timing the next midnight:
+   * standby and a changed system clock cannot make that miss the change.
+   */
+  private armDayChangeSignal(): void {
+    this.cancelDayChangeSignal();
+    const epoch = this.requireUnlocked();
+    let day = Math.floor(Date.now() / DAY_MS);
+    this.dayChangeTimer = setInterval(() => {
+      const today = Math.floor(Date.now() / DAY_MS);
+      if (today === day) return;
+      day = today;
+      void this.signalDayChange(epoch).catch(() => undefined);
+    }, DAY_CHANGE_CHECK_INTERVAL_MS);
+    this.dayChangeTimer.unref();
+  }
+
+  private cancelDayChangeSignal(): void {
+    if (this.dayChangeTimer !== null) clearInterval(this.dayChangeTimer);
+    this.dayChangeTimer = null;
+  }
+
+  /** Counts are unchanged, so no application state follows these events. */
+  private async signalDayChange(epoch: number): Promise<void> {
+    this.assertAuthenticated(epoch);
+    const vaults = await this.vaults.listVaults();
+    this.assertAuthenticated(epoch);
+    for (const vault of vaults) this.announceVaultChange(vault.id, 'content');
   }
 
   private assertNotRateLimited(): void {

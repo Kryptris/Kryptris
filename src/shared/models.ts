@@ -590,6 +590,11 @@ export interface VaultChangedEvent {
   kind: VaultChangeKind;
 }
 
+/** The auto-lock deadline after user activity moved it; null while no timer runs. */
+export interface AutoLockDeadlineEvent {
+  autoLockAt: string | null;
+}
+
 export interface LocalJobProgressEvent {
   requestId: string;
   job: LocalJobKind;

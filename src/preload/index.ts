@@ -1,7 +1,12 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 
 import { IPC_CHANNELS, type IpcResult, type VaultaApi } from '../shared/ipc';
-import type { AppState, LocalJobProgressEvent, VaultChangedEvent } from '../shared/models';
+import type {
+  AppState,
+  AutoLockDeadlineEvent,
+  LocalJobProgressEvent,
+  VaultChangedEvent,
+} from '../shared/models';
 
 const DROPPED_IMPORT_TOKEN_TTL_MS = 60_000;
 
@@ -258,6 +263,8 @@ const api: VaultaApi = {
     onStateChanged: (callback) => onEvent<AppState>(IPC_CHANNELS.eventStateChanged, callback),
     onVaultChanged: (callback) =>
       onEvent<VaultChangedEvent>(IPC_CHANNELS.eventVaultChanged, callback),
+    onAutoLockDeadlineChanged: (callback) =>
+      onEvent<AutoLockDeadlineEvent>(IPC_CHANNELS.eventAutoLockDeadline, callback),
     onClipboardCleared: (callback) => onEvent<void>(IPC_CHANNELS.eventClipboardCleared, callback),
     onBackgroundWarning: (callback) =>
       onEvent<string>(IPC_CHANNELS.eventBackgroundWarning, callback),

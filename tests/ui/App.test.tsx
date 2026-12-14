@@ -431,6 +431,7 @@ function createApi(state: AppState): VaultaApi {
       onLocked: vi.fn(() => vi.fn()),
       onStateChanged: vi.fn(() => vi.fn()),
       onVaultChanged: vi.fn(() => vi.fn()),
+      onAutoLockDeadlineChanged: vi.fn(() => vi.fn()),
       onClipboardCleared: vi.fn(() => vi.fn()),
       onBackgroundWarning: vi.fn(() => vi.fn()),
       onLocalJobProgress: vi.fn(() => vi.fn()),

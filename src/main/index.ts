@@ -290,6 +290,7 @@ async function createWindow(): Promise<void> {
     getOrigin: () => allowedOrigin,
     onStateChanged: onControllerStateChanged,
     onVaultChanged: (event) => sendValue(IPC_CHANNELS.eventVaultChanged, event),
+    onAutoLockDeadlineChanged: (event) => sendValue(IPC_CHANNELS.eventAutoLockDeadline, event),
     onLocked: () => {
       localReminders?.stop();
       reminderPreferencesSignature = null;

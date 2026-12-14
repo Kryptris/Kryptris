@@ -3,6 +3,7 @@ import type {
   AttachmentMetadata,
   AttachmentPreview,
   AuditEvent,
+  AutoLockDeadlineEvent,
   BackupHealthSnapshot,
   BackupInfo,
   BreachListStatusDto,
@@ -167,6 +168,7 @@ export const IPC_CHANNELS = {
   eventLocked: 'vaulta:event:locked',
   eventStateChanged: 'vaulta:event:state-changed',
   eventVaultChanged: 'vaulta:event:vault-changed',
+  eventAutoLockDeadline: 'vaulta:event:auto-lock-deadline',
   eventClipboardCleared: 'vaulta:event:clipboard-cleared',
   eventBackgroundWarning: 'vaulta:event:background-warning',
   eventLocalJobProgress: 'vaulta:event:local-job-progress',
@@ -436,6 +438,7 @@ export interface VaultaApi {
     onLocked(callback: () => void): () => void;
     onStateChanged(callback: (state: AppState) => void): () => void;
     onVaultChanged(callback: (event: VaultChangedEvent) => void): () => void;
+    onAutoLockDeadlineChanged(callback: (event: AutoLockDeadlineEvent) => void): () => void;
     onClipboardCleared(callback: () => void): () => void;
     onBackgroundWarning(callback: (message: string) => void): () => void;
     onLocalJobProgress(callback: (event: LocalJobProgressEvent) => void): () => void;

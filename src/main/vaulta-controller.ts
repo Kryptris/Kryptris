@@ -24,6 +24,7 @@ import {
   type AttachmentPreview,
   type AuditEvent,
   type AuditEventType,
+  type AutoLockDeadlineEvent,
   type BackupHealthSnapshot,
   type BackupInfo,
   type BatchEntryInput,
@@ -448,6 +449,8 @@ export interface VaultaControllerOptions {
    * renderer pulls what it shows through the validated request channels.
    */
   onVaultChanged?: (event: VaultChangedEvent) => void;
+  /** The auto-lock deadline while the user is active, at most once per second. */
+  onAutoLockDeadlineChanged?: (event: AutoLockDeadlineEvent) => void;
   onLocked: () => void;
   onClipboardCleared: () => void;
   onBackgroundWarning: (message: string) => void;
@@ -673,6 +676,7 @@ export class VaultaController {
   private readonly getOrigin: () => string;
   private readonly onStateChanged: (state: AppState) => void;
   private readonly onVaultChanged: (event: VaultChangedEvent) => void;
+  private readonly onAutoLockDeadlineChanged: (event: AutoLockDeadlineEvent) => void;
   private vaultRevision = 0;
   private scheduledStatePush: NodeJS.Immediate | null = null;
   private readonly onLocked: () => void;
@@ -754,6 +758,7 @@ export class VaultaController {
     this.getOrigin = options.getOrigin;
     this.onStateChanged = options.onStateChanged;
     this.onVaultChanged = options.onVaultChanged ?? (() => undefined);
+    this.onAutoLockDeadlineChanged = options.onAutoLockDeadlineChanged ?? (() => undefined);
     this.onLocked = options.onLocked;
     this.onBackgroundWarning = options.onBackgroundWarning;
     this.desktopSettingsPolicy = options.desktopSettingsPolicy ?? null;
@@ -820,7 +825,17 @@ export class VaultaController {
       clipboard,
       onCleared: options.onClipboardCleared,
     });
-    this.autoLock = new AutoLockService({ onLock: async () => this.lock() });
+    this.autoLock = new AutoLockService({
+      onLock: async () => this.lock(),
+      onDeadlineChanged: (autoLockAt) => {
+        if (!this.authentication.isAuthenticated(this.profile.isUnlocked())) return;
+        try {
+          this.onAutoLockDeadlineChanged({ autoLockAt });
+        } catch {
+          // A closing window must not disturb the lock timer.
+        }
+      },
+    });
     this.trashRetention = new TrashRetentionService({
       onError: () =>
         this.onBackgroundWarning(

@@ -72,6 +72,7 @@ vi.mock('../../src/main/services/vault-package-service', async (importOriginal) 
 import {
   createDefaultEntryLifecycleMetadata,
   type AppState,
+  type AutoLockDeadlineEvent,
   type EntryInput,
   type EntryListQuery,
   type SavedViewFilters,
@@ -845,6 +846,61 @@ describe('VaultaController: Anwendungszustand nach einer Inhaltsänderung', () =
   });
 });
 
+describe('VaultaController: Frist der automatischen Sperre', () => {
+  afterEach(async () => {
+    await cleanUp();
+    vi.useRealTimers();
+  });
+
+  it('meldet die Frist bei Aktivität gedrosselt und nach einer Sperre nicht mehr', async () => {
+    fakeClock();
+    const harness = await createHarness();
+    vi.advanceTimersByTime(1_000);
+
+    for (let index = 0; index < 50; index += 1) harness.controller.activity();
+
+    const { autoLockAt } = await harness.controller.getState();
+    expect(autoLockAt).not.toBeNull();
+    // Nothing but the deadline, and one message for the whole burst.
+    expect(harness.deadlines).toEqual([{ autoLockAt }]);
+    // Activity inside the interval is reported when the interval ends.
+    vi.advanceTimersByTime(300);
+    harness.controller.activity();
+    vi.advanceTimersByTime(700);
+    expect(harness.deadlines).toHaveLength(2);
+
+    // A lock ends the wait for the end of the interval.
+    vi.advanceTimersByTime(300);
+    harness.controller.activity();
+    await harness.controller.lock();
+    vi.advanceTimersByTime(5_000);
+    harness.controller.activity();
+
+    expect(harness.deadlines).toHaveLength(2);
+  });
+
+  it('meldet eine geänderte Laufzeit nur mit dem Anwendungszustand', async () => {
+    fakeClock();
+    const harness = await createHarness();
+    vi.advanceTimersByTime(1_000);
+
+    await harness.controller.updateSettings({
+      settings: { ...harness.controller.getSettings(), autoLockSeconds: 60 },
+      masterPassword: MASTER_PASSWORD,
+    });
+    vi.advanceTimersByTime(5_000);
+
+    expect(harness.deadlines).toEqual([]);
+    expect(harness.states.at(-1)?.settings?.autoLockSeconds).toBe(60);
+    expect(harness.states.at(-1)?.autoLockAt).not.toBeNull();
+    // The next activity is reported with the new duration.
+    harness.controller.activity();
+    expect(harness.deadlines).toEqual([
+      { autoLockAt: new Date(Date.now() + 60_000).toISOString() },
+    ]);
+  });
+});
+
 interface Harness {
   controller: VaultaController;
   root: string;
@@ -855,6 +911,8 @@ interface Harness {
   eventsDuringSetup: VaultChangedEvent[];
   /** Pushed application states since the last reset. */
   states: AppState[];
+  /** Reported auto-lock deadlines since the last reset. */
+  deadlines: AutoLockDeadlineEvent[];
   /** Every state push takes its snapshot through this spy on the real getState. */
   getState: MockInstance<VaultaController['getState']>;
   /** Resolves when no state push is scheduled or being built any more. */
@@ -867,6 +925,7 @@ async function createHarness(): Promise<Harness> {
   roots.push(root);
   const events: VaultChangedEvent[] = [];
   const states: AppState[] = [];
+  const deadlines: AutoLockDeadlineEvent[] = [];
   const controller = new VaultaController({
     rootDir: root,
     version: 'test',
@@ -879,6 +938,7 @@ async function createHarness(): Promise<Harness> {
     getOrigin: () => 'https://vaulta.invalid',
     onStateChanged: (state) => states.push(state),
     onVaultChanged: (event) => events.push(event),
+    onAutoLockDeadlineChanged: (event) => deadlines.push(event),
     onLocked: vi.fn(),
     onClipboardCleared: vi.fn(),
     onBackgroundWarning: vi.fn(),
@@ -913,6 +973,7 @@ async function createHarness(): Promise<Harness> {
   await statePushesSettled();
   events.length = 0;
   states.length = 0;
+  deadlines.length = 0;
   return {
     controller,
     root,
@@ -921,9 +982,17 @@ async function createHarness(): Promise<Harness> {
     events,
     eventsDuringSetup,
     states,
+    deadlines,
     getState,
     statePushesSettled,
   };
+}
+
+/** Fakes the clock and the timers of the controller; file and crypto work keep running for real. */
+function fakeClock(): void {
+  vi.useFakeTimers({
+    toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+  });
 }
 
 function scheduledStatePush(harness: Harness): unknown {

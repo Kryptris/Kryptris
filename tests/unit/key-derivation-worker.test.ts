@@ -167,6 +167,21 @@ function remainingHex(view: Uint8Array): string {
   return view.byteLength === 0 ? '' : Buffer.from(view).toString('hex');
 }
 
+/** The real argon2-worker.cjs, except that loading hash-wasm takes `delayMs` longer. */
+function slowLoadingWorker(delayMs: number): string {
+  return `
+    const Module = require('node:module');
+    const load = Module._load;
+    Module._load = function (request, ...rest) {
+      if (request === 'hash-wasm') {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${String(delayMs)});
+      }
+      return load.call(this, request, ...rest);
+    };
+    require(${JSON.stringify(WORKER_FILE)});
+  `;
+}
+
 afterEach(() => {
   control.spawned.length = 0;
   control.script = null;
@@ -448,6 +463,17 @@ describe('Argon2id-Kalibrierung über den Worker-Thread', () => {
       });
     },
   );
+
+  it('zählt das Laden von hash-wasm nicht zur gemeldeten Argon2id-Dauer', async () => {
+    control.script = slowLoadingWorker(400);
+    await testDerivation().derive('ein langes Testpasswort', Buffer.alloc(16, 3));
+    const [spawn] = control.spawned;
+    const [reply] = (spawn?.replies ?? []) as { elapsedMs: number }[];
+    // The delay took effect in the worker, and none of it reached the duration it reports.
+    expect((spawn?.exitedAt ?? 0) - (spawn?.spawnedAt ?? 0)).toBeGreaterThan(400);
+    expect(reply?.elapsedMs).toBeGreaterThan(0);
+    expect(reply?.elapsedMs).toBeLessThan(200);
+  });
 
   it('misst mit dem echten Worker nur den Argon2id-Aufruf, nicht Start und Ende des Threads', async () => {
     const derivation = new KeyDerivationService();

@@ -3,7 +3,16 @@ import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+  type MockInstance,
+} from 'vitest';
 
 import type * as ProfileServiceModule from '../../src/main/services/profile-service';
 import type * as VaultPackageServiceModule from '../../src/main/services/vault-package-service';
@@ -62,6 +71,7 @@ vi.mock('../../src/main/services/vault-package-service', async (importOriginal) 
 
 import {
   createDefaultEntryLifecycleMetadata,
+  type AppState,
   type EntryInput,
   type EntryListQuery,
   type SavedViewFilters,
@@ -192,31 +202,14 @@ const CONTENT: Row[] = [
     (harness, reference) =>
       harness.controller.removeAttachment({ vaultId: harness.vaultId, ...reference }),
   ),
-  row(
-    'einen CSV-Import',
-    async (harness) => {
-      const file = path.join(harness.root, `import-${randomUUID()}.csv`);
-      await writeFile(
-        file,
-        'name,url,username,password\nImport A,https://a.example.invalid,a@example.invalid,Import-Geheimnis-A-1!\nImport B,https://b.example.invalid,b@example.invalid,Import-Geheimnis-B-2!\n',
-      );
-      dialogMock.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [file] });
-      const preview = await harness.controller.previewImport({
-        vaultId: harness.vaultId,
-        format: 'generic-csv',
-      });
-      if (preview === null) throw new Error('Die Importvorschau fehlt.');
-      return preview;
-    },
-    async (harness, preview) => {
-      const result = await harness.controller.executeImport({
-        token: preview.token,
-        vaultId: harness.vaultId,
-        selectedRows: preview.candidates.map((candidate) => candidate.sourceIndex),
-      });
-      expect(result.imported).toBe(2);
-    },
-  ),
+  row('einen CSV-Import', previewCsvImport, async (harness, preview) => {
+    const result = await harness.controller.executeImport({
+      token: preview.token,
+      vaultId: harness.vaultId,
+      selectedRows: preview.candidates.map((candidate) => candidate.sourceIndex),
+    });
+    expect(result.imported).toBe(2);
+  }),
   row('die Stapelaktion „Favorit setzen“', createEntry, (harness, entryId) =>
     harness.controller.runProductivityBatch({
       vaultId: harness.vaultId,
@@ -704,6 +697,154 @@ describe('VaultaController: Änderungssignal an der Sperrgrenze', () => {
   });
 });
 
+describe('VaultaController: Anwendungszustand nach einer Inhaltsänderung', () => {
+  afterEach(cleanUp);
+
+  it('sendet nach Anlegen, Papierkorb, Wiederherstellen, endgültigem Löschen und Import genau einen Zustand mit den neuen Zählern', async () => {
+    const harness = await createHarness();
+    let entryId = '';
+    const steps: [string, () => Promise<unknown>, string][] = [
+      ['Anlegen', async () => (entryId = await createEntry(harness)), '1/0'],
+      [
+        'Papierkorb',
+        () => harness.controller.moveEntryToTrash({ vaultId: harness.vaultId, entryId }),
+        '0/1',
+      ],
+      [
+        'Wiederherstellen',
+        () => harness.controller.restoreEntry({ vaultId: harness.vaultId, entryId }),
+        '1/0',
+      ],
+      [
+        'Papierkorb',
+        () => harness.controller.moveEntryToTrash({ vaultId: harness.vaultId, entryId }),
+        '0/1',
+      ],
+      [
+        'Endgültig löschen',
+        () =>
+          harness.controller.purgeEntry({
+            vaultId: harness.vaultId,
+            entryId,
+            masterPassword: MASTER_PASSWORD,
+          }),
+        '0/0',
+      ],
+      [
+        'CSV-Import',
+        async () => {
+          const preview = await previewCsvImport(harness);
+          await harness.controller.executeImport({
+            token: preview.token,
+            vaultId: harness.vaultId,
+            selectedRows: preview.candidates.map((candidate) => candidate.sourceIndex),
+          });
+        },
+        '2/0',
+      ],
+    ];
+
+    for (const [name, act, expected] of steps) {
+      harness.states.length = 0;
+      await act();
+      await harness.statePushesSettled();
+
+      expect([name, harness.states.map((state) => counts(harness, state))]).toEqual([
+        name,
+        [expected],
+      ]);
+    }
+  });
+
+  it('sendet für eine Stapelaktion nur einen Zustand', async () => {
+    const harness = await createHarness();
+    const entryId = await createEntry(harness);
+    await harness.statePushesSettled();
+    harness.states.length = 0;
+
+    await harness.controller.runProductivityBatch({
+      vaultId: harness.vaultId,
+      entryIds: [entryId],
+      action: { type: 'trash' },
+    });
+    await harness.statePushesSettled();
+
+    expect(harness.states.map((state) => counts(harness, state))).toEqual(['0/1']);
+  });
+
+  it('sendet für Kopieren, Anzeigen und eine gespeicherte Ansicht keinen Zustand', async () => {
+    const harness = await createHarness();
+    const entryId = await createEntry(harness);
+    await harness.statePushesSettled();
+    harness.states.length = 0;
+    harness.events.length = 0;
+
+    await harness.controller.copyEntryField({
+      vaultId: harness.vaultId,
+      entryId,
+      fieldPath: 'data.username',
+    });
+    await harness.controller.revealEntryField({
+      vaultId: harness.vaultId,
+      entryId,
+      fieldPath: 'data.password',
+      masterPassword: MASTER_PASSWORD,
+    });
+    await saveView(harness);
+    expect(scheduledStatePush(harness)).toBeNull();
+    await harness.statePushesSettled();
+
+    expect(harness.events.map((event) => event.kind)).toEqual(['usage', 'usage', 'views']);
+    expect(harness.states).toEqual([]);
+  });
+
+  it('sendet nach einer Sperre keinen geplanten Zustand mehr', async () => {
+    const harness = await createHarness();
+    const entryId = await createEntry(harness);
+    await harness.statePushesSettled();
+    harness.states.length = 0;
+
+    await harness.controller.toggleFavorite({ vaultId: harness.vaultId, entryId });
+    expect(scheduledStatePush(harness)).not.toBeNull();
+    await harness.controller.lock();
+    expect(scheduledStatePush(harness)).toBeNull();
+    await harness.statePushesSettled();
+
+    // Only the state that announces the lock itself.
+    expect(harness.states.map((state) => state.locked)).toEqual([true]);
+  });
+
+  it('verliert den geplanten Zustand nicht, wenn ein anderer Zustandsabruf scheitert', async () => {
+    const harness = await createHarness();
+    // Resolves in the turn of its commit, before the scheduled push has started.
+    await vaultService(harness).createEntry(harness.vaultId, credential('Direkt geschrieben'));
+    expect(scheduledStatePush(harness)).not.toBeNull();
+    harness.getState.mockRejectedValueOnce(new Error('Synthetischer Lesefehler'));
+
+    await expect(emitState(harness)).rejects.toThrow('Synthetischer Lesefehler');
+    await harness.statePushesSettled();
+
+    expect(harness.states.map((state) => counts(harness, state))).toEqual(['1/0']);
+  });
+
+  it('lässt auf einen Zustand von vor der Änderung den geplanten folgen', async () => {
+    const harness = await createHarness();
+    const getState = harness.getState.getMockImplementation();
+    if (getState === undefined) throw new Error('getState ist nicht instrumentiert.');
+    // The commit lands after this snapshot was taken and before it is sent.
+    harness.getState.mockImplementationOnce(async () => {
+      const state = await getState();
+      await vaultService(harness).createEntry(harness.vaultId, credential('Währenddessen'));
+      return state;
+    });
+
+    await emitState(harness);
+    await harness.statePushesSettled();
+
+    expect(harness.states.map((state) => counts(harness, state))).toEqual(['0/0', '1/0']);
+  });
+});
+
 interface Harness {
   controller: VaultaController;
   root: string;
@@ -712,6 +853,12 @@ interface Harness {
   /** Events since the last reset, in the order main sent them. */
   events: VaultChangedEvent[];
   eventsDuringSetup: VaultChangedEvent[];
+  /** Pushed application states since the last reset. */
+  states: AppState[];
+  /** Every state push takes its snapshot through this spy on the real getState. */
+  getState: MockInstance<VaultaController['getState']>;
+  /** Resolves when no state push is scheduled or being built any more. */
+  statePushesSettled: () => Promise<void>;
 }
 
 /** The real controller with all of its services on a temporary profile with two vaults. */
@@ -719,6 +866,7 @@ async function createHarness(): Promise<Harness> {
   const root = await mkdtemp(path.join(os.tmpdir(), 'kryptris-vault-changed-'));
   roots.push(root);
   const events: VaultChangedEvent[] = [];
+  const states: AppState[] = [];
   const controller = new VaultaController({
     rootDir: root,
     version: 'test',
@@ -729,7 +877,7 @@ async function createHarness(): Promise<Harness> {
         webContents: { send: vi.fn() },
       }) as never,
     getOrigin: () => 'https://vaulta.invalid',
-    onStateChanged: vi.fn(),
+    onStateChanged: (state) => states.push(state),
     onVaultChanged: (event) => events.push(event),
     onLocked: vi.fn(),
     onClipboardCleared: vi.fn(),
@@ -747,7 +895,24 @@ async function createHarness(): Promise<Harness> {
   const eventsDuringSetup = events.splice(0);
   const other = await controller.createVault({ name: 'Arbeit', color: COLOR });
   await controller.selectVault(state.activeVaultId);
+  const realGetState = controller.getState.bind(controller);
+  let snapshots = 0;
+  const getState = vi.spyOn(controller, 'getState').mockImplementation(async () => {
+    snapshots += 1;
+    try {
+      return await realGetState();
+    } finally {
+      snapshots -= 1;
+    }
+  });
+  const statePushesSettled = async (): Promise<void> => {
+    // A scheduled push starts in the check phase of the current turn of the event loop.
+    await new Promise((resolve) => setImmediate(resolve));
+    await vi.waitFor(() => expect(snapshots).toBe(0));
+  };
+  await statePushesSettled();
   events.length = 0;
+  states.length = 0;
   return {
     controller,
     root,
@@ -755,7 +920,20 @@ async function createHarness(): Promise<Harness> {
     otherVaultId: other.id,
     events,
     eventsDuringSetup,
+    states,
+    getState,
+    statePushesSettled,
   };
+}
+
+function scheduledStatePush(harness: Harness): unknown {
+  return Reflect.get(harness.controller, 'scheduledStatePush');
+}
+
+/** Entry and trash counts of the first vault in a pushed application state. */
+function counts(harness: Harness, state: AppState | undefined): string {
+  const vault = state?.vaults.find((candidate) => candidate.id === harness.vaultId);
+  return vault === undefined ? 'fehlt' : `${vault.entryCount}/${vault.deletedCount}`;
 }
 
 async function createEntry(harness: Harness, title = 'Bestand'): Promise<string> {
@@ -796,6 +974,27 @@ async function addAttachment(harness: Harness, entryId: string): Promise<string>
   const metadata = await harness.controller.addAttachment({ vaultId: harness.vaultId, entryId });
   if (metadata === null) throw new Error('Es wurde kein Anhang hinzugefügt.');
   return metadata.id;
+}
+
+async function previewCsvImport(harness: Harness) {
+  const file = path.join(harness.root, `import-${randomUUID()}.csv`);
+  await writeFile(
+    file,
+    'name,url,username,password\nImport A,https://a.example.invalid,a@example.invalid,Import-Geheimnis-A-1!\nImport B,https://b.example.invalid,b@example.invalid,Import-Geheimnis-B-2!\n',
+  );
+  dialogMock.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [file] });
+  const preview = await harness.controller.previewImport({
+    vaultId: harness.vaultId,
+    format: 'generic-csv',
+  });
+  if (preview === null) throw new Error('Die Importvorschau fehlt.');
+  return preview;
+}
+
+function emitState(harness: Harness): Promise<AppState> {
+  return (Reflect.get(harness.controller, 'emitState') as () => Promise<AppState>).call(
+    harness.controller,
+  );
 }
 
 async function saveView(harness: Harness): Promise<string> {

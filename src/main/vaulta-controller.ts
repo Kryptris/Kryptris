@@ -674,6 +674,7 @@ export class VaultaController {
   private readonly onStateChanged: (state: AppState) => void;
   private readonly onVaultChanged: (event: VaultChangedEvent) => void;
   private vaultRevision = 0;
+  private scheduledStatePush: NodeJS.Immediate | null = null;
   private readonly onLocked: () => void;
   private readonly onBackgroundWarning: (message: string) => void;
   private readonly desktopSettingsPolicy: DesktopSettingsPolicy | null;
@@ -856,6 +857,7 @@ export class VaultaController {
     this.authorizedBackupFolder = null;
     this.clearPendingSetupSession();
     this.authentication.reset();
+    this.cancelScheduledStatePush();
     this.autoLock.stop();
     this.clipboard.dispose();
     this.factors.clearPending();
@@ -920,6 +922,7 @@ export class VaultaController {
     this.clearPendingSetupSession();
     this.authentication.reset();
     if (wasAuthenticated) this.pendingLockAuditEvents += 1;
+    this.cancelScheduledStatePush();
     this.autoLock.stop();
     this.clipboard.clearOwnedValue();
     this.factors.clearPending();
@@ -4006,6 +4009,22 @@ export class VaultaController {
   private handleVaultCommit(commit: VaultCommit): void {
     if (!this.authentication.isAuthenticated(this.profile.isUnlocked())) return;
     this.announceVaultChange(commit.vaultId, commit.kind);
+    // Entry and trash counts are part of the application state.
+    if (commit.kind === 'content') this.scheduleStatePush();
+  }
+
+  /** One state push for all content commits of the current turn of the event loop. */
+  private scheduleStatePush(): void {
+    if (this.scheduledStatePush !== null) return;
+    this.scheduledStatePush = setImmediate(() => {
+      this.scheduledStatePush = null;
+      void this.emitState().catch(() => undefined);
+    });
+  }
+
+  private cancelScheduledStatePush(): void {
+    if (this.scheduledStatePush !== null) clearImmediate(this.scheduledStatePush);
+    this.scheduledStatePush = null;
   }
 
   /** The only place a vault-changed event is built: three keys, no vault content. */
@@ -5696,7 +5715,19 @@ export class VaultaController {
   }
 
   private async emitState(): Promise<AppState> {
-    const state = await this.getState();
+    // The snapshot taken now covers every commit a scheduled push was waiting
+    // for; a commit that lands while it is taken schedules a new push.
+    const replacesScheduledPush = this.scheduledStatePush !== null;
+    this.cancelScheduledStatePush();
+    let state: AppState;
+    try {
+      state = await this.getState();
+    } catch (error) {
+      // The replaced push is still owed to the session, if there is one.
+      if (replacesScheduledPush && this.authentication.isAuthenticated(this.profile.isUnlocked()))
+        this.scheduleStatePush();
+      throw error;
+    }
     this.onStateChanged(state);
     return state;
   }

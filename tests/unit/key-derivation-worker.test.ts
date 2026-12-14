@@ -32,6 +32,10 @@ const control = vi.hoisted(() => ({
   alive: 0,
   /** Replaces the worker script for the next spawns (failure and timing injection). */
   script: null as string | null,
+  /** Makes the Worker constructor throw, before or after it took over the transfer list. */
+  refuseThread: null as 'before-hand-over' | 'after-hand-over' | null,
+  /** The password views of the refused spawns, as the main thread still holds them. */
+  refused: [] as Uint8Array[],
 }));
 
 vi.mock('node:worker_threads', async (importOriginal) => {
@@ -39,6 +43,16 @@ vi.mock('node:worker_threads', async (importOriginal) => {
   class ObservedWorker extends original.Worker {
     public constructor(file: string | URL, options: WorkerThreads.WorkerOptions = {}) {
       const data = options.workerData as SpawnRecord['workerData'];
+      if (control.refuseThread !== null) {
+        control.refused.push(data.password);
+        if (control.refuseThread === 'after-hand-over') {
+          // Node moves the transfer list into the worker's port before it starts the thread.
+          for (const buffer of options.transferList ?? []) {
+            structuredClone(buffer, { transfer: [buffer as ArrayBuffer] });
+          }
+        }
+        throw Object.assign(new Error('EAGAIN'), { code: 'ERR_WORKER_INIT_FAILED' });
+      }
       const record: SpawnRecord = {
         file: String(file),
         workerData: data,
@@ -144,9 +158,16 @@ function inspectedWorker(options: { failing: boolean }): string {
   `;
 }
 
+/** What the main thread can still read through a view; a moved (detached) view holds nothing. */
+function remainingHex(view: Uint8Array): string {
+  return view.byteLength === 0 ? '' : Buffer.from(view).toString('hex');
+}
+
 afterEach(() => {
   control.spawned.length = 0;
   control.script = null;
+  control.refuseThread = null;
+  control.refused.length = 0;
 });
 
 describe('Argon2id-Ableitung im Worker-Thread', () => {
@@ -328,6 +349,31 @@ describe('Argon2id-Ableitung im Worker-Thread', () => {
     control.script = null;
     await expect(derivation.derive('ein langes Testpasswort', salt)).resolves.toHaveLength(32);
   });
+
+  it.each([
+    ['vor', 'before-hand-over', 'geheimes Passwort'.length],
+    ['nach', 'after-hand-over', 0],
+  ] as const)(
+    'meldet einen internen Fehler, wenn der Thread %s der Übergabe nicht startet',
+    async (_label, refuseThread, bytesLeft) => {
+      const derivation = testDerivation();
+      const salt = Buffer.alloc(16, 5);
+      control.refuseThread = refuseThread;
+      const failure = await derivation
+        .derive('geheimes Passwort', salt)
+        .catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(VaultaError);
+      expect((failure as VaultaError).code).toBe('INTERNAL');
+      expect((failure as VaultaError).message).toBe(
+        'Die Schlüsselableitung konnte nicht ausgeführt werden.',
+      );
+      // A copy that never left the main thread is erased; a moved one is no longer reachable here.
+      expect(control.refused).toHaveLength(1);
+      expect(control.refused.map(remainingHex)).toEqual(['00'.repeat(bytesLeft)]);
+      control.refuseThread = null;
+      await expect(derivation.derive('geheimes Passwort', salt)).resolves.toHaveLength(32);
+    },
+  );
 
   it('prüft Eingaben weiterhin vor dem Start eines Workers', async () => {
     const derivation = testDerivation();

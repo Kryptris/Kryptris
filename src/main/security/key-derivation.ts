@@ -104,7 +104,9 @@ function deriveInWorker(
         transferList: [passwordBytes.buffer, saltBytes.buffer],
       });
     } catch (error) {
-      passwordBytes.fill(0);
+      // A thread that fails to start has already taken the buffers over: the view is then
+      // detached, and filling it would throw instead of reporting the failure.
+      if (passwordBytes.byteLength > 0) passwordBytes.fill(0);
       reject(derivationFailed(error));
       return;
     }

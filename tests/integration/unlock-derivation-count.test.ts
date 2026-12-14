@@ -40,6 +40,8 @@ const derivationHold = vi.hoisted(() => ({
 const derivationWorker = vi.hoisted(() => ({
   /** While set, every Argon2id worker runs this script instead of the real one. */
   script: null as string | null,
+  /** While set, no worker thread starts: the constructor fails as it does at the thread limit. */
+  refuseThread: false,
   alive: 0,
   onSpawn: null as ((worker: WorkerThreads.Worker) => void) | null,
 }));
@@ -50,6 +52,13 @@ vi.mock('node:worker_threads', async (importOriginal) => {
   const original = await importOriginal<typeof WorkerThreads>();
   class ReplaceableWorker extends original.Worker {
     public constructor(file: string | URL, options: WorkerThreads.WorkerOptions = {}) {
+      if (derivationWorker.refuseThread) {
+        // Node has moved the transfer list into the worker's port by the time the start fails.
+        for (const buffer of options.transferList ?? []) {
+          structuredClone(buffer, { transfer: [buffer as ArrayBuffer] });
+        }
+        throw Object.assign(new Error('EAGAIN'), { code: 'ERR_WORKER_INIT_FAILED' });
+      }
       if (derivationWorker.script === null) super(file, options);
       else super(derivationWorker.script, { ...options, eval: true });
       derivationWorker.alive += 1;
@@ -129,6 +138,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   derivationHold.next = null;
   derivationWorker.script = null;
+  derivationWorker.refuseThread = false;
   derivationWorker.onSpawn = null;
   webauthn.generateRegistrationOptions.mockResolvedValue({ challenge: 'registration-challenge' });
   webauthn.generateAuthenticationOptions.mockResolvedValue({
@@ -480,6 +490,29 @@ describe('Entsperren: technisch gescheiterte Schlüsselableitung', () => {
     });
     const types = (await controller.listAudit({ limit: 100 })).map((event) => event.type);
     expect(types.filter((type) => type === 'unlock-failed')).toHaveLength(1);
+    controller.dispose();
+  });
+
+  it('zählt das richtige Passwort nicht als Fehlversuch, wenn kein Thread gestartet werden kann', async () => {
+    const { controller, root } = await createLockedProfile();
+    const before = await snapshot(root);
+
+    derivationWorker.refuseThread = true;
+    await expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).rejects.toMatchObject({
+      name: 'VaultaError',
+      code: 'INTERNAL',
+      message: 'Die Schlüsselableitung konnte nicht ausgeführt werden.',
+    });
+    expect(failureCounters(controller)).toEqual({ failedUnlocks: 0, pendingFailedAuditEvents: 0 });
+    expect(await controller.getState()).toMatchObject({ locked: true });
+    expect(await snapshot(root)).toEqual(before);
+
+    derivationWorker.refuseThread = false;
+    await expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).resolves.toEqual({
+      status: 'unlocked',
+    });
+    const types = (await controller.listAudit({ limit: 100 })).map((event) => event.type);
+    expect(types).not.toContain('unlock-failed');
     controller.dispose();
   });
 });

@@ -9,7 +9,7 @@ import { useToasts, useVaultaState } from './hooks/useVaulta';
 import { getErrorMessage } from './utils';
 
 export function App() {
-  const { state, setState, fatalError } = useVaultaState();
+  const { state, applyState, refreshState, patchSettings, fatalError } = useVaultaState();
   const { messages, notify, dismiss } = useToasts();
 
   useEffect(() => {
@@ -48,7 +48,7 @@ export function App() {
       const settings = await window.vaulta.settings.update({
         settings: { ...state.settings, onboardingCompleted: true },
       });
-      setState((current) => (current ? { ...current, settings } : current));
+      patchSettings(settings);
     } catch (error: unknown) {
       notify('error', 'Einführung konnte nicht abgeschlossen werden', getErrorMessage(error));
       throw error;
@@ -58,9 +58,20 @@ export function App() {
   return (
     <>
       {!state.hasProfile || state.locked ? (
-        <AuthScreen state={state} onStateChange={setState} notify={notify} />
+        <AuthScreen
+          state={state}
+          onStateChange={applyState}
+          onRefreshState={refreshState}
+          notify={notify}
+        />
       ) : (
-        <VaultWorkspace state={state} onStateChange={setState} notify={notify} />
+        <VaultWorkspace
+          state={state}
+          onStateChange={applyState}
+          onRefreshState={refreshState}
+          onSettingsSaved={patchSettings}
+          notify={notify}
+        />
       )}
       <OnboardingModal
         open={state.hasProfile && !state.locked && state.settings?.onboardingCompleted === false}

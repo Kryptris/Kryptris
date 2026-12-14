@@ -1,37 +1,76 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { AppState } from '../../shared/models';
+import type { AppState, VaultaSettings } from '../../shared/models';
 import type { Notify, ToastMessage } from '../types';
 import { getErrorMessage } from '../utils';
 
 export function useVaultaState() {
   const [state, setState] = useState<AppState | null>(null);
   const [fatalError, setFatalError] = useState<string | null>(null);
+  // Moves with every state main pushes or returns, with the lock and with every pull. A pulled
+  // snapshot is used only if it did not move while the request was on the way.
+  const signal = useRef(0);
+
+  /** A whole snapshot from main: a push, or what setup, recovery and restore return. */
+  const applyState = useCallback((next: AppState) => {
+    signal.current += 1;
+    setState(next);
+  }, []);
+
+  /** Resolves with main's snapshot, or with null if something newer arrived meanwhile. */
+  const pullState = useCallback(async (): Promise<AppState | null> => {
+    const requested = (signal.current += 1);
+    const next = await window.vaulta.system.getState();
+    return signal.current === requested ? next : null;
+  }, []);
+
+  const refreshState = useCallback(async () => {
+    const next = await pullState();
+    if (next) setState(next);
+  }, [pullState]);
+
+  /** The reply of a settings save. It never brings back the rest of an older state. */
+  const patchSettings = useCallback((settings: VaultaSettings) => {
+    setState((current) => (current && !current.locked ? { ...current, settings } : current));
+  }, []);
 
   useEffect(() => {
     let active = true;
-    void window.vaulta.system
-      .getState()
-      .then((nextState) => {
-        if (active) setState(nextState);
+    void pullState()
+      .then((next) => {
+        if (active && next) setState(next);
       })
       .catch((error: unknown) => {
         if (active) setFatalError(getErrorMessage(error));
       });
 
     const removeLocked = window.vaulta.events.onLocked(() => {
-      setState((current) => (current ? { ...current, locked: true } : current));
+      signal.current += 1;
+      // ADR-0004: nothing of the ended session stays in the renderer, also before main's
+      // locked state arrives.
+      setState((current) =>
+        current
+          ? {
+              ...current,
+              locked: true,
+              activeVaultId: null,
+              vaults: [],
+              settings: null,
+              autoLockAt: null,
+            }
+          : current,
+      );
     });
-    const removeChanged = window.vaulta.events.onStateChanged(setState);
+    const removeChanged = window.vaulta.events.onStateChanged(applyState);
 
     return () => {
       active = false;
       removeLocked();
       removeChanged();
     };
-  }, []);
+  }, [applyState, pullState]);
 
-  return { state, setState, fatalError };
+  return { state, applyState, refreshState, patchSettings, fatalError };
 }
 
 export function useToasts() {
@@ -50,6 +89,15 @@ export function useToasts() {
       setMessages((current) => current.filter((item) => item.id !== id));
     }, 4200);
   }, []);
+
+  // A message can name an entry or a vault of the session that ended.
+  useEffect(
+    () =>
+      window.vaulta.events.onLocked(() => {
+        setMessages([]);
+      }),
+    [],
+  );
 
   useEffect(
     () =>

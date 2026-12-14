@@ -20,6 +20,7 @@ import type {
   BackupHealthSnapshot,
   BackupInfo,
   RestoreDryRunResult,
+  VaultaSettings,
 } from '../../shared/models';
 import type { Notify } from '../types';
 import { formatBytes, formatDate, getErrorMessage } from '../utils';
@@ -149,10 +150,12 @@ export function BackupView({
   state,
   notify,
   onStateChange,
+  onSettingsSaved,
 }: {
   state: AppState;
   notify: Notify;
   onStateChange: (state: AppState) => void;
+  onSettingsSaved: (settings: VaultaSettings) => void;
 }) {
   const [folder, setFolder] = useState(state.settings?.backupFolder ?? null);
   const [lastBackup, setLastBackup] = useState<BackupInfo | null>(null);
@@ -222,7 +225,7 @@ export function BackupView({
               backupFolder: value,
             },
           });
-          onStateChange({ ...state, settings });
+          onSettingsSaved(settings);
           void loadHealth(true);
         }
       }

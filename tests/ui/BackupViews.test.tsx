@@ -116,7 +116,14 @@ describe('Backup-Sicherheitsstatus', () => {
     const testApi = createApi();
     window.vaulta = testApi.api;
 
-    render(<BackupView state={state} notify={vi.fn()} onStateChange={vi.fn()} />);
+    render(
+      <BackupView
+        state={state}
+        notify={vi.fn()}
+        onStateChange={vi.fn()}
+        onSettingsSaved={vi.fn()}
+      />,
+    );
 
     expect(await screen.findByText('Sicherungsziel erreichbar')).toBeInTheDocument();
     expect(screen.getByText('Getrennten Speicherort verwenden')).toBeInTheDocument();
@@ -157,7 +164,14 @@ describe('Backup-Sicherheitsstatus', () => {
     const testApi = createApi({ dryRun });
     window.vaulta = testApi.api;
 
-    render(<BackupView state={state} notify={vi.fn()} onStateChange={vi.fn()} />);
+    render(
+      <BackupView
+        state={state}
+        notify={vi.fn()}
+        onStateChange={vi.fn()}
+        onSettingsSaved={vi.fn()}
+      />,
+    );
     await screen.findByText('Sicherungsziel erreichbar');
 
     fireEvent.click(screen.getByRole('button', { name: 'Probelauf starten' }));
@@ -222,7 +236,14 @@ describe('Backup-Sicherheitsstatus', () => {
     const testApi = createApi({ dryRun });
     window.vaulta = testApi.api;
 
-    render(<BackupView state={state} notify={vi.fn()} onStateChange={vi.fn()} />);
+    render(
+      <BackupView
+        state={state}
+        notify={vi.fn()}
+        onStateChange={vi.fn()}
+        onSettingsSaved={vi.fn()}
+      />,
+    );
     await screen.findByText('Sicherungsziel erreichbar');
     fireEvent.click(screen.getByRole('button', { name: 'Probelauf starten' }));
     const dialog = screen.getByRole('dialog', { name: 'Verschlüsseltes Backup probeweise prüfen' });

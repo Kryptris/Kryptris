@@ -9,7 +9,6 @@ import {
   Settings,
   X,
 } from 'lucide-react';
-import type { Dispatch, SetStateAction } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type {
@@ -29,6 +28,7 @@ import type {
   SecurityReport,
   SmartViewKind,
   TagSummary,
+  VaultaSettings,
 } from '../../shared/models';
 import type { EntryFilters, Notify, WorkspaceSection } from '../types';
 import { createEntryFromTemplate, getErrorMessage, toEntryInput } from '../utils';
@@ -57,7 +57,9 @@ import { HelpView } from './HelpView';
 
 interface VaultWorkspaceProps {
   state: AppState;
-  onStateChange: Dispatch<SetStateAction<AppState | null>>;
+  onStateChange: (state: AppState) => void;
+  onRefreshState: () => Promise<void>;
+  onSettingsSaved: (settings: VaultaSettings) => void;
   notify: Notify;
 }
 
@@ -75,7 +77,13 @@ function sameEntryIds(left: readonly string[], right: readonly string[]): boolea
   return left.length === right.length && left.every((entryId, index) => entryId === right[index]);
 }
 
-export function VaultWorkspace({ state, onStateChange, notify }: VaultWorkspaceProps) {
+export function VaultWorkspace({
+  state,
+  onStateChange,
+  onRefreshState,
+  onSettingsSaved,
+  notify,
+}: VaultWorkspaceProps) {
   const [section, setSection] = useState<WorkspaceSection>('all');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -594,8 +602,7 @@ export function VaultWorkspace({ state, onStateChange, notify }: VaultWorkspaceP
   const chooseVault = async (vaultId: string) => {
     try {
       await window.vaulta.vaults.select(vaultId);
-      const next = await window.vaulta.system.getState();
-      onStateChange(next);
+      await onRefreshState();
       setEntrySelection([], null);
       setActiveSavedViewId(null);
       setSmartView(null);
@@ -765,7 +772,7 @@ export function VaultWorkspace({ state, onStateChange, notify }: VaultWorkspaceP
     try {
       if (vaultId !== activeVaultId) {
         await window.vaulta.vaults.select(vaultId);
-        onStateChange(await window.vaulta.system.getState());
+        await onRefreshState();
       }
       updateSearch('', true);
       setFilters(EMPTY_FILTERS);
@@ -1040,7 +1047,7 @@ export function VaultWorkspace({ state, onStateChange, notify }: VaultWorkspaceP
           state={state}
           notify={notify}
           onClose={() => setVaultManagerOpen(false)}
-          onStateChange={onStateChange}
+          onRefreshState={onRefreshState}
         />
       </main>
     );
@@ -1411,7 +1418,12 @@ export function VaultWorkspace({ state, onStateChange, notify }: VaultWorkspaceP
               />
             )}
             {section === 'backup' && (
-              <BackupView state={state} notify={notify} onStateChange={onStateChange} />
+              <BackupView
+                state={state}
+                notify={notify}
+                onStateChange={onStateChange}
+                onSettingsSaved={onSettingsSaved}
+              />
             )}
             {section === 'import' && (
               <ImportView
@@ -1446,7 +1458,8 @@ export function VaultWorkspace({ state, onStateChange, notify }: VaultWorkspaceP
               <SettingsView
                 state={state}
                 notify={notify}
-                onStateChange={onStateChange}
+                onRefreshState={onRefreshState}
+                onSettingsSaved={onSettingsSaved}
                 initialTab={settingsInitialTab}
               />
             )}
@@ -1495,7 +1508,7 @@ export function VaultWorkspace({ state, onStateChange, notify }: VaultWorkspaceP
         state={state}
         notify={notify}
         onClose={() => setVaultManagerOpen(false)}
-        onStateChange={onStateChange}
+        onRefreshState={onRefreshState}
       />
       <FolderManager
         open={folderManagerOpen}

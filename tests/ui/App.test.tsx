@@ -1,10 +1,20 @@
 // @vitest-environment jsdom
 /* eslint-disable @typescript-eslint/require-await, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/unbound-method */
 
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../src/renderer/App';
+import { useVaultaState } from '../../src/renderer/hooks/useVaulta';
 import type { VaultaApi } from '../../src/shared/ipc';
 import {
   DEFAULT_SETTINGS,
@@ -16,6 +26,7 @@ import {
   type VaultChangeKind,
   type VaultEntry,
   type VaultSummary,
+  type VaultaSettings,
 } from '../../src/shared/models';
 
 const SECURITY_CENTER_CARD_IDS: SecurityCenterCardId[] = [
@@ -1938,5 +1949,169 @@ describe('Vaulta Renderer', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+  const stateWithEntryCount = (entryCount: number): AppState => ({
+    ...unlockedState,
+    vaults: [{ ...unlockedState.vaults[0]!, entryCount }],
+  });
+
+  it('zeigt die Eintragszahl eines von Main gemeldeten Zustands an', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    render(<App />);
+    expect(await screen.findByText('1 Einträge')).toBeInTheDocument();
+
+    act(() => {
+      main(api).emit('onStateChanged', stateWithEntryCount(301));
+    });
+
+    expect(screen.getByText('301 Einträge')).toBeInTheDocument();
+  });
+
+  it('behält nach dem Speichern der Einstellungen den von Main gemeldeten Zustand', async () => {
+    const api = createApi(unlockedState);
+    const reply = deferred<VaultaSettings>();
+    vi.mocked(api.settings.update).mockImplementation(() => reply.promise);
+    window.vaulta = api;
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Einstellungen öffnen' }));
+    await screen.findByLabelText('Sperren nach Inaktivität');
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(api.settings.update).toHaveBeenCalled());
+
+    // Main pushes its state before it answers, and it knows an entry the renderer's copy lacks.
+    act(() => {
+      main(api).emit('onStateChanged', stateWithEntryCount(301));
+    });
+    expect(screen.getByText('301 Einträge')).toBeInTheDocument();
+    await act(async () => {
+      reply.resolve(EXISTING_PROFILE_SETTINGS);
+      await Promise.resolve();
+    });
+
+    expect(await screen.findByText('Einstellungen gespeichert')).toBeInTheDocument();
+    expect(screen.getByText('301 Einträge')).toBeInTheDocument();
+  });
+
+  it('behält nach der Wahl des Backup-Ordners den von Main gemeldeten Zustand', async () => {
+    const api = createApi(unlockedState);
+    const reply = deferred<VaultaSettings>();
+    vi.mocked(api.backup.chooseFolder).mockResolvedValue('Sicherungen');
+    vi.mocked(api.settings.update).mockImplementation(() => reply.promise);
+    window.vaulta = api;
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Backups & Wiederherstellung/u }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ordner wählen' }));
+    await waitFor(() =>
+      expect(api.settings.update).toHaveBeenCalledWith({
+        settings: { ...EXISTING_PROFILE_SETTINGS, backupFolder: 'Sicherungen' },
+      }),
+    );
+    const healthChecks = vi.mocked(api.backup.getHealth).mock.calls.length;
+
+    act(() => {
+      main(api).emit('onStateChanged', stateWithEntryCount(301));
+    });
+    await act(async () => {
+      reply.resolve({ ...EXISTING_PROFILE_SETTINGS, backupFolder: 'Sicherungen' });
+      await Promise.resolve();
+    });
+
+    // The health check follows the reply in the same handler.
+    await waitFor(() => expect(api.backup.getHealth).toHaveBeenCalledTimes(healthChecks + 1));
+    expect(screen.getByText('301 Einträge')).toBeInTheDocument();
+  });
+
+  it('verwirft einen abgefragten Zustand, den ein gemeldeter Zustand überholt hat', async () => {
+    const lockedState: AppState = {
+      ...unlockedState,
+      locked: true,
+      activeVaultId: null,
+      vaults: [],
+      settings: null,
+      autoLockAt: null,
+    };
+    const api = createApi(lockedState);
+    const pulled = deferred<AppState>();
+    vi.mocked(api.system.getState)
+      .mockResolvedValueOnce(lockedState)
+      .mockImplementation(() => pulled.promise);
+    window.vaulta = api;
+    render(<App />);
+
+    fireEvent.change(await screen.findByLabelText('Master-Passwort'), {
+      target: { value: 'sehr-langes-master-passwort' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Kryptris entsperren' }));
+    await waitFor(() => expect(api.system.getState).toHaveBeenCalledTimes(2));
+
+    // The pull is on the way; main pushes a state that already contains a later change.
+    act(() => {
+      main(api).emit('onStateChanged', stateWithEntryCount(5));
+    });
+    expect(await screen.findByText('5 Einträge')).toBeInTheDocument();
+    await act(async () => {
+      pulled.resolve(stateWithEntryCount(7));
+      await Promise.resolve();
+    });
+
+    // The unlock flow reports success after its pull was answered.
+    expect(await screen.findByText('Tresor entsperrt')).toBeInTheDocument();
+    expect(screen.getByText('5 Einträge')).toBeInTheDocument();
+  });
+
+  it('behält nach der Sperrmeldung keine Tresordaten im Anwendungszustand', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    const { result } = renderHook(() => useVaultaState());
+    await waitFor(() => expect(result.current.state?.vaults).toHaveLength(1));
+    const pulled = deferred<AppState>();
+    vi.mocked(api.system.getState).mockImplementation(() => pulled.promise);
+    let refreshed: Promise<void> = Promise.resolve();
+    act(() => {
+      refreshed = result.current.refreshState();
+    });
+
+    // Main's own locked state has not arrived yet.
+    act(() => {
+      main(api).emit('onLocked');
+    });
+
+    const scrubbed: AppState = {
+      ...unlockedState,
+      locked: true,
+      activeVaultId: null,
+      vaults: [],
+      settings: null,
+      autoLockAt: null,
+    };
+    expect(result.current.state).toEqual(scrubbed);
+    expect(JSON.stringify(result.current.state)).not.toContain('Privat');
+
+    // Neither a snapshot requested before the lock nor a late settings reply brings data back.
+    await act(async () => {
+      pulled.resolve(unlockedState);
+      await refreshed;
+      result.current.patchSettings(EXISTING_PROFILE_SETTINGS);
+    });
+    expect(result.current.state).toEqual(scrubbed);
+  });
+
+  it('entfernt beim Sperren alle Meldungen', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Passwort kopieren' }));
+    expect(await screen.findByText('Passwort kopiert')).toBeInTheDocument();
+
+    act(() => {
+      main(api).emit('onLocked');
+    });
+
+    expect(screen.queryByText('Passwort kopiert')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Master-Passwort')).toBeInTheDocument();
   });
 });

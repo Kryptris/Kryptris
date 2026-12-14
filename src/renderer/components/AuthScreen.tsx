@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
-import type { Dispatch, FormEvent, SetStateAction } from 'react';
+import type { FormEvent } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 
 import type { AppState, RecoverySetup, UnlockResult } from '../../shared/models';
@@ -22,7 +22,8 @@ import { BackupRestoreModal } from './BackupRestoreModal';
 
 interface AuthScreenProps {
   state: AppState;
-  onStateChange: Dispatch<SetStateAction<AppState | null>>;
+  onStateChange: (state: AppState) => void;
+  onRefreshState: () => Promise<void>;
   notify: Notify;
 }
 
@@ -33,7 +34,7 @@ interface PendingSetup {
   recovery: RecoverySetup;
 }
 
-export function AuthScreen({ state, onStateChange, notify }: AuthScreenProps) {
+export function AuthScreen({ state, onStateChange, onRefreshState, notify }: AuthScreenProps) {
   return (
     <main className="auth-shell">
       <header className="auth-titlebar drag-region">
@@ -44,7 +45,12 @@ export function AuthScreen({ state, onStateChange, notify }: AuthScreenProps) {
       <div className="auth-glow auth-glow--violet" />
       <div className="auth-content">
         {state.hasProfile ? (
-          <UnlockFlow state={state} onStateChange={onStateChange} notify={notify} />
+          <UnlockFlow
+            state={state}
+            onStateChange={onStateChange}
+            onRefreshState={onRefreshState}
+            notify={notify}
+          />
         ) : (
           <SetupFlow onStateChange={onStateChange} notify={notify} />
         )}
@@ -312,7 +318,7 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
   );
 }
 
-function UnlockFlow({ state, onStateChange, notify }: AuthScreenProps) {
+function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreenProps) {
   const [stage, setStage] = useState<UnlockStage>('password');
   const [password, setPassword] = useState('');
   const [totpCode, setTotpCode] = useState('');
@@ -324,7 +330,7 @@ function UnlockFlow({ state, onStateChange, notify }: AuthScreenProps) {
   const [error, setError] = useState<string | null>(null);
 
   const refreshState = async () => {
-    onStateChange(await window.vaulta.system.getState());
+    await onRefreshState();
     setPassword('');
     setTotpCode('');
   };

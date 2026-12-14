@@ -13,13 +13,13 @@ export function VaultManager({
   state,
   notify,
   onClose,
-  onStateChange,
+  onRefreshState,
 }: {
   open: boolean;
   state: AppState;
   notify: Notify;
   onClose: () => void;
-  onStateChange: (state: AppState) => void;
+  onRefreshState: () => Promise<void>;
 }) {
   const [editing, setEditing] = useState<VaultSummary | 'new' | null>(null);
   const [name, setName] = useState('');
@@ -40,8 +40,6 @@ export function VaultManager({
     setColor(vault === 'new' ? (COLORS[0] ?? '#25d2c8') : vault.color);
   };
 
-  const refresh = async () => onStateChange(await window.vaulta.system.getState());
-
   const save = async () => {
     if (!editing || !name.trim()) return;
     setBusy(true);
@@ -53,7 +51,7 @@ export function VaultManager({
         await window.vaulta.vaults.update({ id: editing.id, name: name.trim(), color });
         notify('success', 'Tresor aktualisiert', name.trim());
       }
-      await refresh();
+      await onRefreshState();
       setEditing(null);
     } catch (error: unknown) {
       notify('error', 'Tresor konnte nicht gespeichert werden', getErrorMessage(error));
@@ -174,7 +172,7 @@ export function VaultManager({
             await window.vaulta.vaults.delete({ id: deleteVault.id, masterPassword });
             notify('success', 'Tresor gelöscht', deleteVault.name);
             setDeleteVault(null);
-            await refresh();
+            await onRefreshState();
           } catch (error: unknown) {
             notify('error', 'Tresor konnte nicht gelöscht werden', getErrorMessage(error));
           } finally {

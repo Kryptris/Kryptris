@@ -60,12 +60,14 @@ interface TotpSetup {
 export function SettingsView({
   state,
   notify,
-  onStateChange,
+  onRefreshState,
+  onSettingsSaved,
   initialTab = 'security',
 }: {
   state: AppState;
   notify: Notify;
-  onStateChange: (state: AppState) => void;
+  onRefreshState: () => Promise<void>;
+  onSettingsSaved: (settings: VaultaSettings) => void;
   initialTab?: SettingsTab;
 }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
@@ -127,8 +129,7 @@ export function SettingsView({
   const refreshFactors = async () => {
     const next = await window.vaulta.factors.status();
     setFactors(next);
-    const nextState = await window.vaulta.system.getState();
-    onStateChange(nextState);
+    await onRefreshState();
   };
 
   const save = async (masterPassword?: string): Promise<boolean> => {
@@ -142,7 +143,7 @@ export function SettingsView({
       setSavedSettings(settings);
       setTrashRetentionAcknowledged(false);
       setTrashRetentionConfirmationError(false);
-      onStateChange({ ...state, settings });
+      onSettingsSaved(settings);
       notify('success', 'Einstellungen gespeichert');
       return true;
     } catch (error: unknown) {

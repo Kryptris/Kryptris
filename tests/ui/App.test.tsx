@@ -3517,6 +3517,35 @@ describe('Vaulta Renderer', () => {
     expect(screen.getByLabelText('Details für Beta')).toBe(detailPanel);
   });
 
+  it('zeigt ein Geheimnis, das erst nach dem Öffnen eines anderen Eintrags eintrifft, nicht in diesem', async () => {
+    const api = createApi(unlockedState);
+    fakeVault(api, [alpha, beta, gamma]);
+    const betaSecret = deferred<string>();
+    vi.mocked(api.entries.reveal).mockImplementation(async ({ entryId }) =>
+      entryId === beta.id ? betaSecret.promise : 'passwort-von-gamma',
+    );
+    window.vaulta = api;
+    render(<App />);
+    const betaPanel = await pickEntry('Beta');
+    await settle();
+    fireEvent.click(within(betaPanel).getByRole('button', { name: 'Passwort anzeigen' }));
+    await waitFor(() => expect(api.entries.reveal).toHaveBeenCalledTimes(1));
+
+    const gammaPanel = await pickEntry('Gamma');
+    await settle();
+    await act(async () => {
+      betaSecret.resolve('passwort-von-beta');
+      await Promise.resolve();
+    });
+    await settle();
+
+    expect(within(gammaPanel).queryByText('passwort-von-beta')).toBeNull();
+    expect(within(gammaPanel).getByLabelText('Maskierter Wert')).toBeInTheDocument();
+    // Gamma's own secret is still revealed on request.
+    fireEvent.click(within(gammaPanel).getByRole('button', { name: 'Passwort anzeigen' }));
+    expect(await within(gammaPanel).findByText('passwort-von-gamma')).toBeInTheDocument();
+  });
+
   /** What main's edit model of a listed entry looks like. */
   const editModelOf = (entry: EntrySummary): VaultEntry => ({
     id: entry.id,

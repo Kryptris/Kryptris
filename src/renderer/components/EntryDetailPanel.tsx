@@ -82,7 +82,14 @@ export function EntryDetailPanel({
   onRefresh,
   onBack,
 }: EntryDetailPanelProps) {
-  const [revealed, setRevealed] = useState<Record<string, string>>({});
+  // Revealed values belong to the entry they were revealed for (`entry`). A reveal that resolves
+  // after another entry was opened is dropped.
+  const entryKey = detail ? `${detail.vaultId}\n${detail.id}` : null;
+  const [revealed, setRevealed] = useState<{
+    entry: string | null;
+    values: Record<string, string>;
+  }>({ entry: entryKey, values: {} });
+  const revealedValues = revealed.entry === entryKey ? revealed.values : {};
   const [revealPath, setRevealPath] = useState<string | null>(null);
   const [purgeOpen, setPurgeOpen] = useState(false);
   const [busyAttachment, setBusyAttachment] = useState<string | null>(null);
@@ -97,7 +104,10 @@ export function EntryDetailPanel({
   const [wifiQrData, setWifiQrData] = useState<string | null>(null);
 
   useEffect(() => {
-    setRevealed({});
+    setRevealed({ entry: entryKey, values: {} });
+  }, [entryKey]);
+
+  useEffect(() => {
     setRevealPath(null);
     setPreview(null);
     // The open entry can change without the user picking another one (it left the list). A
@@ -114,8 +124,11 @@ export function EntryDetailPanel({
   }, [focusMode]);
 
   useEffect(() => {
-    if (Object.keys(revealed).length === 0) return;
-    const timer = window.setTimeout(() => setRevealed({}), 30_000);
+    if (Object.keys(revealed.values).length === 0) return;
+    const timer = window.setTimeout(
+      () => setRevealed((current) => ({ ...current, values: {} })),
+      30_000,
+    );
     return () => window.clearTimeout(timer);
   }, [revealed]);
 
@@ -180,7 +193,11 @@ export function EntryDetailPanel({
         ? { vaultId: detail.vaultId, entryId: detail.id, fieldPath: path, masterPassword: password }
         : { vaultId: detail.vaultId, entryId: detail.id, fieldPath: path };
       const value = await window.vaulta.entries.reveal(input);
-      setRevealed((current) => ({ ...current, [path]: value }));
+      setRevealed((current) =>
+        current.entry === entryKey
+          ? { ...current, values: { ...current.values, [path]: value } }
+          : current,
+      );
       setRevealPath(null);
     } catch (error: unknown) {
       notify('error', 'Wert konnte nicht angezeigt werden', getErrorMessage(error));
@@ -340,7 +357,7 @@ export function EntryDetailPanel({
         {failure}
         <div className="detail-fields">
           {detail.fields.map((field) => {
-            const visibleValue = field.secret ? revealed[field.path] : field.value;
+            const visibleValue = field.secret ? revealedValues[field.path] : field.value;
             return (
               <div className="display-field" key={field.path}>
                 <span className="display-field__label">{field.label}</span>
@@ -369,9 +386,9 @@ export function EntryDetailPanel({
                         onClick={() => {
                           if (visibleValue) {
                             setRevealed((current) => {
-                              const next = { ...current };
-                              delete next[field.path];
-                              return next;
+                              const values = { ...current.values };
+                              delete values[field.path];
+                              return { ...current, values };
                             });
                           } else if (state.settings?.requireMasterForReveal) {
                             setRevealPath(field.path);

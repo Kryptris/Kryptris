@@ -68,6 +68,11 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   Während einer offenen Sicherheitsschlüssel-Abfrage hält der Main-Prozess dafür statt des
   Master-Passworts den Profil-Gate-Key und löscht ihn wie bisher bei Abschluss, Abbruch, Sperre
   oder Ablauf der Abfrage.
+- Anhänge werden nicht mehr bei jedem Entsperren vollständig entschlüsselt und geprüft, sondern
+  dann, wenn sie geöffnet, exportiert oder geprüft werden (Vorschau, Export, Integritäts- und
+  Datenqualitätsprüfung, vor jeder Sicherung); beim Entsperren wird nur noch ihr Header gelesen.
+  Ein beschädigter Anhang verhindert das Entsperren dadurch nicht mehr, sondern wird an diesen
+  Stellen gemeldet.
 
 ### Behoben
 

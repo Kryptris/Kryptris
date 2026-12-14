@@ -67,7 +67,7 @@ import {
 } from '../shared/schemas';
 import { isSecurityWeakeningSettingsChange } from '../shared/settings-security';
 import { normalizeTags } from '../shared/tags';
-import { ATTACHMENT_FORMAT_VERSION, AttachmentService } from './services/attachment-service';
+import { AttachmentService } from './services/attachment-service';
 import { AuthenticationSession } from './services/authentication-session';
 import { AUDIT_DOCUMENT_FORMAT_VERSION, AuditService } from './services/audit-service';
 import { AutoLockService } from './services/auto-lock-service';
@@ -789,26 +789,6 @@ export class VaultaController {
           currentVersion: AUDIT_DOCUMENT_FORMAT_VERSION,
           matches: (relativePath) => relativePath === 'audit.vaulta',
           readVersion: () => this.audit.inspectStoredDocumentFormatVersion(),
-        },
-        {
-          id: 'attachment-footer',
-          formatName: 'Vaulta-Anhangsabschluss',
-          currentVersion: ATTACHMENT_FORMAT_VERSION,
-          matches: (relativePath) =>
-            /^attachments\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+\.vatt$/u.test(relativePath),
-          readVersion: async (_filePath, relativePath, assertAuthorized) => {
-            const segments = relativePath.split('/');
-            const vaultId = segments[1];
-            const filename = segments[2];
-            if (vaultId === undefined || filename === undefined) {
-              throw new VaultaError('CORRUPT_DATA', 'Der Anhangspfad ist ungültig.');
-            }
-            return this.attachments.inspectStoredFormatVersion(
-              vaultId,
-              path.basename(filename, '.vatt'),
-              assertAuthorized,
-            );
-          },
         },
       ],
     });

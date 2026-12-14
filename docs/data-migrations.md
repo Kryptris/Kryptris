@@ -63,6 +63,12 @@ normalisiert und anschließend in einen neuen Ziel-Tresor überführt.
 2. `PersistentMigrationService.inspect()` liest nur die technischen Versionsheader der Live-Daten.
    Eine unbekannte Zukunftsversion oder ein älteres Format ohne lückenlosen Pfad wird ohne Änderung
    mit `UNSUPPORTED_FORMAT` abgelehnt.
+   Bei `.vatt`-Anhängen sind das Magic, Headerlänge und der Klartext-Header. Nutzdaten und der
+   verschlüsselte Abschluss (Footer) werden beim Start und beim Entsperren nicht gelesen; ihre
+   AES-GCM-Prüfung samt Footer-Version erfolgt bei jeder Nutzung (Vorschau, Export, Paket- und
+   Klartextexport, tresorübergreifendes Verschieben und Kopieren, Zusammenführen), in der
+   Integritäts- und Datenqualitätsprüfung, vor jeder Sicherung und beim ersten Entsperren nach
+   einer Wiederherstellung.
 3. Erst nach vollständiger Authentifizierung darf `PersistentMigrationService.migrate()` eine
    registrierte Vorwärtskette vorbereiten.
 4. Alle Transformationen werden zunächst im Speicher erzeugt und als aktuelle Zielversion validiert.

@@ -188,6 +188,9 @@ export function VaultWorkspace({
     setReconciled({ version: null, queryKey: null, rows: [] });
   }
   const isEntrySection = ENTRY_SECTIONS.includes(section);
+  // A reveal shows the entry list once its vault is the active one. Leaving for another section
+  // cancels the reveal, so this never overrides what the user chose meanwhile.
+  if (reveal !== null && reveal.vaultId === activeVaultId && !isEntrySection) setSection('all');
   const listView: EntryView = isEntrySection ? (section as EntryView) : 'all';
   const isOffCanvasSidebar = useOffCanvasSidebar();
   const focusMode = state.settings?.focusMode === true;
@@ -601,19 +604,21 @@ export function VaultWorkspace({
     if (primaryEntryId === undefined) return;
     const intent: RevealIntent = { vaultId, entryIds: [...entryIds], cleared: false, probe: null };
     setReveal(intent);
-    if (vaultId !== activeVaultId) {
-      try {
-        await window.vaulta.vaults.select(vaultId);
-        await onRefreshState();
-      } catch (error: unknown) {
-        setReveal((current) => (current === intent ? null : current));
-        throw error;
-      }
+    if (vaultId === activeVaultId) {
+      setEntrySelection(entryIds, primaryEntryId);
+      // The list answer that resolves the reveal is asked for after the write.
+      data.refresh();
+      return;
     }
-    if (!isEntrySection) setSection('all');
-    setEntrySelection(entryIds, primaryEntryId);
-    // The list answer that resolves the reveal is asked for after the write.
-    data.refresh();
+    // The vault change selects the entries and asks for the list of the new vault, unless the
+    // user cancelled the reveal meanwhile. Nothing here continues after the switch.
+    try {
+      await window.vaulta.vaults.select(vaultId);
+      await onRefreshState();
+    } catch (error: unknown) {
+      setReveal((current) => (current === intent ? null : current));
+      throw error;
+    }
   };
 
   const changeSection = (next: WorkspaceSection) => {

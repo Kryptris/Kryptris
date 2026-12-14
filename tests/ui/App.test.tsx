@@ -4306,6 +4306,7 @@ describe('Vaulta Renderer', () => {
       if (!entry) throw new Error('Eintrag wurde nicht gefunden.');
       return { ...entryDetail, id: entry.id, vaultId, title: entry.title };
     });
+    return workEntries;
   };
   const pickVault = async (api: VaultaApi, name: RegExp, vaultId: string) => {
     fireEvent.click(screen.getByRole('button', { name: 'Aktiven Tresor wählen' }));
@@ -4356,5 +4357,43 @@ describe('Vaulta Renderer', () => {
     expect(await screen.findByLabelText('Details für Beta')).toBeInTheDocument();
     await settle();
     expect(currentOption()).toEqual(['Beta']);
+  });
+
+  it('bleibt in der Ansicht, die der Benutzer während des Tresorwechsels zum Öffnen eines Berichtseintrags gewählt hat', async () => {
+    const api = createApi(twoVaults);
+    const [, workEntry] = switchableVaults(api);
+    const select = vi.mocked(api.vaults.select).getMockImplementation()!;
+    const selected = deferred<undefined>();
+    vi.mocked(api.vaults.select).mockImplementation(async (vaultId) => {
+      await selected.promise;
+      return select(vaultId);
+    });
+    const report = await api.reports.generate();
+    vi.mocked(api.reports.generate).mockResolvedValue({ ...report, oldestEntries: [workEntry!] });
+    window.vaulta = api;
+    render(<App />);
+    expect(await screen.findByLabelText('Details für Beta')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Lokale Berichte' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Arbeit Zwei/u }));
+    await waitFor(() => expect(api.vaults.select).toHaveBeenCalledWith(secondVault.id));
+
+    // The user changes their mind while the vault is being switched.
+    fireEvent.click(screen.getByRole('button', { name: 'Einstellungen öffnen' }));
+    await settle();
+    await act(async () => {
+      selected.resolve(undefined);
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('button', { name: 'Aktiven Tresor wählen' })).getByText('Arbeit'),
+      ).toBeInTheDocument(),
+    );
+    await settle();
+
+    expect(screen.queryByRole('listbox', { name: 'Tresoreinträge' })).toBeNull();
+    expect(api.entries.list).not.toHaveBeenCalledWith(
+      expect.objectContaining({ vaultId: secondVault.id }),
+    );
   });
 });

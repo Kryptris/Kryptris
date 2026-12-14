@@ -1907,6 +1907,43 @@ describe('Vaulta Renderer', () => {
     expect(within(reloadedList).queryByText('Synthetischer Eintrag 101')).not.toBeInTheDocument();
   });
 
+  it('beginnt eine kürzere Liste nach einem Bereichswechsel am Anfang statt am Ende', async () => {
+    const api = createApi(unlockedState);
+    const summaries: EntrySummary[] = Array.from({ length: 120 }, (_, index) => ({
+      ...entrySummary,
+      id: `synthetic-entry-${String(index + 1).padStart(3, '0')}`,
+      title: `Synthetischer Eintrag ${String(index + 1).padStart(3, '0')}`,
+    }));
+    vi.mocked(api.entries.list).mockImplementation(async (query) =>
+      query.view === 'favorites' ? summaries.slice(0, 30) : summaries,
+    );
+    vi.mocked(api.entries.getDetail).mockImplementation(async ({ entryId }) => ({
+      ...entryDetail,
+      id: entryId,
+    }));
+    window.vaulta = api;
+
+    render(<App />);
+    const entryList = await screen.findByRole('listbox', { name: 'Tresoreinträge' });
+    await within(entryList).findByText('Synthetischer Eintrag 001');
+    entryList.scrollTop = 9_000;
+    fireEvent.scroll(entryList);
+    await within(entryList).findByText('Synthetischer Eintrag 101');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Favoriten' }));
+    await waitFor(() =>
+      expect(screen.getByRole('listbox', { name: 'Tresoreinträge' })).not.toBe(entryList),
+    );
+    const favorites = screen.getByRole('listbox', { name: 'Tresoreinträge' });
+    await within(favorites).findByText('Synthetischer Eintrag 001');
+    await settle();
+
+    // 30 rows are shorter than the old scroll position. The new element starts at the top and
+    // must stay there instead of being moved to its end.
+    expect(favorites.scrollTop).toBe(0);
+    expect(within(favorites).getByText('Synthetischer Eintrag 001')).toBeInTheDocument();
+  });
+
   it('entprellt die Suche und verwirft eine verspÃ¤tete Antwort der vorherigen Abfrage', async () => {
     const api = createApi(unlockedState);
     const olderSearch = deferred<EntrySummary[]>();

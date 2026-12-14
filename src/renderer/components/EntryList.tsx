@@ -171,8 +171,11 @@ export function EntryList({
   }, [entries.length]);
 
   useEffect(() => {
+    // Compare the element's own position. When another list replaced the element, the state
+    // still holds the position of the old one for this render, and a shorter list would be
+    // moved to its end.
     const list = listRef.current;
-    if (scrollTop <= maxScrollTop || !list) return;
+    if (!list || list.scrollTop <= maxScrollTop) return;
     list.scrollTop = maxScrollTop;
   }, [maxScrollTop, scrollTop]);
 

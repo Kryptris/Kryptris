@@ -48,6 +48,7 @@ import type {
   TotpConfiguration,
   TagSummary,
   UnlockResult,
+  VaultChangedEvent,
   VaultaSettings,
   VaultEntry,
   VaultPackageExportResult,
@@ -165,6 +166,7 @@ export const IPC_CHANNELS = {
   windowClose: 'vaulta:window:close',
   eventLocked: 'vaulta:event:locked',
   eventStateChanged: 'vaulta:event:state-changed',
+  eventVaultChanged: 'vaulta:event:vault-changed',
   eventClipboardCleared: 'vaulta:event:clipboard-cleared',
   eventBackgroundWarning: 'vaulta:event:background-warning',
   eventLocalJobProgress: 'vaulta:event:local-job-progress',
@@ -433,6 +435,7 @@ export interface VaultaApi {
   events: {
     onLocked(callback: () => void): () => void;
     onStateChanged(callback: (state: AppState) => void): () => void;
+    onVaultChanged(callback: (event: VaultChangedEvent) => void): () => void;
     onClipboardCleared(callback: () => void): () => void;
     onBackgroundWarning(callback: (message: string) => void): () => void;
     onLocalJobProgress(callback: (event: LocalJobProgressEvent) => void): () => void;

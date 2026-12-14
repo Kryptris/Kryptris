@@ -575,6 +575,21 @@ export type LocalJobKind =
   | 'backup-health'
   | 'backup-dry-run';
 
+/**
+ * 'content': anything read from this vault may differ (entries, folders, tags,
+ * counts, security results). 'usage': only the time an entry was last used.
+ * 'views': the saved views of this vault.
+ */
+export type VaultChangeKind = 'content' | 'usage' | 'views';
+
+/** Tells the renderer to pull again. Carries no vault content by design. */
+export interface VaultChangedEvent {
+  vaultId: string;
+  /** Increases with every event of this application run; never reused. */
+  revision: number;
+  kind: VaultChangeKind;
+}
+
 export interface LocalJobProgressEvent {
   requestId: string;
   job: LocalJobKind;

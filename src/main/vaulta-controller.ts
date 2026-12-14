@@ -53,6 +53,8 @@ import {
   type TagSummary,
   type TotpConfiguration,
   type VaultaSettings,
+  type VaultChangedEvent,
+  type VaultChangeKind,
   type VaultDocument,
   type VaultEntry,
   type VaultPackageExportResult,
@@ -137,7 +139,7 @@ import {
   TrashRetentionService,
   type TrashRetentionSweepContext,
 } from './services/trash-retention-service';
-import { VaultService } from './services/vault-service';
+import { VaultService, type VaultCommit } from './services/vault-service';
 import {
   VaultPackageService,
   type PreparedVaultPackageImport,
@@ -441,6 +443,11 @@ export interface VaultaControllerOptions {
   getWindow: () => BrowserWindow | null;
   getOrigin: () => string;
   onStateChanged: (state: AppState) => void;
+  /**
+   * Something stored for a vault changed. The payload names the vault only; the
+   * renderer pulls what it shows through the validated request channels.
+   */
+  onVaultChanged?: (event: VaultChangedEvent) => void;
   onLocked: () => void;
   onClipboardCleared: () => void;
   onBackgroundWarning: (message: string) => void;
@@ -665,6 +672,8 @@ export class VaultaController {
   private readonly getWindow: () => BrowserWindow | null;
   private readonly getOrigin: () => string;
   private readonly onStateChanged: (state: AppState) => void;
+  private readonly onVaultChanged: (event: VaultChangedEvent) => void;
+  private vaultRevision = 0;
   private readonly onLocked: () => void;
   private readonly onBackgroundWarning: (message: string) => void;
   private readonly desktopSettingsPolicy: DesktopSettingsPolicy | null;
@@ -743,11 +752,16 @@ export class VaultaController {
     this.getWindow = options.getWindow;
     this.getOrigin = options.getOrigin;
     this.onStateChanged = options.onStateChanged;
+    this.onVaultChanged = options.onVaultChanged ?? (() => undefined);
     this.onLocked = options.onLocked;
     this.onBackgroundWarning = options.onBackgroundWarning;
     this.desktopSettingsPolicy = options.desktopSettingsPolicy ?? null;
     this.profile = new ProfileService({ rootDir: this.rootDir });
-    this.vaults = new VaultService({ rootDir: this.rootDir, profileService: this.profile });
+    this.vaults = new VaultService({
+      rootDir: this.rootDir,
+      profileService: this.profile,
+      onCommitted: (commit) => this.handleVaultCommit(commit),
+    });
     this.attachments = new AttachmentService({ rootDir: this.rootDir, vaultService: this.vaults });
     this.vaultPackages = new VaultPackageService({
       vaultService: this.vaults,
@@ -3661,6 +3675,7 @@ export class VaultaController {
       try {
         await this.persistSavedViews();
         this.assertAuthenticated(epoch);
+        this.announceVaultChange(input.vaultId, 'views');
         return (
           this.productivity
             .listSavedViews(input.vaultId, document)
@@ -3692,6 +3707,7 @@ export class VaultaController {
         this.productivity.reorderSavedViews(input.vaultId, input.orderedIds);
         await this.persistSavedViews();
         this.assertAuthenticated(epoch);
+        this.announceVaultChange(input.vaultId, 'views');
         return this.productivity.listSavedViews(input.vaultId, document);
       } catch (error) {
         this.restoreProductivitySnapshot(epoch, previous);
@@ -3708,6 +3724,7 @@ export class VaultaController {
         this.productivity.deleteSavedView(input.vaultId, input.id);
         await this.persistSavedViews();
         this.assertAuthenticated(epoch);
+        this.announceVaultChange(input.vaultId, 'views');
       } catch (error) {
         this.restoreProductivitySnapshot(epoch, previous);
         throw error;
@@ -3980,6 +3997,27 @@ export class VaultaController {
     this.configureTrashRetention();
   }
 
+  /**
+   * The single listener behind every vault write (VaultService.publishCommitted).
+   * Nothing is announced unless a session is authenticated: writes during
+   * setup or unlock are followed by the application state, and a write that
+   * finishes after a lock belongs to a session whose renderer state is gone.
+   */
+  private handleVaultCommit(commit: VaultCommit): void {
+    if (!this.authentication.isAuthenticated(this.profile.isUnlocked())) return;
+    this.announceVaultChange(commit.vaultId, commit.kind);
+  }
+
+  /** The only place a vault-changed event is built: three keys, no vault content. */
+  private announceVaultChange(vaultId: string, kind: VaultChangeKind): void {
+    this.vaultRevision += 1;
+    try {
+      this.onVaultChanged({ vaultId, revision: this.vaultRevision, kind });
+    } catch {
+      // The write is durable; a closing window must not turn it into a failure.
+    }
+  }
+
   private assertNotRateLimited(): void {
     const remaining = this.blockedUntil - Date.now();
     if (remaining > 0) {
@@ -4009,11 +4047,15 @@ export class VaultaController {
   }
 
   private async markEntryUsed(vaultId: string, entryId: string): Promise<void> {
-    await this.vaults.mutateVault(vaultId, (document) => {
-      const entry = requireEntry(document, entryId);
-      entry.lastUsedAt = new Date().toISOString();
-      return undefined;
-    });
+    await this.vaults.mutateVault(
+      vaultId,
+      (document) => {
+        const entry = requireEntry(document, entryId);
+        entry.lastUsedAt = new Date().toISOString();
+        return undefined;
+      },
+      'usage',
+    );
   }
 
   /**

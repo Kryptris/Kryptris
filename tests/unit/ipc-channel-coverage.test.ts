@@ -108,6 +108,7 @@ describe('IPC-Kanalabdeckung', () => {
     const unsubscribers = [
       api.events.onLocked(() => undefined),
       api.events.onStateChanged(() => undefined),
+      api.events.onVaultChanged(() => undefined),
       api.events.onClipboardCleared(() => undefined),
       api.events.onBackgroundWarning(() => undefined),
       api.events.onLocalJobProgress(() => undefined),

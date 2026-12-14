@@ -780,6 +780,7 @@ function installSyntheticVaultaApi(mode: string) {
     events: {
       onLocked: noSubscription,
       onStateChanged: noSubscription,
+      onVaultChanged: noSubscription,
       onClipboardCleared: noSubscription,
       onBackgroundWarning: noSubscription,
       onLocalJobProgress: noSubscription,

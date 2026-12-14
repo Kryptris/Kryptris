@@ -13,12 +13,17 @@ export function FolderManager({
   vaultId,
   folders,
   notify,
+  holdRefresh,
+  onDeleted,
   onClose,
 }: {
   open: boolean;
   vaultId: string;
   folders: Folder[];
   notify: Notify;
+  /** Holds announced changes back until the filter has followed the deleted folder. */
+  holdRefresh: () => () => void;
+  onDeleted: (folderId: string) => void;
   onClose: () => void;
 }) {
   const [editing, setEditing] = useState<Folder | 'new' | null>(null);
@@ -62,12 +67,15 @@ export function FolderManager({
 
   const remove = async (folder: Folder) => {
     setBusy(true);
+    const release = holdRefresh();
     try {
       await window.vaulta.vaults.deleteFolder({ vaultId, id: folder.id });
+      onDeleted(folder.id);
       notify('success', 'Ordner gelöscht', 'Zugeordnete Einträge bleiben im Tresor erhalten.');
     } catch (error: unknown) {
       notify('error', 'Ordner konnte nicht gelöscht werden', getErrorMessage(error));
     } finally {
+      release();
       setBusy(false);
     }
   };

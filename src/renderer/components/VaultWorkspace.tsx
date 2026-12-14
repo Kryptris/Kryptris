@@ -42,6 +42,8 @@ import { createEntryFromTemplate, getErrorMessage, toEntryInput } from '../utils
 import {
   activeConstraints,
   entryQueryKey,
+  type FilterSubjectChange,
+  followFilterSubject,
   isolateConstraint,
   type ListView,
   reconcileSelection,
@@ -838,44 +840,60 @@ export function VaultWorkspace({
     }
   };
 
+  /** The active filter follows what it filters on: a renamed or merged tag, a deleted one. */
+  const followFilter = (change: FilterSubjectChange) =>
+    setFilters((current) => followFilterSubject(current, change));
+
   const renameTag = async (tag: TagSummary, name: string) => {
     if (!activeVaultId) return;
+    const release = data.holdRefresh();
     try {
       const affected = await window.vaulta.productivity.renameTag({
         vaultId: activeVaultId,
         tag: tag.name,
         name,
       });
+      followFilter({ kind: 'tag-renamed', from: tag.name, to: name });
       notify('success', `${String(affected)} Einträge aktualisiert`);
     } catch (error: unknown) {
       notify('error', 'Tag konnte nicht umbenannt werden', getErrorMessage(error));
+    } finally {
+      release();
     }
   };
 
   const mergeTags = async (source: TagSummary, target: TagSummary) => {
     if (!activeVaultId) return;
+    const release = data.holdRefresh();
     try {
       const affected = await window.vaulta.productivity.mergeTags({
         vaultId: activeVaultId,
         sourceTags: [source.name],
         targetName: target.name,
       });
+      followFilter({ kind: 'tags-merged', from: [source.name], to: target.name });
       notify('success', `${String(affected)} Einträge aktualisiert`);
     } catch (error: unknown) {
       notify('error', 'Tags konnten nicht zusammengeführt werden', getErrorMessage(error));
+    } finally {
+      release();
     }
   };
 
   const deleteTag = async (tag: TagSummary) => {
     if (!activeVaultId) return;
+    const release = data.holdRefresh();
     try {
       const affected = await window.vaulta.productivity.deleteTag({
         vaultId: activeVaultId,
         tag: tag.name,
       });
+      followFilter({ kind: 'tag-deleted', tag: tag.name });
       notify('success', `Tag aus ${String(affected)} Einträgen entfernt`);
     } catch (error: unknown) {
       notify('error', 'Tag konnte nicht gelöscht werden', getErrorMessage(error));
+    } finally {
+      release();
     }
   };
 
@@ -1432,6 +1450,8 @@ export function VaultWorkspace({
         vaultId={activeVault.id}
         folders={folders}
         notify={notify}
+        holdRefresh={data.holdRefresh}
+        onDeleted={(folderId) => followFilter({ kind: 'folder-deleted', folderId })}
         onClose={() => setFolderManagerOpen(false)}
       />
       <Modal

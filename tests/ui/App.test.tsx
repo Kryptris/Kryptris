@@ -3896,4 +3896,191 @@ describe('Vaulta Renderer', () => {
       entryId: workEntry.id,
     });
   });
+
+  const privateView: SavedView = {
+    ...bankView,
+    id: 'saved-view-private',
+    name: 'Privates',
+    filters: { ...bankView.filters, tags: ['Privat'], folderId: null },
+  };
+  /** Alpha, Beta and Gamma tagged "Privat" under the saved view "Privates", Beta open. */
+  const renderPrivateEntries = async (api: VaultaApi) => {
+    const vault = fakeVault(
+      api,
+      [alpha, beta, gamma].map((entry) => ({ ...entry, tags: ['Privat'] })),
+    );
+    vi.mocked(api.productivity.listSavedViews).mockResolvedValue([privateView]);
+    vi.mocked(api.productivity.listTags).mockImplementation(async () =>
+      [...new Set(vault.entries.flatMap((entry) => entry.tags))].map((name) => ({
+        name,
+        normalizedName: name.toLowerCase(),
+        usageCount: vault.entries.filter((entry) => entry.tags.includes(name)).length,
+      })),
+    );
+    window.vaulta = api;
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Privates' }));
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ tags: ['Privat'] }),
+      ),
+    );
+    await pickEntry('Beta');
+    await settle();
+    return vault;
+  };
+  const retag = (vault: { entries: EntrySummary[] }, from: string, to: string | null) => {
+    vault.entries = vault.entries.map((entry) => ({
+      ...entry,
+      tags: entry.tags.flatMap((tag) => (tag === from ? (to === null ? [] : [to]) : [tag])),
+    }));
+    return vault.entries.length;
+  };
+  const listedTitles = () =>
+    within(screen.getByRole('listbox', { name: 'Tresoreinträge' }))
+      .getAllByRole('option')
+      .map((option) => within(option).getByRole('strong').textContent);
+  const filterBadge = () =>
+    screen.getByRole('button', { name: 'Einträge filtern' }).querySelector('.icon-button__badge');
+
+  it.each([
+    ['vor', false],
+    ['nach', true],
+  ])(
+    'folgt mit dem Filter einem umbenannten Tag und behält die Auswahl (Meldung %s der Antwort)',
+    async (_order, announceAfterReply) => {
+      const api = createApi(unlockedState);
+      main(api).announceAfterReply = announceAfterReply;
+      const vault = await renderPrivateEntries(api);
+      vi.mocked(api.productivity.renameTag).mockImplementation(async ({ tag, name }) =>
+        retag(vault, tag, name),
+      );
+      vi.mocked(api.entries.list).mockClear();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Tags verwalten' }));
+      const tagDialog = await screen.findByRole('dialog', { name: 'Tags verwalten' });
+      fireEvent.change(within(tagDialog).getByLabelText('Tag Privat umbenennen'), {
+        target: { value: 'Persönlich' },
+      });
+      fireEvent.click(within(tagDialog).getByRole('button', { name: 'Umbenennen' }));
+
+      await waitFor(() =>
+        expect(api.entries.list).toHaveBeenLastCalledWith(
+          expect.objectContaining({ tags: ['Persönlich'] }),
+        ),
+      );
+      await settle();
+      // No request carries the old name once the rename was sent.
+      expect(new Set(listQueries(api).map((query) => query.tags.join()))).toEqual(
+        new Set(['Persönlich']),
+      );
+      expect(filterBadge()).toHaveTextContent('1');
+      expect(listedTitles()).toEqual(['Beta', 'Gamma', 'Alpha']);
+      expect(currentOption()).toEqual(['Beta']);
+      expect(screen.getByLabelText('Details für Beta')).toBeInTheDocument();
+    },
+  );
+
+  it('fragt nach dem Umbenennen nie mit dem alten Namen, auch wenn die Meldung vor der Antwort eintrifft', async () => {
+    const api = createApi(unlockedState);
+    const vault = await renderPrivateEntries(api);
+    const reply = deferred<number>();
+    vi.mocked(api.productivity.renameTag).mockImplementation(async ({ tag, name }) => {
+      const affected = retag(vault, tag, name);
+      return reply.promise.then(() => affected);
+    });
+    vi.mocked(api.entries.list).mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tags verwalten' }));
+    const tagDialog = await screen.findByRole('dialog', { name: 'Tags verwalten' });
+    fireEvent.change(within(tagDialog).getByLabelText('Tag Privat umbenennen'), {
+      target: { value: 'Persönlich' },
+    });
+    fireEvent.click(within(tagDialog).getByRole('button', { name: 'Umbenennen' }));
+    await waitFor(() => expect(api.productivity.renameTag).toHaveBeenCalled());
+    // Main's announcement arrives in a task of its own, while the reply is still on its way.
+    act(() => {
+      main(api).vaultChanged();
+    });
+    await settle();
+    expect(api.entries.list).not.toHaveBeenCalled();
+
+    await act(async () => {
+      reply.resolve(0);
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ tags: ['Persönlich'] }),
+      ),
+    );
+    await settle();
+    expect(new Set(listQueries(api).map((query) => query.tags.join()))).toEqual(
+      new Set(['Persönlich']),
+    );
+    expect(currentOption()).toEqual(['Beta']);
+  });
+
+  it('lässt den Filter eines gelöschten Tags fallen', async () => {
+    const api = createApi(unlockedState);
+    const vault = await renderPrivateEntries(api);
+    vi.mocked(api.productivity.deleteTag).mockImplementation(async ({ tag }) =>
+      retag(vault, tag, null),
+    );
+    vi.mocked(api.entries.list).mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tags verwalten' }));
+    const tagDialog = await screen.findByRole('dialog', { name: 'Tags verwalten' });
+    fireEvent.click(within(tagDialog).getByRole('button', { name: 'Privat löschen' }));
+
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(expect.objectContaining({ tags: [] })),
+    );
+    await settle();
+    expect(listQueries(api).map((query) => query.tags)).toEqual([[]]);
+    expect(filterBadge()).toBeNull();
+    expect(currentOption()).toEqual(['Beta']);
+  });
+
+  it('lässt den Filter eines gelöschten Ordners fallen', async () => {
+    const api = createApi(unlockedState);
+    const vault = fakeVault(
+      api,
+      [alpha, beta, gamma].map((entry) => ({ ...entry, folderId: bankFolder.id })),
+    );
+    let folders = [bankFolder];
+    vi.mocked(api.vaults.listFolders).mockImplementation(async () => folders);
+    vi.mocked(api.vaults.deleteFolder).mockImplementation(async () => {
+      folders = [];
+      vault.entries = vault.entries.map((entry) => ({ ...entry, folderId: null }));
+    });
+    vi.mocked(api.productivity.listSavedViews).mockResolvedValue([bankView]);
+    window.vaulta = api;
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Bankansicht' }));
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ folderId: bankFolder.id }),
+      ),
+    );
+    await pickEntry('Beta');
+    await settle();
+    expect(filterBadge()).toHaveTextContent('1');
+    vi.mocked(api.entries.list).mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ordner' }));
+    const folderDialog = await screen.findByRole('dialog', { name: 'Ordner verwalten' });
+    fireEvent.click(within(folderDialog).getByRole('button', { name: 'Bank löschen' }));
+
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ folderId: null }),
+      ),
+    );
+    await settle();
+    expect(listQueries(api).map((query) => query.folderId)).toEqual([null]);
+    expect(filterBadge()).toBeNull();
+    expect(listedTitles()).toEqual(['Beta', 'Gamma', 'Alpha']);
+    expect(currentOption()).toEqual(['Beta']);
+  });
 });

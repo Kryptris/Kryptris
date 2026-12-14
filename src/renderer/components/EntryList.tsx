@@ -41,6 +41,8 @@ interface EntryListProps {
   error: string | null;
   /** Scrolls this row into view once per token, as soon as it is listed. */
   reveal: { entryId: string; token: number } | null;
+  /** The row of this token has been scrolled into view. */
+  onRevealed: (token: number) => void;
   knownFolders: Folder[];
   focusMode: boolean;
   toolbar?: ReactNode;
@@ -82,6 +84,7 @@ export function EntryList({
   onSelectionChange,
   onNew,
   onRetry,
+  onRevealed,
   onToggleFavorite,
 }: EntryListProps) {
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -209,7 +212,8 @@ export function EntryList({
     if (index === undefined || listRef.current === null) return;
     revealedToken.current = reveal.token;
     scrollEntryIntoView(index);
-  }, [reveal, scrollEntryIntoView, sortedIndexById]);
+    onRevealed(reveal.token);
+  }, [onRevealed, reveal, scrollEntryIntoView, sortedIndexById]);
 
   useLayoutEffect(() => {
     const entryId = pendingFocusEntryId.current;

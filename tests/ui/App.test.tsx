@@ -1992,6 +1992,7 @@ describe('Vaulta Renderer', () => {
       title: `Synthetischer Eintrag ${String(index + 1).padStart(3, '0')}`,
     }));
     const late: EntrySummary = { ...entrySummary, id: 'late-entry', title: 'Später Eintrag' };
+    const onRevealed = vi.fn();
     const list = (rows: EntrySummary[], reveal: { entryId: string; token: number } | null) => (
       <EntryList
         section="all"
@@ -2011,6 +2012,7 @@ describe('Vaulta Renderer', () => {
         onSelectionChange={vi.fn()}
         onNew={vi.fn()}
         onRetry={vi.fn()}
+        onRevealed={onRevealed}
         onToggleFavorite={vi.fn()}
       />
     );
@@ -2038,6 +2040,7 @@ describe('Vaulta Renderer', () => {
     view.rerender(list([...entries, late], { entryId: late.id, token: 3 }));
     expect(entryList.scrollTop).toBe(301 * 90 - 540);
     await within(entryList).findByText('Später Eintrag');
+    expect(onRevealed.mock.calls).toEqual([[1], [2], [3]]);
   });
 
   it('beginnt eine kürzere Liste nach einem Bereichswechsel am Anfang statt am Ende', async () => {
@@ -3848,6 +3851,63 @@ describe('Vaulta Renderer', () => {
     expect(screen.getByLabelText('Tresor durchsuchen')).toHaveValue('Neu');
     expect(listQueries(api).at(-1)).toMatchObject({ search: 'Neu', tags: ['Privat'] });
     expect(screen.getByRole('button', { name: 'Einträge filtern' })).toHaveTextContent('1');
+  });
+
+  it('rollt einen gespeicherten Eintrag einmal in den sichtbaren Bereich und nach einer Werkzeugansicht nicht noch einmal', async () => {
+    const api = createApi(unlockedState);
+    const vault = writableVault(
+      api,
+      Array.from({ length: 120 }, (_unused, index) => ({
+        ...entrySummary,
+        id: `synthetic-entry-${String(index + 1).padStart(3, '0')}`,
+        title: `Synthetischer Eintrag ${String(index + 1).padStart(3, '0')}`,
+        favorite: false,
+        tags: [],
+        updatedAt: new Date(Date.UTC(2026, 0, 200 - index)).toISOString(),
+      })),
+    );
+    vi.mocked(api.entries.create).mockImplementation(async ({ vaultId, entry }) => {
+      // Older than every other row: the last row under "Zuletzt geändert".
+      const saved: EntrySummary = {
+        ...entrySummary,
+        id: 'entry-new',
+        vaultId,
+        title: entry.title,
+        favorite: false,
+        tags: [],
+        updatedAt: '2020-01-01T00:00:00.000Z',
+      };
+      vault.entries = [...vault.entries, saved];
+      return saved;
+    });
+    window.vaulta = api;
+    render(<App />);
+    const entryList = await screen.findByRole('listbox', { name: 'Tresoreinträge' });
+    await within(entryList).findByText('Synthetischer Eintrag 001');
+    await settle();
+
+    await createEntry('Ganz alter Eintrag');
+    expect(await screen.findByLabelText('Details für Ganz alter Eintrag')).toBeInTheDocument();
+    await waitFor(() => expect(entryList.scrollTop).toBe(121 * 90 - 540));
+    expect(within(entryList).getByText('Ganz alter Eintrag')).toBeInTheDocument();
+
+    // The user goes back to the top and opens the first row, then visits a tool view.
+    act(() => {
+      entryList.scrollTop = 0;
+      fireEvent.scroll(entryList);
+    });
+    await pickEntry('Synthetischer Eintrag 001');
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Einstellungen öffnen' }));
+    await settle();
+    expect(screen.queryByRole('listbox', { name: 'Tresoreinträge' })).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: /^Alle Einträge/u })[0]!);
+    const returned = await screen.findByRole('listbox', { name: 'Tresoreinträge' });
+    await within(returned).findByText('Synthetischer Eintrag 001');
+    await settle();
+
+    expect(returned.scrollTop).toBe(0);
+    expect(currentOption()).toEqual(['Synthetischer Eintrag 001']);
   });
 
   it('öffnet einen Berichtseintrag eines anderen Tresors in diesem Tresor', async () => {

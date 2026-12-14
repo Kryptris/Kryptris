@@ -131,8 +131,10 @@ export function VaultWorkspace({
     rows: EntrySummary[];
   }>({ version: null, queryKey: null, rows: [] });
   const [reveal, setReveal] = useState<RevealIntent | null>(null);
-  // The row the list scrolls into view, once per token.
+  // The row the list scrolls into view, once per token. It is dropped once shown, so that a list
+  // mounted again (back from a tool view) does not scroll to it a second time.
   const [revealedRow, setRevealedRow] = useState<{ entryId: string; token: number } | null>(null);
+  const [shownRevealToken, setShownRevealToken] = useState<number | null>(null);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [vaultManagerOpen, setVaultManagerOpen] = useState(false);
   const [folderManagerOpen, setFolderManagerOpen] = useState(false);
@@ -1222,7 +1224,8 @@ export function VaultWorkspace({
               loading={data.entriesLoading}
               refreshing={listRefreshing}
               error={data.entriesError}
-              reveal={revealedRow}
+              reveal={revealedRow?.token === shownRevealToken ? null : revealedRow}
+              onRevealed={setShownRevealToken}
               onRetry={data.refresh}
               knownFolders={folders}
               focusMode={focusMode}

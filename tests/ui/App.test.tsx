@@ -4035,6 +4035,40 @@ describe('Vaulta Renderer', () => {
     expect(currentOption()).toEqual(['Synthetischer Eintrag 001']);
   });
 
+  it('lässt einen Eintrag ausgewählt, den der Benutzer wählt, während der gespeicherte noch aufgedeckt wird', async () => {
+    const api = createApi(unlockedState);
+    writableVault(api, [alpha, beta, gamma]);
+    window.vaulta = api;
+    render(<App />);
+    await pickEntry('Beta');
+    await settle();
+    // The list answer that would show the new entry is held while the user picks Alpha.
+    const answer = vi.mocked(api.entries.list).getMockImplementation()!;
+    const listed = deferred<undefined>();
+    let holdNext = true;
+    vi.mocked(api.entries.list).mockImplementation(async (query) => {
+      if (holdNext) {
+        holdNext = false;
+        await listed.promise;
+      }
+      return answer(query);
+    });
+
+    await createEntry('Neues Konto');
+    await waitFor(() => expect(holdNext).toBe(false));
+    await settle();
+    await pickEntry('Alpha');
+    await act(async () => {
+      listed.resolve(undefined);
+      await Promise.resolve();
+    });
+    await settle();
+
+    expect(screen.getByRole('option', { name: /Neues Konto/u })).toBeInTheDocument();
+    expect(currentOption()).toEqual(['Alpha']);
+    expect(screen.getByLabelText('Details für Alpha')).toBeInTheDocument();
+  });
+
   it('öffnet einen Berichtseintrag eines anderen Tresors in diesem Tresor', async () => {
     const api = createApi(twoVaults);
     // The first row of the other vault, on screen and in main's order: not the one to open.

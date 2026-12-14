@@ -4417,6 +4417,61 @@ describe('Vaulta Renderer', () => {
     expect(currentOption()).toEqual(['Beta']);
   });
 
+  it('folgt mit dem Filter einem zusammengeführten Tag und fragt nie mit dem alten', async () => {
+    const api = createApi(unlockedState);
+    const vault = await renderPrivateEntries(api);
+    // A second tag to merge into.
+    vault.entries = vault.entries.map((entry) =>
+      entry.id === alpha.id ? { ...entry, tags: ['Privat', 'Familie'] } : entry,
+    );
+    act(() => {
+      main(api).vaultChanged();
+    });
+    await settle();
+    const reply = deferred<number>();
+    vi.mocked(api.productivity.mergeTags).mockImplementation(async ({ sourceTags, targetName }) => {
+      vault.entries = vault.entries.map((entry) => ({
+        ...entry,
+        tags: [...new Set(entry.tags.map((tag) => (sourceTags.includes(tag) ? targetName : tag)))],
+      }));
+      return reply.promise.then(() => vault.entries.length);
+    });
+    vi.mocked(api.entries.list).mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tags verwalten' }));
+    const tagDialog = await screen.findByRole('dialog', { name: 'Tags verwalten' });
+    fireEvent.change(within(tagDialog).getByLabelText('Quell-Tag'), {
+      target: { value: 'privat' },
+    });
+    fireEvent.change(within(tagDialog).getByLabelText('Ziel-Tag'), {
+      target: { value: 'familie' },
+    });
+    fireEvent.click(within(tagDialog).getByRole('button', { name: 'Zusammenführen' }));
+    await waitFor(() =>
+      expect(api.productivity.mergeTags).toHaveBeenCalledWith(
+        expect.objectContaining({ sourceTags: ['Privat'], targetName: 'Familie' }),
+      ),
+    );
+    act(() => {
+      main(api).vaultChanged();
+    });
+    await settle();
+    await act(async () => {
+      reply.resolve(0);
+      await Promise.resolve();
+    });
+
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ tags: ['Familie'] }),
+      ),
+    );
+    await settle();
+    expect(listQueries(api).map((query) => query.tags)).not.toContainEqual(['Privat']);
+    expect(filterBadge()).toHaveTextContent('1');
+    expect(currentOption()).toEqual(['Beta']);
+  });
+
   it('nimmt beim Tresorwechsel weder Ordner, Tags noch Einträge des alten Tresors mit', async () => {
     const api = createApi(twoVaults);
     const privateEntries = [alpha, beta, gamma].map((entry) => ({

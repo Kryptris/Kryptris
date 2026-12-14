@@ -127,7 +127,7 @@ function replyingWorker(elapsedMs: string, delayMs = 0): string {
 
 /**
  * Runs the real argon2-worker.cjs inside a wrapper that reports, after the worker's own cleanup,
- * what is left in the buffers it was handed and in the array hash-wasm returned.
+ * what is left in the buffers it was handed, in the array hash-wasm returned and of the key it sent.
  */
 function inspectedWorker(options: { failing: boolean }): string {
   return `
@@ -143,16 +143,20 @@ function inspectedWorker(options: { failing: boolean }): string {
       hash = await original(input);
       return hash;
     };
-    const report = (reply) =>
+    const report = (reply, transfer) => {
+      // Applies the worker's transfer list as postMessage would, to see what it keeps of the key.
+      const sent = structuredClone(reply, { transfer });
       setImmediate(() => {
         post({
-          ...reply,
+          ...sent,
           passwordAfter: hex(password),
           saltAfter: hex(salt),
           hashAfter: hash === null ? null : hex(hash),
+          keyBytesLeftInWorker: reply.derived === undefined ? null : reply.derived.byteLength,
         });
       });
-    worker.parentPort.postMessage = (reply) => report(reply);
+    };
+    worker.parentPort.postMessage = report;
     process.once('unhandledRejection', () => report({}));
     require(${JSON.stringify(WORKER_FILE)});
   `;
@@ -268,7 +272,7 @@ describe('Argon2id-Ableitung im Worker-Thread', () => {
     expect(derived.buffer.byteLength).toBe(32);
   });
 
-  it('löscht im Worker Passwort, Salt und die Ausgabe von hash-wasm nach der Antwort', async () => {
+  it('löscht im Worker Passwort, Salt und die Ausgabe von hash-wasm und behält keinen Schlüssel', async () => {
     const derivation = testDerivation();
     const salt = Buffer.alloc(16, 7);
     control.script = inspectedWorker({ failing: false });
@@ -281,6 +285,8 @@ describe('Argon2id-Ableitung im Worker-Thread', () => {
         passwordAfter: '00'.repeat(Buffer.byteLength('geheimes Passwort', 'utf8')),
         saltAfter: '00'.repeat(16),
         hashAfter: '00'.repeat(32),
+        // The key is moved to the main thread: the worker keeps no copy of it.
+        keyBytesLeftInWorker: 0,
       }),
     ]);
   });
@@ -296,6 +302,7 @@ describe('Argon2id-Ableitung im Worker-Thread', () => {
         passwordAfter: '00'.repeat(Buffer.byteLength('geheimes Passwort', 'utf8')),
         saltAfter: '00'.repeat(16),
         hashAfter: null,
+        keyBytesLeftInWorker: null,
       },
     ]);
   });
@@ -372,6 +379,21 @@ describe('Argon2id-Ableitung im Worker-Thread', () => {
       expect(control.refused.map(remainingHex)).toEqual(['00'.repeat(bytesLeft)]);
       control.refuseThread = null;
       await expect(derivation.derive('geheimes Passwort', salt)).resolves.toHaveLength(32);
+    },
+  );
+
+  it.each([
+    ['falscher Länge', 'derived: new Uint8Array(31).fill(7), elapsedMs: 1', 31],
+    ['ohne Dauer', 'derived: new Uint8Array(32).fill(7)', 32],
+  ])(
+    'löscht einen vom Worker gelieferten Schlüssel %s, statt ihn zu verwenden',
+    async (_label, reply, length) => {
+      control.script = `require('node:worker_threads').parentPort.postMessage({ ${reply} });`;
+      await expect(
+        testDerivation().derive('ein langes Testpasswort', Buffer.alloc(16, 5)),
+      ).rejects.toMatchObject({ code: 'INTERNAL' });
+      const [received] = (control.spawned[0]?.replies ?? []) as { derived: Uint8Array }[];
+      expect(Buffer.from(received?.derived ?? []).toString('hex')).toBe('00'.repeat(length));
     },
   );
 

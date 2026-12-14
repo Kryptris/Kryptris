@@ -48,6 +48,8 @@ import {
 
 interface EntryDetailPanelProps {
   detail: EntryDetail | null;
+  /** A star main confirmed that `detail` does not show yet. */
+  favorite?: boolean | undefined;
   summary: EntrySummary | null;
   state: AppState;
   /** No detail for the open entry (yet). False while a shown entry is asked for again. */
@@ -68,6 +70,7 @@ interface EntryDetailPanelProps {
 
 export function EntryDetailPanel({
   detail,
+  favorite,
   summary,
   state,
   loading,
@@ -186,6 +189,7 @@ export function EntryDetailPanel({
       </section>
     );
   }
+  const shownFavorite = favorite ?? detail.favorite;
 
   const reveal = async (path: string, password?: string) => {
     try {
@@ -299,11 +303,11 @@ export function EntryDetailPanel({
           <div>
             <h1>{detail.title}</h1>
             <IconButton
-              label={detail.favorite ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'}
-              active={detail.favorite}
+              label={shownFavorite ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'}
+              active={shownFavorite}
               onClick={onToggleFavorite}
             >
-              <Star fill={detail.favorite ? 'currentColor' : 'none'} />
+              <Star fill={shownFavorite ? 'currentColor' : 'none'} />
             </IconButton>
           </div>
           <small>Geändert {formatDate(detail.updatedAt)}</small>

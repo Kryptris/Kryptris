@@ -3202,6 +3202,229 @@ describe('Vaulta Renderer', () => {
     expect(currentOption()).toEqual(['Gamma']);
   });
 
+  it('zeigt den bestätigten Stern sofort, bevor die Liste neu geantwortet hat', async () => {
+    const api = createApi(unlockedState);
+    const vault = fakeVault(api, [alpha, beta, gamma]);
+    vi.mocked(api.entries.toggleFavorite).mockImplementation(async ({ entryId }) => {
+      vault.entries = vault.entries.map((entry) =>
+        entry.id === entryId ? { ...entry, favorite: false } : entry,
+      );
+      return false;
+    });
+    window.vaulta = api;
+    render(<App />);
+    const panel = await pickEntry('Beta');
+    await settle();
+
+    // The answers the change event asks for stay out until the test lets them through.
+    const listed = deferred<EntrySummary[]>();
+    const answered = vi.mocked(api.entries.list).getMockImplementation();
+    vi.mocked(api.entries.list).mockImplementation(async (query) => {
+      await listed.promise;
+      return answered!(query);
+    });
+    const row = screen.getByRole('option', { name: /Beta/u });
+    fireEvent.click(within(row).getByRole('button', { name: 'Aus Favoriten entfernen' }));
+
+    expect(
+      await within(row).findByRole('button', { name: 'Zu Favoriten hinzufügen' }),
+    ).toBeInTheDocument();
+    expect(
+      within(panel).getByRole('button', { name: 'Zu Favoriten hinzufügen' }),
+    ).toBeInTheDocument();
+    expect(api.entries.list).toHaveBeenCalled();
+
+    await act(async () => {
+      listed.resolve([]);
+      await Promise.resolve();
+    });
+    await settle();
+    expect(
+      within(screen.getByRole('option', { name: /Beta/u })).getByRole('button', {
+        name: 'Zu Favoriten hinzufügen',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByLabelText('Details für Beta')).getByRole('button', {
+        name: 'Zu Favoriten hinzufügen',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  /** Main flips the stored star and answers with the new value. */
+  const flippingVault = (api: VaultaApi) => {
+    const vault = fakeVault(api, [alpha, beta, gamma]);
+    vi.mocked(api.entries.toggleFavorite).mockImplementation(async ({ entryId }) => {
+      let next = false;
+      vault.entries = vault.entries.map((entry) => {
+        if (entry.id !== entryId) return entry;
+        next = !entry.favorite;
+        return { ...entry, favorite: next };
+      });
+      return next;
+    });
+    return vault;
+  };
+  const holdLists = (api: VaultaApi) => {
+    const gate = deferred<void>();
+    const answered = vi.mocked(api.entries.list).getMockImplementation()!;
+    vi.mocked(api.entries.list).mockImplementation(async (query) => {
+      await gate.promise;
+      return answered(query);
+    });
+    return gate;
+  };
+  const rowStar = (title: string) =>
+    within(screen.getByRole('option', { name: new RegExp(title, 'u') }))
+      .getAllByRole('button')
+      .map((button) => button.getAttribute('aria-label'))
+      .find((label) => label?.includes('Favoriten'));
+  const panelStar = (title: string) =>
+    within(screen.getByLabelText(`Details für ${title}`))
+      .getAllByRole('button')
+      .map((button) => button.getAttribute('aria-label'))
+      .find((label) => label?.includes('Favoriten'));
+
+  it('behält den bestätigten Stern eines Eintrags, wenn danach ein zweiter Stern bestätigt wird', async () => {
+    const api = createApi(unlockedState);
+    const vault = flippingVault(api);
+    window.vaulta = api;
+    render(<App />);
+    await pickEntry('Beta');
+    await settle();
+    const gate = holdLists(api);
+
+    fireEvent.click(
+      within(screen.getByRole('option', { name: /Beta/u })).getByRole('button', {
+        name: 'Aus Favoriten entfernen',
+      }),
+    );
+    await settle();
+    expect(rowStar('Beta')).toBe('Zu Favoriten hinzufügen');
+    expect(panelStar('Beta')).toBe('Zu Favoriten hinzufügen');
+
+    fireEvent.click(
+      within(screen.getByRole('option', { name: /Gamma/u })).getByRole('button', {
+        name: 'Aus Favoriten entfernen',
+      }),
+    );
+    await settle();
+    // Main stores false for both.
+    expect(vault.entries.find((e) => e.id === beta.id)?.favorite).toBe(false);
+    expect(vault.entries.find((e) => e.id === gamma.id)?.favorite).toBe(false);
+    expect(rowStar('Gamma')).toBe('Zu Favoriten hinzufügen');
+    const shown = { row: rowStar('Beta'), panel: panelStar('Beta') };
+    gate.resolve();
+    await settle();
+    await settle();
+    expect(shown).toEqual({ row: 'Zu Favoriten hinzufügen', panel: 'Zu Favoriten hinzufügen' });
+  });
+
+  it('behält den bestätigten Stern, wenn die neu gefragte Liste scheitert', async () => {
+    const api = createApi(unlockedState);
+    const vault = flippingVault(api);
+    window.vaulta = api;
+    render(<App />);
+    await pickEntry('Beta');
+    await settle();
+    const gate = deferred<void>();
+    const answered = vi.mocked(api.entries.list).getMockImplementation()!;
+    let failed = false;
+    vi.mocked(api.entries.list).mockImplementation(async (query) => {
+      if (!failed) {
+        failed = true;
+        await gate.promise;
+        throw new Error('Der Tresor ist gerade nicht lesbar.');
+      }
+      return answered(query);
+    });
+    fireEvent.click(
+      within(screen.getByRole('option', { name: /Beta/u })).getByRole('button', {
+        name: 'Aus Favoriten entfernen',
+      }),
+    );
+    await settle();
+    expect(rowStar('Beta')).toBe('Zu Favoriten hinzufügen');
+    gate.resolve();
+    await settle();
+    await settle();
+    expect(vault.entries.find((e) => e.id === beta.id)?.favorite).toBe(false);
+    expect(screen.getByText('Einträge konnten nicht geladen werden')).toBeInTheDocument();
+    expect({ row: rowStar('Beta'), panel: panelStar('Beta') }).toEqual({
+      row: 'Zu Favoriten hinzufügen',
+      panel: 'Zu Favoriten hinzufügen',
+    });
+  });
+
+  it('fragt wegen des bestätigten Sterns nicht noch einmal nach dem TOTP-Code', async () => {
+    const api = createApi(unlockedState);
+    flippingVault(api);
+    window.vaulta = api;
+    render(<App />);
+    await pickEntry('Beta');
+    await settle();
+    const gate = holdLists(api);
+    const before = vi.mocked(api.totp.getCode).mock.calls.length;
+    fireEvent.click(
+      within(screen.getByRole('option', { name: /Beta/u })).getByRole('button', {
+        name: 'Aus Favoriten entfernen',
+      }),
+    );
+    await settle();
+    const afterReply = vi.mocked(api.totp.getCode).mock.calls.length - before;
+    gate.resolve();
+    await settle();
+    await settle();
+    const total = vi.mocked(api.totp.getCode).mock.calls.length - before;
+    expect({ afterReply, total }).toEqual({ afterReply: 0, total: 1 });
+  });
+
+  it('zeigt auch den zweiten Stern sofort, wenn die Liste zwischen Klick und Antwort ankommt', async () => {
+    const api = createApi(unlockedState);
+    const vault = flippingVault(api);
+    window.vaulta = api;
+    render(<App />);
+    await pickEntry('Beta');
+    await settle();
+    const gate1 = holdLists(api);
+    const flip = vi.mocked(api.entries.toggleFavorite).getMockImplementation()!;
+    fireEvent.click(
+      within(screen.getByRole('option', { name: /Beta/u })).getByRole('button', {
+        name: 'Aus Favoriten entfernen',
+      }),
+    );
+    await settle();
+    expect(rowStar('Beta')).toBe('Zu Favoriten hinzufügen');
+    // Main's reply to the second click is held.
+    const reply2 = deferred<void>();
+    vi.mocked(api.entries.toggleFavorite).mockImplementation(async (input) => {
+      await reply2.promise;
+      return flip(input);
+    });
+    fireEvent.click(
+      within(screen.getByRole('option', { name: /Beta/u })).getByRole('button', {
+        name: 'Zu Favoriten hinzufügen',
+      }),
+    );
+    // The list for the first change is answered now, and accepted.
+    const gate2 = holdLists(api);
+    gate1.resolve();
+    await settle();
+    await settle();
+    reply2.resolve();
+    await settle();
+    expect(vault.entries.find((e) => e.id === beta.id)?.favorite).toBe(true);
+    const shown = { row: rowStar('Beta'), panel: panelStar('Beta') };
+    gate2.resolve();
+    await settle();
+    await settle();
+    expect({ row: rowStar('Beta'), panel: panelStar('Beta') }).toEqual({
+      row: 'Aus Favoriten entfernen',
+      panel: 'Aus Favoriten entfernen',
+    });
+    expect(shown).toEqual({ row: 'Aus Favoriten entfernen', panel: 'Aus Favoriten entfernen' });
+  });
+
   const trashed = (entry: EntrySummary): EntrySummary => ({
     ...entry,
     deletedAt: '2026-07-13T00:00:00.000Z',

@@ -22,6 +22,7 @@ import {
 import type {
   AppState,
   BatchEntryAction,
+  EntryDetail,
   EntryInput,
   EntryListQuery,
   EntrySummary,
@@ -102,6 +103,16 @@ interface RevealIntent {
   probe: ListView | null;
 }
 
+/** A favourite main confirmed, shown on top of the rows and the open entry it was confirmed against. */
+interface ConfirmedStar {
+  vaultId: string;
+  entryId: string;
+  favorite: boolean;
+  entries: EntrySummary[];
+  /** Weak: a decrypted entry is not kept for a star once the workspace dropped it. */
+  detail: WeakRef<EntryDetail> | null;
+}
+
 const EMPTY_FILTERS: EntryFilters = { types: [], tags: [], folderId: null, security: [] };
 const ENTRY_SECTIONS: WorkspaceSection[] = ['all', 'favorites', 'recent', 'trash'];
 const ENTRY_SEARCH_DEBOUNCE_MS = 200;
@@ -135,6 +146,10 @@ export function VaultWorkspace({
   // mounted again (back from a tool view) does not scroll to it a second time.
   const [revealedRow, setRevealedRow] = useState<{ entryId: string; token: number } | null>(null);
   const [shownRevealToken, setShownRevealToken] = useState<number | null>(null);
+  // Stars main confirmed, one per entry, each shown until the rows (or the open entry) it was
+  // confirmed against are replaced: the answer the change event asks for comes one round trip
+  // later and carries the same value. A failed refresh keeps the rows, and so the star.
+  const [confirmedStars, setConfirmedStars] = useState<ConfirmedStar[]>([]);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [vaultManagerOpen, setVaultManagerOpen] = useState(false);
   const [folderManagerOpen, setFolderManagerOpen] = useState(false);
@@ -310,7 +325,32 @@ export function VaultWorkspace({
   const { entries, folders, tags, savedViews, overview, overviewLoading } = data;
   // What the list on screen answers, as the reveal rules see it.
   const shownView: ListView = { section: listView, search: debouncedSearch, filters, smartView };
-  const displayedEntries = useMemo(() => sortEntries(entries, listSort), [entries, listSort]);
+  // What a star confirmed now is shown on top of; read after the await in toggleFavorite.
+  const shownForStars = useRef<{ entries: EntrySummary[]; detail: EntryDetail | null }>({
+    entries,
+    detail: data.detail,
+  });
+  useLayoutEffect(() => {
+    shownForStars.current = { entries, detail: data.detail };
+  });
+  const displayedEntries = useMemo(() => {
+    const stars = new Map(
+      confirmedStars
+        .filter((star) => star.vaultId === activeVaultId && star.entries === entries)
+        .map((star) => [star.entryId, star.favorite]),
+    );
+    return sortEntries(
+      stars.size === 0
+        ? entries
+        : entries.map((entry) => {
+            const favorite = stars.get(entry.id);
+            return favorite === undefined || favorite === entry.favorite
+              ? entry
+              : { ...entry, favorite };
+          }),
+      listSort,
+    );
+  }, [activeVaultId, confirmedStars, entries, listSort]);
   // The rows on screen are being asked for again.
   const listRefreshing =
     query !== null && !data.entriesLoading && !data.entriesFresh && search === debouncedSearch;
@@ -665,14 +705,40 @@ export function VaultWorkspace({
     data.detail.vaultId === activeVaultId
       ? data.detail
       : null;
+  const detailStar =
+    currentDetail === null
+      ? undefined
+      : confirmedStars.find(
+          (star) =>
+            star.vaultId === currentDetail.vaultId &&
+            star.entryId === currentDetail.id &&
+            star.detail?.deref() === currentDetail,
+        )?.favorite;
 
   const toggleFavorite = async (entry: Pick<EntrySummary, 'id'> | null = selectedSummary) => {
     if (!entry || !activeVaultId) return;
+    const vaultId = activeVaultId;
+    const entryId = entry.id;
     try {
-      const favorite = await window.vaulta.entries.toggleFavorite({
-        vaultId: activeVaultId,
-        entryId: entry.id,
-      });
+      const favorite = await window.vaulta.entries.toggleFavorite({ vaultId, entryId });
+      // Main announced the change before it answered, so what is on screen now is either from
+      // before this write (and is asked for again) or already carries it.
+      const shown = shownForStars.current;
+      setConfirmedStars((current) => [
+        ...current.filter(
+          (star) =>
+            (star.vaultId !== vaultId || star.entryId !== entryId) &&
+            (star.entries === shown.entries ||
+              (shown.detail !== null && star.detail?.deref() === shown.detail)),
+        ),
+        {
+          vaultId,
+          entryId,
+          favorite,
+          entries: shown.entries,
+          detail: shown.detail === null ? null : new WeakRef(shown.detail),
+        },
+      ]);
       notify('success', favorite ? 'Zu Favoriten hinzugefügt' : 'Aus Favoriten entfernt');
     } catch (error: unknown) {
       notify('error', 'Favorit konnte nicht geändert werden', getErrorMessage(error));
@@ -1272,6 +1338,7 @@ export function VaultWorkspace({
             />
             <EntryDetailPanel
               detail={currentDetail}
+              favorite={detailStar}
               summary={currentDetail === null ? null : selectedSummary}
               state={state}
               loading={data.detailLoading}
@@ -1282,7 +1349,7 @@ export function VaultWorkspace({
                 if (currentDetail) void editSelected(currentDetail.id);
               }}
               onToggleFavorite={() => {
-                if (currentDetail) void toggleFavorite(currentDetail);
+                if (currentDetail) void toggleFavorite({ id: currentDetail.id });
               }}
               onMoveToTrash={() => {
                 if (currentDetail) void moveToTrash(currentDetail.id);

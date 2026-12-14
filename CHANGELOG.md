@@ -90,9 +90,10 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   `docs/performance-benchmark.md`.
 - Die Meldung „Lokaler Sicherheitscheck abgeschlossen“ nach jedem Entsperren und Tresorwechsel
   entfällt.
-- Der Favoritenstern wechselt, sobald die Liste neu geladen ist, statt vorab. Weil das Setzen eines
-  Favoriten den Eintrag als geändert markiert, rückt er unter „Zuletzt geändert“ sofort nach oben
-  statt erst beim nächsten Neuladen.
+- Der Favoritenstern wechselt, sobald der Tresor die Änderung bestätigt hat, in der Liste und im
+  geöffneten Eintrag; die neu geladene Liste ersetzt ihn danach. Weil das Setzen eines Favoriten den
+  Eintrag als geändert markiert, rückt er unter „Zuletzt geändert“ nach oben, sobald die Liste neu
+  geladen ist, statt erst beim nächsten Neuladen.
 - Die gewählte Sortierung der Eintragsliste bleibt bis zum Sperren erhalten, auch über
   Tresorwechsel und Werkzeugansichten hinweg.
 - Bewusst noch nicht geändert: Kopieren und Anzeigen eines Feldes ändern weiterhin das

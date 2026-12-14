@@ -14,14 +14,12 @@ export function FolderManager({
   folders,
   notify,
   onClose,
-  onChanged,
 }: {
   open: boolean;
   vaultId: string;
   folders: Folder[];
   notify: Notify;
   onClose: () => void;
-  onChanged: () => Promise<void>;
 }) {
   const [editing, setEditing] = useState<Folder | 'new' | null>(null);
   const [name, setName] = useState('');
@@ -55,7 +53,6 @@ export function FolderManager({
         notify('success', 'Ordner umbenannt', name.trim());
       }
       setEditing(null);
-      await onChanged();
     } catch (error: unknown) {
       notify('error', 'Ordner konnte nicht gespeichert werden', getErrorMessage(error));
     } finally {
@@ -68,7 +65,6 @@ export function FolderManager({
     try {
       await window.vaulta.vaults.deleteFolder({ vaultId, id: folder.id });
       notify('success', 'Ordner gelöscht', 'Zugeordnete Einträge bleiben im Tresor erhalten.');
-      await onChanged();
     } catch (error: unknown) {
       notify('error', 'Ordner konnte nicht gelöscht werden', getErrorMessage(error));
     } finally {

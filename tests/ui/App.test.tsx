@@ -11,18 +11,23 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../src/renderer/App';
 import { useVaultaState } from '../../src/renderer/hooks/useVaulta';
+import { useVaultData } from '../../src/renderer/hooks/useVaultData';
 import type { VaultaApi } from '../../src/shared/ipc';
 import {
   DEFAULT_SETTINGS,
   type AppState,
   type EntryDetail,
   type EntrySummary,
+  type Folder,
   type ImportPreview,
+  type SavedView,
   type SecurityCenterCardId,
+  type SecurityReport,
   type VaultChangeKind,
   type VaultEntry,
   type VaultSummary,
@@ -2118,5 +2123,415 @@ describe('Vaulta Renderer', () => {
 
     expect(screen.queryByText('Passwort kopiert')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Master-Passwort')).toBeInTheDocument();
+  });
+
+  const secondVault: VaultSummary = {
+    id: 'vault-2',
+    name: 'Arbeit',
+    color: '#8b5cf6',
+    entryCount: 0,
+    deletedCount: 0,
+    updatedAt: '2026-08-09T10:00:00.000Z',
+  };
+  const twoVaults: AppState = { ...unlockedState, vaults: [...unlockedState.vaults, secondVault] };
+  const bankFolder: Folder = {
+    id: 'folder-bank',
+    name: 'Bank',
+    color: '#25d2c8',
+    createdAt: '2026-07-14T02:00:00.000Z',
+  };
+  const bankView: SavedView = {
+    id: 'saved-view-bank',
+    vaultId: 'vault-1',
+    name: 'Bankansicht',
+    filters: {
+      search: '',
+      view: 'all',
+      types: [],
+      tags: [],
+      folderId: bankFolder.id,
+      security: [],
+      smartView: null,
+    },
+    order: 0,
+    createdAt: '2026-07-14T02:00:00.000Z',
+    updatedAt: '2026-07-14T02:00:00.000Z',
+    invalidReferences: { folder: false, tags: [] },
+  };
+  const reportWithoutTwoFactor = (entries: number): SecurityReport => ({
+    generatedAt: '2026-07-14T02:00:00.000Z',
+    score: 80,
+    counts: { good: 0, info: entries, warning: 0, critical: 0 },
+    findings: Array.from({ length: entries }, (_unused, index) => ({
+      id: `finding-${String(index)}`,
+      entryId: `entry-${String(index + 1)}`,
+      entryTitle: 'Synthetischer Eintrag',
+      kind: 'two-factor-missing' as const,
+      severity: 'info' as const,
+      title: 'Zwei-Faktor-Schutz nicht markiert',
+      recommendation: 'Prüfe den Schutz beim Dienst.',
+    })),
+    networkUsed: false,
+  });
+  /** What the four resources of the workspace have asked main so far. */
+  const vaultDataCalls = (api: VaultaApi) => ({
+    folders: vi.mocked(api.vaults.listFolders).mock.calls.length,
+    tags: vi.mocked(api.productivity.listTags).mock.calls.length,
+    savedViews: vi.mocked(api.productivity.listSavedViews).mock.calls.length,
+    overview: vi.mocked(api.security.scan).mock.calls.length,
+  });
+  /** Lets answers that are on their way arrive and React finish the commits they cause. */
+  const settle = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  /** The workspace is on screen and everything it asks at mount has been answered. */
+  const renderSettledWorkspace = async (api: VaultaApi) => {
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByRole('heading', { name: 'GitHub' });
+    await screen.findByRole('button', { name: /^Ohne 2FA: \d+$/u });
+    await settle();
+  };
+
+  it('meldet den Sicherheitscheck weder nach dem Entsperren noch nach einem Tresorwechsel als Erfolg', async () => {
+    const api = createApi(twoVaults);
+    vi.mocked(api.system.getState)
+      .mockResolvedValueOnce(twoVaults)
+      .mockResolvedValue({ ...twoVaults, activeVaultId: secondVault.id });
+    vi.mocked(api.security.scan).mockImplementation(async (vaultId) =>
+      reportWithoutTwoFactor(vaultId === secondVault.id ? 2 : 1),
+    );
+    window.vaulta = api;
+    render(<App />);
+
+    // The number is on screen, so the report has arrived.
+    expect(await screen.findByRole('button', { name: 'Ohne 2FA: 1' })).toBeInTheDocument();
+    expect(screen.queryByText('Lokaler Sicherheitscheck abgeschlossen')).not.toBeInTheDocument();
+    expect(api.security.scan).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Aktiven Tresor wählen' }));
+    fireEvent.click(await screen.findByRole('option', { name: /Arbeit/u }));
+
+    expect(await screen.findByRole('button', { name: 'Ohne 2FA: 2' })).toBeInTheDocument();
+    expect(screen.queryByText('Lokaler Sicherheitscheck abgeschlossen')).not.toBeInTheDocument();
+    expect(api.security.scan).toHaveBeenLastCalledWith(secondVault.id);
+  });
+
+  it('aktualisiert die Lebenszyklus-Übersicht nach einer Änderungsmeldung', async () => {
+    const api = createApi(unlockedState);
+    let withoutTwoFactor = 3;
+    vi.mocked(api.security.scan).mockImplementation(async () =>
+      reportWithoutTwoFactor(withoutTwoFactor),
+    );
+    window.vaulta = api;
+    render(<App />);
+    expect(await screen.findByRole('button', { name: 'Ohne 2FA: 3' })).toBeInTheDocument();
+
+    // Any commit main announces: an edit, a background sweep, a new UTC day.
+    withoutTwoFactor = 2;
+    act(() => {
+      main(api).vaultChanged();
+    });
+
+    expect(await screen.findByRole('button', { name: 'Ohne 2FA: 2' })).toBeInTheDocument();
+    expect(api.security.scan).toHaveBeenCalledTimes(2);
+    // The numbers stay while they are refreshed.
+    expect(screen.queryByText('Lokale Fälligkeiten werden geprüft.')).not.toBeInTheDocument();
+  });
+
+  it('zeigt ein beim Speichern neu vergebenes Tag in der Tag-Verwaltung', async () => {
+    const api = createApi(unlockedState);
+    const editModel: VaultEntry = {
+      id: entrySummary.id,
+      vaultId: entrySummary.vaultId,
+      title: entrySummary.title,
+      folderId: entrySummary.folderId,
+      tags: [...entrySummary.tags],
+      favorite: entrySummary.favorite,
+      note: entryDetail.note,
+      customFields: [],
+      attachments: [],
+      data: {
+        type: 'credential',
+        value: {
+          username: 'synthetisch@example.test',
+          password: 'synthetisches-passwort',
+          websites: [],
+          appNames: [],
+        },
+      },
+      lifecycle: structuredClone(entryDetail.lifecycle),
+      createdAt: entryDetail.createdAt,
+      updatedAt: entryDetail.updatedAt,
+      secretChangedAt: entryDetail.updatedAt,
+      lastUsedAt: null,
+      deletedAt: null,
+    };
+    let saved = false;
+    vi.mocked(api.entries.getEditModel).mockResolvedValue(editModel);
+    vi.mocked(api.entries.update).mockImplementation(async () => {
+      saved = true;
+      return entrySummary;
+    });
+    vi.mocked(api.productivity.listTags).mockImplementation(async () =>
+      saved
+        ? [
+            { name: 'Entwicklung', normalizedName: 'entwicklung', usageCount: 1 },
+            { name: 'Ganz-Neu', normalizedName: 'ganz-neu', usageCount: 1 },
+          ]
+        : [{ name: 'Entwicklung', normalizedName: 'entwicklung', usageCount: 1 }],
+    );
+    await renderSettledWorkspace(api);
+
+    fireEvent.click(screen.getByTestId('edit-entry-button'));
+    const editor = await screen.findByRole('dialog', { name: 'Eintrag bearbeiten' });
+    fireEvent.change(within(editor).getByLabelText('Titel'), { target: { value: 'GitHub neu' } });
+    fireEvent.click(within(editor).getByRole('button', { name: 'Änderungen speichern' }));
+    await waitFor(() => expect(api.entries.update).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Eintrag bearbeiten' })).not.toBeInTheDocument(),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tags verwalten' }));
+    const tagDialog = await screen.findByRole('dialog', { name: 'Tags verwalten' });
+    expect(await within(tagDialog).findByLabelText('Tag Ganz-Neu umbenennen')).toBeInTheDocument();
+  });
+
+  it('lädt nach einer Meldung über geänderte Ansichten nur die gespeicherten Ansichten neu', async () => {
+    const api = createApi(unlockedState);
+    await renderSettledWorkspace(api);
+    expect(screen.getByText('Noch keine gespeicherte Ansicht')).toBeInTheDocument();
+    const before = vaultDataCalls(api);
+
+    vi.mocked(api.productivity.listSavedViews).mockResolvedValue([bankView]);
+    act(() => {
+      main(api).vaultChanged('vault-1', 'views');
+    });
+
+    expect(await screen.findByRole('button', { name: 'Bankansicht' })).toBeInTheDocument();
+    expect(vaultDataCalls(api)).toEqual({ ...before, savedViews: before.savedViews + 1 });
+  });
+
+  it('warnt beim Anwenden einer Ansicht, deren Ordner inzwischen gelöscht wurde', async () => {
+    const api = createApi(unlockedState);
+    let folderDeleted = false;
+    vi.mocked(api.vaults.listFolders).mockImplementation(async () =>
+      folderDeleted ? [] : [bankFolder],
+    );
+    vi.mocked(api.vaults.deleteFolder).mockImplementation(async () => {
+      folderDeleted = true;
+    });
+    // Main marks the reference as invalid when the views are listed again.
+    vi.mocked(api.productivity.listSavedViews).mockImplementation(async () => [
+      { ...bankView, invalidReferences: { folder: folderDeleted, tags: [] } },
+    ]);
+    await renderSettledWorkspace(api);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ordner' }));
+    const folderDialog = await screen.findByRole('dialog', { name: 'Ordner verwalten' });
+    fireEvent.click(within(folderDialog).getByRole('button', { name: 'Bank löschen' }));
+    expect(await screen.findByText('Ordner gelöscht')).toBeInTheDocument();
+    // The folder list follows the commit as well.
+    expect(await within(folderDialog).findByText('Noch keine Ordner')).toBeInTheDocument();
+    await settle();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bankansicht' }));
+
+    expect(
+      await screen.findByText('Ansicht enthält nicht mehr verfügbare Filter'),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ folderId: null }),
+      ),
+    );
+  });
+
+  it('fragt nach einer Nutzungsmeldung nichts ab', async () => {
+    const api = createApi(unlockedState);
+    await renderSettledWorkspace(api);
+    const calls = countBridgeCalls(api);
+
+    act(() => {
+      main(api).vaultChanged('vault-1', 'usage');
+    });
+    await settle();
+    expect(countBridgeCalls(api)).toBe(calls);
+
+    // The same event as a content change is answered.
+    act(() => {
+      main(api).vaultChanged('vault-1', 'content');
+    });
+    await waitFor(() => expect(countBridgeCalls(api)).toBeGreaterThan(calls));
+  });
+
+  it('fragt nach einer Meldung für einen anderen Tresor nichts für den aktiven ab', async () => {
+    const api = createApi(twoVaults);
+    await renderSettledWorkspace(api);
+    const calls = countBridgeCalls(api);
+    const before = vaultDataCalls(api);
+
+    act(() => {
+      main(api).vaultChanged(secondVault.id, 'content');
+    });
+    await settle();
+    expect(countBridgeCalls(api)).toBe(calls);
+
+    // The active vault's own change asks for each of the four once.
+    act(() => {
+      main(api).vaultChanged('vault-1', 'content');
+    });
+    await settle();
+    expect(vaultDataCalls(api)).toEqual({
+      folders: before.folders + 1,
+      tags: before.tags + 1,
+      savedViews: before.savedViews + 1,
+      overview: before.overview + 1,
+    });
+    expect(api.vaults.listFolders).toHaveBeenLastCalledWith('vault-1');
+  });
+
+  it('fragt nach einem gemeldeten Zustand mit unverändertem aktivem Tresor nichts ab', async () => {
+    const api = createApi(unlockedState);
+    await renderSettledWorkspace(api);
+    const calls = countBridgeCalls(api);
+
+    act(() => {
+      main(api).emit('onStateChanged', stateWithEntryCount(301));
+    });
+    await settle();
+
+    expect(screen.getByText('301 Einträge')).toBeInTheDocument();
+    expect(countBridgeCalls(api)).toBe(calls);
+  });
+
+  it('fragt nach einer Sperre mit laufendem Sicherheitscheck nichts mehr ab und meldet keinen Fehler', async () => {
+    const api = createApi(unlockedState);
+    const scan = deferred<SecurityReport>();
+    vi.mocked(api.security.scan).mockImplementation(() => scan.promise);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByRole('heading', { name: 'GitHub' });
+    await waitFor(() => expect(api.security.scan).toHaveBeenCalled());
+    await settle();
+    const calls = countBridgeCalls(api);
+
+    // Main sends the lock event first and then rejects what the lock interrupted.
+    await act(async () => {
+      main(api).emit('onLocked');
+      scan.reject(new Error('Vaulta wurde während des Vorgangs gesperrt.'));
+      await Promise.resolve();
+    });
+    // An event that names the ended session's vault, whoever sent it.
+    act(() => {
+      main(api).vaultChanged('vault-1', 'content');
+    });
+    await settle();
+
+    expect(screen.getByLabelText('Master-Passwort')).toBeInTheDocument();
+    expect(countBridgeCalls(api)).toBe(calls);
+    expect(screen.queryByText('Sicherheitscheck fehlgeschlagen')).not.toBeInTheDocument();
+  });
+
+  it('lädt im StrictMode Ordner, Tags, Ansichten und Übersicht, ohne dass etwas hängen bleibt', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.vaults.listFolders).mockResolvedValue([bankFolder]);
+    vi.mocked(api.productivity.listTags).mockResolvedValue([
+      { name: 'Entwicklung', normalizedName: 'entwicklung', usageCount: 1 },
+    ]);
+    vi.mocked(api.productivity.listSavedViews).mockResolvedValue([bankView]);
+    vi.mocked(api.security.scan).mockResolvedValue(reportWithoutTwoFactor(1));
+    window.vaulta = api;
+    render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+
+    expect(await screen.findByRole('button', { name: 'Ohne 2FA: 1' })).toBeInTheDocument();
+    expect(screen.queryByText('Lokale Fälligkeiten werden geprüft.')).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Bankansicht' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ordner' }));
+    const folderDialog = await screen.findByRole('dialog', { name: 'Ordner verwalten' });
+    expect(await within(folderDialog).findByText('Bank')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Tags verwalten' }));
+    const tagDialog = await screen.findByRole('dialog', { name: 'Tags verwalten' });
+    expect(
+      await within(tagDialog).findByLabelText('Tag Entwicklung umbenennen'),
+    ).toBeInTheDocument();
+
+    // A change is still followed after the doubled mount: nothing was left disposed.
+    vi.mocked(api.security.scan).mockResolvedValue(reportWithoutTwoFactor(0));
+    act(() => {
+      main(api).vaultChanged();
+    });
+    expect(await screen.findByRole('button', { name: 'Ohne 2FA: 0' })).toBeInTheDocument();
+  });
+
+  it('behält nach einem fehlgeschlagenen Aktualisieren die bisherigen Werte und meldet den Fehler einmal', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.vaults.listFolders).mockResolvedValue([bankFolder]);
+    window.vaulta = api;
+    const notify = vi.fn();
+    const { result } = renderHook(() =>
+      useVaultData({ vaultId: 'vault-1', overviewVisible: true, notify }),
+    );
+    await waitFor(() => expect(result.current.folders).toEqual([bankFolder]));
+    await waitFor(() => expect(result.current.overviewLoading).toBe(false));
+
+    vi.mocked(api.vaults.listFolders).mockRejectedValue(new Error('Lesefehler'));
+    act(() => {
+      main(api).vaultChanged();
+    });
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(
+        'error',
+        'Ordner konnten nicht geladen werden',
+        'Lesefehler',
+      ),
+    );
+    await settle();
+
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(api.vaults.listFolders).toHaveBeenCalledTimes(2);
+    expect(result.current.folders).toEqual([bankFolder]);
+  });
+
+  it('verwirft beim Sperren, was der Arbeitsbereich aus dem Tresor geladen hat', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.vaults.listFolders).mockResolvedValue([bankFolder]);
+    vi.mocked(api.productivity.listTags).mockResolvedValue([
+      { name: 'Entwicklung', normalizedName: 'entwicklung', usageCount: 1 },
+    ]);
+    vi.mocked(api.productivity.listSavedViews).mockResolvedValue([bankView]);
+    window.vaulta = api;
+    const notify = vi.fn();
+    // Without the App around it the hook stays mounted across the lock.
+    const { result } = renderHook(() =>
+      useVaultData({ vaultId: 'vault-1', overviewVisible: true, notify }),
+    );
+    await waitFor(() => expect(result.current.savedViews).toEqual([bankView]));
+    await waitFor(() => expect(result.current.overview).not.toBeNull());
+    await settle();
+    const calls = countBridgeCalls(api);
+
+    act(() => {
+      main(api).emit('onLocked');
+    });
+
+    expect(result.current).toEqual({
+      folders: [],
+      tags: [],
+      savedViews: [],
+      overview: null,
+      overviewLoading: true,
+    });
+    act(() => {
+      main(api).vaultChanged();
+    });
+    await settle();
+    expect(countBridgeCalls(api)).toBe(calls);
+    expect(notify).not.toHaveBeenCalled();
   });
 });

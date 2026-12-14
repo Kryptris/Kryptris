@@ -20,7 +20,6 @@ import type {
   EntrySummary,
   EntryType,
   EntryView,
-  Folder,
   LocalJobProgressEvent,
   LocalReport,
   SavedView,
@@ -30,6 +29,7 @@ import type {
   TagSummary,
   VaultaSettings,
 } from '../../shared/models';
+import { useVaultData } from '../hooks/useVaultData';
 import type { EntryFilters, Notify, WorkspaceSection } from '../types';
 import { createEntryFromTemplate, getErrorMessage, toEntryInput } from '../utils';
 import { AuditView, BackupView } from './BackupAuditViews';
@@ -99,20 +99,15 @@ export function VaultWorkspace({
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [vaultManagerOpen, setVaultManagerOpen] = useState(false);
   const [folderManagerOpen, setFolderManagerOpen] = useState(false);
-  const [folders, setFolders] = useState<Folder[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [vaultPickerOpen, setVaultPickerOpen] = useState(false);
-  const [securityReports, setSecurityReports] = useState<Record<string, SecurityReport>>({});
-  const [securityLoading, setSecurityLoading] = useState<Record<string, boolean>>({});
   const [localReport, setLocalReport] = useState<LocalReport | null>(null);
   const [localReportLoading, setLocalReportLoading] = useState(false);
-  const [savedViews, setSavedViews] = useState<SavedView[]>([]);
   const [activeSavedViewId, setActiveSavedViewId] = useState<string | null>(null);
   const [smartView, setSmartView] = useState<SmartViewKind | null>(null);
   const [saveViewOpen, setSaveViewOpen] = useState(false);
   const [saveViewName, setSaveViewName] = useState('');
   const [savedViewManagerOpen, setSavedViewManagerOpen] = useState(false);
-  const [tags, setTags] = useState<TagSummary[]>([]);
   const [tagManagerOpen, setTagManagerOpen] = useState(false);
   const [batchBusy, setBatchBusy] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
@@ -129,7 +124,6 @@ export function VaultWorkspace({
   const vaultPickerTriggerRef = useRef<HTMLButtonElement>(null);
   const vaultOptionRefs = useRef(new Map<string, HTMLButtonElement>());
   const pendingVaultPickerFocusId = useRef<string | null>(null);
-  const securityRequests = useRef(new Set<string>());
   const localReportRequest = useRef(false);
   const entryListRequestGeneration = useRef(0);
   // Set by the lock event itself. The main process sends it before it rejects the requests the
@@ -155,6 +149,11 @@ export function VaultWorkspace({
   const listView: EntryView = isEntrySection ? (section as EntryView) : 'all';
   const isOffCanvasSidebar = useOffCanvasSidebar();
   const focusMode = state.settings?.focusMode === true;
+  const { folders, tags, savedViews, overview, overviewLoading } = useVaultData({
+    vaultId: activeVaultId,
+    overviewVisible: section === 'all',
+    notify,
+  });
 
   const updateSearch = useCallback((value: string, immediate = false) => {
     entryListRequestGeneration.current += 1;
@@ -251,37 +250,6 @@ export function VaultWorkspace({
     return () => window.clearTimeout(timer);
   }, [activeVaultId, vaultPickerOpen]);
 
-  const loadSecurityReport = useCallback(
-    async (refresh = false) => {
-      if (!activeVaultId || (!refresh && securityReports[activeVaultId])) return;
-      if (securityRequests.current.has(activeVaultId)) return;
-      securityRequests.current.add(activeVaultId);
-      setSecurityLoading((current) => ({ ...current, [activeVaultId]: true }));
-      try {
-        const report = await window.vaulta.security.scan(activeVaultId);
-        setSecurityReports((current) => ({ ...current, [activeVaultId]: report }));
-        notify(
-          'success',
-          'Lokaler Sicherheitscheck abgeschlossen',
-          'Es wurden keine Daten übertragen.',
-        );
-      } catch (error: unknown) {
-        // Nothing failed when a lock ended the check; the lock screen needs no error toast.
-        if (!lockedRef.current) {
-          notify('error', 'Sicherheitscheck fehlgeschlagen', getErrorMessage(error));
-        }
-      } finally {
-        securityRequests.current.delete(activeVaultId);
-        setSecurityLoading((current) => ({ ...current, [activeVaultId]: false }));
-      }
-    },
-    [activeVaultId, notify, securityReports],
-  );
-
-  useEffect(() => {
-    if (section === 'all') void loadSecurityReport();
-  }, [loadSecurityReport, section]);
-
   const loadLocalReport = useCallback(
     async (refresh = false) => {
       if (!refresh && localReport !== null) return;
@@ -321,23 +289,6 @@ export function VaultWorkspace({
     entryListRequestGeneration.current += 1;
   }, [query]);
 
-  const loadFolders = useCallback(async () => {
-    if (!activeVaultId) {
-      setFolders([]);
-      return;
-    }
-    try {
-      setFolders(await window.vaulta.vaults.listFolders(activeVaultId));
-    } catch (error: unknown) {
-      notify('error', 'Ordner konnten nicht geladen werden', getErrorMessage(error));
-      setFolders([]);
-    }
-  }, [activeVaultId, notify]);
-
-  useEffect(() => {
-    void loadFolders();
-  }, [loadFolders]);
-
   useEffect(
     () =>
       window.vaulta.events.onLocalJobProgress((event) => {
@@ -364,40 +315,6 @@ export function VaultWorkspace({
       }),
     [],
   );
-
-  const loadSavedViews = useCallback(async () => {
-    if (!activeVaultId) {
-      setSavedViews([]);
-      return;
-    }
-    try {
-      setSavedViews(await window.vaulta.productivity.listSavedViews(activeVaultId));
-    } catch (error: unknown) {
-      notify(
-        'error',
-        'Gespeicherte Ansichten konnten nicht geladen werden',
-        getErrorMessage(error),
-      );
-      setSavedViews([]);
-    }
-  }, [activeVaultId, notify]);
-
-  const loadTags = useCallback(async () => {
-    if (!activeVaultId) {
-      setTags([]);
-      return;
-    }
-    try {
-      setTags(await window.vaulta.productivity.listTags(activeVaultId));
-    } catch (error: unknown) {
-      notify('error', 'Tags konnten nicht geladen werden', getErrorMessage(error));
-      setTags([]);
-    }
-  }, [activeVaultId, notify]);
-
-  useEffect(() => {
-    void Promise.all([loadSavedViews(), loadTags()]);
-  }, [loadSavedViews, loadTags]);
 
   const loadEntries = useCallback(async () => {
     const requestGeneration = ++entryListRequestGeneration.current;
@@ -805,7 +722,7 @@ export function VaultWorkspace({
         `${String(result.affected)} ${result.affected === 1 ? 'Eintrag' : 'Einträge'} aktualisiert`,
       );
       setEntrySelection([], null);
-      await Promise.all([loadEntries(), loadFolders(), loadTags(), loadSavedViews()]);
+      await loadEntries();
       return true;
     } catch (error: unknown) {
       notify('error', 'Batch-Aktion fehlgeschlagen', getErrorMessage(error));
@@ -841,9 +758,6 @@ export function VaultWorkspace({
         name: saveViewName,
         filters: currentViewFilters,
       });
-      setSavedViews((current) =>
-        [...current, saved].sort((left, right) => left.order - right.order),
-      );
       setActiveSavedViewId(saved.id);
       closeSaveView();
       notify('success', 'Ansicht gespeichert');
@@ -893,7 +807,6 @@ export function VaultWorkspace({
         name,
         filters: view.filters,
       });
-      await loadSavedViews();
       notify('success', 'Ansicht umbenannt');
     } catch (error: unknown) {
       notify('error', 'Ansicht konnte nicht umbenannt werden', getErrorMessage(error));
@@ -903,9 +816,7 @@ export function VaultWorkspace({
   const reorderSavedViews = async (orderedIds: string[]) => {
     if (!activeVaultId) return;
     try {
-      setSavedViews(
-        await window.vaulta.productivity.reorderSavedViews({ vaultId: activeVaultId, orderedIds }),
-      );
+      await window.vaulta.productivity.reorderSavedViews({ vaultId: activeVaultId, orderedIds });
     } catch (error: unknown) {
       notify('error', 'Ansichten konnten nicht sortiert werden', getErrorMessage(error));
     }
@@ -915,7 +826,6 @@ export function VaultWorkspace({
     try {
       await window.vaulta.productivity.deleteSavedView({ vaultId: view.vaultId, id: view.id });
       if (activeSavedViewId === view.id) setActiveSavedViewId(null);
-      await loadSavedViews();
       notify('success', 'Ansicht gelöscht');
     } catch (error: unknown) {
       notify('error', 'Ansicht konnte nicht gelöscht werden', getErrorMessage(error));
@@ -930,7 +840,7 @@ export function VaultWorkspace({
         tag: tag.name,
         name,
       });
-      await Promise.all([loadEntries(), loadDetail(), loadTags(), loadSavedViews()]);
+      await Promise.all([loadEntries(), loadDetail()]);
       notify('success', `${String(affected)} Einträge aktualisiert`);
     } catch (error: unknown) {
       notify('error', 'Tag konnte nicht umbenannt werden', getErrorMessage(error));
@@ -945,7 +855,7 @@ export function VaultWorkspace({
         sourceTags: [source.name],
         targetName: target.name,
       });
-      await Promise.all([loadEntries(), loadDetail(), loadTags(), loadSavedViews()]);
+      await Promise.all([loadEntries(), loadDetail()]);
       notify('success', `${String(affected)} Einträge aktualisiert`);
     } catch (error: unknown) {
       notify('error', 'Tags konnten nicht zusammengeführt werden', getErrorMessage(error));
@@ -959,7 +869,7 @@ export function VaultWorkspace({
         vaultId: activeVaultId,
         tag: tag.name,
       });
-      await Promise.all([loadEntries(), loadDetail(), loadTags(), loadSavedViews()]);
+      await Promise.all([loadEntries(), loadDetail()]);
       notify('success', `Tag aus ${String(affected)} Einträgen entfernt`);
     } catch (error: unknown) {
       notify('error', 'Tag konnte nicht gelöscht werden', getErrorMessage(error));
@@ -1281,8 +1191,8 @@ export function VaultWorkspace({
                 <>
                   {section === 'all' && (
                     <LifecycleOverview
-                      report={securityReports[activeVault.id] ?? null}
-                      loading={securityLoading[activeVault.id] === true}
+                      report={overview}
+                      loading={overviewLoading}
                       onShowRotation={() => applySmartView('rotation-due')}
                       onShowMissingTwoFactor={() => applySmartView('without-two-factor')}
                       onOpenSecurity={() => changeSection('security')}
@@ -1370,7 +1280,7 @@ export function VaultWorkspace({
                 onDescribeMerge={(request) => window.vaulta.quality.describeDuplicateMerge(request)}
                 onMerge={async (request) => {
                   const result = await window.vaulta.quality.mergeDuplicates(request);
-                  await Promise.all([loadEntries(), loadSavedViews()]);
+                  await loadEntries();
                   notify(
                     'success',
                     'Dubletten zusammengeführt',
@@ -1401,7 +1311,7 @@ export function VaultWorkspace({
                 }
                 onApplyFix={async (token) => {
                   const result = await window.vaulta.quality.applyDataQualityFix({ token });
-                  await Promise.all([loadEntries(), loadSavedViews(), loadFolders()]);
+                  await loadEntries();
                   notify('success', 'Datenqualitätskorrektur angewendet');
                   return result;
                 }}
@@ -1516,7 +1426,6 @@ export function VaultWorkspace({
         folders={folders}
         notify={notify}
         onClose={() => setFolderManagerOpen(false)}
-        onChanged={loadFolders}
       />
       <Modal
         open={saveViewOpen}

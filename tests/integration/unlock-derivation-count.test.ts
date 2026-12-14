@@ -615,6 +615,43 @@ describe('Entsperren: Sperre während der Schlüsselableitung', () => {
   });
 });
 
+describe('Master-Passwort ändern: Sperre während der Schlüsselableitung', () => {
+  it('ändert das Passwort nicht, wenn während der Ableitung gesperrt und neu entsperrt wird', async () => {
+    const { controller, root } = await createLockedProfile();
+    await controller.unlock({ masterPassword: MASTER_PASSWORD });
+    const before = await readFile(path.join(root, 'profile.json'));
+    const currentPassword = holdNextDerivation();
+
+    const changing = controller.changeMasterPassword({
+      currentPassword: MASTER_PASSWORD,
+      newPassword: WRONG_PASSWORD,
+    });
+    const outcome = expect(changing).rejects.toMatchObject({
+      code: 'LOCKED',
+      message: 'Vaulta wurde während des Vorgangs gesperrt.',
+    });
+    await currentPassword.started;
+    const newPassword = holdNextDerivation();
+    currentPassword.release();
+    await newPassword.started;
+    // The session that asked for the change ends; a new one is open when the derivation returns.
+    await controller.lock();
+    await controller.unlock({ masterPassword: MASTER_PASSWORD });
+    newPassword.release();
+    await outcome;
+
+    expect(await readFile(path.join(root, 'profile.json'))).toEqual(before);
+    await controller.lock();
+    await expect(controller.unlock({ masterPassword: WRONG_PASSWORD })).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+    });
+    await expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).resolves.toEqual({
+      status: 'unlocked',
+    });
+    controller.dispose();
+  });
+});
+
 async function countDerivations(operation: () => Promise<unknown>): Promise<number> {
   const before = derive.mock.calls.length;
   await operation();

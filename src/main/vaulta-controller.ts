@@ -1090,8 +1090,10 @@ export class VaultaController {
   }
 
   public async changeMasterPassword(input: ChangeMasterPasswordInput): Promise<void> {
-    this.requireUnlocked();
-    await this.profile.changeMasterPassword(input.currentPassword, input.newPassword);
+    const epoch = this.requireUnlocked();
+    await this.profile.changeMasterPassword(input.currentPassword, input.newPassword, () =>
+      this.assertAuthenticated(epoch),
+    );
   }
 
   public async listVaults(): Promise<VaultSummary[]> {

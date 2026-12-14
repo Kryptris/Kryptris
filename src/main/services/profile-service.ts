@@ -690,7 +690,15 @@ export class ProfileService {
     }
   }
 
-  public async changeMasterPassword(currentPassword: string, newPassword: string): Promise<void> {
+  /**
+   * `assertAuthorized` is called after the new password has been derived and must throw when the
+   * session that started the change has ended since.
+   */
+  public async changeMasterPassword(
+    currentPassword: string,
+    newPassword: string,
+    assertAuthorized: () => void = () => undefined,
+  ): Promise<void> {
     await this.writes.run(async () => {
       const header = await this.readPublicHeader();
       const currentGate = await this.unwrapMasterGateKey(header, currentPassword);
@@ -701,29 +709,35 @@ export class ProfileService {
         if (!this.crypto.equals(currentGate, activeGate)) {
           throw new VaultaError('AUTH_FAILED', 'Das aktuelle Master-Passwort ist falsch.');
         }
-        const kdf = await this.createKdf(newPassword);
-        const keys = this.derivePasswordKeys(kdf.derived, header.profileId);
-        try {
-          header.access.kdf = kdf.configuration;
-          header.access.passwordVerifier = this.crypto.encrypt(
-            PASSWORD_VERIFIER,
-            keys.verifierKey,
-            this.passwordVerifierAad(header.profileId),
-          );
-          header.access.wrappedMasterGateKey = this.crypto.wrapKey(
-            activeGate,
-            keys.gateWrapKey,
-            `profile:${header.profileId}:master-gate`,
-          );
-          header.updatedAt = this.now().toISOString();
-          await this.writeHeader(header);
-        } finally {
-          this.crypto.erase(kdf.derived);
-          this.crypto.erase(keys.verifierKey);
-          this.crypto.erase(keys.gateWrapKey);
-        }
       } finally {
+        // No copy of the gate key is held across the derivation below.
         this.crypto.erase(currentGate);
+        this.crypto.erase(activeGate);
+        activeGate = null;
+      }
+      const kdf = await this.createKdf(newPassword);
+      const keys = this.derivePasswordKeys(kdf.derived, header.profileId);
+      try {
+        // A lock during the derivation above cancels the change: nothing is written after it.
+        assertAuthorized();
+        activeGate = this.copyActiveKey(this.activeMasterGateKey);
+        header.access.kdf = kdf.configuration;
+        header.access.passwordVerifier = this.crypto.encrypt(
+          PASSWORD_VERIFIER,
+          keys.verifierKey,
+          this.passwordVerifierAad(header.profileId),
+        );
+        header.access.wrappedMasterGateKey = this.crypto.wrapKey(
+          activeGate,
+          keys.gateWrapKey,
+          `profile:${header.profileId}:master-gate`,
+        );
+        header.updatedAt = this.now().toISOString();
+        await this.writeHeader(header);
+      } finally {
+        this.crypto.erase(kdf.derived);
+        this.crypto.erase(keys.verifierKey);
+        this.crypto.erase(keys.gateWrapKey);
         this.crypto.erase(activeGate);
       }
     });

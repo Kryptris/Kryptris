@@ -289,6 +289,98 @@ describe('ProfileService.changeMasterPassword', () => {
     await profile.unlock(MASTER_PASSWORD);
     expect(profile.isUnlocked()).toBe(true);
   });
+
+  it('bricht die Änderung ab, wenn das Profil während der Ableitung des neuen Passworts gesperrt wird', async () => {
+    const { profile, keyDerivation, crypto, profilePath } = await setupProfile();
+    await profile.unlock(MASTER_PASSWORD);
+    keyDerivation.calls = 0;
+    crypto.gateKeys.length = 0;
+    const copyActiveKey = vi.spyOn(
+      profile as unknown as { copyActiveKey: (key: Buffer | null) => Buffer },
+      'copyActiveKey',
+    );
+    const before = await readFile(profilePath);
+    const currentPassword = keyDerivation.holdNext();
+
+    const changing = profile.changeMasterPassword(MASTER_PASSWORD, NEW_MASTER_PASSWORD);
+    const outcome = expect(changing).rejects.toMatchObject({
+      code: 'LOCKED',
+      message: 'Vaulta ist gesperrt.',
+    });
+    await currentPassword.started;
+    const newPassword = keyDerivation.holdNext();
+    currentPassword.release();
+    await newPassword.started;
+
+    // While the new password is derived, no copy of the gate key exists outside the session.
+    const copies = [
+      ...crypto.gateKeys,
+      ...copyActiveKey.mock.results.map((result) => result.value as Buffer),
+    ];
+    expect(copies).toHaveLength(2);
+    expect(copies.every((key) => key.every((byte) => byte === 0))).toBe(true);
+    profile.lock();
+    newPassword.release();
+    await outcome;
+
+    expect(keyDerivation.calls).toBe(2);
+    expect(profile.isUnlocked()).toBe(false);
+    expect((await readFile(profilePath)).equals(before)).toBe(true);
+    await expect(profile.unlock(NEW_MASTER_PASSWORD)).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+    });
+    await profile.unlock(MASTER_PASSWORD);
+    expect(profile.isUnlocked()).toBe(true);
+  });
+
+  it('hinterlässt nach einer gelungenen Änderung keine Kopie des Gate-Schlüssels', async () => {
+    const { profile, crypto } = await setupProfile();
+    await profile.unlock(MASTER_PASSWORD);
+    crypto.gateKeys.length = 0;
+    const copyActiveKey = vi.spyOn(
+      profile as unknown as { copyActiveKey: (key: Buffer | null) => Buffer },
+      'copyActiveKey',
+    );
+
+    await profile.changeMasterPassword(MASTER_PASSWORD, NEW_MASTER_PASSWORD);
+
+    // The unwrapped key of the current password, the copy compared with it and the copy rewrapped.
+    const copies = [
+      ...crypto.gateKeys,
+      ...copyActiveKey.mock.results.map((result) => result.value as Buffer),
+    ];
+    expect(copies).toHaveLength(3);
+    expect(copies.every((key) => key.every((byte) => byte === 0))).toBe(true);
+    expect(profile.isUnlocked()).toBe(true);
+    profile.lock();
+    await expect(profile.unlock(MASTER_PASSWORD)).rejects.toMatchObject({ code: 'AUTH_FAILED' });
+    await profile.unlock(NEW_MASTER_PASSWORD);
+    expect(profile.isUnlocked()).toBe(true);
+  });
+
+  it('schreibt nichts, wenn die Sitzung nach der Ableitung des neuen Passworts nicht mehr gilt', async () => {
+    const { profile, keyDerivation, profilePath } = await setupProfile();
+    await profile.unlock(MASTER_PASSWORD);
+    keyDerivation.calls = 0;
+    const before = await readFile(profilePath);
+    const sessionEnded = new Error('Sitzung beendet');
+
+    await expect(
+      profile.changeMasterPassword(MASTER_PASSWORD, NEW_MASTER_PASSWORD, () => {
+        // Both passwords have been derived by the time the session is checked.
+        expect(keyDerivation.calls).toBe(2);
+        throw sessionEnded;
+      }),
+    ).rejects.toBe(sessionEnded);
+
+    expect((await readFile(profilePath)).equals(before)).toBe(true);
+    profile.lock();
+    await expect(profile.unlock(NEW_MASTER_PASSWORD)).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+    });
+    await profile.unlock(MASTER_PASSWORD);
+    expect(profile.isUnlocked()).toBe(true);
+  });
 });
 
 async function tamperPublicFactorData(profilePath: string): Promise<void> {

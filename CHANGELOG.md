@@ -125,3 +125,7 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
 - Wird Kryptris gesperrt, während eine Änderung des Master-Passworts das aktuelle Passwort prüft,
   wird der dafür entpackte Profil-Gate-Key jetzt gelöscht; bisher blieb er in diesem Fall im
   Speicher des Main-Prozesses stehen.
+- Wird Kryptris gesperrt, während eine Änderung des Master-Passworts das neue Passwort ableitet,
+  wird die Änderung jetzt abgebrochen und nichts geschrieben; bisher wurde das Passwort auch nach
+  der Sperre noch geändert. Während dieser Ableitung hält der Main-Prozess außerdem keine Kopie des
+  Profil-Gate-Keys mehr.

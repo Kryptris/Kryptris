@@ -131,6 +131,20 @@ describe('latest resource', () => {
     expect(h.calls).toHaveLength(1);
   });
 
+  it('asks again for a settled target once the owner forgot its value', async () => {
+    const h = harness();
+    h.want('a', '1');
+    h.calls[0]!.resolve('value');
+    await h.flush();
+    h.want(null);
+    h.resource.forget();
+    h.want('a', '1');
+    expect(h.calls).toHaveLength(2);
+    h.calls[1]!.resolve('again');
+    await h.flush();
+    expect(h.commits.map((settled) => settled.value)).toEqual(['value', 'again']);
+  });
+
   it('never ends with a target that is neither settled nor on the way (random walks)', async () => {
     let seed = 20261214;
     const random = (n: number) => {

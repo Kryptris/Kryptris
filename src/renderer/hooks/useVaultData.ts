@@ -167,6 +167,8 @@ export function useVaultData(input: VaultDataInput): VaultData {
           // it. An entry that is not shown yet is never held back.
           deferred: !listSettled && detail?.key === detailKey && detail.value !== undefined,
         };
+  // A decrypted entry is kept only while it is open: not in tool views, not with nothing selected.
+  if (detailTarget === null && detail !== null) setDetail(null);
   const targets: Targets = {
     vaultId,
     detailEntryId,
@@ -183,6 +185,7 @@ export function useVaultData(input: VaultDataInput): VaultData {
   const targetsRef = useRef(targets);
   const notifyRef = useRef(notify);
   const resourcesRef = useRef<LatestResource[]>([]);
+  const detailResourceRef = useRef<LatestResource | null>(null);
   const holdsRef = useRef(0);
   const heldChangesRef = useRef<VaultChangedEvent[]>([]);
 
@@ -191,6 +194,8 @@ export function useVaultData(input: VaultDataInput): VaultData {
   useLayoutEffect(() => {
     targetsRef.current = targets;
     notifyRef.current = notify;
+    // The dropped detail is asked for again when an entry is opened again.
+    if (targets.detail === null) detailResourceRef.current?.forget();
     for (const resource of resourcesRef.current) resource.ensure();
   });
 
@@ -209,18 +214,18 @@ export function useVaultData(input: VaultDataInput): VaultData {
             : next,
         );
       };
+    const detailResource = createLatestResource({
+      target: () => targetsRef.current.detail,
+      fetch: (args: { vaultId: string; entryId: string }) => window.vaulta.entries.getDetail(args),
+      commit: settle(setDetail, null),
+    });
     const resources: LatestResource[] = [
       createLatestResource({
         target: () => targetsRef.current.list,
         fetch: (args: EntryListQuery) => window.vaulta.entries.list(args),
         commit: settle(setList, null),
       }),
-      createLatestResource({
-        target: () => targetsRef.current.detail,
-        fetch: (args: { vaultId: string; entryId: string }) =>
-          window.vaulta.entries.getDetail(args),
-        commit: settle(setDetail, null),
-      }),
+      detailResource,
       createLatestResource({
         target: () => targetsRef.current.folders,
         fetch: (id: string) => window.vaulta.vaults.listFolders(id),
@@ -243,10 +248,12 @@ export function useVaultData(input: VaultDataInput): VaultData {
       }),
     ];
     resourcesRef.current = resources;
+    detailResourceRef.current = detailResource;
     for (const resource of resources) resource.ensure();
     const stop = (): void => {
       for (const resource of resources) resource.dispose();
       resourcesRef.current = [];
+      detailResourceRef.current = null;
     };
     const removeChanged = window.vaulta.events.onVaultChanged((event) => {
       if (holdsRef.current > 0) heldChangesRef.current.push(event);

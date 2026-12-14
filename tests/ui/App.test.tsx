@@ -2906,6 +2906,42 @@ describe('Vaulta Renderer', () => {
     expect(api.entries.list).toHaveBeenCalledTimes(2);
   });
 
+  it('behält das entschlüsselte Detail nicht, solange kein Eintrag geöffnet ist', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.entries.getDetail).mockResolvedValue({
+      ...entryDetail,
+      note: 'Notiz im Klartext',
+    });
+    window.vaulta = api;
+    const open: { detailEntryId: string | null; query: EntryListQuery | null } = {
+      detailEntryId: entryDetail.id,
+      query: allEntries,
+    };
+    const hook = renderHook(
+      ({ detailEntryId, query }: typeof open) =>
+        useVaultData({
+          vaultId: 'vault-1',
+          query,
+          searchPending: false,
+          detailEntryId,
+          overviewVisible: false,
+          notify: vi.fn(),
+        }),
+      { initialProps: open },
+    );
+    await waitFor(() => expect(hook.result.current.detail?.note).toBe('Notiz im Klartext'));
+    await settle();
+
+    // A tool view: no entry is open, and the decrypted detail is dropped.
+    hook.rerender({ detailEntryId: null, query: null });
+    await settle();
+    hook.rerender(open);
+    expect(hook.result.current.detail).toBeNull();
+    expect(hook.result.current.detailLoading).toBe(true);
+    await waitFor(() => expect(hook.result.current.detail?.note).toBe('Notiz im Klartext'));
+    expect(api.entries.getDetail).toHaveBeenCalledTimes(2);
+  });
+
   // Main lists by title: Alpha, Beta, Gamma. "Zuletzt geändert" shows Beta, Gamma, Alpha.
   const alpha: EntrySummary = {
     ...entrySummary,
@@ -3247,13 +3283,14 @@ describe('Vaulta Renderer', () => {
     await settle();
     expect(api.entries.list).not.toHaveBeenCalled();
 
-    // Nothing changed meanwhile: the rows and the open entry are still the current ones.
+    // Nothing changed meanwhile: the rows are still the current ones. The open entry was not
+    // kept decrypted while no entry was on screen, so it is asked for again.
     fireEvent.click(screen.getByRole('button', { name: 'Alle Einträge' }));
     expect(await screen.findByLabelText('Details für GitHub')).toBeInTheDocument();
     await settle();
     expect(currentOption()).toEqual(['GitHub']);
     expect(api.entries.list).not.toHaveBeenCalled();
-    expect(api.entries.getDetail).not.toHaveBeenCalled();
+    expect(api.entries.getDetail).toHaveBeenCalledTimes(1);
 
     // A change that main announced while the list was not on screen is fetched on return.
     fireEvent.click(screen.getByRole('button', { name: 'Einstellungen öffnen' }));

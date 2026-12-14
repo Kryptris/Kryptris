@@ -35,6 +35,8 @@ export interface LatestResource {
    * caller changed the token before adopting.
    */
   adopt(): void;
+  /** The owner dropped its value: the next ensure() asks again, even for the same key and token. */
+  forget(): void;
   /** Stops deliveries and new requests (unmount, lock). */
   dispose(): void;
 }
@@ -93,6 +95,9 @@ export function createLatestResource<Args, Value>(options: {
     adopt: () => {
       const target = options.target();
       if (target !== null) settled = { key: target.key, token: target.token };
+    },
+    forget: () => {
+      settled = null;
     },
     dispose: () => {
       disposed = true;

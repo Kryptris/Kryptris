@@ -63,8 +63,10 @@ Garantiert ist nur, dass eine Anfrage, die der Renderer nach Empfang des Ereigni
 Änderung sieht. Die Reihenfolge gegenüber der Antwort der auslösenden Operation und gegenüber dem
 Anwendungszustand ist nicht festgelegt. Ohne angemeldete Sitzung (Einrichtung, laufendes Entsperren,
 gesperrt) sendet der Main-Prozess keines der beiden Ereignisse. Ein Schreibvorgang, der erst nach
-einer Sperre abschließt, bleibt dauerhaft, wird aber weder in den entschlüsselten Cache übernommen
-noch gemeldet.
+einer Sperre abschließt, bleibt dauerhaft; solange keine neue Sitzung angemeldet ist, wird er weder
+im entschlüsselten Cache gehalten noch gemeldet. Ist inzwischen neu entsperrt, wird er dieser
+Sitzung als Änderung gemeldet und kann in ihren Cache gelangen; der Cache entspricht dann der
+geschriebenen Datei.
 
 Im Renderer folgt eine einzige Stelle diesen Ereignissen und der aktuellen Ansicht: Liste, geöffneter
 Eintrag, Ordner, Tags, gespeicherte Ansichten und Fälligkeitsübersicht werden für die jeweils aktuelle

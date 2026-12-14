@@ -265,20 +265,23 @@ describe('VaultaController: profile.json beim Entsperren', () => {
   it('behält den zuletzt gewählten Tresor ohne erneutes Schreiben', async () => {
     const harness = await createLockedProfile();
     await unlock(harness.controller);
+    // Creating a vault makes it the active one; the selection below has to be stored on its own.
     const second = await harness.controller.createVault({
       name: 'Zweiter Tresor',
       color: '#334155',
     });
-    await harness.controller.selectVault(harness.vaultId);
-    await harness.controller.selectVault(second.id);
-    await harness.controller.lock();
+    expect((await harness.controller.getState()).activeVaultId).toBe(second.id);
     const profilePath = path.join(harness.root, 'profile.json');
+    const beforeSelection = await readFile(profilePath);
+    await harness.controller.selectVault(harness.vaultId);
+    expect(await readFile(profilePath)).not.toEqual(beforeSelection);
+    await harness.controller.lock();
     const before = await snapshotFile(profilePath);
 
     await expect(unlock(harness.controller)).resolves.toEqual({ status: 'unlocked' });
 
     expect(await snapshotFile(profilePath)).toEqual(before);
-    expect((await harness.controller.getState()).activeVaultId).toBe(second.id);
+    expect((await harness.controller.getState()).activeVaultId).toBe(harness.vaultId);
   });
 
   it.each([

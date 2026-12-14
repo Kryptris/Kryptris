@@ -9,6 +9,7 @@ import { KeyDerivationService } from '../../src/main/security/key-derivation';
 import { ProfileService } from '../../src/main/services/profile-service';
 
 const MASTER_PASSWORD = 'Richtig langes Master-Passwort!';
+const NEW_MASTER_PASSWORD = 'Ein neues langes Master-Passwort!';
 const PRF_SECRET = Buffer.alloc(32, 42);
 const roots: string[] = [];
 
@@ -222,6 +223,44 @@ describe('ProfileService.openMasterGate', () => {
   });
 });
 
+describe('ProfileService.openMasterGate nach einer Passwortänderung', () => {
+  it.each([
+    ['reinem Master-Passwort', false],
+    ['PRF-Sicherheitsschlüssel', true],
+  ])('entsperrt bei %s nicht mit einem Gate des alten Passworts', async (_label, prf) => {
+    const { profile, keyDerivation, profilePath } = await setupProfile({ prf });
+    const additionalKey = () =>
+      prf ? { keyId: 'key-1', secret: Buffer.from(PRF_SECRET) } : undefined;
+    const gate = await profile.openMasterGate(MASTER_PASSWORD);
+
+    // Another service on the same profile commits a password change while the gate is held.
+    const other = new ProfileService({
+      rootDir: path.dirname(profilePath),
+      keyDerivation: new CountingDerivation(),
+    });
+    await other.unlock(MASTER_PASSWORD, additionalKey());
+    await other.changeMasterPassword(MASTER_PASSWORD, NEW_MASTER_PASSWORD);
+    other.lock();
+
+    await expect(gate.unlock(additionalKey())).rejects.toMatchObject({
+      name: 'VaultaError',
+      code: 'AUTH_FAILED',
+      message: 'Das Master-Passwort ist falsch.',
+    });
+    gate.close();
+    expect(profile.isUnlocked()).toBe(false);
+    expect(keyDerivation.calls).toBe(1);
+
+    await expect(profile.openMasterGate(MASTER_PASSWORD)).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+    });
+    const current = await profile.openMasterGate(NEW_MASTER_PASSWORD);
+    await current.unlock(additionalKey());
+    current.close();
+    expect(profile.isUnlocked()).toBe(true);
+  });
+});
+
 describe('ProfileService.changeMasterPassword', () => {
   it('nullt den entpackten Gate-Schlüssel, wenn das Profil während der Ableitung gesperrt wird', async () => {
     const { profile, keyDerivation, crypto, profilePath } = await setupProfile();
@@ -231,10 +270,7 @@ describe('ProfileService.changeMasterPassword', () => {
     const before = await readFile(profilePath);
     const derivation = keyDerivation.holdNext();
 
-    const changing = profile.changeMasterPassword(
-      MASTER_PASSWORD,
-      'Ein neues langes Master-Passwort!',
-    );
+    const changing = profile.changeMasterPassword(MASTER_PASSWORD, NEW_MASTER_PASSWORD);
     const outcome = expect(changing).rejects.toMatchObject({
       code: 'LOCKED',
       message: 'Vaulta ist gesperrt.',

@@ -115,7 +115,10 @@ export interface AdditionalUnlockKey {
 export interface MasterGate {
   /** Public factor payload of the profile header, authenticated with the held gate key. */
   readonly publicFactorData: ProtectedMetadataValue;
-  /** Unwraps the profile key from the current header and activates the session. */
+  /**
+   * Unwraps the profile key from the current header and activates the session. Fails with
+   * AUTH_FAILED when the header's password fields are no longer the ones this gate was opened from.
+   */
   unlock(additionalKey?: AdditionalUnlockKey): Promise<void>;
   /** Erases the held gate key. Idempotent; `unlock` fails with LOCKED afterwards. */
   close(): void;
@@ -277,6 +280,12 @@ export function parseStoredProfileHeader(value: unknown): StoredProfileHeader {
     assertSafeIdentifier(item.keyId, 'Schlüssel-ID'),
   );
   return header;
+}
+
+/** The header fields a master password is verified against, in comparable form. */
+function passwordAccess(header: StoredProfileHeader): string {
+  const { kdf, passwordVerifier, wrappedMasterGateKey } = header.access;
+  return JSON.stringify([kdf, passwordVerifier, wrappedMasterGateKey]);
 }
 
 function parseJsonValue(serialized: string): ProtectedMetadataValue {
@@ -447,6 +456,7 @@ export class ProfileService {
       this.crypto.erase(masterGateKey);
       throw error;
     }
+    const verifiedAccess = passwordAccess(header);
     return {
       publicFactorData,
       unlock: async (additionalKey) => {
@@ -454,6 +464,11 @@ export class ProfileService {
         // Checked after the read: a close() while it was pending must win.
         if (masterGateKey === null) {
           throw new VaultaError('LOCKED', 'Die Entsperrung wurde abgebrochen.');
+        }
+        // The password was verified against the header read at opening. A master-password
+        // change committed since keeps the gate key, so the key alone would still unlock.
+        if (passwordAccess(current) !== verifiedAccess) {
+          throw new VaultaError('AUTH_FAILED', 'Das Master-Passwort ist falsch.');
         }
         this.activateWithMasterGateKey(current, masterGateKey, additionalKey);
       },

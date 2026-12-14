@@ -344,6 +344,30 @@ describe('Entsperren: Anzahl der Argon2id-Ableitungen', () => {
     controller.dispose();
   });
 
+  it('zählt eine Signatur, die sich nicht prüfen lässt, als Fehlversuch', async () => {
+    const { controller } = await createLockedProfile({ securityKey: 'presence' });
+    const result = await controller.unlock({ masterPassword: MASTER_PASSWORD });
+    // What the WebAuthn library throws for a signature that is not even well-formed.
+    webauthn.verifyAuthenticationResponse.mockRejectedValueOnce(
+      new Error('Data does not match to ECDSASigValue ASN1 schema.'),
+    );
+
+    await expect(
+      controller.completeSecurityKey({
+        challengeId: result.challengeId ?? '',
+        response: { id: CREDENTIAL_ID },
+      }),
+    ).rejects.toMatchObject({
+      name: 'VaultaError',
+      code: 'AUTH_FAILED',
+      message: 'Der Sicherheitsschlüssel wurde nicht bestätigt.',
+    });
+    expect(failureCounters(controller)).toEqual({ failedUnlocks: 1, pendingFailedAuditEvents: 1 });
+    expect(await controller.getState()).toMatchObject({ locked: true });
+    expect(pendingChallengeCount(controller)).toBe(0);
+    controller.dispose();
+  });
+
   it('gibt den gehaltenen Schlüssel bei Abbruch, Sperre und neuem Versuch frei', async () => {
     const { controller } = await createLockedProfile({ securityKey: 'presence' });
 

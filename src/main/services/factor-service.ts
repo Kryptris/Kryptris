@@ -240,6 +240,8 @@ export class FactorService {
         counter: key.counter,
         transports: key.transports,
       };
+      // The library throws for an answer it cannot verify (malformed signature, wrong challenge
+      // or origin). That is a failed attempt like a rejected signature, not an internal error.
       const verification = await verifyAuthenticationResponse({
         response,
         expectedChallenge: pending.challenge,
@@ -247,6 +249,13 @@ export class FactorService {
         expectedRPID: RP_ID,
         credential,
         requireUserVerification: false,
+      }).catch((error: unknown) => {
+        throw new VaultaError(
+          'AUTH_FAILED',
+          'Der Sicherheitsschlüssel wurde nicht bestätigt.',
+          null,
+          { cause: error },
+        );
       });
       if (!verification.verified)
         throw new VaultaError('AUTH_FAILED', 'Der Sicherheitsschlüssel wurde nicht bestätigt.');

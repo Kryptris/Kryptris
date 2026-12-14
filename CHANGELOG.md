@@ -129,3 +129,6 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   wird die Änderung jetzt abgebrochen und nichts geschrieben; bisher wurde das Passwort auch nach
   der Sperre noch geändert. Während dieser Ableitung hält der Main-Prozess außerdem keine Kopie des
   Profil-Gate-Keys mehr.
+- Eine Antwort des Sicherheitsschlüssels, die sich beim Entsperren nicht prüfen lässt (etwa eine
+  fehlerhaft aufgebaute Signatur), zählt jetzt wie eine abgelehnte Signatur als Fehlversuch und
+  erscheint im Audit; bisher wurde sie nicht gezählt.

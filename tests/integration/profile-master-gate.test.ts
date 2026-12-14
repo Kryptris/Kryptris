@@ -14,6 +14,8 @@ const roots: string[] = [];
 
 class CountingDerivation extends KeyDerivationService {
   public calls = 0;
+  /** Set by `holdNext`: the next derivation waits for `released`. */
+  private hold: { markStarted: () => void; released: Promise<void> } | null = null;
 
   public constructor() {
     super({
@@ -30,7 +32,27 @@ class CountingDerivation extends KeyDerivationService {
 
   public override async derive(...input: Parameters<KeyDerivationService['derive']>) {
     this.calls += 1;
+    const hold = this.hold;
+    this.hold = null;
+    if (hold !== null) {
+      hold.markStarted();
+      await hold.released;
+    }
     return super.derive(...input);
+  }
+
+  /** Holds the next derivation until `release()`, so a lock can land while it is pending. */
+  public holdNext(): { started: Promise<void>; release: () => void } {
+    let markStarted = (): void => undefined;
+    let release = (): void => undefined;
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.hold = { markStarted, released };
+    return { started, release };
   }
 }
 
@@ -197,6 +219,39 @@ describe('ProfileService.openMasterGate', () => {
     await expect(gate.unlock()).rejects.toMatchObject({ code: 'CORRUPT_DATA' });
     gate.close();
     expect(profile.isUnlocked()).toBe(false);
+  });
+});
+
+describe('ProfileService.changeMasterPassword', () => {
+  it('nullt den entpackten Gate-Schlüssel, wenn das Profil während der Ableitung gesperrt wird', async () => {
+    const { profile, keyDerivation, crypto, profilePath } = await setupProfile();
+    await profile.unlock(MASTER_PASSWORD);
+    keyDerivation.calls = 0;
+    crypto.gateKeys.length = 0;
+    const before = await readFile(profilePath);
+    const derivation = keyDerivation.holdNext();
+
+    const changing = profile.changeMasterPassword(
+      MASTER_PASSWORD,
+      'Ein neues langes Master-Passwort!',
+    );
+    const outcome = expect(changing).rejects.toMatchObject({
+      code: 'LOCKED',
+      message: 'Vaulta ist gesperrt.',
+    });
+    await derivation.started;
+    profile.lock();
+    derivation.release();
+    await outcome;
+
+    // Only the current password was derived; the new one never was.
+    expect(keyDerivation.calls).toBe(1);
+    expect(crypto.gateKeys).toHaveLength(1);
+    expect(crypto.gateKeys[0]?.every((byte) => byte === 0)).toBe(true);
+    expect(profile.isUnlocked()).toBe(false);
+    expect((await readFile(profilePath)).equals(before)).toBe(true);
+    await profile.unlock(MASTER_PASSWORD);
+    expect(profile.isUnlocked()).toBe(true);
   });
 });
 

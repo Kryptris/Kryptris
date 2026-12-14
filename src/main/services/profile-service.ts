@@ -679,8 +679,10 @@ export class ProfileService {
     await this.writes.run(async () => {
       const header = await this.readPublicHeader();
       const currentGate = await this.unwrapMasterGateKey(header, currentPassword);
-      const activeGate = this.copyActiveKey(this.activeMasterGateKey);
+      let activeGate: Buffer | null = null;
       try {
+        // Inside the try: a lock during the derivation above must still erase currentGate.
+        activeGate = this.copyActiveKey(this.activeMasterGateKey);
         if (!this.crypto.equals(currentGate, activeGate)) {
           throw new VaultaError('AUTH_FAILED', 'Das aktuelle Master-Passwort ist falsch.');
         }

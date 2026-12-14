@@ -21,6 +21,7 @@ import {
   type SecuritySeverity,
 } from '../../shared/models';
 import type { EntryFilters, WorkspaceSection } from '../types';
+import { sortEntries, type SortMode } from '../view-policy';
 import { EntryIcon } from './EntryIcon';
 import { Button, EmptyState, IconButton, LoadingState } from './ui';
 
@@ -40,8 +41,6 @@ interface EntryListProps {
   onToggleFavorite: (entry: EntrySummary) => void;
 }
 
-type SortMode = 'title' | 'updated' | 'security';
-
 const VIRTUAL_ROW_HEIGHT = 90;
 const VIRTUAL_OVERSCAN = 8;
 const FALLBACK_VIEWPORT_HEIGHT = 540;
@@ -51,13 +50,6 @@ const SECTION_TITLES: Partial<Record<WorkspaceSection, string>> = {
   favorites: 'Favoriten',
   recent: 'Zuletzt verwendet',
   trash: 'Papierkorb',
-};
-
-const severityOrder: Record<SecuritySeverity, number> = {
-  critical: 0,
-  warning: 1,
-  info: 2,
-  good: 3,
 };
 
 export function EntryList({
@@ -87,17 +79,7 @@ export function EntryList({
   const pendingFocusEntryId = useRef<string | null>(null);
   const previousPrimaryEntryId = useRef<string | null>(null);
 
-  const sorted = useMemo(() => {
-    const values = [...entries];
-    values.sort((left, right) => {
-      if (sort === 'title') return left.title.localeCompare(right.title, 'de');
-      if (sort === 'security') {
-        return severityOrder[left.securityState] - severityOrder[right.securityState];
-      }
-      return Date.parse(right.updatedAt) - Date.parse(left.updatedAt);
-    });
-    return values;
-  }, [entries, sort]);
+  const sorted = useMemo(() => sortEntries(entries, sort), [entries, sort]);
   const sortedIndexById = useMemo(
     () => new Map(sorted.map((entry, index) => [entry.id, index])),
     [sorted],

@@ -5,7 +5,35 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type * as FsPromises from 'node:fs/promises';
+
 import type * as ProfileServiceModule from '../../src/main/services/profile-service';
+
+/** Bytes the code under test reads from stored attachment files (`*.vatt`). */
+const attachmentIo = vi.hoisted(() => ({ bytesRead: 0 }));
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const original = await importOriginal<typeof FsPromises>();
+  const isAttachment = (file: unknown): boolean =>
+    typeof file === 'string' && file.endsWith('.vatt');
+  const open = async (...input: Parameters<typeof original.open>) => {
+    const handle = await original.open(...input);
+    if (!isAttachment(input[0])) return handle;
+    const read = handle.read.bind(handle) as (...args: unknown[]) => Promise<{ bytesRead: number }>;
+    handle.read = (async (...args: unknown[]) => {
+      const result = await read(...args);
+      attachmentIo.bytesRead += result.bytesRead;
+      return result;
+    }) as typeof handle.read;
+    return handle;
+  };
+  const readFile = async (...input: Parameters<typeof original.readFile>) => {
+    const content = await original.readFile(...input);
+    if (isAttachment(input[0])) attachmentIo.bytesRead += content.length;
+    return content;
+  };
+  return { ...original, default: { ...original, open, readFile }, open, readFile };
+});
 
 const dialogMock = vi.hoisted(() => ({
   showMessageBox: vi.fn(),
@@ -66,7 +94,7 @@ afterEach(async () => {
 });
 
 describe('VaultaController: Anhänge beim Entsperren', () => {
-  it('entschlüsselt beim Entsperren keinen Anhang und prüft ihn weiterhin beim Export', async () => {
+  it('liest und entschlüsselt beim Entsperren keinen Anhang und prüft ihn weiterhin beim Export', async () => {
     const harness = await createLockedProfileWithAttachment();
     // Every decrypt path of the service ends in this one private method.
     const decrypt = vi.spyOn(
@@ -74,13 +102,22 @@ describe('VaultaController: Anhänge beim Entsperren', () => {
       'decryptAndVerifyHandle',
     );
 
+    const stored = await readFile(harness.attachmentPath);
+    // Magic (8 bytes), header length (4 bytes) and the header; the encrypted payload follows.
+    const headerEnd = 12 + stored.readUInt32BE(8);
+    expect(stored.length).toBeGreaterThan(10 * headerEnd);
+
+    attachmentIo.bytesRead = 0;
     await expect(unlock(harness.controller)).resolves.toEqual({ status: 'unlocked' });
     expect(decrypt).not.toHaveBeenCalled();
+    // Unlock looks at the header of a stored attachment (twice today), never at its payload.
+    expect(attachmentIo.bytesRead).toBeLessThanOrEqual(2 * headerEnd);
 
     const target = path.join(harness.root, 'export-intakt.txt');
     dialogMock.showSaveDialog.mockResolvedValue({ canceled: false, filePath: target });
     await expect(harness.controller.exportAttachment(harness.reference)).resolves.toBe(true);
     expect(decrypt).toHaveBeenCalledTimes(1);
+    expect(attachmentIo.bytesRead).toBeGreaterThanOrEqual(stored.length);
     expect(await readFile(target, 'utf8')).toBe(harness.cleartext);
   });
 

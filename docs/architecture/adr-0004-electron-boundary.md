@@ -41,6 +41,39 @@ Packaging setzt Electron-Fuses: kein `RunAsNode`, keine `NODE_OPTIONS`/CLI-Inspe
 - Bearbeiten ist eine bewusste Aktion und darf das konkret bearbeitete Entry-Modell kurzzeitig an den Renderer liefern.
 - Sperren sendet ein Ereignis, verwirft den Rendererzustand und räumt Schlüssel/Zwischenablage.
 
+## Änderungssignale
+
+Der Main-Prozess teilt dem Renderer Änderungen nur als Anstoß mit; Daten holt sich der Renderer
+danach selbst über die validierten IPC-Kanäle. Zwei Ereignisse tragen dafür keinerlei Tresorinhalt:
+
+- `vaulta:event:vault-changed` mit genau `{ vaultId, revision, kind }`. `revision` wächst je
+  Ereignis über die gesamte Laufzeit der Anwendung und wird nicht aus Dokumentdaten abgeleitet.
+  `kind` ist `content` (jede dauerhaft geschriebene und in den entschlüsselten Cache übernommene
+  Änderung des Tresors sowie ein Wechsel des UTC-Tages), `usage` (nur der Zeitpunkt der letzten
+  Verwendung nach Kopieren, Anzeigen, TOTP-Kopie oder Schlüsselexport) oder `views` (gespeicherte
+  Ansichten). Titel, Benutzernamen, Eintrags-IDs, Zähler oder Zusammenfassungen sind nie enthalten.
+  Nach jeder geschriebenen `content`-Änderung schickt der Main-Prozess zusätzlich einmal den
+  Anwendungszustand mit den Tresorzählern (nicht beim Tageswechsel); der Renderer fragt ihn wegen
+  eines Änderungssignals nicht selbst ab.
+- `vaulta:event:auto-lock-deadline` mit genau `{ autoLockAt }`, der Frist der automatischen Sperre
+  nach Benutzeraktivität. Die Meldung ist auf eine je Sekunde gedrosselt; nur nach einem
+  Zurückstellen der Systemuhr wird sofort gemeldet. Pro Eingabeereignis wird nichts gesendet.
+
+Garantiert ist nur, dass eine Anfrage, die der Renderer nach Empfang des Ereignisses stellt, die
+Änderung sieht. Die Reihenfolge gegenüber der Antwort der auslösenden Operation und gegenüber dem
+Anwendungszustand ist nicht festgelegt. Ohne angemeldete Sitzung (Einrichtung, laufendes Entsperren,
+gesperrt) sendet der Main-Prozess keines der beiden Ereignisse. Ein Schreibvorgang, der erst nach
+einer Sperre abschließt, bleibt dauerhaft, wird aber weder in den entschlüsselten Cache übernommen
+noch gemeldet.
+
+Im Renderer folgt eine einzige Stelle diesen Ereignissen und der aktuellen Ansicht: Liste, geöffneter
+Eintrag, Ordner, Tags, gespeicherte Ansichten und Fälligkeitsübersicht werden für die jeweils aktuelle
+Abfrage nachgeladen; Antworten auf eine inzwischen überholte Abfrage oder Revision werden verworfen.
+Diese Tresordaten sind ausschließlich Zustand von Komponenten unterhalb des Arbeitsbereichs, kein
+Modulzustand. Beim Sperrereignis werden laufende Anfragen verworfen, die Daten geleert und der
+Arbeitsbereich entfernt; der Anwendungszustand wird sofort auf gesperrt ohne Tresore und Einstellungen
+zurückgesetzt, und offene Hinweismeldungen werden geschlossen.
+
 ## Externe Links
 
 Vaulta exponiert keine Shell- oder Link-Bridge. Websites bleiben als Text kopierbar; Links in Markdown werden nicht anklickbar dargestellt. Navigation, Popups und externe Requests bleiben vollständig blockiert.

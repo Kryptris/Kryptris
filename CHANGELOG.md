@@ -80,6 +80,11 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   Parameter und Dateiformate bleiben unverändert. Kann die Ableitung technisch nicht ausgeführt
   werden, etwa aus Speichermangel, meldet Kryptris „Die Schlüsselableitung konnte nicht ausgeführt
   werden.“ statt eines falschen Master-Passworts und zählt beim Entsperren keinen Fehlversuch.
+- Das Entsperren ist dadurch spürbar kürzer, und das Fenster reagiert währenddessen weiter. In einem
+  Linux-Container (keine Windows-Werte) sank die Dauer mit Master-Passwort von rund 1,5 s auf 0,75
+  bis 0,9 s und mit zusätzlichem TOTP-Code von rund 2,3 s auf 1,5 bis 1,7 s, jeweils ohne die Zeit
+  für die Eingabe. Die Messwerte stehen im Abschnitt „Entsperren“ von
+  `docs/performance-benchmark.md`.
 
 ### Behoben
 

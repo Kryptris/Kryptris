@@ -27,6 +27,9 @@ Seit Dezember 2026 misst derselbe Befehl anschließend eine zweite Reihe mit rea
 Passwörtern. Sie ist im Abschnitt [Realistischer Datensatz](#realistischer-datensatz) beschrieben; der
 Rohdatensatz vom August enthält sie noch nicht.
 
+Der Abschnitt [Entsperren](#entsperren) beschreibt eine eigene Messung des Entsperrens. Sie ist nicht
+Teil dieses Befehls.
+
 ## Aufgezeichnete Main-Prozess-Zeiten
 
 | Synthetische Einträge |  Kalte Liste | Suche mit warmem Sicherheitsreport | Sicherheitscheck vollständig | Dublettenscan vollständig |
@@ -324,6 +327,154 @@ Ein zusätzlicher Lauf mit `--realistic-5000` brauchte für 5.000 Einträge 1,3 
 
 Die Befundzahlen und die Ergebniszahlen der Listen sind in allen Läufen unverändert (1.457 Befunde
 bei 1.000 Einträgen). Die Rohdatensätze dieser Läufe liegen nicht im Repository.
+
+## Entsperren
+
+Stand: 14. Dezember 2026
+
+Die zweite Stufe der Leistungsarbeiten betrifft das Entsperren. Vier Änderungen wirken zusammen:
+
+- Das Master-Passwort wird je Passwortabgabe einmal mit Argon2id abgeleitet statt zweimal; der
+  Schritt mit dem Sicherheitsschlüssel kommt ohne weitere Ableitung aus.
+- Die Ableitung läuft in einem eigenen Worker-Thread. Der Main-Prozess kann währenddessen andere
+  Anfragen beginnen, etwa einen IPC-Aufruf des Renderers oder eine Sperre.
+- Anhänge werden beim Entsperren nicht mehr entschlüsselt; gelesen wird nur noch ihr Header.
+- Ein Entsperren, das nichts ändert, schreibt `profile.json` nicht mehr neu.
+
+Argon2id-Parameter, Kalibrierziel, abgeleiteter Schlüssel und alle Dateiformate sind unverändert.
+
+### Messaufbau
+
+Diese Werte stammen nicht aus `pnpm benchmark:performance`, sondern aus eigenen Messskripten, die
+nicht im Repository liegen. Sie rufen auf dem gebauten `VaultaController` aus `dist/` dieselben
+Methoden auf wie die IPC-Handler (`initialize`, `unlock`, `completeSecurityKey`, `recover`, `lock`);
+das Modul `electron` ist dabei durch eine Attrappe ersetzt. Jeder Lauf ist ein neuer Node.js-Prozess
+auf einer frischen Kopie eines erfundenen Profils, gemessen wird der erste Ablauf dieses
+Prozesses. Die Profile tragen die produktiven Argon2id-Parameter: 256 MiB Speicher, Parallelität 1
+und die in diesem Container kalibrierten zwei Durchläufe. TOTP-Codes und die Antworten des
+Sicherheitsschlüssels erzeugt ein Software-Authenticator; die Zeit, in der ein Mensch den Code
+eintippt oder den Schlüssel berührt, ist nicht enthalten.
+
+Alle Werte wurden am 14. Dezember 2026 in einem Linux-Container gemessen (x64, 4 logische CPUs,
+Intel Xeon mit 2,30 GHz, Node.js v22.23.5). **Die absoluten Zahlen sind keine Windows-Werte.**
+Angegeben ist der Median aus drei Läufen, in eckigen Klammern der kleinste und der größte Wert.
+„Vorher“ ist der Stand unmittelbar vor Stufe 2, „nachher“ der Stand mit allen vier Änderungen; beide
+verwenden dieselben Profile. Die Rohdaten dieser Läufe liegen nicht im Repository.
+
+### Ableitungen je Ablauf
+
+Gezählt sind die tatsächlichen Argon2id-Ausführungen, im Main-Thread und in Worker-Threads zusammen.
+Nachher lief in allen Abläufen keine einzige davon im Main-Thread.
+
+| Ablauf                                                  | vorher | nachher |
+| ------------------------------------------------------- | -----: | ------: |
+| Master-Passwort                                         |      2 |       1 |
+| Falsches Master-Passwort                                |      1 |       1 |
+| Master-Passwort und TOTP-Code                           |      3 |       2 |
+| Master-Passwort und falscher TOTP-Code                  |      3 |       2 |
+| Master-Passwort und Sicherheitsschlüssel mit PRF        |      2 |       1 |
+| Master-Passwort und Sicherheitsschlüssel ohne PRF       |      2 |       1 |
+| Wiederherstellungsschlüssel, erster Aufruf im Prozess   |      2 |       2 |
+| Wiederherstellungsschlüssel, weiterer Aufruf im Prozess |      1 |       1 |
+
+Mit TOTP schickt der Renderer das Master-Passwort zweimal, erst allein und dann mit dem Code; jede
+Abgabe kostet eine Ableitung. Die Wiederherstellung leitet das neue Master-Passwort ab und misst beim
+ersten Aufruf eines Prozesses vorher einmal mit einem Durchlauf, um die Parameter zu kalibrieren;
+daran hat Stufe 2 nichts geändert. Ein falsches Master-Passwort kostet weiterhin genau eine Ableitung
+und liefert dieselbe Fehlermeldung.
+
+### Dauer und längste Blockade des Main-Threads
+
+Profil mit 300 Einträgen in einem Tresor, sofern nicht anders angegeben. Die Dauer ist die Summe der
+Controller-Aufrufe eines Ablaufs, bei TOTP also beider Passwortabgaben und beim Sicherheitsschlüssel
+des Passwort- und des Schlüsselschritts. Die Blockade ist die längste Verspätung eines alle 5 ms
+fälligen Timers im Main-Thread; die Sonde meldet Verspätungen erst ab 20 ms. Für
+„nachher“ steht der größte Wert aus den drei Läufen, „–“ heißt: in keinem Lauf eine Verspätung über
+20 ms.
+
+| Ablauf                                 |           Dauer vorher |          Dauer nachher |        Blockade vorher | Blockade nachher |
+| -------------------------------------- | ---------------------: | ---------------------: | ---------------------: | ---------------: |
+| Master-Passwort                        | 1.547 ms [1.485–1.635] |       889 ms [782–895] |       760 ms [722–854] |                – |
+| Master-Passwort, 1.000 Einträge        | 1.566 ms [1.537–1.722] |       914 ms [871–922] |       762 ms [733–868] |            44 ms |
+| Falsches Master-Passwort               |       718 ms [693–766] |       770 ms [718–784] |       713 ms [688–761] |            21 ms |
+| Master-Passwort und TOTP-Code          | 2.256 ms [2.215–2.266] | 1.715 ms [1.653–1.750] |       779 ms [776–809] |            23 ms |
+| Sicherheitsschlüssel mit PRF           | 1.610 ms [1.512–1.663] |       848 ms [823–880] |       777 ms [725–867] |                – |
+| Sicherheitsschlüssel ohne PRF          | 1.454 ms [1.444–1.539] |       866 ms [819–907] |       712 ms [700–745] |                – |
+| Wiederherstellungsschlüssel, 1. Aufruf | 1.242 ms [1.207–1.246] | 1.347 ms [1.225–1.442] | 1.178 ms [1.134–1.181] |            22 ms |
+
+Vorher stand der Main-Thread je Ableitung einmal für deren ganze Dauer, beim Entsperren mit
+Master-Passwort also zweimal hintereinander; bei der Wiederherstellung liefen Kalibrierung und
+Ableitung als eine einzige Blockade durch. Nachher blieb jede gemessene Verspätung unter 50 ms. Die
+Verspätung bei 1.000 Einträgen fällt nicht in die Ableitung: In drei eigens dafür aufgezeichneten
+Läufen lagen alle Verspätungen (21 bis 27 ms) vollständig nach der Rückkehr der Ableitung und
+endeten 44 bis 75 ms danach, also während der Tresor geladen wird.
+
+Die einzelne Ableitung ist nicht schneller geworden: Der Argon2id-Aufruf dauerte im Worker im Median
+735 ms, vorher im Main-Thread 732 ms. Start und Ende des Threads, das Laden von `hash-wasm` und der
+Nachrichtenaustausch kosteten je Ableitung zusätzlich 34 bis 57 ms (Median 43 ms); darin läuft die
+Zählsonde der Messung mit, die in jeden Worker geladen wird. Abläufe mit unveränderter Zahl an
+Ableitungen, also das falsche Master-Passwort und die Wiederherstellung, sind deshalb nicht kürzer
+als vorher.
+
+Ein zweiter vollständiger Durchgang direkt danach ergab in der Reihenfolge der Tabelle 754, 823,
+756, 1.506, 782, 804 und 1.186 ms; der Argon2id-Aufruf selbst dauerte dort im Median 683 ms. Derselbe
+Stand lag im zweiten Durchgang also um bis zu 15 % niedriger. Die größte Verspätung des zweiten
+Durchgangs betrug 32 ms, wieder bei 1.000 Einträgen.
+
+### Anteil außerhalb der Ableitung mit Anhängen
+
+Dauer des Entsperrens mit Master-Passwort abzüglich der Zeit in der Ableitung, für dasselbe Profil mit
+300 Einträgen ohne Anhänge, mit zehn Anhängen zu je 1 MB und mit zehn Anhängen zu je 10 MB:
+
+| Anhänge    |                 vorher |       nachher | Gelesene Anhangsbytes vorher | nachher |
+| ---------- | ---------------------: | ------------: | ---------------------------: | ------: |
+| keine      |          58 ms [58–66] | 58 ms [52–63] |                            0 |       0 |
+| 10 × 1 MB  |       193 ms [174–230] | 62 ms [60–81] |                   10.496.540 |   5.980 |
+| 10 × 10 MB | 1.147 ms [1.103–1.217] | 71 ms [57–80] |                  104.870.650 |   5.980 |
+
+Vorher wurde jeder Anhang bei jedem Entsperren vollständig gelesen und entschlüsselt, rund 11 ms je
+MB. Nachher liest das Entsperren je Anhang nur den Header, unabhängig von der Dateigröße; mit
+100 MB Anhängen dauerte es insgesamt 843 ms [794–980] statt 2.599 ms [2.509–2.857]. Im zweiten
+Durchgang lagen die drei Werte bei 50, 63 und 54 ms. Die Unterschiede zwischen den drei Zeilen
+liegen damit innerhalb der Streuung. Die Dateien kamen in allen Läufen aus dem Seitencache; von
+einem kalten Datenträger wäre der frühere Aufwand höher gewesen.
+
+Die Zeile ohne Anhänge misst dasselbe wie die Zeile „Master-Passwort“ der vorigen Tabelle. Über die
+sechs Läufe beider Zeilen lag der Anteil außerhalb der Ableitung vorher zwischen 52 und 66 ms und
+nachher zwischen 52 und 74 ms. Bei 1.000 Einträgen waren es vorher 99 ms [99–112] und nachher 117 ms
+[103–128], im zweiten Durchgang 94 ms [83–106]. Dieser Anteil wächst weiterhin mit der Zahl der
+Einträge; das Lesen und Prüfen des Tresors hat Stufe 2 nicht verändert.
+
+Ein Entsperren ohne Änderung schrieb vorher zwei Dateien neu, `profile.json` und `audit.vaulta`.
+Nachher ist es nur noch `audit.vaulta` mit dem Auditeintrag zum Entsperren. Ein fehlgeschlagener
+Versuch schreibt vorher wie nachher nichts.
+
+### Im gebauten Electron
+
+Dieselbe Messung lief zusätzlich mit dem gebauten Workspace in Electron 43.1.0 für Linux (Node.js
+v24.18.0) unter Xvfb, je drei App-Starts mit dem Profil mit 300 Einträgen. Gemessen ist die Dauer des
+IPC-Aufrufs zum Entsperren im Main-Prozess:
+
+| Entsperren                |                 vorher |              nachher |
+| ------------------------- | ---------------------: | -------------------: |
+| erstes nach dem App-Start | 1.875 ms [1.737–1.955] | 1.072 ms [851–1.094] |
+| zweites nach einer Sperre | 1.785 ms [1.713–1.802] |     913 ms [908–944] |
+
+Vorher stand der Main-Thread in jedem dieser Aufrufe zweimal für 774 bis 976 ms. Die Sonde dieser
+Messung meldet Verspätungen erst ab 50 ms; nachher meldete sie in keinem der sechs Aufrufe eine, und
+die Ableitung lief jedes Mal im Worker. Der zweite Durchgang ergab 846 ms [843–887] und 836 ms
+[796–897], ebenfalls ohne gemeldete Verspätung. Electron lief dabei ohne GPU, ohne Chromium-Sandbox
+und mit einer Kopie von `dist/`, in der dafür eine Zeile geändert ist, also nicht in der
+ausgelieferten Konfiguration.
+
+### Nicht gemessen
+
+Auf Windows wurde nichts davon gemessen; Dateisystemkosten wie `fsync` und Umbenennen sowie die
+Dauer der Ableitung können dort anders ausfallen. Nicht gemessen sind außerdem ein echter
+Sicherheitsschlüssel samt Windows-Dialog, der Speicherbedarf während der Ableitung und ein kalter
+Datenträger. Renderer-Frames während des Entsperrens wurden nur unter Xvfb ohne GPU beobachtet; das
+ist kein Nachweis. Für die Ziele des Abschnitts [Bewusste Abnahmegrenze](#bewusste-abnahmegrenze)
+gilt deshalb auch hier, dass sie durch diese Werte weder erfüllt noch widerlegt sind.
 
 ## Bewusste Abnahmegrenze
 

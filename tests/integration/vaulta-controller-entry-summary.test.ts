@@ -575,6 +575,54 @@ describe('VaultaController: Sicherheitscheck eines Tresors', () => {
   });
 });
 
+describe('VaultaController: Eintragsliste während einer tresorweiten Änderung', () => {
+  afterEach(async () => {
+    for (const controller of controllers.splice(0)) controller.dispose();
+    await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  });
+
+  it('baut die Liste aus dem aktuellen Tresor neu auf, statt sie abzulehnen', async () => {
+    const harness = await createHarness([
+      credential('Schon Favorit', SHARED_PASSWORD),
+      credential('Wird Favorit', 'Eigenes-Synthetik-Geheimnis-3!kW#91'),
+    ]);
+    const stored = await harness.vaults.readVault(harness.vaultId);
+    const [first, second] = stored.entries;
+    if (first === undefined || second === undefined) throw new Error('Die Einträge fehlen.');
+    await harness.vaults.toggleFavorite(harness.vaultId, first.id);
+    const gate = holdNextScan(harness);
+
+    const pending = harness.controller.listEntries({
+      ...listQuery(harness.vaultId),
+      view: 'favorites',
+    });
+    await gate.started;
+    // What a batch, a merge or the trash sweep does: commit, then drop the shared report.
+    await harness.vaults.toggleFavorite(harness.vaultId, second.id);
+    harness.entryViews.clearCaches();
+    gate.release();
+
+    const listed = await pending;
+    expect(listed.map((entry) => entry.title)).toEqual(['Schon Favorit', 'Wird Favorit']);
+    expect(harness.scanAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it('lehnt die Liste weiterhin ab, wenn während des Neuaufbaus gesperrt wird', async () => {
+    const harness = await createHarness([credential('Bestand', SHARED_PASSWORD)]);
+    const gate = holdNextScan(harness);
+
+    const pending = harness.controller.listEntries(listQuery(harness.vaultId));
+    await gate.started;
+    harness.entryViews.clearCaches();
+    await harness.controller.lock();
+    gate.release();
+
+    await expect(pending).rejects.toMatchObject({ code: 'LOCKED' });
+    // Nothing is read or scanned again for a session that has ended.
+    expect(harness.scanAsync).toHaveBeenCalledTimes(1);
+  });
+});
+
 type ScanAsync = SecurityCheckService['scanAsync'];
 
 interface Harness {

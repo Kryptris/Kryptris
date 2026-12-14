@@ -1233,13 +1233,23 @@ export class VaultaController {
 
   public async listEntries(query: EntryListQuery): Promise<EntrySummary[]> {
     const epoch = this.requireUnlocked();
-    const document = await this.vaults.readVault(query.vaultId);
-    this.assertAuthenticated(epoch);
-    const entries = await this.entryViews.listAsync(document.entries, query, {
-      assertAuthorized: () => this.assertAuthenticated(epoch),
-    });
-    this.assertAuthenticated(epoch);
-    return entries;
+    for (;;) {
+      this.assertAuthenticated(epoch);
+      const document = await this.vaults.readVault(query.vaultId);
+      this.assertAuthenticated(epoch);
+      try {
+        const entries = await this.entryViews.listAsync(document.entries, query, {
+          assertAuthorized: () => this.assertAuthenticated(epoch),
+        });
+        this.assertAuthenticated(epoch);
+        return entries;
+      } catch (error) {
+        // A vault-wide change (merge, batch, trash sweep) invalidated the shared
+        // report mid-scan. The list did not fail, so it is built again from the
+        // vault as it is now, like the single-vault check.
+        if (!(error instanceof VaultaError) || error.code !== 'CANCELLED') throw error;
+      }
+    }
   }
 
   public async getEntryDetail(input: EntryReference): Promise<EntryDetail> {

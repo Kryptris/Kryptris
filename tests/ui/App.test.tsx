@@ -4037,6 +4037,14 @@ describe('Vaulta Renderer', () => {
 
   it('öffnet einen Berichtseintrag eines anderen Tresors in diesem Tresor', async () => {
     const api = createApi(twoVaults);
+    // The first row of the other vault, on screen and in main's order: not the one to open.
+    const firstWorkEntry: EntrySummary = {
+      ...entrySummary,
+      id: 'entry-work-first',
+      vaultId: secondVault.id,
+      title: 'Erster Arbeitseintrag',
+      updatedAt: '2026-07-20T00:00:00.000Z',
+    };
     const workEntry: EntrySummary = {
       ...entrySummary,
       id: 'entry-work',
@@ -4052,11 +4060,12 @@ describe('Vaulta Renderer', () => {
       activeVaultId,
     }));
     vi.mocked(api.entries.list).mockImplementation(async ({ vaultId }) =>
-      vaultId === secondVault.id ? [workEntry] : [entrySummary],
+      vaultId === secondVault.id ? [firstWorkEntry, workEntry] : [entrySummary],
     );
     vi.mocked(api.entries.getDetail).mockImplementation(async ({ vaultId, entryId }) => {
-      if (vaultId === secondVault.id && entryId === workEntry.id) {
-        return { ...entryDetail, id: workEntry.id, vaultId, title: workEntry.title };
+      const work = [firstWorkEntry, workEntry].find((entry) => entry.id === entryId);
+      if (vaultId === secondVault.id && work !== undefined) {
+        return { ...entryDetail, id: work.id, vaultId, title: work.title };
       }
       if (vaultId === 'vault-1' && entryId === entrySummary.id) return entryDetail;
       throw new Error('Eintrag wurde nicht gefunden.');
@@ -4080,6 +4089,9 @@ describe('Vaulta Renderer', () => {
       vaultId: 'vault-1',
       entryId: workEntry.id,
     });
+    expect(api.entries.getDetail).not.toHaveBeenCalledWith(
+      expect.objectContaining({ entryId: firstWorkEntry.id }),
+    );
   });
 
   const privateView: SavedView = {

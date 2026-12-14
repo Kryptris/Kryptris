@@ -1264,6 +1264,8 @@ describe('Vaulta Renderer', () => {
       subtitle: 'import@example.test',
       favorite: false,
       tags: [],
+      // Older than the existing entry: neither the first row on screen nor in main's order.
+      updatedAt: '2020-01-01T00:00:00.000Z',
     };
     const importedDetail: EntryDetail = {
       ...entryDetail,
@@ -1304,7 +1306,7 @@ describe('Vaulta Renderer', () => {
       };
     });
     vi.mocked(api.entries.list).mockImplementation(async () =>
-      importCompleted ? [importedEntry, entrySummary] : [entrySummary],
+      importCompleted ? [entrySummary, importedEntry] : [entrySummary],
     );
     vi.mocked(api.entries.getDetail).mockImplementation(async ({ entryId }) =>
       entryId === importedEntry.id ? importedDetail : entryDetail,

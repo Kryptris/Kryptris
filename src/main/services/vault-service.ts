@@ -44,6 +44,19 @@ export interface VaultServiceOptions {
   atomicWriter?: AtomicFileWriter;
   lifecycle?: EntryLifecycleService;
   now?: () => Date;
+  /**
+   * Called synchronously after a vault document has been written durably and
+   * published (see publishCommitted). It carries no vault content.
+   */
+  onCommitted?: (change: VaultCommit) => void;
+}
+
+/** 'usage' is a write that only records that an entry was used (lastUsedAt). */
+export type VaultCommitKind = 'content' | 'usage';
+
+export interface VaultCommit {
+  readonly vaultId: string;
+  readonly kind: VaultCommitKind;
 }
 
 export interface PreparedVaultDocumentWrite {
@@ -271,6 +284,8 @@ export class VaultService {
   private readonly documentCache = new Map<string, VaultDocument>();
   private readonly pendingReads = new Map<string, Promise<VaultDocument>>();
   private cacheGeneration = 0;
+  private sessionGeneration = 0;
+  private readonly onCommitted: (change: VaultCommit) => void;
 
   public constructor(options: VaultServiceOptions) {
     this.vaultsDir = path.resolve(options.rootDir, 'vaults');
@@ -280,6 +295,29 @@ export class VaultService {
     this.atomicWriter = options.atomicWriter ?? new AtomicFileWriter();
     this.lifecycle = options.lifecycle ?? new EntryLifecycleService();
     this.now = options.now ?? (() => new Date());
+    this.onCommitted = options.onCommitted ?? (() => undefined);
+  }
+
+  /**
+   * The only place a written document becomes the decrypted cache entry.
+   * `generation` is the session generation the writer started in. A write that
+   * outlived its session (a lock ran clearCachedDocuments) stays durable, but
+   * its document is not cached: the cache is dropped instead, because a new
+   * session may have filled it from the file before this write landed. The
+   * listener is told either way and decides whether a session is there to hear it.
+   */
+  private publishCommitted(
+    document: VaultDocument,
+    kind: VaultCommitKind,
+    generation: number = this.sessionGeneration,
+  ): void {
+    if (generation !== this.sessionGeneration) {
+      this.dropDecryptedDocuments();
+    } else {
+      this.documentCache.set(document.id, structuredClone(document));
+      this.pendingReads.delete(document.id);
+    }
+    this.onCommitted({ vaultId: document.id, kind });
   }
 
   public async listVaults(): Promise<VaultSummary[]> {
@@ -413,6 +451,7 @@ export class VaultService {
 
   public async createVault(name: string, color: string): Promise<VaultDocument> {
     this.validateVaultAppearance(name, color);
+    const generation = this.sessionGeneration;
     return this.registryWrites.run(async () => {
       const id = randomUUID();
       const now = this.now().toISOString();
@@ -441,7 +480,7 @@ export class VaultService {
         this.crypto.erase(seed);
         this.crypto.erase(key);
       }
-      this.documentCache.set(id, structuredClone(document));
+      this.publishCommitted(document, 'content', generation);
       return document;
     });
   }
@@ -468,6 +507,11 @@ export class VaultService {
 
   /** Clears all decrypted documents when the application locks or is disposed. */
   public clearCachedDocuments(): void {
+    this.sessionGeneration += 1;
+    this.dropDecryptedDocuments();
+  }
+
+  private dropDecryptedDocuments(): void {
     this.cacheGeneration += 1;
     this.documentCache.clear();
     this.pendingReads.clear();
@@ -604,11 +648,14 @@ export class VaultService {
 
   /** Publishes decrypted cache generations only after the wider file commit succeeded. */
   public installCommittedDocuments(documents: readonly VaultDocument[]): void {
-    for (const document of documents) {
-      parseVaultDocumentV2(document, document.id);
-      this.documentCache.set(document.id, structuredClone(document));
-      this.pendingReads.delete(document.id);
+    for (const document of documents) parseVaultDocumentV2(document, document.id);
+    // A lock clears the cache and locks the profile; a transaction that
+    // finished after that stays durable but is neither cached nor announced.
+    if (!this.profileService.isUnlocked()) {
+      this.dropDecryptedDocuments();
+      return;
     }
+    for (const document of documents) this.publishCommitted(document, 'content');
   }
 
   private async readVaultFromStorage(
@@ -796,6 +843,7 @@ export class VaultService {
   public async replaceVault(document: VaultDocument): Promise<void> {
     assertSafeIdentifier(document.id, 'Tresor-ID');
     parseVaultDocumentV2(document, document.id);
+    const generation = this.sessionGeneration;
     await this.executorFor(document.id).run(async () => {
       const replacement: VaultDocument = {
         ...document,
@@ -804,7 +852,7 @@ export class VaultService {
       const key = await this.getVaultKey(document.id);
       try {
         await this.writeVaultWithKey(replacement, key);
-        this.documentCache.set(document.id, structuredClone(replacement));
+        this.publishCommitted(replacement, 'content', generation);
       } finally {
         this.crypto.erase(key);
       }
@@ -925,8 +973,10 @@ export class VaultService {
   public async mutateVault<T>(
     vaultId: string,
     mutation: (document: VaultDocument) => T | Promise<T>,
+    kind: VaultCommitKind = 'content',
   ): Promise<T> {
     assertSafeIdentifier(vaultId, 'Tresor-ID');
+    const generation = this.sessionGeneration;
     return this.executorFor(vaultId).run(async () => {
       const document = await this.readVault(vaultId);
       const result = await mutation(document);
@@ -934,7 +984,7 @@ export class VaultService {
       const key = await this.getVaultKey(vaultId);
       try {
         await this.writeVaultWithKey(document, key);
-        this.documentCache.set(vaultId, structuredClone(document));
+        this.publishCommitted(document, kind, generation);
       } finally {
         this.crypto.erase(key);
       }

@@ -2944,6 +2944,35 @@ describe('Vaulta Renderer', () => {
     expect(api.entries.getDetail).toHaveBeenCalledTimes(2);
   });
 
+  it('zeigt einen Fehler des geöffneten Eintrags erst, wenn die Liste geantwortet hat', async () => {
+    const api = createApi(unlockedState);
+    const listed = deferred<EntrySummary[]>();
+    vi.mocked(api.entries.list).mockImplementation(() => listed.promise);
+    vi.mocked(api.entries.getDetail).mockRejectedValue(new Error('Eintrag wurde nicht gefunden.'));
+    window.vaulta = api;
+    const { result } = renderHook(() =>
+      useVaultData({
+        vaultId: 'vault-1',
+        query: allEntries,
+        searchPending: false,
+        detailEntryId: entryDetail.id,
+        overviewVisible: false,
+        notify: vi.fn(),
+      }),
+    );
+    await waitFor(() => expect(api.entries.getDetail).toHaveBeenCalledTimes(1));
+    await settle();
+    // The entry may have left the vault: the list answer moves the selection before an error shows.
+    expect(result.current.detailError).toBeNull();
+
+    await act(async () => {
+      listed.resolve([entrySummary]);
+      await Promise.resolve();
+    });
+    await settle();
+    expect(result.current.detailError).toBe('Eintrag wurde nicht gefunden.');
+  });
+
   // Main lists by title: Alpha, Beta, Gamma. "Zuletzt geändert" shows Beta, Gamma, Alpha.
   const alpha: EntrySummary = {
     ...entrySummary,

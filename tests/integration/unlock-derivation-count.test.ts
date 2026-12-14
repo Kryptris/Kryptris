@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -395,6 +395,55 @@ describe('Entsperren: Anzahl der Argon2id-Ableitungen', () => {
   });
 });
 
+describe('Entsperren mit Sicherheitsschlüssel: Signaturzähler in profile.json', () => {
+  it.each(['prf', 'presence'] as const)(
+    'schreibt profile.json nicht neu, wenn der Schlüssel (%s) denselben Zählerstand meldet',
+    async (mode) => {
+      const { controller, root } = await createLockedProfile({ securityKey: mode });
+      const profilePath = path.join(root, 'profile.json');
+      // Registered with counter 0, and the key reports 0 again, as synced passkeys do.
+      webauthn.verifyAuthenticationResponse.mockResolvedValue({
+        verified: true,
+        authenticationInfo: { newCounter: 0 },
+      });
+      const before = await readFile(profilePath);
+      const identityBefore = await stat(profilePath, { bigint: true });
+
+      await expect(unlockWithSecurityKey(controller, mode)).resolves.toEqual({
+        verified: true,
+        unlocked: true,
+      });
+
+      expect(await readFile(profilePath)).toEqual(before);
+      const identity = await stat(profilePath, { bigint: true });
+      expect([identity.ino, identity.mtimeNs]).toEqual([
+        identityBefore.ino,
+        identityBefore.mtimeNs,
+      ]);
+      const [latest] = await controller.listAudit({ limit: 1 });
+      expect(latest?.type).toBe('unlocked');
+      controller.dispose();
+    },
+  );
+
+  it('speichert einen gestiegenen Zählerstand und prüft die nächste Antwort dagegen', async () => {
+    const { controller, root } = await createLockedProfile({ securityKey: 'presence' });
+    const profilePath = path.join(root, 'profile.json');
+    const before = await readFile(profilePath);
+
+    await unlockWithSecurityKey(controller, 'presence');
+
+    expect(await readFile(profilePath)).not.toEqual(before);
+    await controller.lock();
+    await unlockWithSecurityKey(controller, 'presence');
+    const counters = webauthn.verifyAuthenticationResponse.mock.calls.map(
+      ([input]) => (input as { credential: { counter: number } }).credential.counter,
+    );
+    expect(counters).toEqual([0, 1]);
+    controller.dispose();
+  });
+});
+
 describe('Entsperren: falsches Master-Passwort bleibt unverändert', () => {
   it('kostet eine Ableitung, meldet denselben Fehler und schreibt nichts', async () => {
     const { controller, root } = await createLockedProfile();
@@ -675,6 +724,15 @@ describe('Master-Passwort ändern: Sperre während der Schlüsselableitung', () 
     controller.dispose();
   });
 });
+
+async function unlockWithSecurityKey(controller: VaultaController, mode: 'prf' | 'presence') {
+  const result = await controller.unlock({ masterPassword: MASTER_PASSWORD });
+  return controller.completeSecurityKey({
+    challengeId: result.challengeId ?? '',
+    response: { id: CREDENTIAL_ID },
+    ...(mode === 'prf' ? { prfResult: PRF_RESULT } : {}),
+  });
+}
 
 async function countDerivations(operation: () => Promise<unknown>): Promise<number> {
   const before = derive.mock.calls.length;

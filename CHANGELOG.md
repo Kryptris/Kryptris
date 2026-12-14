@@ -74,7 +74,8 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   Ein beschädigter Anhang verhindert das Entsperren dadurch nicht mehr, sondern wird an diesen
   Stellen gemeldet.
 - Ein Entsperren, das nichts ändert, schreibt `profile.json` nicht mehr neu; der Auditeintrag zum
-  Entsperren wird weiterhin geschrieben.
+  Entsperren wird weiterhin geschrieben. Das gilt auch für einen Sicherheitsschlüssel, der keinen
+  neuen Signaturzähler meldet.
 - Die Argon2id-Schlüsselableitung läuft in einem eigenen Worker-Thread und hält den Main-Prozess
   nicht mehr an (bisher rund eine Sekunde Stillstand je Ableitung). Abgeleiteter Schlüssel,
   Parameter und Dateiformate bleiben unverändert. Kann die Ableitung technisch nicht ausgeführt

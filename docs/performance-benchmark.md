@@ -447,7 +447,9 @@ Einträge; das Lesen und Prüfen des Tresors hat Stufe 2 nicht verändert.
 
 Ein Entsperren ohne Änderung schrieb vorher zwei Dateien neu, `profile.json` und `audit.vaulta`.
 Nachher ist es nur noch `audit.vaulta` mit dem Auditeintrag zum Entsperren. Ein fehlgeschlagener
-Versuch schreibt vorher wie nachher nichts.
+Versuch schreibt vorher wie nachher nichts. Beim Entsperren mit Sicherheitsschlüssel kommt
+`profile.json` nur dann hinzu, wenn der Schlüssel einen neuen Signaturzähler meldet; der
+Software-Schlüssel der Messung zählt bei jeder Antwort hoch.
 
 ### Im gebauten Electron
 

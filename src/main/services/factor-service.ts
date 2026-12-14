@@ -278,16 +278,18 @@ export class FactorService {
       }
       await this.verifyTotpGate(pending.publicData, pending.totpCode?.toString('utf8'));
 
-      const publicData = await this.readPublic();
-      const updated: PublicFactorData = {
-        ...publicData,
-        securityKeys: publicData.securityKeys.map((candidate) =>
-          candidate.keyId === key.keyId
-            ? { ...candidate, counter: verification.authenticationInfo.newCounter }
-            : candidate,
-        ),
-      };
-      await this.profile.setPublicFactorData(updated);
+      const { newCounter } = verification.authenticationInfo;
+      // Many passkeys report the same signature counter every time (0): nothing to store then.
+      if (newCounter !== key.counter) {
+        const publicData = await this.readPublic();
+        const updated: PublicFactorData = {
+          ...publicData,
+          securityKeys: publicData.securityKeys.map((candidate) =>
+            candidate.keyId === key.keyId ? { ...candidate, counter: newCounter } : candidate,
+          ),
+        };
+        await this.profile.setPublicFactorData(updated);
+      }
       return { verified: true, unlocked: true };
     } catch (error) {
       this.profile.lock();

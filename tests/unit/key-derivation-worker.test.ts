@@ -263,7 +263,9 @@ describe('Argon2id-Ableitung im Worker-Thread', () => {
     );
     // Computed synchronously on this thread, not a single timer would fire during the derivation.
     expect(ticks).toBeGreaterThan(elapsedMs / 50);
-    expect(longestGapMs).toBeLessThan(elapsedMs / 2);
+    // Starting the worker is all this thread does: the 5 ms timer is never held up for long.
+    // Measured gaps are 6 to 12 ms; the bound leaves room for a slow runner.
+    expect(longestGapMs).toBeLessThan(100);
     expect(control.spawned).toHaveLength(1);
     expect(control.spawned[0]?.file.endsWith('argon2-worker.cjs')).toBe(true);
     expect(control.spawned[0]?.workerData).toMatchObject({ memorySize: 262_144, iterations: 1 });

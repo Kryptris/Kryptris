@@ -3644,6 +3644,45 @@ describe('Vaulta Renderer', () => {
     },
   );
 
+  it('fragt nach einer Meldung, die vor der Antwort auf das Speichern eintrifft, kein anderes Detail ab', async () => {
+    const api = createApi(unlockedState);
+    const vault = writableVault(api, [alpha, beta, gamma]);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für Beta');
+    await typeSearch(api, 'a');
+    await pickEntry('Beta');
+    await settle();
+    const reply = deferred<EntrySummary>();
+    const write = vi.mocked(api.entries.update).getMockImplementation()!;
+    vi.mocked(api.entries.update).mockImplementation(async (input) => {
+      const saved = await write(input);
+      return reply.promise.then(() => saved);
+    });
+    vi.mocked(api.entries.getDetail).mockClear();
+    vi.mocked(api.entries.list).mockClear();
+
+    await editOpenEntry((editor) =>
+      fireEvent.change(within(editor).getByLabelText('Titel'), { target: { value: 'Zebrino' } }),
+    );
+    await waitFor(() => expect(vault.entries.map((entry) => entry.title)).toContain('Zebrino'));
+    // Main's announcement arrives in a task of its own, while the reply is still on its way.
+    act(() => {
+      main(api).vaultChanged();
+    });
+    await settle();
+    expect(api.entries.list).not.toHaveBeenCalled();
+
+    await act(async () => {
+      reply.resolve(beta);
+      await Promise.resolve();
+    });
+    expect(await screen.findByLabelText('Details für Zebrino')).toBeInTheDocument();
+    await settle();
+    expect(screen.getByLabelText('Tresor durchsuchen')).toHaveValue('');
+    expect(new Set(detailRequests(api))).toEqual(new Set([beta.id]));
+  });
+
   it('behält die Suche, wenn der bearbeitete Eintrag ihr weiter entspricht, und fragt die Liste einmal ab', async () => {
     const api = createApi(unlockedState);
     writableVault(api, [alpha, beta, gamma]);

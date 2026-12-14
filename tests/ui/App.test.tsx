@@ -4069,6 +4069,26 @@ describe('Vaulta Renderer', () => {
     expect(screen.getByLabelText('Details für Alpha')).toBeInTheDocument();
   });
 
+  it('öffnet einen Berichtseintrag dieses Tresors, den die Suche verbirgt, und leert nur die Suche', async () => {
+    const api = createApi(unlockedState);
+    fakeVault(api, [alpha, beta, gamma]);
+    const report = await api.reports.generate();
+    vi.mocked(api.reports.generate).mockResolvedValue({ ...report, oldestEntries: [alpha] });
+    window.vaulta = api;
+    render(<App />);
+    await pickEntry('Beta');
+    await typeSearch(api, 'Gam');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Lokale Berichte' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Alpha/u }));
+
+    expect(await screen.findByLabelText('Details für Alpha')).toBeInTheDocument();
+    await settle();
+    expect(currentOption()).toEqual(['Alpha']);
+    expect(screen.getByLabelText('Tresor durchsuchen')).toHaveValue('');
+    expect(listQueries(api).at(-1)).toMatchObject({ search: '', view: 'all' });
+  });
+
   it('öffnet einen Berichtseintrag eines anderen Tresors in diesem Tresor', async () => {
     const api = createApi(twoVaults);
     // The first row of the other vault, on screen and in main's order: not the one to open.

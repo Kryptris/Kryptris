@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   entryInputSchema,
+  entryTemplateSchema,
   IPC_REQUEST_SCHEMAS,
   savedViewRecordSchema,
   vaultDocumentV2Schema,
@@ -276,6 +277,38 @@ describe('VaultDocument V1/V2', () => {
     for (const updatedAt of unreadableTimestamps) {
       expect(trash.safeParse({ ...reference, updatedAt }).success, updatedAt).toBe(false);
       expect(savedViewRecordSchema.safeParse({ ...savedView, updatedAt }).success).toBe(false);
+    }
+  });
+
+  it('liest gespeicherte Vorlagen mit und ohne Sekunden, auch mit UTC-Versatz', () => {
+    const template = {
+      id: '10000000-0000-4000-8000-000000000004',
+      name: 'Vorlage',
+      entryType: 'credential',
+      fields: [],
+      createdAt: '2026-06-07T08:09:10.000Z',
+    };
+
+    for (const updatedAt of [
+      '2026-06-07T08:09:10.000Z',
+      '2026-06-07T08:09:10+02:00',
+      '2026-06-07T08:09Z',
+      '2026-06-07T08:09+02:00',
+    ]) {
+      expect(entryTemplateSchema.safeParse({ ...template, updatedAt }).success, updatedAt).toBe(
+        true,
+      );
+    }
+    for (const updatedAt of [
+      '2026-06-07T08:09',
+      '2026-06-07T08:09+0200',
+      '2026-06-07T08Z',
+      '2026-06-07 08:09Z',
+      '2026-02-30T08:09Z',
+    ]) {
+      expect(entryTemplateSchema.safeParse({ ...template, updatedAt }).success, updatedAt).toBe(
+        false,
+      );
     }
   });
 

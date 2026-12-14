@@ -286,6 +286,15 @@ export const storedTimestampSchema = z
         value.length === 17 && value.endsWith('Z') ? `${value.slice(0, 16)}:00Z` : value,
       ).success,
   );
+const isoOffsetDatetimeSchema = z.iso.datetime({ offset: true });
+// Templates were always read with a UTC offset allowed; the seconds stay optional here as well.
+const storedOffsetTimestampSchema = z
+  .string()
+  .refine(
+    (value) =>
+      isoOffsetDatetimeSchema.safeParse(value.replace(/^(.{16})(Z|[+-]\d{2}:\d{2})$/u, '$1:00$2'))
+        .success,
+  );
 const storedCustomFieldSchema = z
   .object({
     id: storedIdentifierSchema,
@@ -550,8 +559,8 @@ export const entryTemplateSchema = z
     name: titleSchema,
     entryType: z.enum(ENTRY_TYPES),
     fields: z.array(templateFieldSchema).max(100),
-    createdAt: z.string().datetime({ offset: true }),
-    updatedAt: z.string().datetime({ offset: true }),
+    createdAt: storedOffsetTimestampSchema,
+    updatedAt: storedOffsetTimestampSchema,
   })
   .strict();
 

@@ -4335,6 +4335,88 @@ describe('Vaulta Renderer', () => {
     expect(currentOption()).toEqual(['Beta']);
   });
 
+  it('fragt nach dem Löschen eines gefilterten Tags nie mit diesem Tag, auch wenn die Meldung vor der Antwort eintrifft', async () => {
+    const api = createApi(unlockedState);
+    const vault = await renderPrivateEntries(api);
+    const reply = deferred<number>();
+    vi.mocked(api.productivity.deleteTag).mockImplementation(async ({ tag }) => {
+      const affected = retag(vault, tag, null);
+      return reply.promise.then(() => affected);
+    });
+    vi.mocked(api.entries.list).mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tags verwalten' }));
+    const tagDialog = await screen.findByRole('dialog', { name: 'Tags verwalten' });
+    fireEvent.click(within(tagDialog).getByRole('button', { name: 'Privat löschen' }));
+    await waitFor(() => expect(api.productivity.deleteTag).toHaveBeenCalled());
+    // Main's announcement arrives in a task of its own, while the reply is still on its way.
+    act(() => {
+      main(api).vaultChanged();
+    });
+    await settle();
+    await act(async () => {
+      reply.resolve(0);
+      await Promise.resolve();
+    });
+
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(expect.objectContaining({ tags: [] })),
+    );
+    await settle();
+    expect(listQueries(api).map((query) => query.tags)).not.toContainEqual(['Privat']);
+    expect(currentOption()).toEqual(['Beta']);
+  });
+
+  it('fragt nach dem Löschen eines gefilterten Ordners nie mit diesem Ordner, auch wenn die Meldung vor der Antwort eintrifft', async () => {
+    const api = createApi(unlockedState);
+    const vault = fakeVault(
+      api,
+      [alpha, beta, gamma].map((entry) => ({ ...entry, folderId: bankFolder.id })),
+    );
+    let folders = [bankFolder];
+    vi.mocked(api.vaults.listFolders).mockImplementation(async () => folders);
+    const reply = deferred<undefined>();
+    vi.mocked(api.vaults.deleteFolder).mockImplementation(async () => {
+      folders = [];
+      vault.entries = vault.entries.map((entry) => ({ ...entry, folderId: null }));
+      return reply.promise;
+    });
+    vi.mocked(api.productivity.listSavedViews).mockResolvedValue([bankView]);
+    window.vaulta = api;
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Bankansicht' }));
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ folderId: bankFolder.id }),
+      ),
+    );
+    await pickEntry('Beta');
+    await settle();
+    vi.mocked(api.entries.list).mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ordner' }));
+    const folderDialog = await screen.findByRole('dialog', { name: 'Ordner verwalten' });
+    fireEvent.click(within(folderDialog).getByRole('button', { name: 'Bank löschen' }));
+    await waitFor(() => expect(api.vaults.deleteFolder).toHaveBeenCalled());
+    act(() => {
+      main(api).vaultChanged();
+    });
+    await settle();
+    await act(async () => {
+      reply.resolve(undefined);
+      await Promise.resolve();
+    });
+
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ folderId: null }),
+      ),
+    );
+    await settle();
+    expect(listQueries(api).map((query) => query.folderId)).not.toContain(bankFolder.id);
+    expect(currentOption()).toEqual(['Beta']);
+  });
+
   it('nimmt beim Tresorwechsel weder Ordner, Tags noch Einträge des alten Tresors mit', async () => {
     const api = createApi(twoVaults);
     const privateEntries = [alpha, beta, gamma].map((entry) => ({

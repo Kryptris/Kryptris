@@ -88,6 +88,18 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   bis 0,9 s und mit zusätzlichem TOTP-Code von rund 2,3 s auf 1,5 bis 1,7 s, jeweils ohne die Zeit
   für die Eingabe. Die Messwerte stehen im Abschnitt „Entsperren“ von
   `docs/performance-benchmark.md`.
+- Die Meldung „Lokaler Sicherheitscheck abgeschlossen“ nach jedem Entsperren und Tresorwechsel
+  entfällt.
+- Der Favoritenstern wechselt, sobald die Liste neu geladen ist, statt vorab. Weil das Setzen eines
+  Favoriten den Eintrag als geändert markiert, rückt er unter „Zuletzt geändert“ sofort nach oben
+  statt erst beim nächsten Neuladen.
+- Die gewählte Sortierung der Eintragsliste bleibt bis zum Sperren erhalten, auch über
+  Tresorwechsel und Werkzeugansichten hinweg.
+- Bewusst noch nicht geändert: Kopieren und Anzeigen eines Feldes ändern weiterhin das
+  „geändert“-Datum des Tresors in der Tresorverwaltung, das dort erst mit der nächsten inhaltlichen
+  Änderung nachgezogen wird; der Befund für ein altes Passwort kann bis zum nächsten UTC-Tageswechsel
+  ausbleiben; „Zuletzt verwendet“ ist weiterhin nach der letzten Änderung sortiert; „Lokale Berichte“
+  werden weiterhin nur über „Neu berechnen“ neu erstellt.
 
 ### Behoben
 
@@ -96,6 +108,39 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   Paketimportpfad übernommen. Partielle oder sonst ungültige V2-Daten bleiben fail-closed abgelehnt.
 - Die Eintragsliste zeigt nach dem Speichern, Löschen oder Aktualisieren in einer gescrollten Liste
   wieder Zeilen an; zuvor blieb der sichtbare Bereich leer, bis weitergescrollt wurde.
+- Nach jeder Änderung, auch durch Hintergrundabläufe wie Papierkorbfristen, Importe oder
+  Datenpflege, zeigen Eintragsliste, geöffneter Eintrag, die Eintragszahlen in Kopfleiste,
+  Tresorauswahl und Tresorverwaltung, Tags, Ordner, gespeicherte Ansichten und die
+  Fälligkeitsübersicht („Rotation fällig“, „Ohne 2FA“) den neuen Stand, ohne dass etwas neu geöffnet
+  werden muss. Das gilt auch, wenn während der Änderung ein anderer Eintrag ausgewählt oder eine neue
+  Suche eingegeben wurde, und für einen in „Favoriten“ entfernten Favoriten. Nach einem
+  UTC-Tageswechsel wird die Fälligkeitsübersicht neu berechnet.
+- Auswahl und Scrollposition springen nicht mehr. Nach dem Entsperren und nach einem Tresorwechsel
+  ist der oberste angezeigte Eintrag ausgewählt und die Liste steht am Anfang. Verlässt der
+  ausgewählte Eintrag die Liste, wird der in der angezeigten Reihenfolge nächste ausgewählt. Beim
+  Speichern und Neuladen bleiben Liste, Scrollposition und Sortierung stehen, und das Öffnen oder
+  Schließen der Navigation in schmalen Fenstern setzt Sortierung, Scrollposition und Filtermenü nicht
+  mehr zurück.
+- Ein gespeicherter, neu angelegter oder importierter Eintrag und ein aus Berichten, Datenpflege oder
+  Sicherheitszentrale geöffneter Eintrag wird ausgewählt und in der Liste gezeigt. Verbirgt ihn die
+  aktuelle Suche oder ein Filter, wird genau das zurückgesetzt, was ihn verbirgt. Ein Eintrag aus
+  einem anderen Tresor öffnet diesen Tresor, statt einen anderen Eintrag des aktiven Tresors zu
+  zeigen.
+- Wird ein Tag umbenannt oder zusammengeführt, folgt ein aktiver Tagfilter dem neuen Namen; wird ein
+  Tag oder Ordner gelöscht, entfällt der zugehörige Filter, statt eine leere Liste zu hinterlassen.
+  Ein Tresorwechsel setzt Ordner- und Tagfilter sowie intelligente und gespeicherte Ansicht zurück.
+- Ladeanzeigen bleiben nicht mehr stehen, etwa nach einem zweiten Klick auf dieselbe intelligente
+  Ansicht oder nach dem Hinzufügen eines Anhangs mit anschließendem Eintragswechsel.
+- Kann die Eintragsliste oder ein Eintrag nicht geladen werden, erscheint ein Hinweis mit „Erneut
+  versuchen“, und bereits angezeigte Zeilen bleiben stehen. Bisher sah ein Ladefehler wie ein leerer
+  Tresor aus.
+- Der Countdown der automatischen Sperre in der Seitenleiste folgt der tatsächlichen Frist und läuft
+  bei Aktivität nicht mehr auf 00:00.
+- Das Speichern der Einstellungen und die Wahl des Sicherungsordners überschreiben keinen neueren
+  Anwendungszustand mehr, etwa die Eintragszahl.
+- Eine Eintragsliste, die durch eine gleichzeitige Änderung überholt wurde, wird neu aufgebaut, statt
+  mit einem Fehler abzubrechen.
+- Werkzeugansichten wie Einstellungen, Berichte oder Hilfe laden die Eintragsliste nicht mehr.
 - Eine gescheiterte Argon2id-Kalibrierung wird beim nächsten Versuch wiederholt; bisher blieben
   Einrichtung, Passwortänderung, Wiederherstellung und Tresorpaket-Export danach bis zum Neustart
   blockiert. Konnte die Messung gar nicht ausgeführt werden, meldet Kryptris das wie beim Entsperren
@@ -105,6 +150,11 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
 ### Sicherheit
 
 - Laufende lokale Auswertungen und revisionsgebundene Caches werden beim Sperren verworfen.
+- Ein Schreibvorgang, der erst nach dem Sperren abschließt, legt den entschlüsselten Tresor nicht
+  mehr erneut im Speicher des Main-Prozesses ab; die Änderung selbst bleibt gespeichert.
+- Die neuen Änderungssignale an die Oberfläche enthalten keine Tresorinhalte und werden ohne
+  angemeldete Sitzung nicht gesendet. Beim Sperren verwirft die Oberfläche geladene Tresordaten,
+  laufende Anfragen und offene Hinweismeldungen sofort.
 - Weder Migrationsjournal noch Rollback-Sidecars enthalten entschlüsselte Fachwerte.
 - Automatische Korrekturen sind ohne gültige Vorschau, aktuelle Revision und einmalig verwendbares
   Main-only-Token nicht ausführbar.

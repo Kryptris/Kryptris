@@ -112,3 +112,6 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
 - Der Artefaktscanner akzeptiert in Rollback-Sidecars nur einen exakt strukturvalidierten
   `KRYBRCH1`-Header des öffentlichen Offline-Datenleckindexes, niemals beliebigen Klartext oder
   Fachwerte.
+- Wird Kryptris gesperrt, während eine Änderung des Master-Passworts das aktuelle Passwort prüft,
+  wird der dafür entpackte Profil-Gate-Key jetzt gelöscht; bisher blieb er in diesem Fall im
+  Speicher des Main-Prozesses stehen.

@@ -799,6 +799,28 @@ describe('VaultaController: Anwendungszustand nach einer Inhaltsänderung', () =
     expect(harness.states).toEqual([]);
   });
 
+  it('fasst die Inhaltsänderungen eines Durchlaufs zu einem Zustand zusammen', async () => {
+    const harness = await createHarness();
+    const committed = Reflect.get(harness.controller, 'handleVaultCommit') as (commit: {
+      vaultId: string;
+      kind: 'content';
+    }) => void;
+    const commit = () =>
+      committed.call(harness.controller, { vaultId: harness.vaultId, kind: 'content' });
+
+    // Two commits in the same turn of the event loop, as a batch or an import makes them.
+    commit();
+    commit();
+    await harness.statePushesSettled();
+    expect(harness.events.map((event) => event.kind)).toEqual(['content', 'content']);
+    expect(harness.states).toHaveLength(1);
+
+    // A commit after that push is followed by a push of its own.
+    commit();
+    await harness.statePushesSettled();
+    expect(harness.states).toHaveLength(2);
+  });
+
   it('sendet nach einer Sperre keinen geplanten Zustand mehr', async () => {
     const harness = await createHarness();
     const entryId = await createEntry(harness);

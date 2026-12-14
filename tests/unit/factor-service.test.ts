@@ -12,7 +12,7 @@ const webauthn = vi.hoisted(() => ({
 vi.mock('@simplewebauthn/server', () => webauthn);
 
 import { FactorService, type FactorProfileAdapter } from '../../src/main/services/factor-service';
-import type { ProfileFactorStateUpdate } from '../../src/main/services/profile-service';
+import type { MasterGate, ProfileFactorStateUpdate } from '../../src/main/services/profile-service';
 import { TotpService } from '../../src/main/services/totp-service';
 
 class MemoryFactorProfile implements FactorProfileAdapter {
@@ -44,23 +44,31 @@ class MemoryFactorProfile implements FactorProfileAdapter {
     return Promise.resolve(masterPassword === 'master-passwort');
   }
 
-  public getPublicFactorDataWithMasterPassword<T>(masterPassword: string): Promise<T | null> {
+  public openCount = 0;
+  public readonly gates: Array<{ closed: boolean; unlockCount: number }> = [];
+
+  public openMasterGate(masterPassword: string): Promise<MasterGate> {
+    this.openCount += 1;
     if (masterPassword !== 'master-passwort') {
       return Promise.reject(new Error('ungueltiges Passwort'));
     }
-    return Promise.resolve(this.publicData as T | null);
-  }
-
-  public unlock(
-    masterPassword: string,
-    additional?: { keyId: string; secret: Buffer },
-  ): Promise<void> {
-    if (masterPassword !== 'master-passwort') throw new Error('ungueltiges Passwort');
-    if (additional !== undefined && additional.secret.length !== 32) {
-      throw new Error('ungueltiges Zusatzgeheimnis');
-    }
-    this.unlocked = true;
-    return Promise.resolve();
+    const state = { closed: false, unlockCount: 0 };
+    this.gates.push(state);
+    return Promise.resolve({
+      publicFactorData: structuredClone(this.publicData) as MasterGate['publicFactorData'],
+      unlock: (additional) => {
+        if (state.closed) return Promise.reject(new Error('Schluessel bereits geloescht'));
+        if (additional !== undefined && additional.secret.length !== 32) {
+          return Promise.reject(new Error('ungueltiges Zusatzgeheimnis'));
+        }
+        state.unlockCount += 1;
+        this.unlocked = true;
+        return Promise.resolve();
+      },
+      close: () => {
+        state.closed = true;
+      },
+    });
   }
 
   public lock(): void {
@@ -436,6 +444,153 @@ describe('FactorService ohne reale Hardware', () => {
     await expect(
       service.completeUnlock({ challengeId, response: { id: presenceKey.credentialId } }),
     ).rejects.toMatchObject({ code: 'AUTH_FAILED' });
+  });
+
+  it('oeffnet das Master-Gate pro Entsperrversuch genau einmal und loescht den Schluessel danach', async () => {
+    const profile = new MemoryFactorProfile();
+    profile.unlocked = false;
+    const service = createService(profile);
+
+    await expect(service.beginUnlock('master-passwort')).resolves.toEqual({ status: 'unlocked' });
+
+    expect(profile.openCount).toBe(1);
+    expect(profile.gates).toEqual([{ closed: true, unlockCount: 1 }]);
+  });
+
+  it('loescht den Gate-Schluessel, wenn nur der TOTP-Code fehlt oder falsch ist', async () => {
+    const profile = new MemoryFactorProfile();
+    profile.unlocked = false;
+    profile.publicData = publicFactors([], true);
+    profile.protectedData = protectedFactors();
+    const service = createService(profile, rejectingTotp());
+
+    await expect(service.beginUnlock('master-passwort')).resolves.toEqual({
+      status: 'totp-required',
+    });
+    expect(profile.gates).toEqual([{ closed: true, unlockCount: 0 }]);
+
+    await expect(service.beginUnlock('master-passwort', '123456')).rejects.toMatchObject({
+      code: 'AUTH_FACTOR_REQUIRED',
+    });
+    expect(profile.openCount).toBe(2);
+    expect(profile.gates[1]).toEqual({ closed: true, unlockCount: 1 });
+    expect(profile.unlocked).toBe(false);
+  });
+
+  it('haelt fuer die WebAuthn-Abfrage den Gate-Schluessel statt des Master-Passworts', async () => {
+    const profile = new MemoryFactorProfile();
+    profile.unlocked = false;
+    profile.publicData = publicFactors([prfKey]);
+    const service = createService(profile);
+
+    const pending = await service.beginUnlock('master-passwort');
+
+    expect(profile.gates).toEqual([{ closed: false, unlockCount: 0 }]);
+    const stored = [
+      ...(Reflect.get(service, 'authentications') as Map<string, Record<string, unknown>>).values(),
+    ];
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).not.toHaveProperty('masterPassword');
+    expect(
+      Object.values(stored[0] ?? {}).some(
+        (value) => Buffer.isBuffer(value) && value.includes(Buffer.from('master-passwort')),
+      ),
+    ).toBe(false);
+
+    await expect(
+      service.completeUnlock({
+        challengeId: requiredChallengeId(pending),
+        response: { id: prfKey.credentialId },
+        prfResult: Buffer.alloc(32, 9).toString('base64url'),
+      }),
+    ).resolves.toEqual({ verified: true, unlocked: true });
+    expect(profile.openCount).toBe(1);
+    expect(profile.gates).toEqual([{ closed: true, unlockCount: 1 }]);
+  });
+
+  it.each<[string, (service: FactorService, challengeId: string) => Promise<void>]>([
+    [
+      'Abbruch',
+      (service, challengeId) => {
+        service.cancelAuthentication(challengeId);
+        return Promise.resolve();
+      },
+    ],
+    [
+      'Abbruch ohne Kennung',
+      (service) => {
+        service.cancelAuthentication();
+        return Promise.resolve();
+      },
+    ],
+    [
+      'Sperre',
+      (service) => {
+        service.clearPending();
+        return Promise.resolve();
+      },
+    ],
+    [
+      'neuen Entsperrversuch',
+      async (service) => {
+        await service.beginUnlock('falsches-passwort').catch(() => undefined);
+      },
+    ],
+  ])('loescht den gehaltenen Gate-Schluessel bei: %s', async (_label, release) => {
+    const profile = new MemoryFactorProfile();
+    profile.unlocked = false;
+    profile.publicData = publicFactors([presenceKey]);
+    const service = createService(profile);
+    const pending = await service.beginUnlock('master-passwort');
+    expect(profile.gates[0]).toEqual({ closed: false, unlockCount: 0 });
+
+    await release(service, requiredChallengeId(pending));
+
+    expect(profile.gates[0]).toEqual({ closed: true, unlockCount: 0 });
+    await expect(
+      service.completeUnlock({
+        challengeId: requiredChallengeId(pending),
+        response: { id: presenceKey.credentialId },
+      }),
+    ).rejects.toMatchObject({ code: 'AUTH_FAILED' });
+    expect(profile.unlocked).toBe(false);
+  });
+
+  it('loescht den gehaltenen Gate-Schluessel nach Ablauf und nach einer abgelehnten Antwort', async () => {
+    vi.useFakeTimers();
+    try {
+      const profile = new MemoryFactorProfile();
+      profile.unlocked = false;
+      profile.publicData = publicFactors([presenceKey]);
+      const service = createService(profile);
+      await service.beginUnlock('master-passwort');
+      await vi.advanceTimersByTimeAsync(2 * 60 * 1_000);
+      expect(profile.gates[0]).toEqual({ closed: true, unlockCount: 0 });
+
+      webauthn.verifyAuthenticationResponse.mockResolvedValueOnce({ verified: false });
+      const pending = await service.beginUnlock('master-passwort');
+      await expect(
+        service.completeUnlock({
+          challengeId: requiredChallengeId(pending),
+          response: { id: presenceKey.credentialId },
+        }),
+      ).rejects.toMatchObject({ code: 'AUTH_FAILED' });
+      expect(profile.gates[1]).toEqual({ closed: true, unlockCount: 0 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('loescht den Gate-Schluessel, wenn die Abfrage nicht erzeugt werden kann', async () => {
+    const profile = new MemoryFactorProfile();
+    profile.unlocked = false;
+    profile.publicData = publicFactors([presenceKey]);
+    webauthn.generateAuthenticationOptions.mockRejectedValueOnce(new Error('kein WebAuthn'));
+
+    await expect(createService(profile).beginUnlock('master-passwort')).rejects.toThrow(
+      'kein WebAuthn',
+    );
+    expect(profile.gates).toEqual([{ closed: true, unlockCount: 0 }]);
   });
 });
 

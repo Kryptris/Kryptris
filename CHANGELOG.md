@@ -63,6 +63,11 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   Passwörter neu als schwächer gelten und zusätzliche Befunde erscheinen können. Wenige Passwörter
   mit einem englischen Wort vom Anfang der Diceware-Wortliste werden dagegen etwas stärker bewertet;
   bei einzelnen davon, etwa `Afar1992#`, entfällt dadurch der bisherige Befund „Schwaches Passwort“.
+- Das Entsperren leitet den Schlüssel aus dem Master-Passwort nur noch einmal je Passwortabgabe ab
+  (bisher zweimal); der Schritt mit dem Sicherheitsschlüssel kommt ohne weitere Ableitung aus.
+  Während einer offenen Sicherheitsschlüssel-Abfrage hält der Main-Prozess dafür statt des
+  Master-Passworts den Profil-Gate-Key und löscht ihn wie bisher bei Abschluss, Abbruch, Sperre
+  oder Ablauf der Abfrage.
 
 ### Behoben
 

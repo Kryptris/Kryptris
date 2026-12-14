@@ -107,6 +107,20 @@ export interface AdditionalUnlockKey {
   secret: Buffer;
 }
 
+/**
+ * The result of one verified master-password derivation. It holds the master gate key
+ * until `close()`, so a later factor step can finish the unlock without the master
+ * password and without a second Argon2id run.
+ */
+export interface MasterGate {
+  /** Public factor payload of the profile header, authenticated with the held gate key. */
+  readonly publicFactorData: ProtectedMetadataValue;
+  /** Unwraps the profile key from the current header and activates the session. */
+  unlock(additionalKey?: AdditionalUnlockKey): Promise<void>;
+  /** Erases the held gate key. Idempotent; `unlock` fails with LOCKED afterwards. */
+  close(): void;
+}
+
 export interface AddAdditionalKeyWrapInput extends AdditionalUnlockKey {
   requireForUnlock: boolean;
 }
@@ -418,9 +432,53 @@ export class ProfileService {
     this.crypto.erase(pending.recoverySecret);
   }
 
+  /**
+   * Runs the single Argon2id derivation of an unlock: verifies the master password,
+   * unwraps the master gate key and authenticates the public factor data with it.
+   * The caller owns the returned handle and must `close()` it on every path.
+   */
+  public async openMasterGate(masterPassword: string): Promise<MasterGate> {
+    const header = await this.readPublicHeader();
+    let masterGateKey: Buffer | null = await this.unwrapMasterGateKey(header, masterPassword);
+    let publicFactorData: ProtectedMetadataValue;
+    try {
+      publicFactorData = this.verifyPublicFactorData(header, masterGateKey);
+    } catch (error) {
+      this.crypto.erase(masterGateKey);
+      throw error;
+    }
+    return {
+      publicFactorData,
+      unlock: async (additionalKey) => {
+        const current = await this.readPublicHeader();
+        // Checked after the read: a close() while it was pending must win.
+        if (masterGateKey === null) {
+          throw new VaultaError('LOCKED', 'Die Entsperrung wurde abgebrochen.');
+        }
+        this.activateWithMasterGateKey(current, masterGateKey, additionalKey);
+      },
+      close: () => {
+        this.crypto.erase(masterGateKey);
+        masterGateKey = null;
+      },
+    };
+  }
+
   public async unlock(masterPassword: string, additionalKey?: AdditionalUnlockKey): Promise<void> {
     const header = await this.readPublicHeader();
     const masterGateKey = await this.unwrapMasterGateKey(header, masterPassword);
+    try {
+      this.activateWithMasterGateKey(header, masterGateKey, additionalKey);
+    } finally {
+      this.crypto.erase(masterGateKey);
+    }
+  }
+
+  private activateWithMasterGateKey(
+    header: StoredProfileHeader,
+    masterGateKey: Buffer,
+    additionalKey?: AdditionalUnlockKey,
+  ): void {
     let profileKey: Buffer | null = null;
 
     try {
@@ -479,7 +537,6 @@ export class ProfileService {
       this.replaceActiveKeys(profileKey, masterGateKey);
     } finally {
       this.crypto.erase(profileKey);
-      this.crypto.erase(masterGateKey);
     }
   }
 
@@ -492,17 +549,6 @@ export class ProfileService {
       return true;
     } catch {
       return false;
-    } finally {
-      this.crypto.erase(gate);
-    }
-  }
-
-  public async getPublicFactorDataWithMasterPassword<T>(masterPassword: string): Promise<T | null> {
-    const header = await this.readPublicHeader();
-    let gate: Buffer | null = null;
-    try {
-      gate = await this.unwrapMasterGateKey(header, masterPassword);
-      return this.verifyPublicFactorData(header, gate) as T | null;
     } finally {
       this.crypto.erase(gate);
     }

@@ -1,0 +1,212 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { CryptoService } from '../../src/main/security/crypto-service';
+import { KeyDerivationService } from '../../src/main/security/key-derivation';
+import { ProfileService } from '../../src/main/services/profile-service';
+
+const MASTER_PASSWORD = 'Richtig langes Master-Passwort!';
+const PRF_SECRET = Buffer.alloc(32, 42);
+const roots: string[] = [];
+
+class CountingDerivation extends KeyDerivationService {
+  public calls = 0;
+
+  public constructor() {
+    super({
+      parameters: {
+        algorithm: 'argon2id',
+        memorySizeKiB: 64,
+        iterations: 1,
+        parallelism: 1,
+        hashLength: 32,
+      },
+      allowUnsafeParametersForTests: true,
+    });
+  }
+
+  public override async derive(...input: Parameters<KeyDerivationService['derive']>) {
+    this.calls += 1;
+    return super.derive(...input);
+  }
+}
+
+/** Records the buffer that left the master-gate unwrap, so its erasure can be observed. */
+class RecordingCrypto extends CryptoService {
+  public readonly gateKeys: Buffer[] = [];
+
+  public override unwrapKey(...input: Parameters<CryptoService['unwrapKey']>): Buffer {
+    const key = super.unwrapKey(...input);
+    if (input[2].endsWith(':master-gate')) this.gateKeys.push(key);
+    return key;
+  }
+}
+
+async function setupProfile(options: { prf?: boolean } = {}) {
+  const rootDir = await mkdtemp(path.join(os.tmpdir(), 'kryptris-master-gate-'));
+  roots.push(rootDir);
+  const keyDerivation = new CountingDerivation();
+  const crypto = new RecordingCrypto();
+  const profile = new ProfileService({ rootDir, keyDerivation, crypto });
+  const pending = await profile.beginSetup(MASTER_PASSWORD, false);
+  await profile.completeSetup(pending.pendingId, {});
+  await profile.setPublicFactorData({ marker: 'oeffentlich' });
+  if (options.prf === true) {
+    await profile.addAdditionalKeyWrap({
+      keyId: 'key-1',
+      secret: Buffer.from(PRF_SECRET),
+      requireForUnlock: true,
+    });
+  }
+  profile.lock();
+  keyDerivation.calls = 0;
+  crypto.gateKeys.length = 0;
+  return { profile, keyDerivation, crypto, profilePath: path.join(rootDir, 'profile.json') };
+}
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+describe('ProfileService.openMasterGate', () => {
+  it('leitet einmal ab, liefert die geprüften Faktordaten und entsperrt ohne zweite Ableitung', async () => {
+    const { profile, keyDerivation } = await setupProfile();
+
+    const gate = await profile.openMasterGate(MASTER_PASSWORD);
+    expect(keyDerivation.calls).toBe(1);
+    expect(gate.publicFactorData).toEqual({ marker: 'oeffentlich' });
+    expect(profile.isUnlocked()).toBe(false);
+
+    await gate.unlock();
+    gate.close();
+
+    expect(keyDerivation.calls).toBe(1);
+    expect(profile.isUnlocked()).toBe(true);
+    await expect(profile.getPublicFactorData()).resolves.toEqual({ marker: 'oeffentlich' });
+  });
+
+  it('bleibt mit unlock() bei einer Ableitung und nullt den entpackten Gate-Schlüssel', async () => {
+    const { profile, keyDerivation, crypto } = await setupProfile();
+    await profile.unlock(MASTER_PASSWORD);
+    expect(keyDerivation.calls).toBe(1);
+    expect(profile.isUnlocked()).toBe(true);
+    expect(crypto.gateKeys).toHaveLength(1);
+    expect(crypto.gateKeys[0]?.every((byte) => byte === 0)).toBe(true);
+    await expect(profile.getPublicFactorData()).resolves.toEqual({ marker: 'oeffentlich' });
+  });
+
+  it('nullt den Gate-Schlüssel auch, wenn unlock() am fehlenden Zusatzfaktor scheitert', async () => {
+    const { profile, crypto } = await setupProfile({ prf: true });
+    await expect(profile.unlock(MASTER_PASSWORD)).rejects.toMatchObject({
+      code: 'AUTH_FACTOR_REQUIRED',
+    });
+    expect(crypto.gateKeys).toHaveLength(1);
+    expect(crypto.gateKeys[0]?.every((byte) => byte === 0)).toBe(true);
+    expect(profile.isUnlocked()).toBe(false);
+  });
+
+  it('weist ein falsches Master-Passwort nach einer Ableitung ohne Handle ab', async () => {
+    const { profile, keyDerivation, crypto } = await setupProfile();
+    await expect(profile.openMasterGate('Falsches Master-Passwort!!')).rejects.toMatchObject({
+      name: 'VaultaError',
+      code: 'AUTH_FAILED',
+      message: 'Das Master-Passwort ist falsch.',
+    });
+    expect(keyDerivation.calls).toBe(1);
+    expect(crypto.gateKeys).toEqual([]);
+    expect(profile.isUnlocked()).toBe(false);
+  });
+
+  it('nullt den gehaltenen Gate-Schlüssel bei close() und verweigert danach das Entsperren', async () => {
+    const { profile, crypto } = await setupProfile();
+    const gate = await profile.openMasterGate(MASTER_PASSWORD);
+    expect(crypto.gateKeys).toHaveLength(1);
+    expect(crypto.gateKeys[0]?.some((byte) => byte !== 0)).toBe(true);
+
+    gate.close();
+    gate.close();
+
+    expect(crypto.gateKeys[0]?.every((byte) => byte === 0)).toBe(true);
+    await expect(gate.unlock()).rejects.toMatchObject({ code: 'LOCKED' });
+    expect(profile.isUnlocked()).toBe(false);
+  });
+
+  it('entsperrt nicht, wenn close() während des Header-Lesens eintrifft', async () => {
+    const { profile } = await setupProfile();
+    const gate = await profile.openMasterGate(MASTER_PASSWORD);
+
+    const unlocking = gate.unlock();
+    gate.close();
+
+    await expect(unlocking).rejects.toMatchObject({ code: 'LOCKED' });
+    expect(profile.isUnlocked()).toBe(false);
+  });
+
+  it('nullt den Gate-Schlüssel auch nach erfolgreichem Entsperren, ohne die Sitzung zu beenden', async () => {
+    const { profile, crypto } = await setupProfile();
+    const gate = await profile.openMasterGate(MASTER_PASSWORD);
+    await gate.unlock();
+    gate.close();
+    expect(crypto.gateKeys[0]?.every((byte) => byte === 0)).toBe(true);
+    await expect(profile.getPublicFactorData()).resolves.toEqual({ marker: 'oeffentlich' });
+  });
+
+  it('verlangt bei einem PRF-Profil das Zusatzgeheimnis und leitet dafür nicht erneut ab', async () => {
+    const { profile, keyDerivation } = await setupProfile({ prf: true });
+    const gate = await profile.openMasterGate(MASTER_PASSWORD);
+
+    await expect(gate.unlock()).rejects.toMatchObject({ code: 'AUTH_FACTOR_REQUIRED' });
+    await expect(
+      gate.unlock({ keyId: 'key-1', secret: Buffer.alloc(32, 1) }),
+    ).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+      message: 'Der zusätzliche Entsperrfaktor ist ungültig.',
+    });
+    await expect(
+      gate.unlock({ keyId: 'unbekannt', secret: Buffer.from(PRF_SECRET) }),
+    ).rejects.toMatchObject({ code: 'AUTH_FAILED' });
+    expect(profile.isUnlocked()).toBe(false);
+
+    await gate.unlock({ keyId: 'key-1', secret: Buffer.from(PRF_SECRET) });
+    gate.close();
+    expect(profile.isUnlocked()).toBe(true);
+    expect(keyDerivation.calls).toBe(1);
+  });
+
+  it('erkennt beim Öffnen manipulierte Faktordaten und gibt keinen Schlüssel heraus', async () => {
+    const { profile, crypto, profilePath } = await setupProfile();
+    await tamperPublicFactorData(profilePath);
+
+    await expect(profile.openMasterGate(MASTER_PASSWORD)).rejects.toMatchObject({
+      code: 'CORRUPT_DATA',
+    });
+    expect(crypto.gateKeys).toHaveLength(1);
+    expect(crypto.gateKeys[0]?.every((byte) => byte === 0)).toBe(true);
+    expect(profile.isUnlocked()).toBe(false);
+  });
+
+  it('prüft die Faktordaten beim späteren Entsperren erneut gegen die aktuelle Datei', async () => {
+    const { profile, profilePath } = await setupProfile();
+    const gate = await profile.openMasterGate(MASTER_PASSWORD);
+    await tamperPublicFactorData(profilePath);
+
+    await expect(gate.unlock()).rejects.toMatchObject({ code: 'CORRUPT_DATA' });
+    gate.close();
+    expect(profile.isUnlocked()).toBe(false);
+  });
+});
+
+async function tamperPublicFactorData(profilePath: string): Promise<void> {
+  const header = JSON.parse(await readFile(profilePath, 'utf8')) as {
+    publicFactorData: { payload: string };
+  };
+  header.publicFactorData.payload = Buffer.from(
+    JSON.stringify({ marker: 'manipuliert' }),
+    'utf8',
+  ).toString('base64');
+  await writeFile(profilePath, JSON.stringify(header, null, 2));
+}

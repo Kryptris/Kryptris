@@ -278,11 +278,9 @@ describe('Profil- und Tresorpersistenz', () => {
 
     expect(await profile.verifyMasterPassword('Richtig langes Master-Passwort!')).toBe(false);
     expect(await profile.verifyMasterPassword('Noch längeres neues Master-Passwort!')).toBe(true);
-    expect(
-      await profile.getPublicFactorDataWithMasterPassword<unknown>(
-        'Noch längeres neues Master-Passwort!',
-      ),
-    ).not.toBeNull();
+    const gate = await profile.openMasterGate('Noch längeres neues Master-Passwort!');
+    expect(gate.publicFactorData).not.toBeNull();
+    gate.close();
     await expect(profile.getPublicFactorData()).rejects.toMatchObject({ code: 'LOCKED' });
     await expect(profile.unlock('Noch längeres neues Master-Passwort!')).rejects.toMatchObject({
       code: 'AUTH_FACTOR_REQUIRED',

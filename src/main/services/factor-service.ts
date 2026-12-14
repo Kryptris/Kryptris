@@ -21,7 +21,7 @@ import type {
   WebAuthnRegistrationResult,
 } from '../../shared/models';
 import { storedTimestampSchema } from '../../shared/schemas';
-import type { ProfileFactorStateUpdate } from './profile-service';
+import type { MasterGate, ProfileFactorStateUpdate } from './profile-service';
 import { TotpService } from './totp-service';
 
 const FACTOR_NAMESPACE = 'factors';
@@ -67,8 +67,7 @@ interface AccessPolicy {
 export interface FactorProfileAdapter {
   isUnlocked(): boolean;
   verifyMasterPassword(masterPassword: string): Promise<boolean>;
-  getPublicFactorDataWithMasterPassword<T>(masterPassword: string): Promise<T | null>;
-  unlock(masterPassword: string, additional?: { keyId: string; secret: Buffer }): Promise<void>;
+  openMasterGate(masterPassword: string): Promise<MasterGate>;
   lock(): void;
   getAccessPolicy(): Promise<AccessPolicy>;
   getProtectedMetadata<T>(namespace: string): Promise<T | null>;
@@ -90,7 +89,7 @@ interface PendingAuthentication {
   challenge: string;
   publicData: PublicFactorData;
   allowedKeyIds: string[];
-  masterPassword: Buffer;
+  gate: MasterGate;
   totpCode: Buffer | null;
   expiresAt: number;
   timer: NodeJS.Timeout | null;
@@ -179,10 +178,10 @@ export class FactorService {
   public async beginUnlock(masterPassword: string, totpCode?: string): Promise<UnlockResult> {
     this.pruneExpired();
     this.cancelAuthentications();
+    let gate: MasterGate | null = null;
     try {
-      const publicData = this.parsePublic(
-        await this.profile.getPublicFactorDataWithMasterPassword<unknown>(masterPassword),
-      );
+      gate = await this.profile.openMasterGate(masterPassword);
+      const publicData = this.parsePublic(gate.publicFactorData);
       if (publicData.totpEnabled && totpCode === undefined) {
         this.profile.lock();
         return { status: 'totp-required' };
@@ -193,19 +192,23 @@ export class FactorService {
         const result = await this.createAuthenticationChallenge(
           allowedKeys,
           publicData,
-          masterPassword,
+          gate,
           totpCode,
         );
+        // The pending challenge owns the gate key from here on.
+        gate = null;
         this.profile.lock();
         return result;
       }
 
-      await this.profile.unlock(masterPassword);
+      await gate.unlock();
       await this.verifyTotpGate(publicData, totpCode);
       return { status: 'unlocked' };
     } catch (error) {
       this.profile.lock();
       throw error;
+    } finally {
+      gate?.close();
     }
   }
 
@@ -257,15 +260,12 @@ export class FactorService {
         }
         const secret = decodePrf(input.prfResult);
         try {
-          await this.profile.unlock(pending.masterPassword.toString('utf8'), {
-            keyId: key.keyId,
-            secret,
-          });
+          await pending.gate.unlock({ keyId: key.keyId, secret });
         } finally {
           secret.fill(0);
         }
       } else {
-        await this.profile.unlock(pending.masterPassword.toString('utf8'));
+        await pending.gate.unlock();
       }
       await this.verifyTotpGate(pending.publicData, pending.totpCode?.toString('utf8'));
 
@@ -284,7 +284,7 @@ export class FactorService {
       this.profile.lock();
       throw error;
     } finally {
-      pending.masterPassword.fill(0);
+      pending.gate.close();
       pending.totpCode?.fill(0);
     }
   }
@@ -533,7 +533,7 @@ export class FactorService {
   private async createAuthenticationChallenge(
     keys: PublicFactorData['securityKeys'],
     publicData: PublicFactorData,
-    masterPassword: string,
+    gate: MasterGate,
     totpCode: string | null | undefined,
   ): Promise<UnlockResult> {
     const options = await generateAuthenticationOptions({
@@ -548,7 +548,7 @@ export class FactorService {
       challenge: options.challenge,
       publicData: structuredClone(publicData),
       allowedKeyIds: keys.map((key) => key.keyId),
-      masterPassword: Buffer.from(masterPassword, 'utf8'),
+      gate,
       totpCode: totpCode === null || totpCode === undefined ? null : Buffer.from(totpCode, 'utf8'),
       expiresAt: this.now() + PENDING_LIFETIME_MS,
       timer: null,
@@ -645,7 +645,7 @@ export class FactorService {
   private clearAuthentication(pending: PendingAuthentication): void {
     if (pending.timer !== null) this.clearTimer(pending.timer);
     pending.timer = null;
-    pending.masterPassword.fill(0);
+    pending.gate.close();
     pending.totpCode?.fill(0);
   }
 }

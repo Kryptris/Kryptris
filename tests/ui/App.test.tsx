@@ -4427,6 +4427,27 @@ describe('Vaulta Renderer', () => {
     expect(currentOption()).toEqual(['Beta']);
   });
 
+  it('hebt beim Tresorwechsel die intelligente Ansicht des alten Tresors auf', async () => {
+    const api = createApi(twoVaults);
+    switchableVaults(api);
+    window.vaulta = api;
+    render(<App />);
+    expect(await screen.findByLabelText('Details für Beta')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: /^Ohne 2FA: \d+$/u }));
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ smartView: 'without-two-factor' }),
+      ),
+    );
+    await settle();
+
+    await pickVault(api, /Arbeit/u, secondVault.id);
+
+    expect(await screen.findByLabelText('Details für Arbeit Eins')).toBeInTheDocument();
+    await settle();
+    expect(listQueries(api).at(-1)).toMatchObject({ vaultId: secondVault.id, smartView: null });
+  });
+
   it('bleibt in der Ansicht, die der Benutzer während des Tresorwechsels zum Öffnen eines Berichtseintrags gewählt hat', async () => {
     const api = createApi(twoVaults);
     const [, workEntry] = switchableVaults(api);

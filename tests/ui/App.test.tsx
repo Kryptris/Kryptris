@@ -3066,6 +3066,23 @@ describe('Vaulta Renderer', () => {
     },
   );
 
+  it('wählt nach dem Löschen eines mittleren Eintrags den Nachbarn auf dem Bildschirm, nicht den in der Reihenfolge von Main', async () => {
+    const api = createApi(unlockedState);
+    const vault = fakeVault(api, [alpha, beta, gamma]);
+    vi.mocked(api.entries.moveToTrash).mockImplementation(async () => vault.remove(gamma));
+    window.vaulta = api;
+    render(<App />);
+
+    // On screen: Beta, Gamma, Alpha. In main's order Gamma is last and Beta precedes it.
+    const panel = await pickEntry('Gamma');
+    await settle();
+    fireEvent.click(within(panel).getByRole('button', { name: 'In Papierkorb verschieben' }));
+
+    expect(await screen.findByLabelText('Details für Alpha')).toBeInTheDocument();
+    await settle();
+    expect(currentOption()).toEqual(['Alpha']);
+  });
+
   it('entfernt einen gelöschten Eintrag aus der Liste, auch wenn inzwischen ein anderer ausgewählt wurde', async () => {
     const api = createApi(unlockedState);
     const vault = fakeVault(api, [alpha, beta, gamma]);

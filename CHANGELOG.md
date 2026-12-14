@@ -73,6 +73,8 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   Datenqualitätsprüfung, vor jeder Sicherung); beim Entsperren wird nur noch ihr Header gelesen.
   Ein beschädigter Anhang verhindert das Entsperren dadurch nicht mehr, sondern wird an diesen
   Stellen gemeldet.
+- Ein Entsperren, das nichts ändert, schreibt `profile.json` nicht mehr neu; der Auditeintrag zum
+  Entsperren wird weiterhin geschrieben.
 
 ### Behoben
 

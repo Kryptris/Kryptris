@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, open, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -48,9 +48,12 @@ vi.mock('../../src/main/services/profile-service', async (importOriginal) => {
 
 import type { EntryInput } from '../../src/shared/models';
 import { AttachmentService } from '../../src/main/services/attachment-service';
+import type { ProfileService } from '../../src/main/services/profile-service';
 import { VaultaController } from '../../src/main/vaulta-controller';
 
 const MASTER_PASSWORD = 'Synthetisches-Entsperr-Masterpasswort!123';
+const WRONG_PASSWORD = 'Synthetisches-falsches-Masterpasswort!123';
+const ACTIVE_VAULT_NAMESPACE = 'active-vault';
 const roots: string[] = [];
 const controllers: VaultaController[] = [];
 
@@ -177,6 +180,106 @@ describe('VaultaController: Anhänge beim Entsperren', () => {
   });
 });
 
+describe('VaultaController: profile.json beim Entsperren', () => {
+  it('schreibt profile.json bei unverändertem Entsperren nicht und protokolliert das Entsperren', async () => {
+    const harness = await createLockedProfile();
+    const profilePath = path.join(harness.root, 'profile.json');
+    const auditPath = path.join(harness.root, 'audit.vaulta');
+    const before = await snapshotFile(profilePath);
+    const beforeDirectory = await readdir(harness.root);
+    const auditBefore = await readFile(auditPath);
+
+    await expect(unlock(harness.controller)).resolves.toEqual({ status: 'unlocked' });
+
+    // Every header write uses a fresh nonce and replaces the file through a rename.
+    expect(await snapshotFile(profilePath)).toEqual(before);
+    expect(await readdir(harness.root)).toEqual(beforeDirectory);
+    const state = await harness.controller.getState();
+    expect(state.activeVaultId).toBe(harness.vaultId);
+    expect(await readFile(auditPath)).not.toEqual(auditBefore);
+    const audit = await harness.controller.listAudit({ offset: 0, limit: 2 });
+    expect(audit.map((event) => event.type)).toEqual(['unlocked', 'locked']);
+  });
+
+  it('schreibt profile.json auch nach Fehlversuchen nicht und protokolliert sie', async () => {
+    const harness = await createLockedProfile();
+    const profilePath = path.join(harness.root, 'profile.json');
+    const before = await snapshotFile(profilePath);
+
+    await expect(unlock(harness.controller, WRONG_PASSWORD)).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+    });
+    await expect(unlock(harness.controller, WRONG_PASSWORD)).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+    });
+    expect(await snapshotFile(profilePath)).toEqual(before);
+    await expect(unlock(harness.controller)).resolves.toEqual({ status: 'unlocked' });
+
+    expect(await snapshotFile(profilePath)).toEqual(before);
+    const audit = await harness.controller.listAudit({ offset: 0, limit: 4 });
+    expect(audit.map((event) => event.type)).toEqual([
+      'unlocked',
+      'unlock-failed',
+      'unlock-failed',
+      'locked',
+    ]);
+  });
+
+  it('behält den zuletzt gewählten Tresor ohne erneutes Schreiben', async () => {
+    const harness = await createLockedProfile();
+    await unlock(harness.controller);
+    const second = await harness.controller.createVault({
+      name: 'Zweiter Tresor',
+      color: '#334155',
+    });
+    await harness.controller.selectVault(harness.vaultId);
+    await harness.controller.selectVault(second.id);
+    await harness.controller.lock();
+    const profilePath = path.join(harness.root, 'profile.json');
+    const before = await snapshotFile(profilePath);
+
+    await expect(unlock(harness.controller)).resolves.toEqual({ status: 'unlocked' });
+
+    expect(await snapshotFile(profilePath)).toEqual(before);
+    expect((await harness.controller.getState()).activeVaultId).toBe(second.id);
+  });
+
+  it.each([
+    ['fehlt', undefined],
+    ['verweist auf einen nicht mehr vorhandenen Tresor', '00000000-0000-4000-8000-000000000999'],
+    ['ist keine Zeichenkette', 42],
+  ])('speichert den aktiven Tresor, wenn der gespeicherte Wert %s', async (_label, stored) => {
+    const harness = await createLockedProfile();
+    await unlock(harness.controller);
+    const profile = controllerProfile(harness.controller);
+    if (stored === undefined) await profile.deleteProtectedMetadata(ACTIVE_VAULT_NAMESPACE);
+    else await profile.setProtectedMetadata(ACTIVE_VAULT_NAMESPACE, stored);
+    await harness.controller.lock();
+    const profilePath = path.join(harness.root, 'profile.json');
+    const before = await readFile(profilePath);
+
+    await expect(unlock(harness.controller)).resolves.toEqual({ status: 'unlocked' });
+
+    expect(await readFile(profilePath)).not.toEqual(before);
+    expect(await profile.getProtectedMetadata(ACTIVE_VAULT_NAMESPACE)).toBe(harness.vaultId);
+    expect((await harness.controller.getState()).activeVaultId).toBe(harness.vaultId);
+  });
+
+  it('speichert den neu angelegten Tresor, wenn kein Tresor mehr vorhanden ist', async () => {
+    const harness = await createLockedProfile();
+    await rm(path.join(harness.root, 'vaults', `${harness.vaultId}.vaulta`));
+
+    await expect(unlock(harness.controller)).resolves.toEqual({ status: 'unlocked' });
+
+    const state = await harness.controller.getState();
+    expect(state.vaults.map((vault) => vault.name)).toEqual(['Privat']);
+    expect(state.activeVaultId).toBe(state.vaults[0]?.id);
+    expect(state.activeVaultId).not.toBe(harness.vaultId);
+    const profile = controllerProfile(harness.controller);
+    expect(await profile.getProtectedMetadata(ACTIVE_VAULT_NAMESPACE)).toBe(state.activeVaultId);
+  });
+});
+
 interface LockedProfile {
   readonly root: string;
   readonly controller: VaultaController;
@@ -266,8 +369,18 @@ function createController(root: string): VaultaController {
   return controller;
 }
 
-function unlock(controller: VaultaController) {
-  return controller.unlock({ masterPassword: MASTER_PASSWORD });
+function unlock(controller: VaultaController, masterPassword = MASTER_PASSWORD) {
+  return controller.unlock({ masterPassword });
+}
+
+function controllerProfile(controller: VaultaController): ProfileService {
+  return Reflect.get(controller, 'profile') as ProfileService;
+}
+
+/** Content and identity of a file; a rewrite through a temp file and rename changes all three. */
+async function snapshotFile(filePath: string) {
+  const { ino, mtimeNs } = await stat(filePath, { bigint: true });
+  return { bytes: await readFile(filePath), ino, mtimeNs };
 }
 
 async function flipByte(filePath: string, offset: number): Promise<void> {

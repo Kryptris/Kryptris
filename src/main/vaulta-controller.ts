@@ -3934,7 +3934,7 @@ export class VaultaController {
       typeof storedActive === 'string' && summaries.some((vault) => vault.id === storedActive)
         ? storedActive
         : (summaries[0]?.id ?? null);
-    if (this.activeVaultId !== null) {
+    if (this.activeVaultId !== null && storedActive !== this.activeVaultId) {
       await this.profile.setProtectedMetadata(ACTIVE_VAULT_NAMESPACE, this.activeVaultId);
       this.authentication.assertEpoch(epoch);
     }

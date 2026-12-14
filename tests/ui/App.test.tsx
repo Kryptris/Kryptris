@@ -4083,4 +4083,73 @@ describe('Vaulta Renderer', () => {
     expect(listedTitles()).toEqual(['Beta', 'Gamma', 'Alpha']);
     expect(currentOption()).toEqual(['Beta']);
   });
+
+  it('nimmt beim Tresorwechsel weder Ordner, Tags noch Einträge des alten Tresors mit', async () => {
+    const api = createApi(twoVaults);
+    const privateEntries = [alpha, beta, gamma].map((entry) => ({
+      ...entry,
+      tags: ['Privat'],
+      folderId: bankFolder.id,
+    }));
+    const workEntries = [
+      { ...entrySummary, id: 'entry-work-1', vaultId: secondVault.id, title: 'Arbeit Eins' },
+      { ...entrySummary, id: 'entry-work-2', vaultId: secondVault.id, title: 'Arbeit Zwei' },
+    ];
+    let activeVaultId = 'vault-1';
+    vi.mocked(api.vaults.select).mockImplementation(async (vaultId) => {
+      activeVaultId = vaultId;
+    });
+    vi.mocked(api.system.getState).mockImplementation(async () => ({
+      ...twoVaults,
+      activeVaultId,
+    }));
+    vi.mocked(api.vaults.listFolders).mockImplementation(async (vaultId) =>
+      vaultId === 'vault-1' ? [bankFolder] : [],
+    );
+    vi.mocked(api.productivity.listSavedViews).mockImplementation(async (vaultId) =>
+      vaultId === 'vault-1'
+        ? [{ ...bankView, filters: { ...bankView.filters, tags: ['Privat'] } }]
+        : [],
+    );
+    vi.mocked(api.entries.list).mockImplementation(async (query) =>
+      (query.vaultId === 'vault-1' ? privateEntries : workEntries).filter(
+        (entry) =>
+          query.tags.every((tag) => entry.tags.includes(tag)) &&
+          (query.folderId === null || entry.folderId === query.folderId),
+      ),
+    );
+    vi.mocked(api.entries.getDetail).mockImplementation(async ({ vaultId, entryId }) => {
+      const entry = (vaultId === 'vault-1' ? privateEntries : workEntries).find(
+        (candidate) => candidate.id === entryId,
+      );
+      if (!entry) throw new Error('Eintrag wurde nicht gefunden.');
+      return { ...entryDetail, id: entry.id, vaultId, title: entry.title };
+    });
+    window.vaulta = api;
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Bankansicht' }));
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ folderId: bankFolder.id, tags: ['Privat'] }),
+      ),
+    );
+    await pickEntry('Beta');
+    await settle();
+    vi.mocked(api.entries.list).mockClear();
+    vi.mocked(api.entries.getDetail).mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Aktiven Tresor wählen' }));
+    fireEvent.click(await screen.findByRole('option', { name: /Arbeit/u }));
+
+    expect(await screen.findByLabelText('Details für Arbeit Eins')).toBeInTheDocument();
+    await settle();
+    expect(
+      listQueries(api).map(({ vaultId, folderId, tags }) => ({ vaultId, folderId, tags })),
+    ).toEqual([{ vaultId: secondVault.id, folderId: null, tags: [] }]);
+    expect(vi.mocked(api.entries.getDetail).mock.calls.map(([input]) => input)).toEqual([
+      { vaultId: secondVault.id, entryId: 'entry-work-1' },
+    ]);
+    expect(filterBadge()).toBeNull();
+    expect(listedTitles()).toEqual(['Arbeit Eins', 'Arbeit Zwei']);
+  });
 });

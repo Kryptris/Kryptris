@@ -167,6 +167,21 @@ export function VaultWorkspace({
   const activeVault =
     state.vaults.find((vault) => vault.id === state.activeVaultId) ?? state.vaults[0] ?? null;
   const activeVaultId = activeVault?.id ?? null;
+  // Folders, tags and entries belong to one vault. They are reset where the active vault is seen
+  // to change (picker, deleted vault, restored backup, imported package), during render, so that
+  // no request ever combines one vault with the folder, tags or entry of another. Entries that
+  // are being revealed in the new vault stay selected.
+  const [viewVaultId, setViewVaultId] = useState(activeVaultId);
+  if (viewVaultId !== activeVaultId) {
+    setViewVaultId(activeVaultId);
+    setFilters((current) => followFilterSubject(current, { kind: 'vault-changed' }));
+    setSmartView(null);
+    setActiveSavedViewId(null);
+    const revealed = reveal !== null && reveal.vaultId === activeVaultId ? reveal.entryIds : [];
+    if (revealed.length === 0) setReveal(null);
+    setSelectedEntryIds(revealed);
+    setSelectedEntryId(revealed[0] ?? null);
+  }
   const isEntrySection = ENTRY_SECTIONS.includes(section);
   const listView: EntryView = isEntrySection ? (section as EntryView) : 'all';
   const isOffCanvasSidebar = useOffCanvasSidebar();
@@ -540,9 +555,6 @@ export function VaultWorkspace({
     try {
       await window.vaulta.vaults.select(vaultId);
       await onRefreshState();
-      setEntrySelection([], null);
-      setActiveSavedViewId(null);
-      setSmartView(null);
       closeVaultPicker(true);
     } catch (error: unknown) {
       notify('error', 'Tresor konnte nicht gewechselt werden', getErrorMessage(error));

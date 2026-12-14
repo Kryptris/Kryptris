@@ -2,8 +2,11 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+
+import type * as WorkerThreads from 'node:worker_threads';
 
 import type * as ProfileServiceModule from '../../src/main/services/profile-service';
 
@@ -34,7 +37,34 @@ const derivationHold = vi.hoisted(() => ({
   next: null as { markStarted: () => void; released: Promise<void> } | null,
 }));
 
+const derivationWorker = vi.hoisted(() => ({
+  /** While set, every Argon2id worker runs this script instead of the real one. */
+  script: null as string | null,
+  alive: 0,
+  onSpawn: null as ((worker: WorkerThreads.Worker) => void) | null,
+}));
+
 vi.mock('@simplewebauthn/server', () => webauthn);
+
+vi.mock('node:worker_threads', async (importOriginal) => {
+  const original = await importOriginal<typeof WorkerThreads>();
+  class ReplaceableWorker extends original.Worker {
+    public constructor(file: string | URL, options: WorkerThreads.WorkerOptions = {}) {
+      if (derivationWorker.script === null) super(file, options);
+      else super(derivationWorker.script, { ...options, eval: true });
+      derivationWorker.alive += 1;
+      this.once('exit', () => {
+        derivationWorker.alive -= 1;
+      });
+      derivationWorker.onSpawn?.(this);
+    }
+  }
+  return {
+    ...original,
+    default: { ...original, Worker: ReplaceableWorker },
+    Worker: ReplaceableWorker,
+  };
+});
 
 /**
  * The controller creates its ProfileService itself; only the Argon2id cost is reduced here, and a
@@ -88,6 +118,9 @@ const MASTER_PASSWORD = 'Synthetisches-Entsperr-Masterpasswort!123';
 const WRONG_PASSWORD = 'Synthetisches-Entsperr-Masterpasswort!124';
 const CREDENTIAL_ID = 'credential-identifier-1234';
 const PRF_RESULT = Buffer.alloc(32, 7).toString('base64url');
+const ARGON2_WORKER_FILE = fileURLToPath(
+  new URL('../../src/main/security/argon2-worker.cjs', import.meta.url),
+);
 const roots: string[] = [];
 
 let derive: MockInstance<KeyDerivationService['derive']>;
@@ -95,6 +128,8 @@ let derive: MockInstance<KeyDerivationService['derive']>;
 beforeEach(() => {
   vi.clearAllMocks();
   derivationHold.next = null;
+  derivationWorker.script = null;
+  derivationWorker.onSpawn = null;
   webauthn.generateRegistrationOptions.mockResolvedValue({ challenge: 'registration-challenge' });
   webauthn.generateAuthenticationOptions.mockResolvedValue({
     challenge: 'authentication-challenge',
@@ -406,6 +441,49 @@ describe('Entsperren: falsches Master-Passwort bleibt unverändert', () => {
   });
 });
 
+describe('Entsperren: technisch gescheiterte Schlüsselableitung', () => {
+  it('meldet einen internen Fehler statt eines falschen Passworts, zählt nichts und schreibt nichts', async () => {
+    const { controller, root } = await createLockedProfile();
+    const before = await snapshot(root);
+
+    derivationWorker.script = "throw new Error('boom');";
+    for (const masterPassword of [MASTER_PASSWORD, WRONG_PASSWORD]) {
+      const derivations = await countDerivations(() =>
+        expect(controller.unlock({ masterPassword })).rejects.toMatchObject({
+          name: 'VaultaError',
+          code: 'INTERNAL',
+          message: 'Die Schlüsselableitung konnte nicht ausgeführt werden.',
+        }),
+      );
+      expect(derivations).toBe(1);
+      expect(failureCounters(controller)).toEqual({
+        failedUnlocks: 0,
+        pendingFailedAuditEvents: 0,
+      });
+      expect(blockedUntil(controller)).toBe(0);
+      expect(await controller.getState()).toMatchObject({ locked: true });
+      expect(controllerProfile(controller).isUnlocked()).toBe(false);
+    }
+    expect(await snapshot(root)).toEqual(before);
+
+    // With a working derivation a wrong password is still a wrong password, and still counted.
+    derivationWorker.script = null;
+    await expect(controller.unlock({ masterPassword: WRONG_PASSWORD })).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+      message: 'Das Master-Passwort ist falsch.',
+    });
+    expect(failureCounters(controller)).toEqual({ failedUnlocks: 1, pendingFailedAuditEvents: 1 });
+    expect(await snapshot(root)).toEqual(before);
+
+    await expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).resolves.toEqual({
+      status: 'unlocked',
+    });
+    const types = (await controller.listAudit({ limit: 100 })).map((event) => event.type);
+    expect(types.filter((type) => type === 'unlock-failed')).toHaveLength(1);
+    controller.dispose();
+  });
+});
+
 describe('Entsperren: Sperre während der Schlüsselableitung', () => {
   it.each<[string, { securityKey?: 'prf' | 'presence' }]>([
     ['reinem Master-Passwort', {}],
@@ -433,6 +511,47 @@ describe('Entsperren: Sperre während der Schlüsselableitung', () => {
     expect(pendingChallengeCount(controller)).toBe(0);
     expect(gateKeys()).toHaveLength(1);
     expect(gateKeys().every((key) => key.every((byte) => byte === 0))).toBe(true);
+    controller.dispose();
+  });
+
+  it('liefert keinen Schlüssel, wenn die Sperre eintrifft, während der Worker rechnet', async () => {
+    const { controller } = await createLockedProfile();
+    const gateKeys = recordMasterGateKeys();
+    derive.mockClear();
+    // The real worker, but it starts deriving only when the test tells it to.
+    derivationWorker.script = `
+      require('node:worker_threads').parentPort.once('message', () => {
+        require(${JSON.stringify(ARGON2_WORKER_FILE)});
+      });
+    `;
+    const spawned = new Promise<WorkerThreads.Worker>((resolve) => {
+      derivationWorker.onSpawn = resolve;
+    });
+
+    const unlocking = controller.unlock({ masterPassword: MASTER_PASSWORD });
+    const outcome = expect(unlocking).rejects.toMatchObject({
+      code: 'LOCKED',
+      message: 'Die Entsperrung wurde abgebrochen.',
+    });
+    const worker = await spawned;
+    await controller.lock();
+    // The lock did not wait for the derivation: its worker is still alive.
+    expect(derivationWorker.alive).toBe(1);
+    worker.postMessage('derive');
+    await outcome;
+
+    expect(derivationWorker.alive).toBe(0);
+    expect(derive).toHaveBeenCalledTimes(1);
+    expect(failureCounters(controller)).toEqual({ failedUnlocks: 0, pendingFailedAuditEvents: 0 });
+    expect(controllerProfile(controller).isUnlocked()).toBe(false);
+    expect(await controller.getState()).toMatchObject({ locked: true });
+    // The derivation completed and the gate key was unwrapped, but it was erased, not installed.
+    expect(gateKeys()).toHaveLength(1);
+    expect(gateKeys().every((key) => key.every((byte) => byte === 0))).toBe(true);
+    derivationWorker.script = null;
+    await expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).resolves.toEqual({
+      status: 'unlocked',
+    });
     controller.dispose();
   });
 

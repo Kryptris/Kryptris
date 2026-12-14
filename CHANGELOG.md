@@ -75,6 +75,11 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   Stellen gemeldet.
 - Ein Entsperren, das nichts ändert, schreibt `profile.json` nicht mehr neu; der Auditeintrag zum
   Entsperren wird weiterhin geschrieben.
+- Die Argon2id-Schlüsselableitung läuft in einem eigenen Worker-Thread und hält den Main-Prozess
+  nicht mehr an (bisher rund eine Sekunde Stillstand je Ableitung). Abgeleiteter Schlüssel,
+  Parameter und Dateiformate bleiben unverändert. Kann die Ableitung technisch nicht ausgeführt
+  werden, etwa aus Speichermangel, meldet Kryptris „Die Schlüsselableitung konnte nicht ausgeführt
+  werden.“ statt eines falschen Master-Passworts und zählt beim Entsperren keinen Fehlversuch.
 
 ### Behoben
 

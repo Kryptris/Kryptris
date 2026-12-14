@@ -13,7 +13,7 @@
   },
   "scripts": {
     "dev": "concurrently -k -n main,preload,renderer,electron -c cyan,blue,magenta,green \"tsc -p tsconfig.main-build.json --watch --preserveWatchOutput\" \"vite build --config vite.preload.config.ts --watch\" \"vite --host 127.0.0.1\" \"wait-on tcp:127.0.0.1:5173 dist/main/main/index.js dist/main/preload/index.js && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
-    "build": "node scripts/clean.mjs && tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit && tsc -p tsconfig.main-build.json && vite build --config vite.preload.config.ts && node scripts/check-preload-bundle.mjs && vite build",
+    "build": "node scripts/clean.mjs && tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit && tsc -p tsconfig.main-build.json && node scripts/check-key-derivation-worker.mjs && vite build --config vite.preload.config.ts && node scripts/check-preload-bundle.mjs && vite build",
     "clean": "node scripts/clean.mjs",
     "start": "electron .",
     "format": "prettier --write .",
@@ -31,6 +31,7 @@
     "benchmark:performance": "npm run build && node scripts/performance-benchmark.mjs",
     "security:scan-artifacts": "node scripts/scan-artifacts.mjs",
     "security:check-preload": "node scripts/check-preload-bundle.mjs",
+    "security:check-key-derivation-worker": "node scripts/check-key-derivation-worker.mjs",
     "security:check-fuses": "node scripts/check-fuses.cjs release/win-unpacked/Kryptris.exe release/win-arm64-unpacked/Kryptris.exe",
     "verify": "prettier --check . && eslint . --max-warnings 0 && npm run typecheck && vitest run",
     "postinstall": "electron-builder install-app-deps"

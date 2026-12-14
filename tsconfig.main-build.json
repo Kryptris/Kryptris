@@ -1,4 +1,7 @@
 {
   "extends": "./tsconfig.main.json",
-  "include": ["src/main/**/*.ts", "src/shared/**/*.ts"]
+  "compilerOptions": {
+    "allowJs": true
+  },
+  "include": ["src/main/**/*.ts", "src/main/security/argon2-worker.cjs", "src/shared/**/*.ts"]
 }

@@ -1249,6 +1249,8 @@ export class ProfileService {
         `profile:${header.profileId}:master-gate`,
       );
     } catch (error) {
+      // A derivation that could not run is not a wrong password and must not count as an attempt.
+      if (error instanceof VaultaError && error.code === 'INTERNAL') throw error;
       throw new VaultaError('AUTH_FAILED', 'Das Master-Passwort ist falsch.', null, {
         cause: error,
       });

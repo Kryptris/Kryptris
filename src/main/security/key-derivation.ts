@@ -1,7 +1,6 @@
 import { randomBytes } from 'node:crypto';
-import { performance } from 'node:perf_hooks';
-
-import { argon2id } from 'hash-wasm';
+import path from 'node:path';
+import { Worker } from 'node:worker_threads';
 
 import { VaultaError } from '../../shared/errors';
 
@@ -34,6 +33,100 @@ export interface KeyDerivationServiceOptions {
   /** Deterministic calibration hook for automated tests. */
   calibrationProbe?: (parameters: Argon2idParameters) => Promise<number>;
   targetDurationMs?: number;
+}
+
+const ARGON2_WORKER_PATH = path.join(__dirname, 'argon2-worker.cjs');
+
+/**
+ * At most one derivation runs at a time in the whole process. Argon2id therefore never holds more
+ * than one memory matrix, whichever services or IPC calls derive concurrently.
+ */
+let derivationQueue: Promise<void> = Promise.resolve();
+
+interface TimedDerivation {
+  derived: Buffer;
+  /** Duration of the Argon2id call alone, measured inside the worker. */
+  elapsedMs: number;
+}
+
+function derivationFailed(cause: unknown): VaultaError {
+  return new VaultaError(
+    'INTERNAL',
+    'Die Schlüsselableitung konnte nicht ausgeführt werden.',
+    'Schließe speicherintensive Programme und versuche es erneut.',
+    { cause },
+  );
+}
+
+/** Accepts only the reply of argon2-worker.cjs; anything else is never used as a key. */
+function readWorkerReply(message: unknown, hashLength: number): TimedDerivation | null {
+  if (typeof message !== 'object' || message === null) return null;
+  const { derived, elapsedMs } = message as { derived?: unknown; elapsedMs?: unknown };
+  if (!(derived instanceof Uint8Array)) return null;
+  if (derived.byteLength !== hashLength || typeof elapsedMs !== 'number') {
+    derived.fill(0);
+    return null;
+  }
+  // Wraps the transferred memory without copying: the caller owns and erases the only copy.
+  return {
+    derived: Buffer.from(derived.buffer, derived.byteOffset, derived.byteLength),
+    elapsedMs,
+  };
+}
+
+/**
+ * Runs exactly one Argon2id derivation in its own worker thread, so that the main process stays
+ * responsive meanwhile. The result is delivered only once the worker has exited: by then its
+ * WebAssembly memory and its copy of the password are released.
+ */
+function deriveInWorker(
+  password: string,
+  salt: Buffer,
+  parameters: Argon2idParameters,
+): Promise<TimedDerivation> {
+  return new Promise<TimedDerivation>((resolve, reject) => {
+    // Dedicated, unpooled buffers: they are moved into the worker, not copied.
+    const passwordBytes = new Uint8Array(Buffer.byteLength(password, 'utf8'));
+    Buffer.from(passwordBytes.buffer).write(password, 'utf8');
+    const saltBytes = Uint8Array.from(salt);
+
+    let worker: Worker;
+    try {
+      worker = new Worker(ARGON2_WORKER_PATH, {
+        workerData: {
+          password: passwordBytes,
+          salt: saltBytes,
+          parallelism: parameters.parallelism,
+          iterations: parameters.iterations,
+          memorySize: parameters.memorySizeKiB,
+          hashLength: parameters.hashLength,
+        },
+        transferList: [passwordBytes.buffer, saltBytes.buffer],
+      });
+    } catch (error) {
+      passwordBytes.fill(0);
+      reject(derivationFailed(error));
+      return;
+    }
+
+    let result: TimedDerivation | null = null;
+    let failure: unknown = null;
+    worker.once('message', (message: unknown) => {
+      result = readWorkerReply(message, parameters.hashLength);
+      if (result === null) failure = new Error('Unexpected Argon2id worker reply');
+      void worker.terminate();
+    });
+    worker.on('error', (error) => {
+      failure ??= error;
+    });
+    worker.once('exit', (code) => {
+      if (result !== null) {
+        resolve(result);
+      } else {
+        reject(derivationFailed(failure ?? new Error(`Argon2id worker exited with code ${code}`)));
+      }
+    });
+  });
 }
 
 function validateInteger(value: number, minimum: number, label: string): void {
@@ -78,24 +171,7 @@ export class KeyDerivationService {
     salt: Buffer,
     parameters: Argon2idParameters = this.parameters,
   ): Promise<Buffer> {
-    if (password.length === 0) {
-      throw new VaultaError('INVALID_INPUT', 'Das Master-Passwort darf nicht leer sein.');
-    }
-    if (salt.length < 16) {
-      throw new VaultaError('INVALID_INPUT', 'Der Argon2id-Salt ist zu kurz.');
-    }
-    this.validateParameters(parameters);
-
-    const derived = await argon2id({
-      password,
-      salt,
-      parallelism: parameters.parallelism,
-      iterations: parameters.iterations,
-      memorySize: parameters.memorySizeKiB,
-      hashLength: parameters.hashLength,
-      outputType: 'binary',
-    });
-    return Buffer.from(derived);
+    return (await this.deriveTimed(password, salt, parameters)).derived;
   }
 
   public validateParameters(parameters: Argon2idParameters): void {
@@ -156,13 +232,36 @@ export class KeyDerivationService {
     return calibrated;
   }
 
+  private async deriveTimed(
+    password: string,
+    salt: Buffer,
+    parameters: Argon2idParameters,
+  ): Promise<TimedDerivation> {
+    if (password.length === 0) {
+      throw new VaultaError('INVALID_INPUT', 'Das Master-Passwort darf nicht leer sein.');
+    }
+    if (salt.length < 16) {
+      throw new VaultaError('INVALID_INPUT', 'Der Argon2id-Salt ist zu kurz.');
+    }
+    this.validateParameters(parameters);
+
+    const run = derivationQueue.then(() => deriveInWorker(password, salt, parameters));
+    derivationQueue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
   private async measureSingleIteration(parameters: Argon2idParameters): Promise<number> {
     const salt = randomBytes(16);
     let derived: Buffer | null = null;
-    const startedAt = performance.now();
     try {
-      derived = await this.derive('vaulta-calibration-probe-v1', salt, parameters);
-      return Math.max(performance.now() - startedAt, 0.01);
+      const timed = await this.deriveTimed('vaulta-calibration-probe-v1', salt, parameters);
+      derived = timed.derived;
+      // The worker's own Argon2id time: queueing, thread start and module load are not part of
+      // it. runCalibration rejects a value that is not a positive finite number.
+      return timed.elapsedMs;
     } finally {
       salt.fill(0);
       derived?.fill(0);

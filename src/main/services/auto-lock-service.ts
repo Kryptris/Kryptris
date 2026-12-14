@@ -103,11 +103,13 @@ export class AutoLockService {
   private reportDeadline(): void {
     if (this.onDeadlineChanged === null || this.reportTimer !== null) return;
     const now = this.now();
-    const wait =
-      this.lastReportAt === null
-        ? 0
-        : this.lastReportAt + AUTO_LOCK_DEADLINE_NOTIFY_INTERVAL_MS - now;
-    if (wait <= 0) {
+    const sinceLastReport = this.lastReportAt === null ? null : now - this.lastReportAt;
+    // A system clock that was set back must not postpone the report.
+    if (
+      sinceLastReport === null ||
+      sinceLastReport < 0 ||
+      sinceLastReport >= AUTO_LOCK_DEADLINE_NOTIFY_INTERVAL_MS
+    ) {
       this.sendDeadline(now);
       return;
     }
@@ -116,7 +118,7 @@ export class AutoLockService {
       // Without activity since the last report there is nothing new, and the
       // next activity is reported at once.
       if (this.deadlineMs !== this.reportedDeadlineMs) this.sendDeadline(this.now());
-    }, wait);
+    }, AUTO_LOCK_DEADLINE_NOTIFY_INTERVAL_MS - sinceLastReport);
   }
 
   private sendDeadline(now: number): void {

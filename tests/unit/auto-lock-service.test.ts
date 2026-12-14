@@ -152,6 +152,21 @@ describe('AutoLockService: Meldung der Frist', () => {
     expect(notified).toHaveLength(1);
   });
 
+  it('meldet auch nach einer zurückgestellten Systemuhr sofort', () => {
+    const { clock, notified, service } = createNotifyingService();
+    service.start(60);
+    clock.advance(AUTO_LOCK_DEADLINE_NOTIFY_INTERVAL_MS);
+    service.activity();
+
+    clock.advance(-3_600_000);
+    service.activity();
+
+    expect(notified.map((entry) => entry.deadline)).toEqual([
+      '2026-07-14T10:01:01.000Z',
+      service.getDeadline(),
+    ]);
+  });
+
   it('meldet für die sofortige Sperre keine Frist', () => {
     const { clock, notified, service } = createNotifyingService();
     service.start(0);

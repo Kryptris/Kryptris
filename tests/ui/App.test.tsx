@@ -439,6 +439,29 @@ function createApi(state: AppState): VaultaApi {
   };
 }
 
+/** Hands a main event to every listener the renderer registered for it. */
+function emitMainEvent<Name extends keyof VaultaApi['events']>(
+  api: VaultaApi,
+  name: Name,
+  ...payload: Parameters<Parameters<VaultaApi['events'][Name]>[0]>
+): void {
+  for (const [listener] of vi.mocked(api.events[name]).mock.calls) {
+    (listener as (...args: unknown[]) => void)(...payload);
+  }
+}
+
+/** How often the renderer has called main, over all request channels. */
+function countBridgeCalls(api: VaultaApi): number {
+  let calls = 0;
+  for (const [name, group] of Object.entries(api) as [string, Record<string, unknown>][]) {
+    if (name === 'events') continue;
+    for (const method of Object.values(group)) {
+      if (vi.isMockFunction(method)) calls += method.mock.calls.length;
+    }
+  }
+  return calls;
+}
+
 beforeEach(() => {
   vi.stubGlobal('crypto', { randomUUID: () => 'generated-id' });
 });
@@ -1747,6 +1770,67 @@ describe('Vaulta Renderer', () => {
         await Promise.resolve();
       });
       expect(screen.getByText('Aktuelles Ergebnis')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('zeigt die von Main gemeldete Frist der automatischen Sperre', async () => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'setInterval', 'clearInterval'],
+      now: new Date('2026-07-14T10:00:00.000Z'),
+    });
+    try {
+      const state: AppState = { ...unlockedState, autoLockAt: '2026-07-14T10:05:00.000Z' };
+      const api = createApi(state);
+      window.vaulta = api;
+
+      render(<App />);
+
+      const lock = await screen.findByRole('button', { name: /^Jetzt sperren/u });
+      const label = (countdown: string) => `Jetzt sperren. Automatische Sperre in ${countdown}`;
+      expect(lock).toHaveAccessibleName(label('05:00'));
+      act(() => {
+        vi.advanceTimersByTime(240_400);
+      });
+      expect(lock).toHaveAccessibleName(label('01:00'));
+
+      // The user is active: main reports the moved deadline, the application state stays as it is.
+      const callsBefore = countBridgeCalls(api);
+      act(() => {
+        emitMainEvent(api, 'onAutoLockDeadlineChanged', { autoLockAt: '2026-07-14T10:08:00.400Z' });
+      });
+      expect(lock).toHaveAccessibleName(label('04:00'));
+      expect(countBridgeCalls(api)).toBe(callsBefore);
+      act(() => {
+        vi.advanceTimersByTime(29_600);
+      });
+      expect(lock).toHaveAccessibleName(label('03:31'));
+
+      // Anything but a date or null is not a deadline.
+      act(() => {
+        emitMainEvent(api, 'onAutoLockDeadlineChanged', { autoLockAt: 'kein Datum' });
+        emitMainEvent(api, 'onAutoLockDeadlineChanged', { autoLockAt: 42 } as never);
+        emitMainEvent(api, 'onAutoLockDeadlineChanged', undefined as never);
+      });
+      expect(lock).toHaveAccessibleName(label('03:31'));
+
+      // A later application state with another deadline wins, also between two ticks.
+      act(() => {
+        vi.advanceTimersByTime(400);
+        emitMainEvent(api, 'onStateChanged', { ...state, autoLockAt: '2026-07-14T10:09:30.400Z' });
+      });
+      expect(lock).toHaveAccessibleName(label('05:00'));
+      act(() => {
+        emitMainEvent(api, 'onStateChanged', { ...state, autoLockAt: '2026-07-14T10:06:30.000Z' });
+      });
+      expect(lock).toHaveAccessibleName(label('02:00'));
+
+      // No timer runs: nothing to count down.
+      act(() => {
+        emitMainEvent(api, 'onAutoLockDeadlineChanged', { autoLockAt: null });
+      });
+      expect(lock).toHaveAccessibleName(label('00:00'));
     } finally {
       vi.useRealTimers();
     }

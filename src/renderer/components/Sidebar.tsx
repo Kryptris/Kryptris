@@ -23,7 +23,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { CSSProperties, ReactNode, Ref } from 'react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import {
   ENTRY_TYPE_LABELS,
@@ -80,7 +80,8 @@ export function Sidebar({
   sidebarRef,
   onDismiss,
 }: SidebarProps) {
-  const seconds = useAutoLockSeconds(state.autoLockAt);
+  const autoLockSeconds = state.settings?.autoLockSeconds ?? 300;
+  const seconds = useAutoLockSeconds(state.autoLockAt, autoLockSeconds);
 
   return (
     <aside
@@ -287,13 +288,7 @@ export function Sidebar({
             style={
               {
                 '--progress': `${String(
-                  Math.max(
-                    0,
-                    Math.min(
-                      360,
-                      (seconds / Math.max(1, state.settings?.autoLockSeconds ?? 300)) * 360,
-                    ),
-                  ),
+                  Math.max(0, Math.min(360, (seconds / Math.max(1, autoLockSeconds)) * 360)),
                 )}deg`,
               } as CSSProperties
             }
@@ -342,20 +337,46 @@ function NavItem({
   );
 }
 
-function useAutoLockSeconds(autoLockAt: string | null): number {
-  const calculate = useMemo(
-    () => () =>
-      autoLockAt ? Math.max(0, Math.ceil((Date.parse(autoLockAt) - Date.now()) / 1000)) : 0,
-    [autoLockAt],
-  );
-  const [seconds, setSeconds] = useState(calculate);
+/**
+ * Seconds until the automatic lock. The deadline arrives with the application
+ * state and, while the user is active, on its own event; the one received last
+ * counts.
+ */
+function useAutoLockSeconds(autoLockAt: string | null, timeoutSeconds: number): number {
+  const [stateDeadline, setStateDeadline] = useState(autoLockAt);
+  const [deadline, setDeadline] = useState(autoLockAt);
+  const [now, setNow] = useState(() => Date.now());
+  if (stateDeadline !== autoLockAt) {
+    setStateDeadline(autoLockAt);
+    setDeadline(autoLockAt);
+  }
 
   useEffect(() => {
-    const timer = window.setInterval(() => setSeconds(calculate()), 1000);
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [calculate]);
+  }, []);
 
-  return seconds;
+  useEffect(
+    () =>
+      window.vaulta.events.onAutoLockDeadlineChanged(
+        (event: { autoLockAt: unknown } | undefined) => {
+          const reported = event?.autoLockAt;
+          if (
+            reported !== null &&
+            (typeof reported !== 'string' || Number.isNaN(Date.parse(reported)))
+          )
+            return;
+          setDeadline(reported);
+          setNow(Date.now());
+        },
+      ),
+    [],
+  );
+
+  const remaining = deadline === null ? 0 : Math.ceil((Date.parse(deadline) - now) / 1000);
+  // A deadline that came with the application state meets a clock up to one tick
+  // old; the countdown still never starts above the configured duration.
+  return Math.max(0, Math.min(timeoutSeconds, remaining));
 }
 
 function formatCountdown(seconds: number): string {

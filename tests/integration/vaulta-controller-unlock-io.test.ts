@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -84,11 +84,13 @@ const WRONG_PASSWORD = 'Synthetisches-falsches-Masterpasswort!123';
 const ACTIVE_VAULT_NAMESPACE = 'active-vault';
 const roots: string[] = [];
 const controllers: VaultaController[] = [];
+const backgroundWarning = vi.fn<(message: string) => void>();
 
 afterEach(async () => {
   for (const controller of controllers.splice(0)) controller.dispose();
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
   vi.restoreAllMocks();
+  backgroundWarning.mockReset();
   dialogMock.showOpenDialog.mockReset();
   dialogMock.showSaveDialog.mockReset();
 });
@@ -183,6 +185,41 @@ describe('VaultaController: Anhänge beim Entsperren', () => {
       message: 'Die verschlüsselten Daten wurden verändert oder sind beschädigt.',
     });
     await expect(stat(target)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('nennt nach einer automatischen Sicherung mit beschädigtem Anhang die beschädigten Daten', async () => {
+    const harness = await unlockWithDamagedAttachment();
+    const backupFolder = path.join(harness.root, 'sicherungen');
+    await mkdir(backupFolder);
+
+    startAutomaticBackups(harness.controller, backupFolder);
+
+    await vi.waitFor(() => {
+      expect(backgroundWarning).toHaveBeenCalled();
+    });
+    expect(backgroundWarning.mock.calls).toEqual([
+      [
+        'Die automatische Sicherung ist fehlgeschlagen, weil beschädigte Daten gefunden wurden. Starte die Integritätsprüfung in der Sicherheitszentrale.',
+      ],
+    ]);
+    expect(await readdir(backupFolder)).toEqual([]);
+    await expect(harness.controller.getState()).resolves.toMatchObject({ locked: false });
+  });
+
+  it('verweist bei einem unbrauchbaren Zielordner weiterhin auf Zielordner und Speicherplatz', async () => {
+    const harness = await createLockedProfileWithAttachment();
+    await unlock(harness.controller);
+    const notAFolder = path.join(harness.root, 'kein-ordner');
+    await writeFile(notAFolder, 'synthetisch');
+
+    startAutomaticBackups(harness.controller, notAFolder);
+
+    await vi.waitFor(() => {
+      expect(backgroundWarning).toHaveBeenCalled();
+    });
+    expect(backgroundWarning.mock.calls).toEqual([
+      ['Die automatische Sicherung ist fehlgeschlagen. Prüfe Zielordner und freien Speicherplatz.'],
+    ]);
   });
 
   it('lehnt ein Tresorpaket mit beschädigtem Anhang ab und hinterlässt keine Datei', async () => {
@@ -403,10 +440,24 @@ function createController(root: string): VaultaController {
     onStateChanged: vi.fn(),
     onLocked: vi.fn(),
     onClipboardCleared: vi.fn(),
-    onBackgroundWarning: vi.fn(),
+    onBackgroundWarning: backgroundWarning,
   });
   controllers.push(controller);
   return controller;
+}
+
+/**
+ * Turns automatic backups on in memory and starts the scheduler the way every unlock starts it.
+ * The settings API is not used: it accepts only a Windows path as backup folder.
+ */
+function startAutomaticBackups(controller: VaultaController, backupFolder: string): void {
+  const settings = Reflect.get(controller, 'settings') as {
+    automaticBackups: boolean;
+    backupFolder: string | null;
+  };
+  settings.automaticBackups = true;
+  settings.backupFolder = backupFolder;
+  (Reflect.get(controller, 'configureAutomaticBackups') as () => void).call(controller);
 }
 
 function unlock(controller: VaultaController, masterPassword = MASTER_PASSWORD) {

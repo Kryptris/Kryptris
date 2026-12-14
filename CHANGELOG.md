@@ -72,7 +72,9 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   dann, wenn sie geöffnet, exportiert oder geprüft werden (Vorschau, Export, Integritäts- und
   Datenqualitätsprüfung, vor jeder Sicherung); beim Entsperren wird nur noch ihr Header gelesen.
   Ein beschädigter Anhang verhindert das Entsperren dadurch nicht mehr, sondern wird an diesen
-  Stellen gemeldet.
+  Stellen gemeldet. Scheitert daran eine automatische Sicherung, nennt der Hinweis jetzt die
+  beschädigten Daten und verweist auf die Integritätsprüfung statt auf Zielordner und
+  Speicherplatz.
 - Ein Entsperren, das nichts ändert, schreibt `profile.json` nicht mehr neu; der Auditeintrag zum
   Entsperren wird weiterhin geschrieben. Das gilt auch für einen Sicherheitsschlüssel, der keinen
   neuen Signaturzähler meldet.

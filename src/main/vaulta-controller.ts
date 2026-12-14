@@ -5589,11 +5589,14 @@ export class VaultaController {
     }
   }
 
-  private reportAutomaticBackupFailure(): void {
+  private reportAutomaticBackupFailure(error: unknown): void {
     if (this.automaticBackupWarningSent) return;
     this.automaticBackupWarningSent = true;
+    // Damaged data no longer stops the unlock, so this may be the first place it is noticed.
     this.onBackgroundWarning(
-      'Die automatische Sicherung ist fehlgeschlagen. Prüfe Zielordner und freien Speicherplatz.',
+      error instanceof VaultaError && error.code === 'CORRUPT_DATA'
+        ? 'Die automatische Sicherung ist fehlgeschlagen, weil beschädigte Daten gefunden wurden. Starte die Integritätsprüfung in der Sicherheitszentrale.'
+        : 'Die automatische Sicherung ist fehlgeschlagen. Prüfe Zielordner und freien Speicherplatz.',
     );
   }
 
@@ -5608,7 +5611,7 @@ export class VaultaController {
         // generic, path-free warning below remains sufficient for the user.
       }
     }
-    this.reportAutomaticBackupFailure();
+    this.reportAutomaticBackupFailure(error);
   }
 
   private async rememberBackupFailure(error: unknown, epoch: number): Promise<void> {

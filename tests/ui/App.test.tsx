@@ -13,7 +13,9 @@ import {
   type EntrySummary,
   type ImportPreview,
   type SecurityCenterCardId,
+  type VaultChangeKind,
   type VaultEntry,
+  type VaultSummary,
 } from '../../src/shared/models';
 
 const SECURITY_CENTER_CARD_IDS: SecurityCenterCardId[] = [
@@ -95,8 +97,120 @@ const entryDetail: EntryDetail = {
   deletedAt: null,
 };
 
+type EventName = keyof VaultaApi['events'];
+type EventListener<Name extends EventName> = Parameters<VaultaApi['events'][Name]>[0];
+
+/** What a test can make the mocked main process do besides answering calls. */
+interface MainControl {
+  /** Hands an event to every listener that is subscribed to it, as webContents.send does. */
+  emit<Name extends EventName>(name: Name, ...payload: Parameters<EventListener<Name>>): void;
+  /** Announces a commit with the next revision, for example one no renderer call caused. */
+  vaultChanged(vaultId?: string, kind?: VaultChangeKind): void;
+  /**
+   * Where the event of a call listed in COMMITS arrives: before the reply of that call (default)
+   * or after it. Main guarantees neither order. After the reply means in a later task, so a test
+   * with faked timers has to run them.
+   */
+  announceAfterReply: boolean;
+}
+
+const mainControls = new WeakMap<VaultaApi, MainControl>();
+
+function main(api: VaultaApi): MainControl {
+  const control = mainControls.get(api);
+  if (!control) throw new Error('Diese API stammt nicht aus createApi.');
+  return control;
+}
+
+/** A bridge call that stays pending until the test settles it. */
+function deferred<Value>() {
+  let resolve!: (value: Value) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<Value>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, resolve, reject };
+}
+
+interface Commit {
+  kind: VaultChangeKind;
+  /** The vault that was written, where it is not `vaultId` of the input or the active vault. */
+  vault?: (input: never, result: never) => string;
+}
+
+const CONTENT: Commit = { kind: 'content' };
+const USAGE: Commit = { kind: 'usage' };
+const VIEWS: Commit = { kind: 'views' };
+
+// The calls whose write main announces with a vault-changed event, as its commit choke point and
+// the three saved-view writes do.
+const COMMITS: Record<string, Commit> = {
+  'vaults.create': { kind: 'content', vault: (_input, result: VaultSummary) => result.id },
+  'vaults.update': { kind: 'content', vault: (input: { id: string }) => input.id },
+  'vaults.createFolder': CONTENT,
+  'vaults.updateFolder': CONTENT,
+  'vaults.deleteFolder': CONTENT,
+  'entries.create': CONTENT,
+  'entries.update': CONTENT,
+  'entries.moveToTrash': CONTENT,
+  'entries.restore': CONTENT,
+  'entries.purge': CONTENT,
+  'entries.toggleFavorite': CONTENT,
+  'entries.reveal': USAGE,
+  'entries.copy': USAGE,
+  'entries.exportPrivateKey': USAGE,
+  'attachments.add': CONTENT,
+  'attachments.remove': CONTENT,
+  'totp.copy': USAGE,
+  'transfer.executeImport': CONTENT,
+  'transfer.importVaultPackage': {
+    kind: 'content',
+    vault: (_input, result: { vaultId: string }) => result.vaultId,
+  },
+  'productivity.batch': CONTENT,
+  'productivity.saveSavedView': VIEWS,
+  'productivity.reorderSavedViews': VIEWS,
+  'productivity.deleteSavedView': VIEWS,
+  'productivity.renameTag': CONTENT,
+  'productivity.mergeTags': CONTENT,
+  'productivity.deleteTag': CONTENT,
+  'quality.mergeDuplicates': CONTENT,
+  'quality.applyDataQualityFix': CONTENT,
+};
+
+/** Main writes nothing, and announces nothing, when a call changed no entry. */
+function changedNothing(result: unknown): boolean {
+  // A cancelled file dialog, or a tag no entry carries.
+  if (result === null || result === 0) return true;
+  if (typeof result !== 'object') return false;
+  const counts = result as { affected?: number; imported?: number };
+  return counts.affected === 0 || counts.imported === 0;
+}
+
 function createApi(state: AppState): VaultaApi {
-  return {
+  const listeners = new Map<EventName, Set<(...payload: never[]) => void>>();
+  const subscribe = <Name extends EventName>(name: Name) =>
+    vi.fn((listener: EventListener<Name>) => {
+      const subscribed = listeners.get(name) ?? new Set();
+      listeners.set(name, subscribed);
+      subscribed.add(listener);
+      return () => {
+        subscribed.delete(listener);
+      };
+    }) as VaultaApi['events'][Name];
+  let revision = 0;
+  const control: MainControl = {
+    emit: (name, ...payload) => {
+      for (const listener of [...(listeners.get(name) ?? [])]) listener(...(payload as never[]));
+    },
+    vaultChanged: (vaultId = state.activeVaultId ?? 'vault-1', kind = 'content') => {
+      revision += 1;
+      control.emit('onVaultChanged', { vaultId, revision, kind });
+    },
+    announceAfterReply: false,
+  };
+  const api: VaultaApi = {
     system: {
       getState: vi.fn(async () => state),
       lock: vi.fn(async () => undefined),
@@ -428,26 +542,38 @@ function createApi(state: AppState): VaultaApi {
       close: vi.fn(async () => undefined),
     },
     events: {
-      onLocked: vi.fn(() => vi.fn()),
-      onStateChanged: vi.fn(() => vi.fn()),
-      onVaultChanged: vi.fn(() => vi.fn()),
-      onAutoLockDeadlineChanged: vi.fn(() => vi.fn()),
-      onClipboardCleared: vi.fn(() => vi.fn()),
-      onBackgroundWarning: vi.fn(() => vi.fn()),
-      onLocalJobProgress: vi.fn(() => vi.fn()),
+      onLocked: subscribe('onLocked'),
+      onStateChanged: subscribe('onStateChanged'),
+      onVaultChanged: subscribe('onVaultChanged'),
+      onAutoLockDeadlineChanged: subscribe('onAutoLockDeadlineChanged'),
+      onClipboardCleared: subscribe('onClipboardCleared'),
+      onBackgroundWarning: subscribe('onBackgroundWarning'),
+      onLocalJobProgress: subscribe('onLocalJobProgress'),
     },
   };
-}
-
-/** Hands a main event to every listener the renderer registered for it. */
-function emitMainEvent<Name extends keyof VaultaApi['events']>(
-  api: VaultaApi,
-  name: Name,
-  ...payload: Parameters<Parameters<VaultaApi['events'][Name]>[0]>
-): void {
-  for (const [listener] of vi.mocked(api.events[name]).mock.calls) {
-    (listener as (...args: unknown[]) => void)(...payload);
+  // The mocks stay plain vi.fn, so a test can replace their implementation. The announcement is
+  // put around them: after the call succeeded and, unless the test asks otherwise, before its
+  // result reaches the renderer.
+  for (const [path, commit] of Object.entries(COMMITS)) {
+    const [namespace, method] = path.split('.') as [keyof VaultaApi, string];
+    const group = api[namespace] as unknown as Record<string, (...args: unknown[]) => unknown>;
+    const mock = group[method];
+    if (!mock) throw new Error(`COMMITS nennt einen unbekannten Aufruf: ${path}`);
+    group[method] = new Proxy(mock, {
+      apply: (target, thisArg, args: unknown[]) =>
+        Promise.resolve(Reflect.apply(target, thisArg, args)).then((result) => {
+          if (changedNothing(result)) return result;
+          const input = args[0] as { vaultId?: string } | undefined;
+          const vaultId = commit.vault?.(input as never, result as never) ?? input?.vaultId;
+          const announce = () => control.vaultChanged(vaultId, commit.kind);
+          if (control.announceAfterReply) setTimeout(announce, 0);
+          else announce();
+          return result;
+        }),
+    });
   }
+  mainControls.set(api, control);
+  return api;
 }
 
 /** How often the renderer has called main, over all request channels. */
@@ -506,11 +632,6 @@ describe('Vaulta Renderer', () => {
       settings: null,
     };
     const api = createApi(state);
-    const lockedListeners: Array<() => void> = [];
-    vi.mocked(api.events.onLocked).mockImplementation((listener) => {
-      lockedListeners.push(listener);
-      return vi.fn();
-    });
     vi.mocked(api.setup.begin).mockResolvedValue({
       pendingId: 'pending-recovery',
       recovery: {
@@ -536,7 +657,7 @@ describe('Vaulta Renderer', () => {
     expect(screen.getByText('AAAA')).toBeInTheDocument();
 
     act(() => {
-      for (const listener of lockedListeners) listener();
+      main(api).emit('onLocked');
     });
 
     expect(
@@ -599,11 +720,6 @@ describe('Vaulta Renderer', () => {
     const rejection = () => new Error('Vaulta wurde während des Vorgangs gesperrt.');
     const pendingApi = (lockBeforeRejection: boolean) => {
       const api = createApi(unlockedState);
-      const lockListeners: Array<() => void> = [];
-      vi.mocked(api.events.onLocked).mockImplementation((listener) => {
-        lockListeners.push(listener);
-        return vi.fn();
-      });
       const rejections: Array<(error: Error) => void> = [];
       const pending = () =>
         new Promise<never>((_resolve, reject) => {
@@ -615,7 +731,7 @@ describe('Vaulta Renderer', () => {
         api,
         // The main process sends the lock event first and then rejects what the lock interrupted.
         settle: () => {
-          if (lockBeforeRejection) for (const listener of lockListeners) listener();
+          if (lockBeforeRejection) main(api).emit('onLocked');
           for (const reject of rejections) reject(rejection());
         },
       };
@@ -1580,17 +1696,11 @@ describe('Vaulta Renderer', () => {
       title: secondSummary.title,
       favorite: false,
     };
-    let resolveFirstDetail: (detail: EntryDetail) => void = () => undefined;
-    let resolveSecondDetail: (detail: EntryDetail) => void = () => undefined;
-    const firstDetail = new Promise<EntryDetail>((resolve) => {
-      resolveFirstDetail = resolve;
-    });
-    const secondDetailRequest = new Promise<EntryDetail>((resolve) => {
-      resolveSecondDetail = resolve;
-    });
+    const firstDetail = deferred<EntryDetail>();
+    const secondDetailRequest = deferred<EntryDetail>();
     vi.mocked(api.entries.list).mockResolvedValue([entrySummary, secondSummary]);
     vi.mocked(api.entries.getDetail).mockImplementation(({ entryId }) =>
-      entryId === entrySummary.id ? firstDetail : secondDetailRequest,
+      entryId === entrySummary.id ? firstDetail.promise : secondDetailRequest.promise,
     );
     window.vaulta = api;
 
@@ -1613,13 +1723,13 @@ describe('Vaulta Renderer', () => {
     );
 
     await act(async () => {
-      resolveFirstDetail(entryDetail);
+      firstDetail.resolve(entryDetail);
       await Promise.resolve();
     });
     expect(screen.queryByRole('heading', { name: entryDetail.title })).not.toBeInTheDocument();
 
     await act(async () => {
-      resolveSecondDetail(secondDetail);
+      secondDetailRequest.resolve(secondDetail);
       await Promise.resolve();
     });
     const secondPanel = await screen.findByLabelText(`Details für ${secondDetail.title}`);
@@ -1720,17 +1830,11 @@ describe('Vaulta Renderer', () => {
 
   it('entprellt die Suche und verwirft eine verspÃ¤tete Antwort der vorherigen Abfrage', async () => {
     const api = createApi(unlockedState);
-    let resolveOlderSearch: (entries: EntrySummary[]) => void = () => undefined;
-    let resolveCurrentSearch: (entries: EntrySummary[]) => void = () => undefined;
-    const olderSearch = new Promise<EntrySummary[]>((resolve) => {
-      resolveOlderSearch = resolve;
-    });
-    const currentSearch = new Promise<EntrySummary[]>((resolve) => {
-      resolveCurrentSearch = resolve;
-    });
+    const olderSearch = deferred<EntrySummary[]>();
+    const currentSearch = deferred<EntrySummary[]>();
     vi.mocked(api.entries.list).mockImplementation((query) => {
-      if (query.search === 'alt') return olderSearch;
-      if (query.search === 'neu') return currentSearch;
+      if (query.search === 'alt') return olderSearch.promise;
+      if (query.search === 'neu') return currentSearch.promise;
       return Promise.resolve([entrySummary]);
     });
     window.vaulta = api;
@@ -1755,7 +1859,7 @@ describe('Vaulta Renderer', () => {
 
       fireEvent.change(search, { target: { value: 'neu' } });
       await act(async () => {
-        resolveOlderSearch([{ ...entrySummary, title: 'Veraltetes Ergebnis' }]);
+        olderSearch.resolve([{ ...entrySummary, title: 'Veraltetes Ergebnis' }]);
         await Promise.resolve();
       });
       expect(screen.queryByText('Veraltetes Ergebnis')).not.toBeInTheDocument();
@@ -1766,7 +1870,7 @@ describe('Vaulta Renderer', () => {
       expect(api.entries.list).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'neu' }));
 
       await act(async () => {
-        resolveCurrentSearch([{ ...entrySummary, title: 'Aktuelles Ergebnis' }]);
+        currentSearch.resolve([{ ...entrySummary, title: 'Aktuelles Ergebnis' }]);
         await Promise.resolve();
       });
       expect(screen.getByText('Aktuelles Ergebnis')).toBeInTheDocument();
@@ -1798,7 +1902,7 @@ describe('Vaulta Renderer', () => {
       // The user is active: main reports the moved deadline, the application state stays as it is.
       const callsBefore = countBridgeCalls(api);
       act(() => {
-        emitMainEvent(api, 'onAutoLockDeadlineChanged', { autoLockAt: '2026-07-14T10:08:00.400Z' });
+        main(api).emit('onAutoLockDeadlineChanged', { autoLockAt: '2026-07-14T10:08:00.400Z' });
       });
       expect(lock).toHaveAccessibleName(label('04:00'));
       expect(countBridgeCalls(api)).toBe(callsBefore);
@@ -1809,26 +1913,26 @@ describe('Vaulta Renderer', () => {
 
       // Anything but a date or null is not a deadline.
       act(() => {
-        emitMainEvent(api, 'onAutoLockDeadlineChanged', { autoLockAt: 'kein Datum' });
-        emitMainEvent(api, 'onAutoLockDeadlineChanged', { autoLockAt: 42 } as never);
-        emitMainEvent(api, 'onAutoLockDeadlineChanged', undefined as never);
+        main(api).emit('onAutoLockDeadlineChanged', { autoLockAt: 'kein Datum' });
+        main(api).emit('onAutoLockDeadlineChanged', { autoLockAt: 42 } as never);
+        main(api).emit('onAutoLockDeadlineChanged', undefined as never);
       });
       expect(lock).toHaveAccessibleName(label('03:31'));
 
       // A later application state with another deadline wins, also between two ticks.
       act(() => {
         vi.advanceTimersByTime(400);
-        emitMainEvent(api, 'onStateChanged', { ...state, autoLockAt: '2026-07-14T10:09:30.400Z' });
+        main(api).emit('onStateChanged', { ...state, autoLockAt: '2026-07-14T10:09:30.400Z' });
       });
       expect(lock).toHaveAccessibleName(label('05:00'));
       act(() => {
-        emitMainEvent(api, 'onStateChanged', { ...state, autoLockAt: '2026-07-14T10:06:30.000Z' });
+        main(api).emit('onStateChanged', { ...state, autoLockAt: '2026-07-14T10:06:30.000Z' });
       });
       expect(lock).toHaveAccessibleName(label('02:00'));
 
       // No timer runs: nothing to count down.
       act(() => {
-        emitMainEvent(api, 'onAutoLockDeadlineChanged', { autoLockAt: null });
+        main(api).emit('onAutoLockDeadlineChanged', { autoLockAt: null });
       });
       expect(lock).toHaveAccessibleName(label('00:00'));
     } finally {

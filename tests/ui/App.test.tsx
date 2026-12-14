@@ -3709,8 +3709,14 @@ describe('Vaulta Renderer', () => {
     );
   };
   const editOpenEntry = async (change: (editor: HTMLElement) => void) => {
+    const title = screen
+      .getByLabelText(/^Details für /u)
+      .getAttribute('aria-label')!
+      .replace('Details für ', '');
     fireEvent.click(screen.getByTestId('edit-entry-button'));
     const editor = await screen.findByRole('dialog', { name: 'Eintrag bearbeiten' });
+    // The form takes the edit model over in an effect; a change made before that is overwritten.
+    await waitFor(() => expect(within(editor).getByLabelText('Titel')).toHaveValue(title));
     change(editor);
     fireEvent.click(within(editor).getByRole('button', { name: 'Änderungen speichern' }));
   };

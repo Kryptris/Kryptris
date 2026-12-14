@@ -9,7 +9,8 @@ Windows-11-Benutzerprofilen wiederholt.
 | Bereich        | Fall                                                   | Erwartung                                                        | Nachweis                                 |
 | -------------- | ------------------------------------------------------ | ---------------------------------------------------------------- | ---------------------------------------- |
 | KDF            | Argon2id-Vektor und Parametergrenzen                   | identisches Ergebnis; Produktprofil nie unter 256 MiB            | Unit-Test `key-derivation`               |
-| KDF            | Ableitung im Worker-Thread, Worker-Ausfall             | bytegleich; Main-Thread reagiert; Ausfall ist kein Fehlversuch   | Unit `key-derivation-worker`             |
+| KDF            | Ableitung im Worker-Thread, Worker-Ausfall             | bytegleich; Main-Thread reagiert; Ausfall als interner Fehler    | Unit `key-derivation-worker`             |
+| KDF            | Worker-Ausfall beim Entsperren                         | kein Fehlversuch, keine Sperrfrist, nichts geschrieben           | Integration `unlock-derivation-count`    |
 | Umschlag       | falsches Master-Passwort                               | kein Profil-Key; generischer Fehler; Rate-Limit                  | Integration `profile-service`            |
 | Recovery       | korrekter/falscher Key, Prüfsumme                      | nur korrekter Key öffnet; neues Master erforderlich              | Integration `profile-recovery`           |
 | Recovery       | Nutzung bei aktivem TOTP/FIDO                          | Faktoren und Public-Daten entfernt; kein stilles Beibehalten     | Integration `factor-loss`                |

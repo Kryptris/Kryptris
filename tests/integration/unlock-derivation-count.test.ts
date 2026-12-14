@@ -368,7 +368,7 @@ describe('Entsperren: Anzahl der Argon2id-Ableitungen', () => {
     controller.dispose();
   });
 
-  it('gibt den gehaltenen Schlüssel bei Abbruch, Sperre und neuem Versuch frei', async () => {
+  it('gibt den gehaltenen Schlüssel bei Abbruch und Sperre frei', async () => {
     const { controller } = await createLockedProfile({ securityKey: 'presence' });
 
     const cancelled = await controller.unlock({ masterPassword: MASTER_PASSWORD });

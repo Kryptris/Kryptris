@@ -404,10 +404,12 @@ fälligen Timers im Main-Thread; die Sonde meldet Verspätungen erst ab 20 ms. F
 
 Vorher stand der Main-Thread je Ableitung einmal für deren ganze Dauer, beim Entsperren mit
 Master-Passwort also zweimal hintereinander; bei der Wiederherstellung liefen Kalibrierung und
-Ableitung als eine einzige Blockade durch. Nachher blieb jede gemessene Verspätung unter 50 ms. Die
-Verspätung bei 1.000 Einträgen fällt nicht in die Ableitung: In drei eigens dafür aufgezeichneten
-Läufen lagen alle Verspätungen (21 bis 27 ms) vollständig nach der Rückkehr der Ableitung und
-endeten 44 bis 75 ms danach, also während der Tresor geladen wird.
+Ableitung als eine einzige Blockade durch. Nachher blieb jede gemessene Verspätung unter 50 ms. Das
+„–“ der Zeile „Master-Passwort“ gilt nur für deren drei Läufe: In den Läufen des nächsten Abschnitts
+meldete die Sonde für dasselbe Profil ohne Anhänge einmal 35 ms (im zweiten Durchgang einmal 20 ms)
+und mit Anhängen zweimal 21 ms. Die Verspätung bei 1.000 Einträgen fällt nicht in die Ableitung: In
+drei eigens dafür aufgezeichneten Läufen lagen alle Verspätungen (21 bis 27 ms) vollständig nach der
+Rückkehr der Ableitung und endeten 44 bis 75 ms danach, also während der Tresor geladen wird.
 
 Die einzelne Ableitung ist nicht schneller geworden: Der Argon2id-Aufruf dauerte im Worker im Median
 735 ms, vorher im Main-Thread 732 ms. Start und Ende des Threads, das Laden von `hash-wasm` und der

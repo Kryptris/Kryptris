@@ -3296,11 +3296,13 @@ describe('Vaulta Renderer', () => {
     await renderSettledWorkspace(api);
     vi.mocked(api.entries.list).mockClear();
     vi.mocked(api.entries.getDetail).mockClear();
+    vi.mocked(api.security.scan).mockClear();
 
     fireEvent.click(screen.getByRole('button', { name: 'Einstellungen öffnen' }));
     await screen.findByRole('heading', { name: 'Einstellungen' });
     await settle();
     expect(api.entries.list).not.toHaveBeenCalled();
+    expect(api.entries.getDetail).not.toHaveBeenCalled();
 
     // Nothing changed meanwhile: the rows are still the current ones. The open entry was not
     // kept decrypted while no entry was on screen, so it is asked for again.
@@ -3314,11 +3316,15 @@ describe('Vaulta Renderer', () => {
     // A change that main announced while the list was not on screen is fetched on return.
     fireEvent.click(screen.getByRole('button', { name: 'Einstellungen öffnen' }));
     await screen.findByRole('heading', { name: 'Einstellungen' });
+    vi.mocked(api.entries.getDetail).mockClear();
     act(() => {
       main(api).vaultChanged();
     });
     await settle();
+    // Neither the list, the open entry nor the lifecycle overview is on screen.
     expect(api.entries.list).not.toHaveBeenCalled();
+    expect(api.entries.getDetail).not.toHaveBeenCalled();
+    expect(api.security.scan).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Alle Einträge' }));
     await waitFor(() => expect(api.entries.list).toHaveBeenCalledTimes(1));
   });

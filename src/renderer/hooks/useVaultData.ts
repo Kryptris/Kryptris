@@ -1,7 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 
 import type {
+  EntryDetail,
+  EntryListQuery,
+  EntrySummary,
   Folder,
   SavedView,
   SecurityReport,
@@ -16,28 +19,59 @@ import {
 } from '../data/latest-resource';
 import type { Notify } from '../types';
 import { getErrorMessage } from '../utils';
+import { entryQueryKey } from '../view-policy';
 
 /** What is on screen right now. Derived from view state during render, never stored twice. */
 export interface VaultDataInput {
   vaultId: string | null;
+  /** null while no entry list is on screen (tool views): no list is requested then. */
+  query: EntryListQuery | null;
+  /**
+   * The search box differs from `query.search` (the debounce is running). Nothing is requested,
+   * and an answer that arrives now is for a search the user has already left.
+   */
+  searchPending: boolean;
+  /** The open entry; null outside the entry sections and while nothing is selected. */
+  detailEntryId: string | null;
   /** The lifecycle overview is on screen. */
   overviewVisible: boolean;
   notify: Notify;
 }
 
 export interface VaultData {
+  /** The rows that answer the current query, however fresh; none for another query. */
+  entries: EntrySummary[];
+  /** No rows for the current query yet. A refresh of the same query is NOT loading. */
+  entriesLoading: boolean;
+  /** The last answer for the list is for the current query at the current revision. */
+  entriesFresh: boolean;
+  /** Set while that current answer is a failure. */
+  entriesError: string | null;
+  /** Identity of the last accepted answer for the list. */
+  entriesVersion: object | null;
+  detail: EntryDetail | null;
+  /** No detail for the open entry yet. A refresh of the same entry is NOT loading. */
+  detailLoading: boolean;
   folders: Folder[];
   tags: TagSummary[];
   savedViews: SavedView[];
   overview: SecurityReport | null;
   /** No report for the current vault yet. A refresh of the same vault is NOT loading. */
   overviewLoading: boolean;
+  /** Asks again for the list and the open entry (the user's own "Aktualisieren"). */
+  refresh: () => void;
+  /** The view as of the last commit, for a handler that continues after an await. */
+  current: () => { vaultId: string | null; detailEntryId: string | null; queryKey: string | null };
 }
 
 /** The revision of the last event of each kind main announced for one vault. */
 type Revisions = Record<VaultChangeKind, number>;
 
 interface Targets {
+  vaultId: string | null;
+  detailEntryId: string | null;
+  list: ResourceTarget<EntryListQuery> | null;
+  detail: ResourceTarget<{ vaultId: string; entryId: string }> | null;
   folders: ResourceTarget<string> | null;
   tags: ResourceTarget<string> | null;
   savedViews: ResourceTarget<string> | null;
@@ -47,6 +81,7 @@ interface Targets {
 type Slot<Value> = SettledResource<Value> | null;
 
 const NO_REVISIONS: Revisions = { content: 0, usage: 0, views: 0 };
+const EMPTY_ENTRIES: EntrySummary[] = [];
 const EMPTY_FOLDERS: Folder[] = [];
 const EMPTY_TAGS: TagSummary[] = [];
 const EMPTY_VIEWS: SavedView[] = [];
@@ -66,10 +101,13 @@ function valueFor<Value>(
  * answer is used only if it still fits the target read at the moment it arrives.
  */
 export function useVaultData(input: VaultDataInput): VaultData {
-  const { vaultId, overviewVisible, notify } = input;
+  const { vaultId, query, searchPending, detailEntryId, overviewVisible, notify } = input;
   // Every event is recorded, for every vault: without the one for a vault that is not on screen,
   // an answer requested before that change would pass as current after switching back to it.
   const [revisions, setRevisions] = useState<ReadonlyMap<string, Revisions>>(() => new Map());
+  const [manual, setManual] = useState(0);
+  const [list, setList] = useState<Slot<EntrySummary[]>>(null);
+  const [detail, setDetail] = useState<Slot<EntryDetail>>(null);
   const [folders, setFolders] = useState<Slot<Folder[]>>(null);
   const [tags, setTags] = useState<Slot<TagSummary[]>>(null);
   const [savedViews, setSavedViews] = useState<Slot<SavedView[]>>(null);
@@ -78,7 +116,38 @@ export function useVaultData(input: VaultDataInput): VaultData {
   const revision = (vaultId === null ? undefined : revisions.get(vaultId)) ?? NO_REVISIONS;
   const vaultScoped = (token: string): ResourceTarget<string> | null =>
     vaultId === null ? null : { key: vaultId, token, args: vaultId };
+  const listTarget: ResourceTarget<EntryListQuery> | null =
+    query === null
+      ? null
+      : {
+          key: entryQueryKey(query),
+          // Only "Zuletzt verwendet" depends on when an entry was last used.
+          token: `${String(revision.content)}|${query.view === 'recent' ? String(revision.usage) : ''}|${String(manual)}${searchPending ? '|typing' : ''}`,
+          args: query,
+          deferred: searchPending,
+        };
+  const listSettled =
+    listTarget === null ||
+    (list !== null && list.key === listTarget.key && list.token === listTarget.token);
+  const detailKey =
+    vaultId === null || detailEntryId === null ? null : `${vaultId}\n${detailEntryId}`;
+  const detailTarget: Targets['detail'] =
+    vaultId === null || detailEntryId === null || detailKey === null
+      ? null
+      : {
+          key: detailKey,
+          token: `${String(revision.content)}|${String(manual)}`,
+          args: { vaultId, entryId: detailEntryId },
+          // A refresh of the open entry waits for the list of the same revision: the entry may
+          // have left the list, and then the selection moves on before anything is asked for
+          // it. An entry that is not shown yet is never held back.
+          deferred: !listSettled && detail?.key === detailKey,
+        };
   const targets: Targets = {
+    vaultId,
+    detailEntryId,
+    list: listTarget,
+    detail: detailTarget,
     folders: vaultScoped(String(revision.content)),
     tags: vaultScoped(String(revision.content)),
     // Saved views are profile data: their own writes are announced as `views`, and a content
@@ -114,6 +183,17 @@ export function useVaultData(input: VaultDataInput): VaultData {
         );
       };
     const resources: LatestResource[] = [
+      createLatestResource({
+        target: () => targetsRef.current.list,
+        fetch: (args: EntryListQuery) => window.vaulta.entries.list(args),
+        commit: settle(setList, 'Einträge konnten nicht geladen werden'),
+      }),
+      createLatestResource({
+        target: () => targetsRef.current.detail,
+        fetch: (args: { vaultId: string; entryId: string }) =>
+          window.vaulta.entries.getDetail(args),
+        commit: settle(setDetail, 'Eintrag konnte nicht geöffnet werden'),
+      }),
       createLatestResource({
         target: () => targetsRef.current.folders,
         fetch: (id: string) => window.vaulta.vaults.listFolders(id),
@@ -153,6 +233,8 @@ export function useVaultData(input: VaultDataInput): VaultData {
     // nothing is delivered, nothing is asked, and nothing of the ended session is kept (ADR-0004).
     const removeLocked = window.vaulta.events.onLocked(() => {
       stop();
+      setList(null);
+      setDetail(null);
       setFolders(null);
       setTags(null);
       setSavedViews(null);
@@ -165,12 +247,31 @@ export function useVaultData(input: VaultDataInput): VaultData {
     };
   }, []);
 
+  const refresh = useCallback(() => setManual((value) => value + 1), []);
+  const current = (): ReturnType<VaultData['current']> => ({
+    vaultId: targetsRef.current.vaultId,
+    detailEntryId: targetsRef.current.detailEntryId,
+    queryKey: targetsRef.current.list?.key ?? null,
+  });
+
   const overviewValue = valueFor(overview, targets.overview);
   return {
+    entries: valueFor(list, listTarget) ?? EMPTY_ENTRIES,
+    entriesLoading: listTarget !== null && list?.key !== listTarget.key,
+    entriesFresh: listTarget !== null && listSettled,
+    entriesError:
+      listTarget !== null && listSettled && list !== null && list.error !== null
+        ? getErrorMessage(list.error)
+        : null,
+    entriesVersion: list,
+    detail: valueFor(detail, detailTarget) ?? null,
+    detailLoading: detailTarget !== null && detail?.key !== detailTarget.key,
     folders: valueFor(folders, targets.folders) ?? EMPTY_FOLDERS,
     tags: valueFor(tags, targets.tags) ?? EMPTY_TAGS,
     savedViews: valueFor(savedViews, targets.savedViews) ?? EMPTY_VIEWS,
     overview: overviewValue ?? null,
     overviewLoading: targets.overview !== null && overview?.key !== targets.overview.key,
+    refresh,
+    current,
   };
 }

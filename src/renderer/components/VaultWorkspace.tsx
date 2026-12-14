@@ -14,7 +14,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type {
   AppState,
   BatchEntryAction,
-  EntryDetail,
   EntryInput,
   EntryListQuery,
   EntrySummary,
@@ -32,7 +31,7 @@ import type {
 import { useVaultData } from '../hooks/useVaultData';
 import type { EntryFilters, Notify, WorkspaceSection } from '../types';
 import { createEntryFromTemplate, getErrorMessage, toEntryInput } from '../utils';
-import { sortEntries, type SortMode } from '../view-policy';
+import { entryQueryKey, reconcileSelection, sortEntries, type SortMode } from '../view-policy';
 import { AuditView, BackupView } from './BackupAuditViews';
 import { DataQualityViews } from './DataQualityViews';
 import { EntryDetailPanel } from './EntryDetailPanel';
@@ -89,14 +88,15 @@ export function VaultWorkspace({
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filters, setFilters] = useState<EntryFilters>(EMPTY_FILTERS);
-  const [entries, setEntries] = useState<EntrySummary[]>([]);
   const [listSort, setListSort] = useState<SortMode>('updated');
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   const [selectedEntryIds, setSelectedEntryIds] = useState<string[]>([]);
-  const [detail, setDetail] = useState<EntryDetail | null>(null);
-  const [entriesLoading, setEntriesLoading] = useState(true);
-  const [detailLoading, setDetailLoading] = useState(false);
-  const [detailSelectionRevision, setDetailSelectionRevision] = useState(0);
+  // What the selection was last reconciled with: the accepted list answer, its query and rows.
+  const [reconciled, setReconciled] = useState<{
+    version: object | null;
+    queryKey: string | null;
+    rows: EntrySummary[];
+  }>({ version: null, queryKey: null, rows: [] });
   const [pendingImportedEntryIds, setPendingImportedEntryIds] = useState<string[] | null>(null);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [vaultManagerOpen, setVaultManagerOpen] = useState(false);
@@ -127,53 +127,23 @@ export function VaultWorkspace({
   const vaultOptionRefs = useRef(new Map<string, HTMLButtonElement>());
   const pendingVaultPickerFocusId = useRef<string | null>(null);
   const localReportRequest = useRef(false);
-  const entryListRequestGeneration = useRef(0);
-  // Set by the lock event itself. The main process sends it before it rejects the requests the
-  // lock interrupted, and React unmounts this workspace only after those rejections arrived.
-  // The error code cannot be used instead: custom error properties do not cross the context
-  // bridge.
-  const lockedRef = useRef(false);
-  const detailRequestGeneration = useRef(0);
-  const selectedEntryIdRef = useRef<string | null>(null);
-  const selectedEntryIdsRef = useRef<string[]>([]);
   const importedEntryIdsRef = useRef<string[]>([]);
-  const activeVaultIdRef = useRef<string | null>(null);
-  const isEntrySectionRef = useRef(false);
 
   const activeVault =
     state.vaults.find((vault) => vault.id === state.activeVaultId) ?? state.vaults[0] ?? null;
   const activeVaultId = activeVault?.id ?? null;
   const isEntrySection = ENTRY_SECTIONS.includes(section);
-  selectedEntryIdRef.current = selectedEntryId;
-  selectedEntryIdsRef.current = selectedEntryIds;
-  activeVaultIdRef.current = activeVaultId;
-  isEntrySectionRef.current = isEntrySection;
   const listView: EntryView = isEntrySection ? (section as EntryView) : 'all';
   const isOffCanvasSidebar = useOffCanvasSidebar();
   const focusMode = state.settings?.focusMode === true;
-  const { folders, tags, savedViews, overview, overviewLoading } = useVaultData({
-    vaultId: activeVaultId,
-    overviewVisible: section === 'all',
-    notify,
-  });
 
   const updateSearch = useCallback((value: string, immediate = false) => {
-    entryListRequestGeneration.current += 1;
     setSearch(value);
     if (immediate) setDebouncedSearch(value);
   }, []);
 
   const setEntrySelection = useCallback((entryIds: string[], primaryEntryId: string | null) => {
-    // Invalidate before scheduling React state so a resolved old request cannot install a
-    // detail during the selection transition.
-    const nextEntryIds = [...entryIds];
-    detailRequestGeneration.current += 1;
-    selectedEntryIdsRef.current = nextEntryIds;
-    selectedEntryIdRef.current = primaryEntryId;
-    setDetail(null);
-    setDetailLoading(primaryEntryId !== null && isEntrySectionRef.current);
-    setDetailSelectionRevision((revision) => revision + 1);
-    setSelectedEntryIds(nextEntryIds);
+    setSelectedEntryIds([...entryIds]);
     setSelectedEntryId(primaryEntryId);
   }, []);
 
@@ -182,22 +152,6 @@ export function VaultWorkspace({
     const timer = window.setTimeout(() => setDebouncedSearch(search), ENTRY_SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
   }, [debouncedSearch, search]);
-
-  useEffect(
-    () => () => {
-      entryListRequestGeneration.current += 1;
-      detailRequestGeneration.current += 1;
-    },
-    [],
-  );
-
-  useEffect(
-    () =>
-      window.vaulta.events.onLocked(() => {
-        lockedRef.current = true;
-      }),
-    [],
-  );
 
   useEffect(() => {
     if (section !== 'import') importedEntryIdsRef.current = [];
@@ -272,7 +226,8 @@ export function VaultWorkspace({
 
   const query = useMemo<EntryListQuery | null>(
     () =>
-      activeVaultId
+      // Outside the entry sections no list is on screen and none is asked for.
+      activeVaultId && isEntrySection
         ? {
             vaultId: activeVaultId,
             search: debouncedSearch,
@@ -284,12 +239,49 @@ export function VaultWorkspace({
             smartView,
           }
         : null,
-    [activeVaultId, debouncedSearch, filters, listView, smartView],
+    [activeVaultId, debouncedSearch, filters, isEntrySection, listView, smartView],
   );
 
-  useLayoutEffect(() => {
-    entryListRequestGeneration.current += 1;
-  }, [query]);
+  const data = useVaultData({
+    vaultId: activeVaultId,
+    query,
+    searchPending: search !== debouncedSearch,
+    detailEntryId: isEntrySection ? selectedEntryId : null,
+    overviewVisible: section === 'all',
+    notify,
+  });
+  const { entries, folders, tags, savedViews, overview, overviewLoading } = data;
+  const displayedEntries = useMemo(() => sortEntries(entries, listSort), [entries, listSort]);
+  // The rows on screen are being asked for again.
+  const listRefreshing =
+    query !== null && !data.entriesLoading && !data.entriesFresh && search === debouncedSearch;
+
+  // The selection follows the list here and nowhere else: once per accepted answer that is
+  // current and not a failure, in the render that first sees it, so that no commit shows the new
+  // rows with the old selection.
+  if (
+    query !== null &&
+    data.entriesFresh &&
+    data.entriesError === null &&
+    reconciled.version !== data.entriesVersion
+  ) {
+    const queryKey = entryQueryKey(query);
+    const { selection } = reconcileSelection({
+      previousOrder: sortEntries(reconciled.rows, listSort).map((entry) => entry.id),
+      nextOrder: displayedEntries.map((entry) => entry.id),
+      selection: { entryIds: selectedEntryIds, primaryEntryId: selectedEntryId },
+      reveal: null,
+      sameList: reconciled.queryKey === queryKey,
+    });
+    setReconciled({ version: data.entriesVersion, queryKey, rows: entries });
+    if (
+      selection.primaryEntryId !== selectedEntryId ||
+      !sameEntryIds(selection.entryIds, selectedEntryIds)
+    ) {
+      setSelectedEntryIds(selection.entryIds);
+      setSelectedEntryId(selection.primaryEntryId);
+    }
+  }
 
   useEffect(
     () =>
@@ -318,101 +310,12 @@ export function VaultWorkspace({
     [],
   );
 
-  const loadEntries = useCallback(async () => {
-    const requestGeneration = ++entryListRequestGeneration.current;
-    const isCurrentRequest = () => requestGeneration === entryListRequestGeneration.current;
-    if (!query) {
-      if (!isCurrentRequest()) return;
-      setEntries([]);
-      if (selectedEntryIdRef.current !== null || selectedEntryIdsRef.current.length > 0) {
-        setEntrySelection([], null);
-      }
-      setEntriesLoading(false);
-      return;
-    }
-    if (search !== debouncedSearch) return;
-    setEntriesLoading(true);
-    try {
-      const values = await window.vaulta.entries.list(query);
-      if (!isCurrentRequest()) return;
-      setEntries(values);
-      const nextSelectedEntryIds = selectedEntryIdsRef.current.filter((entryId) =>
-        values.some((entry) => entry.id === entryId),
-      );
-      const nextSelectedEntryId =
-        selectedEntryIdRef.current !== null &&
-        values.some((entry) => entry.id === selectedEntryIdRef.current)
-          ? selectedEntryIdRef.current
-          : (values[0]?.id ?? null);
-      if (
-        !sameEntryIds(nextSelectedEntryIds, selectedEntryIdsRef.current) ||
-        nextSelectedEntryId !== selectedEntryIdRef.current
-      ) {
-        setEntrySelection(nextSelectedEntryIds, nextSelectedEntryId);
-      }
-    } catch (error: unknown) {
-      // The rejection of a lock arrives before this workspace unmounts; it is not a failure.
-      if (!isCurrentRequest() || lockedRef.current) return;
-      notify('error', 'Einträge konnten nicht geladen werden', getErrorMessage(error));
-      setEntries([]);
-      setEntrySelection([], null);
-    } finally {
-      if (isCurrentRequest()) setEntriesLoading(false);
-    }
-  }, [debouncedSearch, notify, query, search, setEntrySelection]);
-
-  useEffect(() => {
-    void loadEntries();
-  }, [loadEntries]);
-
-  const loadDetail = useCallback(async () => {
-    const requestGeneration = ++detailRequestGeneration.current;
-    const requestedVaultId = activeVaultId;
-    const requestedEntryId = selectedEntryId;
-    const isCurrentRequest = () =>
-      requestGeneration === detailRequestGeneration.current &&
-      activeVaultIdRef.current === requestedVaultId &&
-      selectedEntryIdRef.current === requestedEntryId &&
-      isEntrySectionRef.current;
-    if (!requestedVaultId || !requestedEntryId || !isEntrySection) {
-      setDetail(null);
-      setDetailLoading(false);
-      return;
-    }
-    setDetailLoading(true);
-    try {
-      const loaded = await window.vaulta.entries.getDetail({
-        vaultId: requestedVaultId,
-        entryId: requestedEntryId,
-      });
-      if (
-        !isCurrentRequest() ||
-        loaded.id !== requestedEntryId ||
-        loaded.vaultId !== requestedVaultId
-      ) {
-        return;
-      }
-      setDetail(loaded);
-    } catch (error: unknown) {
-      if (!isCurrentRequest()) return;
-      setDetail(null);
-      notify('error', 'Eintrag konnte nicht geöffnet werden', getErrorMessage(error));
-    } finally {
-      if (isCurrentRequest()) setDetailLoading(false);
-    }
-  }, [activeVaultId, isEntrySection, notify, selectedEntryId]);
-
-  useEffect(() => {
-    if (isEntrySection) void loadDetail();
-  }, [detailSelectionRevision, isEntrySection, loadDetail]);
-
   useEffect(() => {
     if (section !== 'all' || pendingImportedEntryIds === null) return;
     const entryIds = pendingImportedEntryIds;
     setPendingImportedEntryIds(null);
     setEntrySelection(entryIds, entryIds[0] ?? null);
-    void loadEntries();
-  }, [loadEntries, pendingImportedEntryIds, section, setEntrySelection]);
+  }, [pendingImportedEntryIds, section, setEntrySelection]);
 
   // Global shortcuts must be active with the visible workspace.
   // useEffect leaves a short post-render interval without a listener.
@@ -478,7 +381,7 @@ export function VaultWorkspace({
           closeVaultPicker(true);
         } else if (isOffCanvasSidebar && sidebarOpen) {
           closeSidebar(true);
-        } else if (selectedEntryId !== null) {
+        } else if (isEntrySection && selectedEntryId !== null) {
           setEntrySelection([], null);
         }
       }
@@ -493,6 +396,7 @@ export function VaultWorkspace({
     editor,
     filters.types,
     folderManagerOpen,
+    isEntrySection,
     isOffCanvasSidebar,
     saveViewOpen,
     savedViewManagerOpen,
@@ -567,7 +471,6 @@ export function VaultWorkspace({
     if (next === 'settings') setSettingsInitialTab('security');
     setActiveSavedViewId(null);
     setSmartView(null);
-    setEntrySelection([], null);
     setSidebarOpen(false);
     if (next === 'all') {
       setFilters(EMPTY_FILTERS);
@@ -581,27 +484,24 @@ export function VaultWorkspace({
     setFilters({ ...EMPTY_FILTERS, types: [type] });
     setActiveSavedViewId(null);
     setSmartView(null);
-    setEntrySelection([], null);
     setSidebarOpen(false);
   };
 
-  const displayedEntries = useMemo(() => sortEntries(entries, listSort), [entries, listSort]);
-  const selectedSummary = entries.find((entry) => entry.id === selectedEntryId) ?? null;
-  // A detail request may finish after the user has already selected another entry or
-  // switched vaults. Never render actions from that stale response: destructive
-  // operations must only be available for the currently selected entry.
+  // While another list is loading, the open entry keeps the summary of the list it was picked
+  // from.
+  const selectedSummary =
+    (data.entriesLoading ? reconciled.rows : entries).find(
+      (entry) => entry.id === selectedEntryId,
+    ) ?? null;
+  // Never render actions for anything but the currently selected entry of the active vault:
+  // destructive operations must only be available for it.
   const currentDetail =
-    detail !== null && detail.id === selectedEntryId && detail.vaultId === activeVaultId
-      ? detail
+    data.detail !== null &&
+    data.detail.id === selectedEntryId &&
+    data.detail.vaultId === activeVaultId
+      ? data.detail
       : null;
-  const currentDetailLoading = detailLoading;
 
-  const isCurrentDetail = (entryId: string): boolean =>
-    activeVaultId !== null &&
-    activeVaultIdRef.current === activeVaultId &&
-    selectedEntryIdRef.current === entryId &&
-    detail?.id === entryId &&
-    detail.vaultId === activeVaultId;
   const toggleFavorite = async (entry: Pick<EntrySummary, 'id'> | null = selectedSummary) => {
     if (!entry || !activeVaultId) return;
     try {
@@ -609,10 +509,6 @@ export function VaultWorkspace({
         vaultId: activeVaultId,
         entryId: entry.id,
       });
-      setEntries((current) =>
-        current.map((item) => (item.id === entry.id ? { ...item, favorite } : item)),
-      );
-      setDetail((current) => (current?.id === entry.id ? { ...current, favorite } : current));
       notify('success', favorite ? 'Zu Favoriten hinzugefügt' : 'Aus Favoriten entfernt');
     } catch (error: unknown) {
       notify('error', 'Favorit konnte nicht geändert werden', getErrorMessage(error));
@@ -620,14 +516,15 @@ export function VaultWorkspace({
   };
 
   const editSelected = async (entryId: string) => {
-    if (!isCurrentDetail(entryId) || activeVaultId === null) return;
+    if (activeVaultId === null) return;
     const vaultId = activeVaultId;
     try {
       const model = await window.vaulta.entries.getEditModel({
         vaultId,
         entryId,
       });
-      if (!isCurrentDetail(entryId)) return;
+      const now = data.current();
+      if (now.vaultId !== vaultId || now.detailEntryId !== entryId) return;
       setEditor({ entryId, input: toEntryInput(model), type: model.data.type });
     } catch (error: unknown) {
       notify('error', 'Bearbeitungsansicht konnte nicht geöffnet werden', getErrorMessage(error));
@@ -635,48 +532,33 @@ export function VaultWorkspace({
   };
 
   const moveToTrash = async (entryId: string) => {
-    if (!isCurrentDetail(entryId) || activeVaultId === null) return;
-    const vaultId = activeVaultId;
+    if (activeVaultId === null) return;
     try {
-      await window.vaulta.entries.moveToTrash({ vaultId, entryId });
+      await window.vaulta.entries.moveToTrash({ vaultId: activeVaultId, entryId });
       notify('success', 'Eintrag in den Papierkorb verschoben');
-      if (activeVaultIdRef.current === vaultId && selectedEntryIdRef.current === entryId) {
-        setEntrySelection([], null);
-        await loadEntries();
-      }
     } catch (error: unknown) {
       notify('error', 'Eintrag konnte nicht gelöscht werden', getErrorMessage(error));
     }
   };
 
   const restore = async (entryId: string) => {
-    if (!isCurrentDetail(entryId) || activeVaultId === null) return;
-    const vaultId = activeVaultId;
+    if (activeVaultId === null) return;
     try {
-      await window.vaulta.entries.restore({ vaultId, entryId });
+      await window.vaulta.entries.restore({ vaultId: activeVaultId, entryId });
       notify('success', 'Eintrag wiederhergestellt');
-      if (activeVaultIdRef.current === vaultId && selectedEntryIdRef.current === entryId) {
-        setEntrySelection([], null);
-        await loadEntries();
-      }
     } catch (error: unknown) {
       notify('error', 'Wiederherstellung fehlgeschlagen', getErrorMessage(error));
     }
   };
 
   const purge = async (entryId: string, password: string) => {
-    if (!isCurrentDetail(entryId) || activeVaultId === null) return;
-    const vaultId = activeVaultId;
+    if (activeVaultId === null) return;
     await window.vaulta.entries.purge({
-      vaultId,
+      vaultId: activeVaultId,
       entryId,
       masterPassword: password,
     });
     notify('success', 'Eintrag endgültig gelöscht');
-    if (activeVaultIdRef.current === vaultId && selectedEntryIdRef.current === entryId) {
-      setEntrySelection([], null);
-      await loadEntries();
-    }
   };
 
   const openEntry = (entryId: string) => {
@@ -724,8 +606,6 @@ export function VaultWorkspace({
         'success',
         `${String(result.affected)} ${result.affected === 1 ? 'Eintrag' : 'Einträge'} aktualisiert`,
       );
-      setEntrySelection([], null);
-      await loadEntries();
       return true;
     } catch (error: unknown) {
       notify('error', 'Batch-Aktion fehlgeschlagen', getErrorMessage(error));
@@ -781,7 +661,6 @@ export function VaultWorkspace({
     });
     setSmartView(view.filters.smartView);
     setActiveSavedViewId(view.id);
-    setEntrySelection([], null);
     setSidebarOpen(false);
     if (view.invalidReferences.folder || view.invalidReferences.tags.length > 0) {
       notify(
@@ -798,7 +677,6 @@ export function VaultWorkspace({
     setFilters(EMPTY_FILTERS);
     setSmartView(view);
     setActiveSavedViewId(null);
-    setEntrySelection([], null);
     setSidebarOpen(false);
   };
 
@@ -843,7 +721,6 @@ export function VaultWorkspace({
         tag: tag.name,
         name,
       });
-      await Promise.all([loadEntries(), loadDetail()]);
       notify('success', `${String(affected)} Einträge aktualisiert`);
     } catch (error: unknown) {
       notify('error', 'Tag konnte nicht umbenannt werden', getErrorMessage(error));
@@ -858,7 +735,6 @@ export function VaultWorkspace({
         sourceTags: [source.name],
         targetName: target.name,
       });
-      await Promise.all([loadEntries(), loadDetail()]);
       notify('success', `${String(affected)} Einträge aktualisiert`);
     } catch (error: unknown) {
       notify('error', 'Tags konnten nicht zusammengeführt werden', getErrorMessage(error));
@@ -872,7 +748,6 @@ export function VaultWorkspace({
         vaultId: activeVaultId,
         tag: tag.name,
       });
-      await Promise.all([loadEntries(), loadDetail()]);
       notify('success', `Tag aus ${String(affected)} Einträgen entfernt`);
     } catch (error: unknown) {
       notify('error', 'Tag konnte nicht gelöscht werden', getErrorMessage(error));
@@ -1187,7 +1062,7 @@ export function VaultWorkspace({
               primaryEntryId={selectedEntryId}
               selectedEntryIds={selectedEntryIds}
               filters={filters}
-              loading={entriesLoading}
+              loading={data.entriesLoading || listRefreshing}
               knownFolders={folders}
               focusMode={focusMode}
               toolbar={
@@ -1216,7 +1091,6 @@ export function VaultWorkspace({
               onFiltersChange={(next) => {
                 setFilters(next);
                 setActiveSavedViewId(null);
-                setEntrySelection([], null);
               }}
               onSortChange={setListSort}
               onSelectionChange={changeSelection}
@@ -1227,7 +1101,7 @@ export function VaultWorkspace({
               detail={currentDetail}
               summary={currentDetail === null ? null : selectedSummary}
               state={state}
-              loading={currentDetailLoading}
+              loading={data.detailLoading}
               focusMode={focusMode}
               notify={notify}
               onEdit={() => {
@@ -1245,7 +1119,7 @@ export function VaultWorkspace({
               onPurge={(password) =>
                 currentDetail ? purge(currentDetail.id, password) : Promise.resolve()
               }
-              onReload={() => void Promise.all([loadEntries(), loadDetail()])}
+              onRefresh={data.refresh}
               onBack={() => changeSelection([], null)}
             />
           </>
@@ -1284,7 +1158,6 @@ export function VaultWorkspace({
                 onDescribeMerge={(request) => window.vaulta.quality.describeDuplicateMerge(request)}
                 onMerge={async (request) => {
                   const result = await window.vaulta.quality.mergeDuplicates(request);
-                  await loadEntries();
                   notify(
                     'success',
                     'Dubletten zusammengeführt',
@@ -1298,7 +1171,6 @@ export function VaultWorkspace({
                     entryId: reference.entryId,
                     updatedAt: reference.updatedAt,
                   });
-                  if (reference.vaultId === activeVault.id) await loadEntries();
                   notify('success', 'Eintrag in den Papierkorb verschoben');
                 }}
                 onScanDataQuality={(request) =>
@@ -1315,7 +1187,6 @@ export function VaultWorkspace({
                 }
                 onApplyFix={async (token) => {
                   const result = await window.vaulta.quality.applyDataQualityFix({ token });
-                  await loadEntries();
                   notify('success', 'Datenqualitätskorrektur angewendet');
                   return result;
                 }}
@@ -1414,7 +1285,6 @@ export function VaultWorkspace({
           setEditor(null);
           setSection('all');
           setEntrySelection([saved.id], saved.id);
-          void loadEntries();
         }}
       />
       <VaultManager

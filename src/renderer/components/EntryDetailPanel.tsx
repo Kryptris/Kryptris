@@ -58,7 +58,8 @@ interface EntryDetailPanelProps {
   onMoveToTrash: () => void;
   onRestore: () => void;
   onPurge: (password: string) => Promise<void>;
-  onReload: () => void;
+  /** The user's own "Aktualisieren". Changes made here arrive without it. */
+  onRefresh: () => void;
   onBack: () => void;
 }
 
@@ -74,7 +75,7 @@ export function EntryDetailPanel({
   onMoveToTrash,
   onRestore,
   onPurge,
-  onReload,
+  onRefresh,
   onBack,
 }: EntryDetailPanelProps) {
   const [revealed, setRevealed] = useState<Record<string, string>>({});
@@ -95,6 +96,13 @@ export function EntryDetailPanel({
     setRevealed({});
     setRevealPath(null);
     setPreview(null);
+    // The open entry can change without the user picking another one (it left the list). A
+    // confirmation that was opened for it must not end up acting on its successor.
+    setPurgeOpen(false);
+    setPrivateKeyExportOpen(false);
+    setPrivateKeyPassword('');
+    setPrivateKeyConfirmation('');
+    setWifiQrData(null);
   }, [detail?.id]);
 
   useEffect(() => {
@@ -187,10 +195,7 @@ export function EntryDetailPanel({
         vaultId: detail.vaultId,
         entryId: detail.id,
       });
-      if (added) {
-        notify('success', 'Anhang verschlüsselt hinzugefügt', added.name);
-        onReload();
-      }
+      if (added) notify('success', 'Anhang verschlüsselt hinzugefügt', added.name);
     } catch (error: unknown) {
       notify('error', 'Anhang konnte nicht hinzugefügt werden', getErrorMessage(error));
     } finally {
@@ -207,7 +212,6 @@ export function EntryDetailPanel({
         attachmentId: attachment.id,
       });
       notify('success', 'Anhang entfernt', attachment.name);
-      onReload();
     } catch (error: unknown) {
       notify('error', 'Anhang konnte nicht entfernt werden', getErrorMessage(error));
     } finally {
@@ -625,7 +629,7 @@ export function EntryDetailPanel({
         <footer className="detail-metadata">
           <span>Erstellt {formatDate(detail.createdAt)}</span>
           <span>Zuletzt geändert {formatDate(detail.updatedAt)}</span>
-          <Button variant="ghost" icon={<RefreshCw />} onClick={onReload}>
+          <Button variant="ghost" icon={<RefreshCw />} onClick={onRefresh}>
             Aktualisieren
           </Button>
         </footer>

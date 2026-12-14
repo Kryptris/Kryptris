@@ -21,7 +21,9 @@ import type { VaultaApi } from '../../src/shared/ipc';
 import {
   DEFAULT_SETTINGS,
   type AppState,
+  type AttachmentMetadata,
   type EntryDetail,
+  type EntryListQuery,
   type EntrySummary,
   type Folder,
   type ImportPreview,
@@ -2575,7 +2577,14 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     const notify = vi.fn();
     const { result } = renderHook(() =>
-      useVaultData({ vaultId: 'vault-1', overviewVisible: true, notify }),
+      useVaultData({
+        vaultId: 'vault-1',
+        query: null,
+        searchPending: false,
+        detailEntryId: null,
+        overviewVisible: true,
+        notify,
+      }),
     );
     await waitFor(() => expect(result.current.folders).toEqual([bankFolder]));
     await waitFor(() => expect(result.current.overviewLoading).toBe(false));
@@ -2608,11 +2617,30 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     const notify = vi.fn();
     // Without the App around it the hook stays mounted across the lock.
+    const query: EntryListQuery = {
+      vaultId: 'vault-1',
+      search: '',
+      view: 'all',
+      types: [],
+      tags: [],
+      folderId: null,
+      security: [],
+      smartView: null,
+    };
     const { result } = renderHook(() =>
-      useVaultData({ vaultId: 'vault-1', overviewVisible: true, notify }),
+      useVaultData({
+        vaultId: 'vault-1',
+        query,
+        searchPending: false,
+        detailEntryId: 'entry-1',
+        overviewVisible: true,
+        notify,
+      }),
     );
     await waitFor(() => expect(result.current.savedViews).toEqual([bankView]));
     await waitFor(() => expect(result.current.overview).not.toBeNull());
+    await waitFor(() => expect(result.current.entries).toEqual([entrySummary]));
+    await waitFor(() => expect(result.current.detail).toEqual(entryDetail));
     await settle();
     const calls = countBridgeCalls(api);
 
@@ -2620,7 +2648,10 @@ describe('Vaulta Renderer', () => {
       main(api).emit('onLocked');
     });
 
-    expect(result.current).toEqual({
+    expect(result.current).toMatchObject({
+      entries: [],
+      entriesVersion: null,
+      detail: null,
       folders: [],
       tags: [],
       savedViews: [],
@@ -2633,5 +2664,478 @@ describe('Vaulta Renderer', () => {
     await settle();
     expect(countBridgeCalls(api)).toBe(calls);
     expect(notify).not.toHaveBeenCalled();
+  });
+
+  // Main lists by title: Alpha, Beta, Gamma. "Zuletzt geändert" shows Beta, Gamma, Alpha.
+  const alpha: EntrySummary = {
+    ...entrySummary,
+    id: 'entry-a',
+    title: 'Alpha',
+    updatedAt: '2026-07-10T00:00:00.000Z',
+  };
+  const beta: EntrySummary = {
+    ...entrySummary,
+    id: 'entry-b',
+    title: 'Beta',
+    updatedAt: '2026-07-12T00:00:00.000Z',
+  };
+  const gamma: EntrySummary = {
+    ...entrySummary,
+    id: 'entry-c',
+    title: 'Gamma',
+    updatedAt: '2026-07-11T00:00:00.000Z',
+  };
+  /** Answers list and detail from entries a test can change as a commit in main would. */
+  const fakeVault = (api: VaultaApi, entries: EntrySummary[]) => {
+    const vault = {
+      entries,
+      remove: (entry: EntrySummary) => {
+        vault.entries = vault.entries.filter((candidate) => candidate.id !== entry.id);
+      },
+    };
+    vi.mocked(api.entries.list).mockImplementation(async (query) =>
+      vault.entries.filter(
+        (entry) =>
+          entry.title.includes(query.search) &&
+          (query.view === 'trash') === (entry.deletedAt !== null) &&
+          (query.view !== 'favorites' || entry.favorite),
+      ),
+    );
+    vi.mocked(api.entries.getDetail).mockImplementation(async ({ entryId }) => {
+      const entry = vault.entries.find((candidate) => candidate.id === entryId);
+      if (!entry) throw new Error('Eintrag wurde nicht gefunden.');
+      return {
+        ...entryDetail,
+        id: entry.id,
+        title: entry.title,
+        favorite: entry.favorite,
+        deletedAt: entry.deletedAt,
+      };
+    });
+    return vault;
+  };
+  const detailRequests = (api: VaultaApi) =>
+    vi.mocked(api.entries.getDetail).mock.calls.map(([input]) => input.entryId);
+  const currentOption = () =>
+    screen
+      .getAllByRole('option')
+      .filter((option) => option.getAttribute('aria-current') === 'true')
+      .map((option) => within(option).getByRole('strong').textContent);
+
+  /** Picks a row as a user would, whatever was selected before. */
+  const pickEntry = async (title: string) => {
+    fireEvent.click(await screen.findByRole('option', { name: new RegExp(title, 'u') }));
+    return screen.findByLabelText(`Details für ${title}`);
+  };
+
+  it('wählt nach dem Entsperren den ersten angezeigten Eintrag und lässt die Liste am Anfang', async () => {
+    const api = createApi(unlockedState);
+    // Main lists by title, 001 first. 120 was changed last and is the first row on screen.
+    const vault = fakeVault(
+      api,
+      Array.from({ length: 120 }, (_unused, index) => ({
+        ...entrySummary,
+        id: `synthetic-entry-${String(index + 1).padStart(3, '0')}`,
+        title: `Synthetischer Eintrag ${String(index + 1).padStart(3, '0')}`,
+        updatedAt: new Date(Date.UTC(2026, 0, index + 1)).toISOString(),
+      })),
+    );
+    window.vaulta = api;
+    render(<App />);
+
+    expect(
+      await screen.findByLabelText('Details für Synthetischer Eintrag 120'),
+    ).toBeInTheDocument();
+    await settle();
+
+    const entryList = screen.getByRole('listbox', { name: 'Tresoreinträge' });
+    const first = within(entryList)
+      .getByText('Synthetischer Eintrag 120')
+      .closest('[role="option"]');
+    expect(first).toHaveAttribute('aria-posinset', '1');
+    expect(first).toHaveAttribute('aria-current', 'true');
+    expect(entryList.scrollTop).toBe(0);
+    expect(detailRequests(api)).toEqual([vault.entries[119]!.id]);
+  });
+
+  it.each([
+    ['vor', false],
+    ['nach', true],
+  ])(
+    'wählt nach dem Löschen den angezeigten Nachbarn und fragt nur dessen Detail ab (Meldung %s der Antwort)',
+    async (_order, announceAfterReply) => {
+      const api = createApi(unlockedState);
+      main(api).announceAfterReply = announceAfterReply;
+      const vault = fakeVault(api, [alpha, beta, gamma]);
+      vi.mocked(api.entries.moveToTrash).mockImplementation(async () => vault.remove(beta));
+      window.vaulta = api;
+      render(<App />);
+
+      const panel = await pickEntry('Beta');
+      await settle();
+      vi.mocked(api.entries.list).mockClear();
+      vi.mocked(api.entries.getDetail).mockClear();
+      fireEvent.click(within(panel).getByRole('button', { name: 'In Papierkorb verschieben' }));
+
+      // Gamma follows Beta on screen; Alpha is the first entry of main's order.
+      expect(await screen.findByLabelText('Details für Gamma')).toBeInTheDocument();
+      await settle();
+      expect(screen.queryByRole('option', { name: /Beta/u })).not.toBeInTheDocument();
+      expect(currentOption()).toEqual(['Gamma']);
+      expect(api.entries.list).toHaveBeenCalledTimes(1);
+      expect(detailRequests(api)).toEqual([gamma.id]);
+      expect(screen.queryByText('Eintrag konnte nicht geöffnet werden')).not.toBeInTheDocument();
+    },
+  );
+
+  it('entfernt einen gelöschten Eintrag aus der Liste, auch wenn inzwischen ein anderer ausgewählt wurde', async () => {
+    const api = createApi(unlockedState);
+    const vault = fakeVault(api, [alpha, beta, gamma]);
+    const trash = deferred<undefined>();
+    vi.mocked(api.entries.moveToTrash).mockImplementation(() => trash.promise);
+    window.vaulta = api;
+    render(<App />);
+
+    const panel = await pickEntry('Beta');
+    fireEvent.click(within(panel).getByRole('button', { name: 'In Papierkorb verschieben' }));
+    await waitFor(() => expect(api.entries.moveToTrash).toHaveBeenCalled());
+    // The user moves on while main is still working.
+    fireEvent.click(screen.getByRole('option', { name: /Alpha/u }));
+    await screen.findByLabelText('Details für Alpha');
+
+    await act(async () => {
+      vault.remove(beta);
+      trash.resolve(undefined);
+      await Promise.resolve();
+    });
+
+    await waitFor(() =>
+      expect(screen.queryByRole('option', { name: /Beta/u })).not.toBeInTheDocument(),
+    );
+    await settle();
+    expect(screen.getByLabelText('Details für Alpha')).toBeInTheDocument();
+    expect(currentOption()).toEqual(['Alpha']);
+  });
+
+  it('aktualisiert nach einer Änderung mit der aktuellen Suche statt mit der von vorher', async () => {
+    const api = createApi(unlockedState);
+    const vault = fakeVault(api, [alpha, beta, gamma]);
+    const trash = deferred<undefined>();
+    vi.mocked(api.entries.moveToTrash).mockImplementation(() => trash.promise);
+    window.vaulta = api;
+    render(<App />);
+
+    const panel = await pickEntry('Beta');
+    fireEvent.click(within(panel).getByRole('button', { name: 'In Papierkorb verschieben' }));
+    // "a" matches Alpha, Beta and Gamma, so the entry in the trash call stays selected.
+    fireEvent.change(screen.getByLabelText('Tresor durchsuchen'), { target: { value: 'a' } });
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'a' })),
+    );
+    await settle();
+    vi.mocked(api.entries.list).mockClear();
+
+    await act(async () => {
+      vault.remove(beta);
+      trash.resolve(undefined);
+      await Promise.resolve();
+    });
+
+    await waitFor(() =>
+      expect(screen.queryByRole('option', { name: /Beta/u })).not.toBeInTheDocument(),
+    );
+    await settle();
+    expect(vi.mocked(api.entries.list).mock.calls.map(([query]) => query.search)).toEqual(['a']);
+    expect(screen.getAllByRole('option')).toHaveLength(2);
+  });
+
+  it('nimmt einen Eintrag aus den Favoriten, sobald sein Stern entfernt wurde, und wählt den angezeigten Nachbarn', async () => {
+    const api = createApi(unlockedState);
+    const vault = fakeVault(api, [alpha, beta, gamma]);
+    vi.mocked(api.entries.toggleFavorite).mockImplementation(async ({ entryId }) => {
+      vault.entries = vault.entries.map((entry) =>
+        entry.id === entryId ? { ...entry, favorite: false } : entry,
+      );
+      return false;
+    });
+    window.vaulta = api;
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Favoriten' }));
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ view: 'favorites' }),
+      ),
+    );
+    await pickEntry('Beta');
+    const row = screen.getByRole('option', { name: /Beta/u });
+    fireEvent.click(within(row).getByRole('button', { name: 'Aus Favoriten entfernen' }));
+
+    expect(await screen.findByLabelText('Details für Gamma')).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Beta/u })).not.toBeInTheDocument();
+    expect(currentOption()).toEqual(['Gamma']);
+  });
+
+  const trashed = (entry: EntrySummary): EntrySummary => ({
+    ...entry,
+    deletedAt: '2026-07-13T00:00:00.000Z',
+  });
+  /** The trash with Beta, Gamma and Alpha on screen and the confirmation to purge Beta open. */
+  const openPurgeConfirmation = async (api: VaultaApi) => {
+    window.vaulta = api;
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Papierkorb' }));
+    const panel = await pickEntry('Beta');
+    await settle();
+    fireEvent.click(within(panel).getByTestId('purge-entry-button'));
+    return screen.getByRole('dialog', { name: 'Eintrag endgültig löschen?' });
+  };
+
+  it('wählt nach dem endgültigen Löschen den angezeigten Nachbarn, ohne den gelöschten Eintrag noch einmal abzufragen', async () => {
+    const api = createApi(unlockedState);
+    const vault = fakeVault(api, [alpha, beta, gamma].map(trashed));
+    vi.mocked(api.entries.purge).mockImplementation(async () => vault.remove(beta));
+    const dialog = await openPurgeConfirmation(api);
+    vi.mocked(api.entries.getDetail).mockClear();
+
+    fireEvent.change(within(dialog).getByLabelText('Master-Passwort'), {
+      target: { value: 'Master-Bestätigung!123' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Endgültig löschen' }));
+
+    expect(await screen.findByLabelText('Details für Gamma')).toBeInTheDocument();
+    await settle();
+    expect(api.entries.purge).toHaveBeenCalledWith({
+      vaultId: 'vault-1',
+      entryId: beta.id,
+      masterPassword: 'Master-Bestätigung!123',
+    });
+    // Main no longer knows Beta: asking for it again would fail.
+    expect(detailRequests(api)).toEqual([gamma.id]);
+    expect(screen.queryByText('Eintrag konnte nicht geöffnet werden')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('dialog', { name: 'Eintrag endgültig löschen?' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('schließt die Löschbestätigung, wenn ihr Eintrag die Liste ohne Zutun verlässt', async () => {
+    const api = createApi(unlockedState);
+    const vault = fakeVault(api, [alpha, beta, gamma].map(trashed));
+    await openPurgeConfirmation(api);
+
+    // The retention sweep purges Beta in the background while the confirmation is open.
+    act(() => {
+      vault.remove(beta);
+      main(api).vaultChanged();
+    });
+
+    // Gamma is selected now. The confirmation that was opened for Beta must not act on it.
+    expect(await screen.findByLabelText('Details für Gamma')).toBeInTheDocument();
+    await settle();
+    expect(
+      screen.queryByRole('dialog', { name: 'Eintrag endgültig löschen?' }),
+    ).not.toBeInTheDocument();
+    expect(api.entries.purge).not.toHaveBeenCalled();
+  });
+
+  it('bleibt nach einem zweiten Klick auf dieselbe intelligente Ansicht nicht im Ladezustand', async () => {
+    const api = createApi(unlockedState);
+    await renderSettledWorkspace(api);
+    const answer = deferred<EntrySummary[]>();
+    vi.mocked(api.entries.list).mockClear();
+    vi.mocked(api.entries.list).mockImplementation(() => answer.promise);
+
+    const smartView = screen.getByRole('button', { name: /^Ohne 2FA:/u });
+    fireEvent.click(smartView);
+    await screen.findByText('Einträge werden entschlüsselt …');
+    fireEvent.click(smartView);
+    await act(async () => {
+      answer.resolve([entrySummary]);
+      await Promise.resolve();
+    });
+
+    expect(await screen.findByRole('option', { name: /GitHub/u })).toBeInTheDocument();
+    expect(screen.queryByText('Einträge werden entschlüsselt …')).not.toBeInTheDocument();
+    expect(api.entries.list).toHaveBeenCalledTimes(1);
+  });
+
+  it('bleibt nach einem neuen Anhang und einem Auswahlwechsel nicht im Ladezustand des Details', async () => {
+    const api = createApi(unlockedState);
+    fakeVault(api, [alpha, beta, gamma]);
+    const added = deferred<AttachmentMetadata | null>();
+    vi.mocked(api.attachments.add).mockImplementation(() => added.promise);
+    window.vaulta = api;
+    render(<App />);
+
+    const panel = await pickEntry('Beta');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Anhang hinzufügen' }));
+    await waitFor(() => expect(api.attachments.add).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('option', { name: /Alpha/u }));
+    await screen.findByLabelText('Details für Alpha');
+    vi.mocked(api.entries.getDetail).mockClear();
+
+    await act(async () => {
+      added.resolve({
+        id: 'attachment-1',
+        name: 'datei.txt',
+        mediaType: 'text/plain',
+        size: 1,
+        sha256: '00',
+        createdAt: '2026-07-14T02:00:00.000Z',
+        previewable: false,
+      });
+      await Promise.resolve();
+    });
+
+    // The open entry is asked again once the list has answered, and it is the one on screen.
+    await waitFor(() => expect(detailRequests(api)).toEqual([alpha.id]));
+    await settle();
+    expect(screen.getByLabelText('Details für Alpha')).toBeInTheDocument();
+    expect(screen.queryByText('Eintrag wird entschlüsselt …')).not.toBeInTheDocument();
+  });
+
+  it('fragt weder beim Öffnen der Einstellungen noch bei der Rückkehr die Eintragsliste ab', async () => {
+    const api = createApi(unlockedState);
+    await renderSettledWorkspace(api);
+    vi.mocked(api.entries.list).mockClear();
+    vi.mocked(api.entries.getDetail).mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Einstellungen öffnen' }));
+    await screen.findByRole('heading', { name: 'Einstellungen' });
+    await settle();
+    expect(api.entries.list).not.toHaveBeenCalled();
+
+    // Nothing changed meanwhile: the rows and the open entry are still the current ones.
+    fireEvent.click(screen.getByRole('button', { name: 'Alle Einträge' }));
+    expect(await screen.findByLabelText('Details für GitHub')).toBeInTheDocument();
+    await settle();
+    expect(currentOption()).toEqual(['GitHub']);
+    expect(api.entries.list).not.toHaveBeenCalled();
+    expect(api.entries.getDetail).not.toHaveBeenCalled();
+
+    // A change that main announced while the list was not on screen is fetched on return.
+    fireEvent.click(screen.getByRole('button', { name: 'Einstellungen öffnen' }));
+    await screen.findByRole('heading', { name: 'Einstellungen' });
+    act(() => {
+      main(api).vaultChanged();
+    });
+    await settle();
+    expect(api.entries.list).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Alle Einträge' }));
+    await waitFor(() => expect(api.entries.list).toHaveBeenCalledTimes(1));
+  });
+
+  it('lädt die Liste nach einer Nutzungsmeldung nur in „Zuletzt verwendet“ neu', async () => {
+    const api = createApi(unlockedState);
+    await renderSettledWorkspace(api);
+    vi.mocked(api.entries.list).mockClear();
+
+    act(() => {
+      main(api).vaultChanged('vault-1', 'usage');
+    });
+    await settle();
+    expect(api.entries.list).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zuletzt verwendet' }));
+    await waitFor(() => expect(api.entries.list).toHaveBeenCalledTimes(1));
+    await screen.findByRole('option', { name: /GitHub/u });
+    await settle();
+    const calls = countBridgeCalls(api);
+
+    act(() => {
+      main(api).vaultChanged('vault-1', 'usage');
+    });
+    await settle();
+    expect(api.entries.list).toHaveBeenCalledTimes(2);
+    expect(api.entries.list).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'recent' }));
+    // The list and nothing else.
+    expect(countBridgeCalls(api)).toBe(calls + 1);
+  });
+
+  it('beantwortet zehn Änderungsmeldungen in Folge mit zwei Listenabfragen', async () => {
+    const api = createApi(unlockedState);
+    await renderSettledWorkspace(api);
+    const first = deferred<EntrySummary[]>();
+    vi.mocked(api.entries.list).mockClear();
+    vi.mocked(api.entries.list).mockImplementationOnce(() => first.promise);
+    vi.mocked(api.entries.getDetail).mockClear();
+
+    for (let event = 0; event < 10; event += 1) {
+      act(() => {
+        main(api).vaultChanged();
+      });
+    }
+    await settle();
+    // One request is on its way; its answer is older than the last event.
+    expect(api.entries.list).toHaveBeenCalledTimes(1);
+    expect(api.entries.getDetail).not.toHaveBeenCalled();
+
+    await act(async () => {
+      first.resolve([{ ...entrySummary, title: 'Veralteter Stand' }]);
+      await Promise.resolve();
+    });
+    await settle();
+
+    expect(api.entries.list).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('Veralteter Stand')).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /GitHub/u })).toBeInTheDocument();
+    expect(api.entries.getDetail).toHaveBeenCalledTimes(1);
+  });
+
+  it('fragt nach einer Sperre mit laufender Listenabfrage nichts mehr ab und meldet keinen Fehler', async () => {
+    const api = createApi(unlockedState);
+    await renderSettledWorkspace(api);
+    const pending = deferred<EntrySummary[]>();
+    vi.mocked(api.entries.list).mockImplementation(() => pending.promise);
+    act(() => {
+      main(api).vaultChanged();
+    });
+    await waitFor(() => expect(api.entries.list).toHaveBeenCalledTimes(2));
+    await settle();
+    const calls = countBridgeCalls(api);
+
+    // Main sends the lock event first and then rejects what the lock interrupted.
+    await act(async () => {
+      main(api).emit('onLocked');
+      pending.reject(new Error('Vaulta wurde während des Vorgangs gesperrt.'));
+      await Promise.resolve();
+    });
+    expect(await screen.findByLabelText('Master-Passwort')).toBeInTheDocument();
+    // Main does not announce changes of an ended session; the renderer would not follow one.
+    act(() => {
+      main(api).vaultChanged();
+    });
+    await settle();
+
+    expect(countBridgeCalls(api)).toBe(calls);
+    expect(screen.queryByText('Einträge konnten nicht geladen werden')).not.toBeInTheDocument();
+    expect(screen.queryByRole('option')).not.toBeInTheDocument();
+  });
+
+  it('lädt im StrictMode Liste und Detail, ohne dass etwas hängen bleibt', async () => {
+    const api = createApi(unlockedState);
+    const vault = fakeVault(api, [alpha, beta, gamma]);
+    window.vaulta = api;
+    render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+
+    expect(await screen.findByLabelText('Details für Beta')).toBeInTheDocument();
+    await settle();
+    expect(currentOption()).toEqual(['Beta']);
+    expect(screen.queryByText('Einträge werden entschlüsselt …')).not.toBeInTheDocument();
+    expect(screen.queryByText('Eintrag wird entschlüsselt …')).not.toBeInTheDocument();
+
+    // The doubled mount left a working refresh path: a change is still followed.
+    act(() => {
+      vault.remove(beta);
+      main(api).vaultChanged();
+    });
+    expect(await screen.findByLabelText('Details für Gamma')).toBeInTheDocument();
+    await settle();
+    expect(screen.queryByRole('option', { name: /Beta/u })).not.toBeInTheDocument();
+    expect(screen.queryByText('Einträge werden entschlüsselt …')).not.toBeInTheDocument();
   });
 });

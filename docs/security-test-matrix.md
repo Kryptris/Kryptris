@@ -24,6 +24,9 @@ Windows-11-Benutzerprofilen wiederholt.
 | Backup-Pfad    | frei gesetzter oder veralteter Rendererpfad            | nur unmittelbar nativ autorisierter lokaler Ordner akzeptiert    | Unit/Integration Settings                |
 | Restore-Pfad   | Symlink/Junction und ambiger Crash-Marker              | fail-closed; Rollback bleibt bis authentifizierter Gesamtprüfung | Integration `backup-service`             |
 | Sperren        | fünf Minuten Inaktivität                               | Schlüssel, Index, Detailzustand und Pending-Faktoren verworfen   | Unit `auto-lock`; E2E                    |
+| IPC-Ereignis   | Änderungssignal und Frist der Sperre ohne Inhalt       | nur `vaultId`/`revision`/`kind` bzw. `autoLockAt`; gesperrt nie  | Integration Controller (Änderungssignal) |
+| Sperren        | Schreibvorgang endet erst nach der Sperre              | dauerhaft; solange gesperrt weder im Cache noch gemeldet         | Integration `vault-service-publish`      |
+| Sperren        | Sperrmeldung im Renderer                               | Tresordaten, laufende Anfragen und Meldungen verworfen           | UI `App` (Zustand, Meldungen, Daten)     |
 | Windows        | Sitzungssperre/Standby/Minimize-Option                 | sofortige Sperre gemäß Einstellung                               | manueller Windows-Smoke-Test             |
 | Clipboard      | unveränderter Vaulta-Inhalt                            | nach 5–120 s geleert                                             | Unit `clipboard-service`                 |
 | Clipboard      | danach anderer Inhalt kopiert                          | fremder Inhalt bleibt erhalten                                   | Unit `clipboard-service`                 |

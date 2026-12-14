@@ -38,6 +38,8 @@ interface EntryEditorProps {
   initialType: EntryType;
   knownFolders: Folder[];
   notify: Notify;
+  /** Holds announced changes back until the saved entry is shown (see useVaultData). */
+  holdRefresh: () => () => void;
   onClose: () => void;
   onSaved: (entry: EntrySummary) => void;
 }
@@ -52,6 +54,7 @@ export function EntryEditor({
   initialType,
   knownFolders,
   notify,
+  holdRefresh,
   onClose,
   onSaved,
 }: EntryEditorProps) {
@@ -84,6 +87,7 @@ export function EntryEditor({
       return;
     }
     setBusy(true);
+    const release = holdRefresh();
     try {
       const saved = entryId
         ? await window.vaulta.entries.update({ vaultId, entryId, entry })
@@ -97,6 +101,7 @@ export function EntryEditor({
     } catch (caught: unknown) {
       setError(getErrorMessage(caught));
     } finally {
+      release();
       setBusy(false);
     }
   };

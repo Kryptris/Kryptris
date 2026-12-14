@@ -2935,7 +2935,9 @@ describe('Vaulta Renderer', () => {
         (entry) =>
           entry.title.includes(query.search) &&
           (query.view === 'trash') === (entry.deletedAt !== null) &&
-          (query.view !== 'favorites' || entry.favorite),
+          (query.view !== 'favorites' || entry.favorite) &&
+          query.tags.every((tag) => entry.tags.includes(tag)) &&
+          (query.folderId === null || entry.folderId === query.folderId),
       ),
     );
     vi.mocked(api.entries.getDetail).mockImplementation(async ({ entryId }) => {
@@ -3510,5 +3512,349 @@ describe('Vaulta Renderer', () => {
       expect(screen.queryByText('Eintrag konnte nicht geöffnet werden')).not.toBeInTheDocument(),
     );
     expect(screen.getByLabelText('Details für Beta')).toBe(detailPanel);
+  });
+
+  /** What main's edit model of a listed entry looks like. */
+  const editModelOf = (entry: EntrySummary): VaultEntry => ({
+    id: entry.id,
+    vaultId: entry.vaultId,
+    title: entry.title,
+    folderId: entry.folderId,
+    tags: [...entry.tags],
+    favorite: entry.favorite,
+    note: entryDetail.note,
+    customFields: [],
+    attachments: [],
+    data: {
+      type: 'credential',
+      value: {
+        username: 'synthetisch@example.test',
+        password: 'geheim',
+        websites: [],
+        appNames: [],
+      },
+    },
+    lifecycle: structuredClone(entryDetail.lifecycle),
+    createdAt: entry.updatedAt,
+    updatedAt: entry.updatedAt,
+    secretChangedAt: entry.updatedAt,
+    lastUsedAt: null,
+    deletedAt: null,
+  });
+  /** Main's side of create and update on a fake vault: the written entry is the newest. */
+  const writableVault = (api: VaultaApi, entries: EntrySummary[]) => {
+    const vault = fakeVault(api, entries);
+    vi.mocked(api.entries.getEditModel).mockImplementation(async ({ entryId }) =>
+      editModelOf(vault.entries.find((entry) => entry.id === entryId)!),
+    );
+    vi.mocked(api.entries.update).mockImplementation(async ({ entryId, entry }) => {
+      const previous = vault.entries.find((candidate) => candidate.id === entryId)!;
+      const saved = { ...previous, title: entry.title, updatedAt: '2026-07-20T00:00:00.000Z' };
+      vault.entries = vault.entries.map((candidate) =>
+        candidate.id === entryId ? saved : candidate,
+      );
+      return saved;
+    });
+    vi.mocked(api.entries.create).mockImplementation(async ({ vaultId, entry }) => {
+      const saved: EntrySummary = {
+        ...entrySummary,
+        id: 'entry-new',
+        vaultId,
+        title: entry.title,
+        favorite: false,
+        tags: [...entry.tags],
+        updatedAt: '2026-07-20T00:00:00.000Z',
+      };
+      vault.entries = [...vault.entries, saved];
+      return saved;
+    });
+    return vault;
+  };
+  const typeSearch = async (api: VaultaApi, value: string) => {
+    fireEvent.change(screen.getByLabelText('Tresor durchsuchen'), { target: { value } });
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(expect.objectContaining({ search: value })),
+    );
+    await settle();
+  };
+  const createEntry = async (title: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Neuer Eintrag' }));
+    const editor = await screen.findByRole('dialog', { name: 'Neuen Eintrag anlegen' });
+    fireEvent.change(within(editor).getByLabelText('Titel'), { target: { value: title } });
+    fireEvent.click(
+      within(editor).getByRole('button', { name: 'Eintrag verschlüsselt speichern' }),
+    );
+  };
+  const editOpenEntry = async (change: (editor: HTMLElement) => void) => {
+    fireEvent.click(screen.getByTestId('edit-entry-button'));
+    const editor = await screen.findByRole('dialog', { name: 'Eintrag bearbeiten' });
+    change(editor);
+    fireEvent.click(within(editor).getByRole('button', { name: 'Änderungen speichern' }));
+  };
+  const listQueries = (api: VaultaApi) =>
+    vi.mocked(api.entries.list).mock.calls.map(([query]) => query);
+
+  it('zeigt einen unter einer Suche angelegten Eintrag, indem es nur die Suche leert', async () => {
+    const api = createApi(unlockedState);
+    writableVault(api, [alpha, beta, gamma]);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für Beta');
+    await typeSearch(api, 'Al');
+    vi.mocked(api.entries.getDetail).mockClear();
+
+    await createEntry('Neues Konto');
+
+    expect(await screen.findByLabelText('Details für Neues Konto')).toBeInTheDocument();
+    await waitFor(() => expect(currentOption()).toEqual(['Neues Konto']));
+    await settle();
+    expect(screen.getByLabelText('Tresor durchsuchen')).toHaveValue('');
+    expect(listQueries(api).at(-1)).toMatchObject({ search: '', view: 'all', tags: [] });
+    expect(detailRequests(api)).toEqual(['entry-new']);
+  });
+
+  it.each([
+    ['vor', false],
+    ['nach', true],
+  ])(
+    'fragt nach einer Bearbeitung, die aus der Suche fällt, nur das Detail des gespeicherten Eintrags ab (Meldung %s der Antwort)',
+    async (_order, announceAfterReply) => {
+      const api = createApi(unlockedState);
+      main(api).announceAfterReply = announceAfterReply;
+      writableVault(api, [alpha, beta, gamma]);
+      window.vaulta = api;
+      render(<App />);
+      await screen.findByLabelText('Details für Beta');
+      await typeSearch(api, 'a');
+      await pickEntry('Beta');
+      await settle();
+      vi.mocked(api.entries.getDetail).mockClear();
+
+      await editOpenEntry((editor) =>
+        fireEvent.change(within(editor).getByLabelText('Titel'), {
+          target: { value: 'Zebrino' },
+        }),
+      );
+
+      expect(await screen.findByLabelText('Details für Zebrino')).toBeInTheDocument();
+      await waitFor(() => expect(currentOption()).toEqual(['Zebrino']));
+      await settle();
+      expect(screen.getByLabelText('Tresor durchsuchen')).toHaveValue('');
+      expect(new Set(detailRequests(api))).toEqual(new Set([beta.id]));
+    },
+  );
+
+  it('behält die Suche, wenn der bearbeitete Eintrag ihr weiter entspricht, und fragt die Liste einmal ab', async () => {
+    const api = createApi(unlockedState);
+    writableVault(api, [alpha, beta, gamma]);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für Beta');
+    await typeSearch(api, 'a');
+    await pickEntry('Beta');
+    await settle();
+    vi.mocked(api.entries.list).mockClear();
+    vi.mocked(api.entries.getDetail).mockClear();
+
+    await editOpenEntry((editor) =>
+      fireEvent.change(within(editor).getByLabelText('Notiz'), {
+        target: { value: 'Nur die Notiz ist neu.' },
+      }),
+    );
+
+    await waitFor(() => expect(api.entries.update).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Eintrag bearbeiten' })).not.toBeInTheDocument(),
+    );
+    await settle();
+    expect(screen.getByLabelText('Tresor durchsuchen')).toHaveValue('a');
+    expect(listQueries(api)).toEqual([expect.objectContaining({ search: 'a' })]);
+    expect(detailRequests(api)).toEqual([beta.id]);
+    expect(currentOption()).toEqual(['Beta']);
+  });
+
+  it('bleibt nach dem Bearbeiten eines Favoriten in den Favoriten', async () => {
+    const api = createApi(unlockedState);
+    writableVault(api, [alpha, beta, gamma]);
+    window.vaulta = api;
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Favoriten' }));
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ view: 'favorites' }),
+      ),
+    );
+    await pickEntry('Beta');
+    await settle();
+
+    await editOpenEntry((editor) =>
+      fireEvent.change(within(editor).getByLabelText('Titel'), {
+        target: { value: 'Beta neu' },
+      }),
+    );
+
+    expect(await screen.findByLabelText('Details für Beta neu')).toBeInTheDocument();
+    await settle();
+    expect(listQueries(api).at(-1)).toMatchObject({ view: 'favorites' });
+    expect(currentOption()).toEqual(['Beta neu']);
+  });
+
+  const privateBankView: SavedView = {
+    ...bankView,
+    id: 'saved-view-private-bank',
+    name: 'Private Banken',
+    filters: { ...bankView.filters, search: 'Bank', tags: ['Privat'], folderId: null },
+  };
+  const privateBank = (entry: EntrySummary): EntrySummary => ({
+    ...entry,
+    title: `${entry.title} Bank`,
+    tags: ['Privat'],
+  });
+  /** Alpha Bank, Beta Bank and Gamma Bank under the saved view "Private Banken". */
+  const renderPrivateBanks = async (api: VaultaApi) => {
+    const vault = writableVault(api, [alpha, beta, gamma].map(privateBank));
+    vi.mocked(api.productivity.listSavedViews).mockResolvedValue([privateBankView]);
+    window.vaulta = api;
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Private Banken' }));
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ search: 'Bank', tags: ['Privat'] }),
+      ),
+    );
+    await screen.findByLabelText('Details für Beta Bank');
+    await settle();
+    return vault;
+  };
+  /** A query that applies one constraint of "Private Banken" alone. */
+  const isProbe = (query: EntryListQuery) =>
+    (query.search === 'Bank' && query.tags.length === 0) ||
+    (query.search === '' && query.tags.length === 1);
+
+  it('leert unter Tag-Filter und Suche nur, was den neuen Eintrag verbirgt', async () => {
+    const api = createApi(unlockedState);
+    const vault = await renderPrivateBanks(api);
+    vi.mocked(api.entries.list).mockClear();
+
+    // Tagged "Privat" like the view, but without "Bank" in the title.
+    fireEvent.click(screen.getByRole('button', { name: 'Neuer Eintrag' }));
+    const editor = await screen.findByRole('dialog', { name: 'Neuen Eintrag anlegen' });
+    fireEvent.change(within(editor).getByLabelText('Titel'), { target: { value: 'Neues Konto' } });
+    vi.mocked(api.entries.create).mockImplementationOnce(async ({ vaultId, entry }) => {
+      const saved: EntrySummary = {
+        ...entrySummary,
+        id: 'entry-new',
+        vaultId,
+        title: entry.title,
+        tags: ['Privat'],
+        updatedAt: '2026-07-20T00:00:00.000Z',
+      };
+      vault.entries = [...vault.entries, saved];
+      return saved;
+    });
+    fireEvent.click(
+      within(editor).getByRole('button', { name: 'Eintrag verschlüsselt speichern' }),
+    );
+
+    expect(await screen.findByLabelText('Details für Neues Konto')).toBeInTheDocument();
+    await waitFor(() => expect(currentOption()).toEqual(['Neues Konto']));
+    await settle();
+    expect(screen.getByLabelText('Tresor durchsuchen')).toHaveValue('');
+    // The answer after the save misses it, one question per constraint, then the cleared view.
+    expect(listQueries(api).map(({ search, tags }) => ({ search, tags }))).toEqual([
+      { search: 'Bank', tags: ['Privat'] },
+      { search: 'Bank', tags: [] },
+      { search: '', tags: ['Privat'] },
+      { search: '', tags: ['Privat'] },
+    ]);
+    expect(screen.getByRole('button', { name: 'Einträge filtern' })).toHaveTextContent('1');
+  });
+
+  it('lässt eine Suche, die der Benutzer während der Rückfragen eingibt, stehen', async () => {
+    const api = createApi(unlockedState);
+    const vault = await renderPrivateBanks(api);
+    const probes = deferred<EntrySummary[]>();
+    const answer = vi.mocked(api.entries.list).getMockImplementation()!;
+    vi.mocked(api.entries.list).mockImplementation((query) =>
+      isProbe(query) ? probes.promise : answer(query),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neuer Eintrag' }));
+    const editor = await screen.findByRole('dialog', { name: 'Neuen Eintrag anlegen' });
+    fireEvent.change(within(editor).getByLabelText('Titel'), { target: { value: 'Neues Konto' } });
+    vi.mocked(api.entries.create).mockImplementationOnce(async ({ vaultId, entry }) => {
+      const saved: EntrySummary = {
+        ...entrySummary,
+        id: 'entry-new',
+        vaultId,
+        title: entry.title,
+        tags: ['Privat'],
+        updatedAt: '2026-07-20T00:00:00.000Z',
+      };
+      vault.entries = [...vault.entries, saved];
+      return saved;
+    });
+    fireEvent.click(
+      within(editor).getByRole('button', { name: 'Eintrag verschlüsselt speichern' }),
+    );
+    await waitFor(() => expect(listQueries(api).filter(isProbe)).toHaveLength(2));
+
+    await typeSearch(api, 'Neu');
+    await act(async () => {
+      probes.resolve([]);
+      await Promise.resolve();
+    });
+    await settle();
+
+    expect(screen.getByLabelText('Tresor durchsuchen')).toHaveValue('Neu');
+    expect(listQueries(api).at(-1)).toMatchObject({ search: 'Neu', tags: ['Privat'] });
+    expect(screen.getByRole('button', { name: 'Einträge filtern' })).toHaveTextContent('1');
+  });
+
+  it('öffnet einen Berichtseintrag eines anderen Tresors in diesem Tresor', async () => {
+    const api = createApi(twoVaults);
+    const workEntry: EntrySummary = {
+      ...entrySummary,
+      id: 'entry-work',
+      vaultId: secondVault.id,
+      title: 'Arbeitszugang',
+    };
+    let activeVaultId = 'vault-1';
+    vi.mocked(api.vaults.select).mockImplementation(async (vaultId) => {
+      activeVaultId = vaultId;
+    });
+    vi.mocked(api.system.getState).mockImplementation(async () => ({
+      ...twoVaults,
+      activeVaultId,
+    }));
+    vi.mocked(api.entries.list).mockImplementation(async ({ vaultId }) =>
+      vaultId === secondVault.id ? [workEntry] : [entrySummary],
+    );
+    vi.mocked(api.entries.getDetail).mockImplementation(async ({ vaultId, entryId }) => {
+      if (vaultId === secondVault.id && entryId === workEntry.id) {
+        return { ...entryDetail, id: workEntry.id, vaultId, title: workEntry.title };
+      }
+      if (vaultId === 'vault-1' && entryId === entrySummary.id) return entryDetail;
+      throw new Error('Eintrag wurde nicht gefunden.');
+    });
+    const report = await api.reports.generate();
+    vi.mocked(api.reports.generate).mockResolvedValue({ ...report, oldestEntries: [workEntry] });
+    window.vaulta = api;
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Lokale Berichte' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Arbeitszugang/u }));
+
+    expect(await screen.findByLabelText('Details für Arbeitszugang')).toBeInTheDocument();
+    await settle();
+    expect(api.vaults.select).toHaveBeenCalledWith(secondVault.id);
+    expect(
+      within(screen.getByRole('button', { name: 'Aktiven Tresor wählen' })).getByText('Arbeit'),
+    ).toBeInTheDocument();
+    expect(currentOption()).toEqual(['Arbeitszugang']);
+    expect(vi.mocked(api.entries.getDetail).mock.calls.map(([input]) => input)).not.toContainEqual({
+      vaultId: 'vault-1',
+      entryId: workEntry.id,
+    });
   });
 });

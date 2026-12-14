@@ -37,7 +37,7 @@ export function ReportsView({
   loading: boolean;
   onEnsureReport: () => void;
   onRefresh: () => void;
-  onOpenEntry: (entryId: string) => void;
+  onOpenEntry: (vaultId: string, entryId: string) => void;
 }) {
   useEffect(() => {
     onEnsureReport();
@@ -120,7 +120,11 @@ export function ReportsView({
                 />
               ) : (
                 report.oldestEntries.map((entry) => (
-                  <button type="button" key={entry.id} onClick={() => onOpenEntry(entry.id)}>
+                  <button
+                    type="button"
+                    key={entry.id}
+                    onClick={() => onOpenEntry(entry.vaultId, entry.id)}
+                  >
                     <span>
                       <strong>{entry.title}</strong>
                       <small>{ENTRY_TYPE_LABELS[entry.type]}</small>

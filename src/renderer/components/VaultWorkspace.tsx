@@ -9,7 +9,15 @@ import {
   Settings,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import type {
   AppState,
@@ -31,7 +39,18 @@ import type {
 import { useVaultData } from '../hooks/useVaultData';
 import type { EntryFilters, Notify, WorkspaceSection } from '../types';
 import { createEntryFromTemplate, getErrorMessage, toEntryInput } from '../utils';
-import { entryQueryKey, reconcileSelection, sortEntries, type SortMode } from '../view-policy';
+import {
+  activeConstraints,
+  entryQueryKey,
+  isolateConstraint,
+  type ListView,
+  reconcileSelection,
+  sortEntries,
+  type SortMode,
+  toListQuery,
+  type ViewConstraint,
+  withoutConstraints,
+} from '../view-policy';
 import { AuditView, BackupView } from './BackupAuditViews';
 import { DataQualityViews } from './DataQualityViews';
 import { EntryDetailPanel } from './EntryDetailPanel';
@@ -69,6 +88,18 @@ interface EditorState {
   type: EntryType;
 }
 
+/**
+ * Entries the workspace has to show (saved, opened, imported). The next accepted list answer of
+ * their vault resolves it. `cleared`: what hid them has been cleared once. `probe`: the view whose
+ * constraints main is being asked about one by one.
+ */
+interface RevealIntent {
+  vaultId: string;
+  entryIds: string[];
+  cleared: boolean;
+  probe: ListView | null;
+}
+
 const EMPTY_FILTERS: EntryFilters = { types: [], tags: [], folderId: null, security: [] };
 const ENTRY_SECTIONS: WorkspaceSection[] = ['all', 'favorites', 'recent', 'trash'];
 const ENTRY_SEARCH_DEBOUNCE_MS = 200;
@@ -97,7 +128,9 @@ export function VaultWorkspace({
     queryKey: string | null;
     rows: EntrySummary[];
   }>({ version: null, queryKey: null, rows: [] });
-  const [pendingImportedEntryIds, setPendingImportedEntryIds] = useState<string[] | null>(null);
+  const [reveal, setReveal] = useState<RevealIntent | null>(null);
+  // The row the list scrolls into view, once per token.
+  const [revealedRow, setRevealedRow] = useState<{ entryId: string; token: number } | null>(null);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [vaultManagerOpen, setVaultManagerOpen] = useState(false);
   const [folderManagerOpen, setFolderManagerOpen] = useState(false);
@@ -155,7 +188,6 @@ export function VaultWorkspace({
 
   useEffect(() => {
     if (section !== 'import') importedEntryIdsRef.current = [];
-    if (section !== 'all') setPendingImportedEntryIds(null);
   }, [section]);
 
   const closeSidebar = useCallback((returnFocus = false) => {
@@ -251,10 +283,21 @@ export function VaultWorkspace({
     notify,
   });
   const { entries, folders, tags, savedViews, overview, overviewLoading } = data;
+  // What the list on screen answers, as the reveal rules see it.
+  const shownView: ListView = { section: listView, search: debouncedSearch, filters, smartView };
   const displayedEntries = useMemo(() => sortEntries(entries, listSort), [entries, listSort]);
   // The rows on screen are being asked for again.
   const listRefreshing =
     query !== null && !data.entriesLoading && !data.entriesFresh && search === debouncedSearch;
+
+  /** Clears what `withoutConstraints` removed from the view, and nothing else. */
+  const showView = (from: ListView, to: ListView) => {
+    if (to.section !== from.section) setSection(to.section);
+    if (to.search !== from.search) updateSearch(to.search, true);
+    if (to.filters !== from.filters) setFilters(to.filters);
+    if (to.smartView !== from.smartView) setSmartView(to.smartView);
+    setActiveSavedViewId(null);
+  };
 
   // The selection follows the list here and nowhere else: once per accepted answer that is
   // current and not a failure, in the render that first sees it, so that no commit shows the new
@@ -266,14 +309,44 @@ export function VaultWorkspace({
     reconciled.version !== data.entriesVersion
   ) {
     const queryKey = entryQueryKey(query);
-    const { selection } = reconcileSelection({
+    const pending = reveal !== null && reveal.vaultId === query.vaultId ? reveal : null;
+    const current = { entryIds: selectedEntryIds, primaryEntryId: selectedEntryId };
+    const orders = {
       previousOrder: sortEntries(reconciled.rows, listSort).map((entry) => entry.id),
       nextOrder: displayedEntries.map((entry) => entry.id),
-      selection: { entryIds: selectedEntryIds, primaryEntryId: selectedEntryId },
-      reveal: null,
+    };
+    let outcome = reconcileSelection({
+      ...orders,
+      selection: current,
+      reveal: pending?.entryIds ?? null,
       sameList: reconciled.queryKey === queryKey,
     });
     setReconciled({ version: data.entriesVersion, queryKey, rows: entries });
+    if (outcome.missing && pending !== null) {
+      // Clear exactly what hides them. One constraint is the hider; with several, main is asked
+      // about each alone (its filter is a conjunction). Once cleared, or with nothing to clear,
+      // they are not active entries of this vault (any more) and the reveal ends.
+      const constraints = pending.cleared ? [] : activeConstraints(shownView);
+      if (constraints.length === 1) {
+        showView(shownView, withoutConstraints(shownView, constraints));
+        setReveal({ ...pending, cleared: true });
+      } else if (constraints.length > 1) {
+        if (pending.probe === null) setReveal({ ...pending, probe: shownView });
+      } else {
+        setReveal(null);
+        outcome = reconcileSelection({
+          ...orders,
+          selection: current,
+          reveal: null,
+          sameList: false,
+        });
+      }
+    } else if (outcome.reveal && outcome.selection.primaryEntryId !== null) {
+      const entryId = outcome.selection.primaryEntryId;
+      setReveal(null);
+      setRevealedRow((previous) => ({ entryId, token: (previous?.token ?? 0) + 1 }));
+    }
+    const { selection } = outcome;
     if (
       selection.primaryEntryId !== selectedEntryId ||
       !sameEntryIds(selection.entryIds, selectedEntryIds)
@@ -282,6 +355,51 @@ export function VaultWorkspace({
       setSelectedEntryId(selection.primaryEntryId);
     }
   }
+
+  // The answers of the probes clear what hides the entry, unless the user changed the view
+  // meanwhile: that ends the reveal (and this effect) or shows another list.
+  const clearHiders = useEffectEvent(
+    (intent: RevealIntent, view: ListView, hiders: readonly ViewConstraint[]) => {
+      if (data.current().queryKey !== entryQueryKey(toListQuery(intent.vaultId, view))) return;
+      if (hiders.length === 0) {
+        setReveal(null);
+        // Nothing hides it: the list on screen is reconciled again as another list (rule 3).
+        setReconciled((current) => ({ ...current, version: null, queryKey: null }));
+        return;
+      }
+      showView(view, withoutConstraints(view, hiders));
+      setReveal({ ...intent, cleared: true, probe: null });
+    },
+  );
+  useEffect(() => {
+    if (reveal === null || reveal.probe === null) return;
+    const intent = reveal;
+    const view = reveal.probe;
+    const constraints = activeConstraints(view);
+    let cancelled = false;
+    void Promise.all(
+      constraints.map((constraint) =>
+        window.vaulta.entries.list(isolateConstraint(intent.vaultId, view, constraint)),
+      ),
+    ).then(
+      (lists) => {
+        if (cancelled) return;
+        clearHiders(
+          intent,
+          view,
+          constraints.filter(
+            (_constraint, index) => !lists[index]?.some((entry) => entry.id === intent.entryIds[0]),
+          ),
+        );
+      },
+      () => {
+        if (!cancelled) clearHiders(intent, view, []);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [reveal]);
 
   useEffect(
     () =>
@@ -309,13 +427,6 @@ export function VaultWorkspace({
       }),
     [],
   );
-
-  useEffect(() => {
-    if (section !== 'all' || pendingImportedEntryIds === null) return;
-    const entryIds = pendingImportedEntryIds;
-    setPendingImportedEntryIds(null);
-    setEntrySelection(entryIds, entryIds[0] ?? null);
-  }, [pendingImportedEntryIds, section, setEntrySelection]);
 
   // Global shortcuts must be active with the visible workspace.
   // useEffect leaves a short post-render interval without a listener.
@@ -382,6 +493,7 @@ export function VaultWorkspace({
         } else if (isOffCanvasSidebar && sidebarOpen) {
           closeSidebar(true);
         } else if (isEntrySection && selectedEntryId !== null) {
+          setReveal(null);
           setEntrySelection([], null);
         }
       }
@@ -461,12 +573,36 @@ export function VaultWorkspace({
     }
   };
 
+  /**
+   * Shows entries that were saved, opened or imported: selects them and makes sure the list shows
+   * them, switching the vault first if they belong to another one.
+   */
+  const revealEntries = async (vaultId: string, entryIds: string[]): Promise<void> => {
+    const primaryEntryId = entryIds[0];
+    if (primaryEntryId === undefined) return;
+    const intent: RevealIntent = { vaultId, entryIds: [...entryIds], cleared: false, probe: null };
+    setReveal(intent);
+    if (vaultId !== activeVaultId) {
+      try {
+        await window.vaulta.vaults.select(vaultId);
+        await onRefreshState();
+      } catch (error: unknown) {
+        setReveal((current) => (current === intent ? null : current));
+        throw error;
+      }
+    }
+    if (!isEntrySection) setSection('all');
+    setEntrySelection(entryIds, primaryEntryId);
+    // The list answer that resolves the reveal is asked for after the write.
+    data.refresh();
+  };
+
   const changeSection = (next: WorkspaceSection) => {
     const importedEntryIds =
       next === 'all' && section === 'import' && importedEntryIdsRef.current.length > 0
         ? [...importedEntryIdsRef.current]
         : null;
-    setPendingImportedEntryIds(importedEntryIds);
+    setReveal(null);
     setSection(next);
     if (next === 'settings') setSettingsInitialTab('security');
     setActiveSavedViewId(null);
@@ -477,9 +613,13 @@ export function VaultWorkspace({
     } else {
       setFilters((current) => ({ ...current, types: [] }));
     }
+    if (importedEntryIds !== null && activeVaultId !== null) {
+      void revealEntries(activeVaultId, importedEntryIds);
+    }
   };
 
   const selectType = (type: EntryType) => {
+    setReveal(null);
     setSection('all');
     setFilters({ ...EMPTY_FILTERS, types: [type] });
     setActiveSavedViewId(null);
@@ -561,34 +701,17 @@ export function VaultWorkspace({
     notify('success', 'Eintrag endgültig gelöscht');
   };
 
-  const openEntry = (entryId: string) => {
-    updateSearch('', true);
-    setFilters(EMPTY_FILTERS);
-    setSection('all');
-    setActiveSavedViewId(null);
-    setSmartView(null);
-    setEntrySelection([entryId], entryId);
-  };
-
   const openEntryInVault = async (vaultId: string, entryId: string) => {
+    setSidebarOpen(false);
     try {
-      if (vaultId !== activeVaultId) {
-        await window.vaulta.vaults.select(vaultId);
-        await onRefreshState();
-      }
-      updateSearch('', true);
-      setFilters(EMPTY_FILTERS);
-      setSection('all');
-      setActiveSavedViewId(null);
-      setSmartView(null);
-      setEntrySelection([entryId], entryId);
-      setSidebarOpen(false);
+      await revealEntries(vaultId, [entryId]);
     } catch (error: unknown) {
       notify('error', 'Eintrag konnte nicht geöffnet werden', getErrorMessage(error));
     }
   };
 
   const changeSelection = (entryIds: string[], primaryEntryId: string | null) => {
+    setReveal(null);
     setEntrySelection(entryIds, primaryEntryId);
   };
 
@@ -651,6 +774,7 @@ export function VaultWorkspace({
 
   const applySavedView = (view: SavedView) => {
     const invalidTags = new Set(view.invalidReferences.tags);
+    setReveal(null);
     setSection(view.filters.view);
     updateSearch(view.filters.search, true);
     setFilters({
@@ -672,6 +796,7 @@ export function VaultWorkspace({
   };
 
   const applySmartView = (view: SmartViewKind) => {
+    setReveal(null);
     setSection('all');
     updateSearch('', true);
     setFilters(EMPTY_FILTERS);
@@ -967,6 +1092,7 @@ export function VaultWorkspace({
             placeholder="Tresor durchsuchen"
             aria-label="Tresor durchsuchen"
             onChange={(event) => {
+              setReveal(null);
               updateSearch(event.currentTarget.value);
               setActiveSavedViewId(null);
               if (!isEntrySection) setSection('all');
@@ -976,6 +1102,7 @@ export function VaultWorkspace({
             <IconButton
               label="Suche löschen"
               onClick={() => {
+                setReveal(null);
                 updateSearch('', true);
                 setActiveSavedViewId(null);
               }}
@@ -1065,7 +1192,7 @@ export function VaultWorkspace({
               loading={data.entriesLoading}
               refreshing={listRefreshing}
               error={data.entriesError}
-              reveal={null}
+              reveal={revealedRow}
               onRetry={data.refresh}
               knownFolders={folders}
               focusMode={focusMode}
@@ -1093,6 +1220,7 @@ export function VaultWorkspace({
                 </>
               }
               onFiltersChange={(next) => {
+                setReveal(null);
                 setFilters(next);
                 setActiveSavedViewId(null);
               }}
@@ -1202,7 +1330,7 @@ export function VaultWorkspace({
                       : reference.kind === 'attachment'
                         ? reference.entryId
                         : null;
-                  if (entryId !== null) openEntry(entryId);
+                  if (entryId !== null) void openEntryInVault(reference.vaultId, entryId);
                 }}
                 onCancel={(requestId) => window.vaulta.quality.cancelJob({ requestId })}
               />
@@ -1270,7 +1398,7 @@ export function VaultWorkspace({
                 loading={localReportLoading}
                 onEnsureReport={() => void loadLocalReport()}
                 onRefresh={() => void loadLocalReport(true)}
-                onOpenEntry={openEntry}
+                onOpenEntry={(vaultId, entryId) => void openEntryInVault(vaultId, entryId)}
               />
             )}
           </div>
@@ -1285,11 +1413,11 @@ export function VaultWorkspace({
         initialType={editor?.type ?? 'credential'}
         knownFolders={folders}
         notify={notify}
+        holdRefresh={data.holdRefresh}
         onClose={() => setEditor(null)}
         onSaved={(saved) => {
           setEditor(null);
-          setSection('all');
-          setEntrySelection([saved.id], saved.id);
+          void revealEntries(saved.vaultId, [saved.id]);
         }}
       />
       <VaultManager

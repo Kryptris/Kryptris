@@ -41,17 +41,19 @@ export interface VaultDataInput {
 export interface VaultData {
   /** The rows that answer the current query, however fresh; none for another query. */
   entries: EntrySummary[];
-  /** No rows for the current query yet. A refresh of the same query is NOT loading. */
+  /** No rows for the current query (yet). A refresh of the same query is NOT loading. */
   entriesLoading: boolean;
   /** The last answer for the list is for the current query at the current revision. */
   entriesFresh: boolean;
-  /** Set while that current answer is a failure. */
+  /** Set while that current answer is a failure. The view shows it in place; nothing is toasted. */
   entriesError: string | null;
   /** Identity of the last accepted answer for the list. */
   entriesVersion: object | null;
   detail: EntryDetail | null;
-  /** No detail for the open entry yet. A refresh of the same entry is NOT loading. */
+  /** No detail for the open entry (yet). A refresh of the same entry is NOT loading. */
   detailLoading: boolean;
+  /** Set while the current answer for the open entry is a failure, as `entriesError`. */
+  detailError: string | null;
   folders: Folder[];
   tags: TagSummary[];
   savedViews: SavedView[];
@@ -141,7 +143,7 @@ export function useVaultData(input: VaultDataInput): VaultData {
           // A refresh of the open entry waits for the list of the same revision: the entry may
           // have left the list, and then the selection moves on before anything is asked for
           // it. An entry that is not shown yet is never held back.
-          deferred: !listSettled && detail?.key === detailKey,
+          deferred: !listSettled && detail?.key === detailKey && detail.value !== undefined,
         };
   const targets: Targets = {
     vaultId,
@@ -169,10 +171,11 @@ export function useVaultData(input: VaultDataInput): VaultData {
   });
 
   useEffect(() => {
+    // `failureTitle` is null for what the view shows as failed in place.
     const settle =
-      <Value>(set: Dispatch<SetStateAction<Slot<Value>>>, failureTitle: string) =>
+      <Value>(set: Dispatch<SetStateAction<Slot<Value>>>, failureTitle: string | null) =>
       (next: SettledResource<Value>): void => {
-        if (next.error !== null) {
+        if (next.error !== null && failureTitle !== null) {
           notifyRef.current('error', failureTitle, getErrorMessage(next.error));
         }
         // A failed refresh keeps the value it could not replace.
@@ -186,13 +189,13 @@ export function useVaultData(input: VaultDataInput): VaultData {
       createLatestResource({
         target: () => targetsRef.current.list,
         fetch: (args: EntryListQuery) => window.vaulta.entries.list(args),
-        commit: settle(setList, 'Einträge konnten nicht geladen werden'),
+        commit: settle(setList, null),
       }),
       createLatestResource({
         target: () => targetsRef.current.detail,
         fetch: (args: { vaultId: string; entryId: string }) =>
           window.vaulta.entries.getDetail(args),
-        commit: settle(setDetail, 'Eintrag konnte nicht geöffnet werden'),
+        commit: settle(setDetail, null),
       }),
       createLatestResource({
         target: () => targetsRef.current.folders,
@@ -255,17 +258,30 @@ export function useVaultData(input: VaultDataInput): VaultData {
   });
 
   const overviewValue = valueFor(overview, targets.overview);
+  const listValue = valueFor(list, listTarget);
+  const detailValue = valueFor(detail, detailTarget);
   return {
-    entries: valueFor(list, listTarget) ?? EMPTY_ENTRIES,
-    entriesLoading: listTarget !== null && list?.key !== listTarget.key,
+    entries: listValue ?? EMPTY_ENTRIES,
+    entriesLoading: listTarget !== null && listValue === undefined,
     entriesFresh: listTarget !== null && listSettled,
     entriesError:
       listTarget !== null && listSettled && list !== null && list.error !== null
         ? getErrorMessage(list.error)
         : null,
     entriesVersion: list,
-    detail: valueFor(detail, detailTarget) ?? null,
-    detailLoading: detailTarget !== null && detail?.key !== detailTarget.key,
+    detail: detailValue ?? null,
+    detailLoading: detailTarget !== null && detailValue === undefined,
+    // Not while the list is still to answer: an entry that left the vault fails here first, and
+    // the list is what moves the selection away from it.
+    detailError:
+      detailTarget !== null &&
+      listSettled &&
+      detail !== null &&
+      detail.key === detailTarget.key &&
+      detail.token === detailTarget.token &&
+      detail.error !== null
+        ? getErrorMessage(detail.error)
+        : null,
     folders: valueFor(folders, targets.folders) ?? EMPTY_FOLDERS,
     tags: valueFor(tags, targets.tags) ?? EMPTY_TAGS,
     savedViews: valueFor(savedViews, targets.savedViews) ?? EMPTY_VIEWS,

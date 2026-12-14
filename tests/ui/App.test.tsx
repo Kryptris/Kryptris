@@ -15,6 +15,7 @@ import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../src/renderer/App';
+import { EntryList } from '../../src/renderer/components/EntryList';
 import { useVaultaState } from '../../src/renderer/hooks/useVaulta';
 import { useVaultData } from '../../src/renderer/hooks/useVaultData';
 import type { VaultaApi } from '../../src/shared/ipc';
@@ -1869,12 +1870,8 @@ describe('Vaulta Renderer', () => {
     expect(within(entryList).getAllByRole('option').length).toBeLessThan(40);
   });
 
-  it('zeigt nach dem Neuladen einer gescrollten Liste wieder Zeilen am Listenanfang', async () => {
-    const state: AppState = {
-      ...unlockedState,
-      vaults: [{ ...unlockedState.vaults[0]!, entryCount: 300 }],
-    };
-    const api = createApi(state);
+  /** 300 rows that main and the list show in the same order. */
+  const scrollableVault = (api: VaultaApi) => {
     const summaries: EntrySummary[] = Array.from({ length: 300 }, (_, index) => ({
       ...entrySummary,
       id: `synthetic-entry-${String(index + 1).padStart(3, '0')}`,
@@ -1882,31 +1879,165 @@ describe('Vaulta Renderer', () => {
       favorite: false,
       tags: [],
     }));
-    vi.mocked(api.entries.list).mockResolvedValue(summaries);
+    vi.mocked(api.entries.list).mockImplementation(async (query) =>
+      summaries.filter((entry) => entry.title.includes(query.search)),
+    );
     vi.mocked(api.entries.getDetail).mockImplementation(async ({ entryId }) => ({
       ...entryDetail,
       id: entryId,
     }));
+    return summaries;
+  };
+  /** The list of `scrollableVault`, scrolled to its 101st row. */
+  const renderScrolledList = async (api: VaultaApi) => {
     window.vaulta = api;
-
     render(<App />);
     const entryList = await screen.findByRole('listbox');
     await within(entryList).findByText('Synthetischer Eintrag 001');
-
+    await settle();
     entryList.scrollTop = 9_000;
     fireEvent.scroll(entryList);
     await within(entryList).findByText('Synthetischer Eintrag 101');
     expect(within(entryList).queryByText('Synthetischer Eintrag 001')).not.toBeInTheDocument();
+    return entryList;
+  };
 
-    // The reload swaps the list for the loading state; the new list element starts at the top.
-    fireEvent.click(screen.getByRole('button', { name: 'Aktualisieren' }));
+  it('behält beim Aktualisieren einer gescrollten Liste das Listenelement, die Zeilen und die Position', async () => {
+    const api = createApi({
+      ...unlockedState,
+      vaults: [{ ...unlockedState.vaults[0]!, entryCount: 300 }],
+    });
+    const summaries = scrollableVault(api);
+    const entryList = await renderScrolledList(api);
+
+    const answer = deferred<EntrySummary[]>();
+    vi.mocked(api.entries.list).mockImplementationOnce(() => answer.promise);
+    act(() => {
+      main(api).vaultChanged();
+    });
     await waitFor(() => expect(api.entries.list).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.getByRole('listbox')).not.toBe(entryList));
-    const reloadedList = screen.getByRole('listbox');
 
-    expect(reloadedList.scrollTop).toBe(0);
-    expect(await within(reloadedList).findByText('Synthetischer Eintrag 001')).toBeInTheDocument();
-    expect(within(reloadedList).queryByText('Synthetischer Eintrag 101')).not.toBeInTheDocument();
+    // While main answers, nothing on screen gives way to a loading state.
+    expect(screen.getByRole('listbox')).toBe(entryList);
+    expect(entryList).toHaveAttribute('aria-busy', 'true');
+    expect(entryList.scrollTop).toBe(9_000);
+    expect(within(entryList).getByText('Synthetischer Eintrag 101')).toBeInTheDocument();
+    expect(screen.queryByText('Einträge werden entschlüsselt …')).not.toBeInTheDocument();
+    expect(screen.queryByText('Eintrag wird entschlüsselt …')).not.toBeInTheDocument();
+
+    await act(async () => {
+      answer.resolve(summaries);
+      await Promise.resolve();
+    });
+    await settle();
+    expect(screen.getByRole('listbox')).toBe(entryList);
+    expect(entryList).toHaveAttribute('aria-busy', 'false');
+    expect(entryList.scrollTop).toBe(9_000);
+    expect(within(entryList).getByText('Synthetischer Eintrag 101')).toBeInTheDocument();
+    expect(within(entryList).queryByText('Synthetischer Eintrag 001')).not.toBeInTheDocument();
+
+    // The user's own "Aktualisieren" is such a refresh, too.
+    fireEvent.click(screen.getByRole('button', { name: 'Aktualisieren' }));
+    await waitFor(() => expect(api.entries.list).toHaveBeenCalledTimes(3));
+    await settle();
+    expect(screen.getByRole('listbox')).toBe(entryList);
+    expect(entryList.scrollTop).toBe(9_000);
+  });
+
+  it('beginnt nach einer geänderten Suche mit einer neuen Liste am Anfang', async () => {
+    const api = createApi(unlockedState);
+    scrollableVault(api);
+    const entryList = await renderScrolledList(api);
+
+    fireEvent.change(screen.getByLabelText('Tresor durchsuchen'), {
+      target: { value: 'Synthetischer' },
+    });
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ search: 'Synthetischer' }),
+      ),
+    );
+    await waitFor(() => expect(screen.getByRole('listbox')).not.toBe(entryList));
+    const searchedList = screen.getByRole('listbox');
+
+    expect(searchedList.scrollTop).toBe(0);
+    expect(await within(searchedList).findByText('Synthetischer Eintrag 001')).toBeInTheDocument();
+    expect(within(searchedList).queryByText('Synthetischer Eintrag 101')).not.toBeInTheDocument();
+  });
+
+  it('rollt nur zu einer Zeile, die der Benutzer wählt, und nicht beim Auswählen aller Einträge', async () => {
+    const api = createApi(unlockedState);
+    scrollableVault(api);
+    const entryList = await renderScrolledList(api);
+
+    // The 101st row is cut off at the top. Picking it brings it into view.
+    entryList.scrollTop = 9_045;
+    fireEvent.scroll(entryList);
+    fireEvent.click(within(entryList).getByText('Synthetischer Eintrag 101'));
+    expect(entryList.scrollTop).toBe(9_000);
+    await screen.findByRole('option', { name: /Synthetischer Eintrag 101/u, current: true });
+
+    // Selecting everything makes the first row the open entry. The list stays where it is.
+    fireEvent.click(screen.getByRole('button', { name: 'Alle sichtbaren auswählen' }));
+    await screen.findByRole('button', { name: 'Auswahl aufheben', pressed: true });
+    await settle();
+    expect(entryList.scrollTop).toBe(9_000);
+    expect(within(entryList).getByText('Synthetischer Eintrag 101')).toBeInTheDocument();
+  });
+
+  it('rollt einen aufzudeckenden Eintrag einmal je Aufforderung in den sichtbaren Bereich', async () => {
+    const entries: EntrySummary[] = Array.from({ length: 300 }, (_, index) => ({
+      ...entrySummary,
+      id: `synthetic-entry-${String(index + 1).padStart(3, '0')}`,
+      title: `Synthetischer Eintrag ${String(index + 1).padStart(3, '0')}`,
+    }));
+    const late: EntrySummary = { ...entrySummary, id: 'late-entry', title: 'Später Eintrag' };
+    const list = (rows: EntrySummary[], reveal: { entryId: string; token: number } | null) => (
+      <EntryList
+        section="all"
+        entries={rows}
+        sort="updated"
+        primaryEntryId={null}
+        selectedEntryIds={[]}
+        filters={{ types: [], tags: [], folderId: null, security: [] }}
+        loading={false}
+        refreshing={false}
+        error={null}
+        reveal={reveal}
+        knownFolders={[]}
+        focusMode={false}
+        onFiltersChange={vi.fn()}
+        onSortChange={vi.fn()}
+        onSelectionChange={vi.fn()}
+        onNew={vi.fn()}
+        onRetry={vi.fn()}
+        onToggleFavorite={vi.fn()}
+      />
+    );
+    const view = render(list(entries, null));
+    const entryList = screen.getByRole('listbox');
+    expect(entryList.scrollTop).toBe(0);
+
+    // The 200th row ends at 18000; the viewport of the test environment is 540 high.
+    view.rerender(list(entries, { entryId: entries[199]!.id, token: 1 }));
+    expect(entryList.scrollTop).toBe(17_460);
+    await within(entryList).findByText('Synthetischer Eintrag 200');
+
+    // The user scrolls away. A refresh of the rows does not pull the list back.
+    entryList.scrollTop = 0;
+    fireEvent.scroll(entryList);
+    view.rerender(list([...entries], { entryId: entries[199]!.id, token: 1 }));
+    expect(entryList.scrollTop).toBe(0);
+
+    view.rerender(list(entries, { entryId: entries[199]!.id, token: 2 }));
+    expect(entryList.scrollTop).toBe(17_460);
+
+    // A row that is not listed yet is revealed as soon as it is.
+    view.rerender(list(entries, { entryId: late.id, token: 3 }));
+    expect(entryList.scrollTop).toBe(17_460);
+    view.rerender(list([...entries, late], { entryId: late.id, token: 3 }));
+    expect(entryList.scrollTop).toBe(301 * 90 - 540);
+    await within(entryList).findByText('Später Eintrag');
   });
 
   it('beginnt eine kürzere Liste nach einem Bereichswechsel am Anfang statt am Ende', async () => {
@@ -3137,5 +3268,141 @@ describe('Vaulta Renderer', () => {
     await settle();
     expect(screen.queryByRole('option', { name: /Beta/u })).not.toBeInTheDocument();
     expect(screen.queryByText('Einträge werden entschlüsselt …')).not.toBeInTheDocument();
+  });
+
+  const unreadable = () => new Error('Der Tresor ist gerade nicht lesbar.');
+
+  it('behält die Zeilen, wenn das Aktualisieren scheitert, und lädt sie auf Wunsch erneut', async () => {
+    const api = createApi(unlockedState);
+    const vault = fakeVault(api, [alpha, beta, gamma]);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für Beta');
+    await settle();
+    const entryList = screen.getByRole('listbox', { name: 'Tresoreinträge' });
+    const panel = screen.getByLabelText('Eintragsliste');
+
+    vi.mocked(api.entries.list).mockRejectedValueOnce(unreadable());
+    act(() => {
+      vault.remove(gamma);
+      main(api).vaultChanged();
+    });
+
+    expect(
+      await within(panel).findByText('Einträge konnten nicht geladen werden'),
+    ).toBeInTheDocument();
+    await settle();
+    expect(within(panel).getByText(/Der Tresor ist gerade nicht lesbar\./u)).toBeInTheDocument();
+    // The rows that could not be replaced stay, and so does the open entry.
+    expect(screen.getByRole('listbox', { name: 'Tresoreinträge' })).toBe(entryList);
+    expect(screen.getAllByRole('option')).toHaveLength(3);
+    expect(screen.getByLabelText('Details für Beta')).toBeInTheDocument();
+    expect(document.querySelector('.toast')).toBeNull();
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Erneut versuchen' }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('option', { name: /Gamma/u })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText('Einträge konnten nicht geladen werden')).not.toBeInTheDocument();
+    expect(screen.getByRole('listbox', { name: 'Tresoreinträge' })).toBe(entryList);
+    expect(screen.getAllByRole('option')).toHaveLength(2);
+  });
+
+  it('zeigt eine Liste, die nicht geladen werden konnte, als Fehler und nicht als leeren Tresor', async () => {
+    const api = createApi(unlockedState);
+    const vault = fakeVault(api, [alpha, beta, gamma]);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für Beta');
+    await settle();
+    const panel = screen.getByLabelText('Eintragsliste');
+    expect(panel.querySelector('.entry-count')).toHaveTextContent('3');
+
+    vi.mocked(api.entries.list).mockRejectedValueOnce(unreadable());
+    fireEvent.click(screen.getByRole('button', { name: 'Favoriten' }));
+
+    expect(
+      await within(panel).findByText('Einträge konnten nicht geladen werden'),
+    ).toBeInTheDocument();
+    await settle();
+    expect(within(panel).getByText(/Der Tresor ist gerade nicht lesbar\./u)).toBeInTheDocument();
+    // Nothing says that the vault is empty, and nothing offers to fill it.
+    expect(screen.queryByText('Keine Einträge gefunden')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Lege deinen ersten sicheren Eintrag/u)).not.toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: 'Neuer Eintrag' })).not.toBeInTheDocument();
+    expect(panel.querySelector('.entry-count')).toBeNull();
+    expect(screen.queryByText('Einträge werden entschlüsselt …')).not.toBeInTheDocument();
+    expect(document.querySelector('.toast')).toBeNull();
+    expect(screen.getByLabelText('Details für Beta')).toBeInTheDocument();
+
+    // The retry is a load, not an empty list either.
+    const answer = deferred<EntrySummary[]>();
+    vi.mocked(api.entries.list).mockImplementationOnce(() => answer.promise);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Erneut versuchen' }));
+    expect(await within(panel).findByText('Einträge werden entschlüsselt …')).toBeInTheDocument();
+    expect(screen.queryByText('Einträge konnten nicht geladen werden')).not.toBeInTheDocument();
+    expect(screen.queryByText('Keine Einträge gefunden')).not.toBeInTheDocument();
+
+    await act(async () => {
+      answer.resolve(vault.entries);
+      await Promise.resolve();
+    });
+    expect(await screen.findByRole('option', { name: /Alpha/u })).toBeInTheDocument();
+    expect(panel.querySelector('.entry-count')).toHaveTextContent('3');
+    expect(currentOption()).toEqual(['Beta']);
+  });
+
+  it('zeigt einen Eintrag, der nicht geöffnet werden konnte, als Fehler im Detailbereich und öffnet ihn auf Wunsch', async () => {
+    const api = createApi(unlockedState);
+    fakeVault(api, [alpha, beta, gamma]);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für Beta');
+    await settle();
+
+    vi.mocked(api.entries.getDetail).mockRejectedValueOnce(unreadable());
+    fireEvent.click(screen.getByRole('option', { name: /Alpha/u }));
+
+    expect(await screen.findByText('Eintrag konnte nicht geöffnet werden')).toBeInTheDocument();
+    await settle();
+    expect(screen.getByText(/Der Tresor ist gerade nicht lesbar\./u)).toBeInTheDocument();
+    expect(screen.queryByText('Eintrag wird entschlüsselt …')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Details für Beta')).not.toBeInTheDocument();
+    expect(document.querySelector('.toast')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
+
+    expect(await screen.findByLabelText('Details für Alpha')).toBeInTheDocument();
+    expect(screen.queryByText('Eintrag konnte nicht geöffnet werden')).not.toBeInTheDocument();
+  });
+
+  it('behält den geöffneten Eintrag, wenn sein Aktualisieren scheitert', async () => {
+    const api = createApi(unlockedState);
+    fakeVault(api, [alpha, beta, gamma]);
+    window.vaulta = api;
+    render(<App />);
+    const detailPanel = await screen.findByLabelText('Details für Beta');
+    await settle();
+
+    vi.mocked(api.entries.getDetail).mockRejectedValueOnce(unreadable());
+    act(() => {
+      main(api).vaultChanged();
+    });
+
+    expect(
+      await within(detailPanel).findByText('Eintrag konnte nicht geöffnet werden'),
+    ).toBeInTheDocument();
+    await settle();
+    expect(screen.getByLabelText('Details für Beta')).toBe(detailPanel);
+    expect(within(detailPanel).getByRole('heading', { name: 'Beta' })).toBeInTheDocument();
+    expect(document.querySelector('.toast')).toBeNull();
+
+    fireEvent.click(within(detailPanel).getByRole('button', { name: 'Erneut versuchen' }));
+
+    await waitFor(() =>
+      expect(screen.queryByText('Eintrag konnte nicht geöffnet werden')).not.toBeInTheDocument(),
+    );
+    expect(screen.getByLabelText('Details für Beta')).toBe(detailPanel);
   });
 });

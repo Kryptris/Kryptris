@@ -50,7 +50,10 @@ interface EntryDetailPanelProps {
   detail: EntryDetail | null;
   summary: EntrySummary | null;
   state: AppState;
+  /** No detail for the open entry (yet). False while a shown entry is asked for again. */
   loading: boolean;
+  /** The last request for the open entry failed. */
+  error: string | null;
   focusMode: boolean;
   notify: Notify;
   onEdit: () => void;
@@ -58,7 +61,7 @@ interface EntryDetailPanelProps {
   onMoveToTrash: () => void;
   onRestore: () => void;
   onPurge: (password: string) => Promise<void>;
-  /** The user's own "Aktualisieren". Changes made here arrive without it. */
+  /** The user's own "Aktualisieren" and "Erneut versuchen". Changes made here arrive without it. */
   onRefresh: () => void;
   onBack: () => void;
 }
@@ -68,6 +71,7 @@ export function EntryDetailPanel({
   summary,
   state,
   loading,
+  error,
   focusMode,
   notify,
   onEdit,
@@ -145,10 +149,18 @@ export function EntryDetailPanel({
     return () => window.clearInterval(timer);
   }, [refreshTotp]);
 
+  const failure = error !== null && (
+    <InlineNotice kind="error" title="Eintrag konnte nicht geöffnet werden">
+      {error}{' '}
+      <Button variant="ghost" onClick={onRefresh}>
+        Erneut versuchen
+      </Button>
+    </InlineNotice>
+  );
   if (loading)
     return (
       <section className="detail-panel">
-        <LoadingState label="Eintrag wird entschlüsselt …" />
+        {failure || <LoadingState label="Eintrag wird entschlüsselt …" />}
       </section>
     );
   if (!detail) {
@@ -325,6 +337,7 @@ export function EntryDetailPanel({
       </header>
 
       <div className="detail-scroll">
+        {failure}
         <div className="detail-fields">
           {detail.fields.map((field) => {
             const visibleValue = field.secret ? revealed[field.path] : field.value;

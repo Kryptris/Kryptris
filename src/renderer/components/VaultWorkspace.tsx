@@ -1062,7 +1062,11 @@ export function VaultWorkspace({
               primaryEntryId={selectedEntryId}
               selectedEntryIds={selectedEntryIds}
               filters={filters}
-              loading={data.entriesLoading || listRefreshing}
+              loading={data.entriesLoading}
+              refreshing={listRefreshing}
+              error={data.entriesError}
+              reveal={null}
+              onRetry={data.refresh}
               knownFolders={folders}
               focusMode={focusMode}
               toolbar={
@@ -1102,6 +1106,7 @@ export function VaultWorkspace({
               summary={currentDetail === null ? null : selectedSummary}
               state={state}
               loading={data.detailLoading}
+              error={data.detailError}
               focusMode={focusMode}
               notify={notify}
               onEdit={() => {

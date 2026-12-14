@@ -23,7 +23,7 @@ import {
 import type { EntryFilters, WorkspaceSection } from '../types';
 import type { SortMode } from '../view-policy';
 import { EntryIcon } from './EntryIcon';
-import { Button, EmptyState, IconButton, LoadingState } from './ui';
+import { Button, EmptyState, IconButton, InlineNotice, LoadingState } from './ui';
 
 interface EntryListProps {
   section: WorkspaceSection;
@@ -33,7 +33,14 @@ interface EntryListProps {
   primaryEntryId: string | null;
   selectedEntryIds: string[];
   filters: EntryFilters;
+  /** No rows for this list (yet). */
   loading: boolean;
+  /** The rows on screen are being asked for again. They stay, and so does the scroll position. */
+  refreshing: boolean;
+  /** The last request for this list failed. Rows that were loaded before stay on screen. */
+  error: string | null;
+  /** Scrolls this row into view once per token, as soon as it is listed. */
+  reveal: { entryId: string; token: number } | null;
   knownFolders: Folder[];
   focusMode: boolean;
   toolbar?: ReactNode;
@@ -41,6 +48,7 @@ interface EntryListProps {
   onSortChange: (sort: SortMode) => void;
   onSelectionChange: (entryIds: string[], primaryEntryId: string | null) => void;
   onNew: () => void;
+  onRetry: () => void;
   onToggleFavorite: (entry: EntrySummary) => void;
 }
 
@@ -63,6 +71,9 @@ export function EntryList({
   selectedEntryIds,
   filters,
   loading,
+  refreshing,
+  error,
+  reveal,
   knownFolders,
   focusMode,
   toolbar,
@@ -70,6 +81,7 @@ export function EntryList({
   onSortChange,
   onSelectionChange,
   onNew,
+  onRetry,
   onToggleFavorite,
 }: EntryListProps) {
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -81,7 +93,7 @@ export function EntryList({
   const listRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
   const pendingFocusEntryId = useRef<string | null>(null);
-  const previousPrimaryEntryId = useRef<string | null>(null);
+  const revealedToken = useRef<number | null>(null);
 
   const sortedIndexById = useMemo(
     () => new Map(entries.map((entry, index) => [entry.id, index])),
@@ -111,6 +123,8 @@ export function EntryList({
       : primaryEntryId !== null && sortedIndexById.has(primaryEntryId)
         ? primaryEntryId
         : (entries[0]?.id ?? null);
+  // A list that could not be loaded has no count, and it is not an empty list.
+  const countKnown = !loading && (error === null || entries.length > 0);
   const maxScrollTop = Math.max(0, entries.length * VIRTUAL_ROW_HEIGHT - viewportHeight);
   const effectiveScrollTop = Math.min(scrollTop, maxScrollTop);
 
@@ -181,28 +195,21 @@ export function EntryList({
 
   const listMounted = !loading && entries.length > 0;
   useLayoutEffect(() => {
-    // A reload replaces the list element with the loading state. The new element starts at the
-    // top without a scroll event, so the virtual window has to follow it; otherwise it keeps
+    // Another list replaces the list element with the loading state. The new element starts at
+    // the top without a scroll event, so the virtual window has to follow it; otherwise it keeps
     // rendering the rows of the old scroll position and the visible part of the list is empty.
     if (listMounted && listRef.current !== null) setScrollTop(listRef.current.scrollTop);
   }, [listMounted]);
 
+  // The list scrolls to a row when the user picks one (selectEntry) and for a reveal, never
+  // because a list answer moved the selection.
   useLayoutEffect(() => {
-    if (primaryEntryId === null) {
-      previousPrimaryEntryId.current = null;
-      return;
-    }
-    const index = sortedIndexById.get(primaryEntryId);
-    if (
-      index === undefined ||
-      listRef.current === null ||
-      primaryEntryId === previousPrimaryEntryId.current
-    ) {
-      return;
-    }
-    previousPrimaryEntryId.current = primaryEntryId;
+    if (reveal === null || reveal.token === revealedToken.current) return;
+    const index = sortedIndexById.get(reveal.entryId);
+    if (index === undefined || listRef.current === null) return;
+    revealedToken.current = reveal.token;
     scrollEntryIntoView(index);
-  }, [primaryEntryId, scrollEntryIntoView, sortedIndexById]);
+  }, [reveal, scrollEntryIntoView, sortedIndexById]);
 
   useLayoutEffect(() => {
     const entryId = pendingFocusEntryId.current;
@@ -218,9 +225,10 @@ export function EntryList({
     options: { toggle: boolean; range: boolean } = { toggle: false, range: false },
   ) => {
     setFocusedEntryId(entry.id);
+    const currentIndex = sortedIndexById.get(entry.id);
+    if (currentIndex !== undefined) scrollEntryIntoView(currentIndex);
     if (options.range && selectionAnchorId !== null) {
       const anchorIndex = sortedIndexById.get(selectionAnchorId);
-      const currentIndex = sortedIndexById.get(entry.id);
       if (anchorIndex !== undefined && currentIndex !== undefined) {
         const [start, end] =
           anchorIndex <= currentIndex ? [anchorIndex, currentIndex] : [currentIndex, anchorIndex];
@@ -258,7 +266,7 @@ export function EntryList({
             {SECTION_TITLES[section] ?? 'Einträge'}
             <ChevronDown aria-hidden="true" />
           </button>
-          <span className="entry-count">{String(entries.length)}</span>
+          {countKnown && <span className="entry-count">{String(entries.length)}</span>}
           {entries.length > 0 && (
             <button
               type="button"
@@ -334,8 +342,16 @@ export function EntryList({
 
       {toolbar}
 
-      {loading ? (
-        <LoadingState label="Einträge werden entschlüsselt …" />
+      {error !== null && (
+        <InlineNotice kind="error" title="Einträge konnten nicht geladen werden">
+          {error}{' '}
+          <Button variant="ghost" onClick={onRetry}>
+            Erneut versuchen
+          </Button>
+        </InlineNotice>
+      )}
+      {!countKnown ? (
+        error === null && <LoadingState label="Einträge werden entschlüsselt …" />
       ) : entries.length === 0 ? (
         <EmptyState
           title={section === 'trash' ? 'Papierkorb ist leer' : 'Keine Einträge gefunden'}
@@ -361,7 +377,7 @@ export function EntryList({
           role="listbox"
           aria-label="Tresoreinträge"
           aria-multiselectable="true"
-          aria-busy={loading}
+          aria-busy={refreshing}
           onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
         >
           <div

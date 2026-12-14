@@ -164,8 +164,14 @@ export class KeyDerivationService {
    */
   public async calibrate(): Promise<Argon2idParameters> {
     if (!this.calibrateOnDemand) return { ...this.parameters };
-    this.calibration ??= this.runCalibration();
-    return { ...(await this.calibration) };
+    const calibration = (this.calibration ??= this.runCalibration());
+    try {
+      return { ...(await calibration) };
+    } catch (error) {
+      // A failed measurement is not a result: the next call measures again.
+      if (this.calibration === calibration) this.calibration = null;
+      throw error;
+    }
   }
 
   public async derive(
@@ -215,6 +221,8 @@ export class KeyDerivationService {
     try {
       elapsedMs = await this.calibrationProbe(probeParameters);
     } catch (error) {
+      // A derivation that could not run is reported as that, not as a failed authentication.
+      if (error instanceof VaultaError && error.code === 'INTERNAL') throw error;
       throw new VaultaError(
         'AUTH_FAILED',
         'Das Gerät konnte die sichere Argon2id-Kalibrierung mit 256 MiB nicht zuverlässig ausführen.',

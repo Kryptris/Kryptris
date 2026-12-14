@@ -466,6 +466,40 @@ describe('Argon2id-Kalibrierung über den Worker-Thread', () => {
     },
   );
 
+  it('meldet eine nicht ausführbare Messung als internen Fehler und misst beim nächsten Aufruf neu', async () => {
+    const derivation = new KeyDerivationService();
+    control.script = "throw new Error('boom');";
+    const [first, concurrent] = await Promise.all([
+      derivation.calibrate().catch((error: unknown) => error),
+      derivation.calibrate().catch((error: unknown) => error),
+    ]);
+    for (const failure of [first, concurrent]) {
+      expect(failure).toBeInstanceOf(VaultaError);
+      expect((failure as VaultaError).code).toBe('INTERNAL');
+      expect((failure as VaultaError).message).toBe(
+        'Die Schlüsselableitung konnte nicht ausgeführt werden.',
+      );
+    }
+    expect(control.spawned).toHaveLength(1);
+
+    control.script = replyingWorker('250');
+    await expect(derivation.calibrate()).resolves.toMatchObject({ iterations: 4 });
+    await expect(derivation.calibrate()).resolves.toMatchObject({ iterations: 4 });
+    // One failed probe, one repeated probe, and the good result is kept.
+    expect(control.spawned).toHaveLength(2);
+  });
+
+  it('meldet eine unzuverlässige eigene Messung weiterhin als Kalibrierungsfehler', async () => {
+    const derivation = new KeyDerivationService({
+      calibrationProbe: () => Promise.reject(new Error('Messung abgebrochen')),
+    });
+    await expect(derivation.calibrate()).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+      message:
+        'Das Gerät konnte die sichere Argon2id-Kalibrierung mit 256 MiB nicht zuverlässig ausführen.',
+    });
+  });
+
   it('zählt das Laden von hash-wasm nicht zur gemeldeten Argon2id-Dauer', async () => {
     control.script = slowLoadingWorker(400);
     await testDerivation().derive('ein langes Testpasswort', Buffer.alloc(16, 3));

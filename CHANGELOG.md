@@ -94,6 +94,11 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   Paketimportpfad übernommen. Partielle oder sonst ungültige V2-Daten bleiben fail-closed abgelehnt.
 - Die Eintragsliste zeigt nach dem Speichern, Löschen oder Aktualisieren in einer gescrollten Liste
   wieder Zeilen an; zuvor blieb der sichtbare Bereich leer, bis weitergescrollt wurde.
+- Eine gescheiterte Argon2id-Kalibrierung wird beim nächsten Versuch wiederholt; bisher blieben
+  Einrichtung, Passwortänderung, Wiederherstellung und Tresorpaket-Export danach bis zum Neustart
+  blockiert. Konnte die Messung gar nicht ausgeführt werden, meldet Kryptris das wie beim Entsperren
+  als „Die Schlüsselableitung konnte nicht ausgeführt werden.“ und zählt bei der Wiederherstellung
+  keinen Fehlversuch mehr.
 
 ### Sicherheit
 

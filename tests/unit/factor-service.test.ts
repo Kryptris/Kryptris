@@ -14,6 +14,7 @@ vi.mock('@simplewebauthn/server', () => webauthn);
 import { FactorService, type FactorProfileAdapter } from '../../src/main/services/factor-service';
 import type { MasterGate, ProfileFactorStateUpdate } from '../../src/main/services/profile-service';
 import { TotpService } from '../../src/main/services/totp-service';
+import { holdsSecret } from './reachable-secret';
 
 class MemoryFactorProfile implements FactorProfileAdapter {
   public unlocked = true;
@@ -491,11 +492,11 @@ describe('FactorService ohne reale Hardware', () => {
     ];
     expect(stored).toHaveLength(1);
     expect(stored[0]).not.toHaveProperty('masterPassword');
+    // Not at the top level of the pending entry, not nested in it, not elsewhere in the service.
+    expect(holdsSecret(service, 'master-passwort')).toBe(false);
     expect(
-      Object.values(stored[0] ?? {}).some(
-        (value) => Buffer.isBuffer(value) && value.includes(Buffer.from('master-passwort')),
-      ),
-    ).toBe(false);
+      holdsSecret({ nested: [{ bytes: Buffer.from('master-passwort') }] }, 'master-passwort'),
+    ).toBe(true);
 
     await expect(
       service.completeUnlock({

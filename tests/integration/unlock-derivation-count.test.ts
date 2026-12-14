@@ -122,6 +122,7 @@ import { CryptoService } from '../../src/main/security/crypto-service';
 import { KeyDerivationService } from '../../src/main/security/key-derivation';
 import { TotpService } from '../../src/main/services/totp-service';
 import { VaultaController } from '../../src/main/vaulta-controller';
+import { holdsSecret } from '../unit/reachable-secret';
 
 const MASTER_PASSWORD = 'Synthetisches-Entsperr-Masterpasswort!123';
 const WRONG_PASSWORD = 'Synthetisches-Entsperr-Masterpasswort!124';
@@ -259,8 +260,9 @@ describe('Entsperren: Anzahl der Argon2id-Ableitungen', () => {
       expect(begin).toBe(1);
       expect(await controller.getState()).toMatchObject({ locked: true });
       expect(controllerProfile(controller).isUnlocked()).toBe(false);
-      // The pending challenge must not keep a copy of the master password.
-      expect(pendingChallengeHoldsPassword(controller)).toBe(false);
+      // Neither the pending challenge nor the service around it keeps the master password.
+      expect(pendingChallengeCount(controller)).toBe(1);
+      expect(factorServiceHoldsPassword(controller)).toBe(false);
 
       const complete = await countDerivations(() =>
         expect(
@@ -746,16 +748,12 @@ function pendingChallengeCount(controller: VaultaController): number {
   return pendingChallenges(controller).size;
 }
 
-/** True when any buffer reachable from a pending challenge contains the master password. */
-function pendingChallengeHoldsPassword(controller: VaultaController): boolean {
-  const needle = Buffer.from(MASTER_PASSWORD, 'utf8');
-  for (const pending of pendingChallenges(controller).values()) {
-    for (const value of Object.values(pending)) {
-      if (Buffer.isBuffer(value) && value.includes(needle)) return true;
-      if (typeof value === 'string' && value.includes(MASTER_PASSWORD)) return true;
-    }
-  }
-  return false;
+/**
+ * True when the master password is reachable from the factor service: in a pending challenge, at
+ * any depth, or anywhere else in the service and the profile service behind it.
+ */
+function factorServiceHoldsPassword(controller: VaultaController): boolean {
+  return holdsSecret(Reflect.get(controller, 'factors'), MASTER_PASSWORD);
 }
 
 async function unlockedAuditTypes(controller: VaultaController): Promise<string[]> {

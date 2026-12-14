@@ -4281,4 +4281,80 @@ describe('Vaulta Renderer', () => {
     expect(filterBadge()).toBeNull();
     expect(listedTitles()).toEqual(['Arbeit Eins', 'Arbeit Zwei']);
   });
+
+  /** Vault 1 holds Alpha, Beta and Gamma, vault 2 two work entries; picking a vault selects it. */
+  const switchableVaults = (api: VaultaApi) => {
+    const workEntries = [
+      { ...entrySummary, id: 'entry-work-1', vaultId: secondVault.id, title: 'Arbeit Eins' },
+      { ...entrySummary, id: 'entry-work-2', vaultId: secondVault.id, title: 'Arbeit Zwei' },
+    ];
+    let activeVaultId = 'vault-1';
+    vi.mocked(api.vaults.select).mockImplementation(async (vaultId) => {
+      activeVaultId = vaultId;
+    });
+    vi.mocked(api.system.getState).mockImplementation(async () => ({
+      ...twoVaults,
+      activeVaultId,
+    }));
+    vi.mocked(api.entries.list).mockImplementation(async (query) =>
+      query.vaultId === 'vault-1' ? [alpha, beta, gamma] : workEntries,
+    );
+    vi.mocked(api.entries.getDetail).mockImplementation(async ({ vaultId, entryId }) => {
+      const entry = [alpha, beta, gamma, ...workEntries].find(
+        (candidate) => candidate.id === entryId && candidate.vaultId === vaultId,
+      );
+      if (!entry) throw new Error('Eintrag wurde nicht gefunden.');
+      return { ...entryDetail, id: entry.id, vaultId, title: entry.title };
+    });
+  };
+  const pickVault = async (api: VaultaApi, name: RegExp, vaultId: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Aktiven Tresor wählen' }));
+    fireEvent.click(await screen.findByRole('option', { name }));
+    await waitFor(() => expect(api.vaults.select).toHaveBeenLastCalledWith(vaultId));
+    await settle();
+  };
+
+  it('wählt nach einem Tresorwechsel hin und zurück aus einer Werkzeugansicht den ersten angezeigten Eintrag', async () => {
+    const api = createApi(twoVaults);
+    switchableVaults(api);
+    window.vaulta = api;
+    render(<App />);
+    expect(await screen.findByLabelText('Details für Beta')).toBeInTheDocument();
+    await settle();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Einstellungen öffnen' }));
+    await settle();
+    await pickVault(api, /Arbeit/u, secondVault.id);
+    await pickVault(api, /Privat/u, 'vault-1');
+    fireEvent.click(screen.getAllByRole('button', { name: /^Alle Einträge/u })[0]!);
+
+    expect(await screen.findByLabelText('Details für Beta')).toBeInTheDocument();
+    await settle();
+    expect(currentOption()).toEqual(['Beta']);
+  });
+
+  it('wählt nach einem Tresorwechsel hin und zurück, bevor der andere Tresor antwortet, den ersten angezeigten Eintrag', async () => {
+    const api = createApi(twoVaults);
+    switchableVaults(api);
+    const answer = vi.mocked(api.entries.list).getMockImplementation()!;
+    const workList = deferred<EntrySummary[]>();
+    vi.mocked(api.entries.list).mockImplementation((query) =>
+      query.vaultId === secondVault.id ? workList.promise : answer(query),
+    );
+    window.vaulta = api;
+    render(<App />);
+    expect(await screen.findByLabelText('Details für Beta')).toBeInTheDocument();
+    await settle();
+
+    await pickVault(api, /Arbeit/u, secondVault.id);
+    await pickVault(api, /Privat/u, 'vault-1');
+    await act(async () => {
+      workList.resolve([]);
+      await Promise.resolve();
+    });
+
+    expect(await screen.findByLabelText('Details für Beta')).toBeInTheDocument();
+    await settle();
+    expect(currentOption()).toEqual(['Beta']);
+  });
 });

@@ -183,6 +183,9 @@ export function VaultWorkspace({
     if (revealed.length === 0) setReveal(null);
     setSelectedEntryIds(revealed);
     setSelectedEntryId(revealed[0] ?? null);
+    // The next list answer of this vault is another list, even when it is one that was kept from
+    // before (switched away and back before the other vault answered, or from a tool view).
+    setReconciled({ version: null, queryKey: null, rows: [] });
   }
   const isEntrySection = ENTRY_SECTIONS.includes(section);
   const listView: EntryView = isEntrySection ? (section as EntryView) : 'all';

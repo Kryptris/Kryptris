@@ -3626,6 +3626,46 @@ describe('Vaulta Renderer', () => {
   const listQueries = (api: VaultaApi) =>
     vi.mocked(api.entries.list).mock.calls.map(([query]) => query);
 
+  it('verbirgt ein angezeigtes Passwort wieder, wenn der Eintrag mit einem neuen gespeichert wurde', async () => {
+    const api = createApi(unlockedState);
+    const vault = writableVault(api, [alpha, beta, gamma]);
+    const detailOf = vi.mocked(api.entries.getDetail).getMockImplementation()!;
+    vi.mocked(api.entries.getDetail).mockImplementation(async (input) => ({
+      ...(await detailOf(input)),
+      updatedAt: vault.entries.find((entry) => entry.id === input.entryId)!.updatedAt,
+    }));
+    let password = 'altes-passwort';
+    vi.mocked(api.entries.reveal).mockImplementation(async () => password);
+    const update = vi.mocked(api.entries.update).getMockImplementation()!;
+    vi.mocked(api.entries.update).mockImplementation(async (input) => {
+      const value = input.entry.data.type === 'credential' ? input.entry.data.value : null;
+      password = value?.password ?? password;
+      return update(input);
+    });
+    window.vaulta = api;
+    render(<App />);
+    const panel = await pickEntry('Beta');
+    await settle();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Passwort anzeigen' }));
+    expect(await within(panel).findByText('altes-passwort')).toBeInTheDocument();
+
+    await editOpenEntry((editor) => {
+      fireEvent.change(within(editor).getByLabelText('Passwort', { exact: true }), {
+        target: { value: 'neues-passwort' },
+      });
+    });
+    await waitFor(() => expect(api.entries.update).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(within(panel).getByLabelText('Maskierter Wert')).toBeInTheDocument(),
+    );
+    await settle();
+
+    expect(screen.getByLabelText('Details für Beta')).toBe(panel);
+    expect(within(panel).queryByText('altes-passwort')).toBeNull();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Passwort anzeigen' }));
+    expect(await within(panel).findByText('neues-passwort')).toBeInTheDocument();
+  });
+
   it('zeigt einen unter einer Suche angelegten Eintrag, indem es nur die Suche leert', async () => {
     const api = createApi(unlockedState);
     writableVault(api, [alpha, beta, gamma]);

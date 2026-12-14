@@ -82,9 +82,9 @@ export function EntryDetailPanel({
   onRefresh,
   onBack,
 }: EntryDetailPanelProps) {
-  // Revealed values belong to the entry they were revealed for (`entry`). A reveal that resolves
-  // after another entry was opened is dropped.
-  const entryKey = detail ? `${detail.vaultId}\n${detail.id}` : null;
+  // Revealed values belong to the version of the entry they were revealed for (`entry`). A reveal
+  // that resolves after another entry was opened is dropped, and a saved change hides them again.
+  const entryKey = detail ? `${detail.vaultId}\n${detail.id}\n${detail.updatedAt}` : null;
   const [revealed, setRevealed] = useState<{
     entry: string | null;
     values: Record<string, string>;
@@ -105,18 +105,18 @@ export function EntryDetailPanel({
 
   useEffect(() => {
     setRevealed({ entry: entryKey, values: {} });
+    setPreview(null);
+    setWifiQrData(null);
   }, [entryKey]);
 
   useEffect(() => {
     setRevealPath(null);
-    setPreview(null);
     // The open entry can change without the user picking another one (it left the list). A
     // confirmation that was opened for it must not end up acting on its successor.
     setPurgeOpen(false);
     setPrivateKeyExportOpen(false);
     setPrivateKeyPassword('');
     setPrivateKeyConfirmation('');
-    setWifiQrData(null);
   }, [detail?.id]);
 
   useEffect(() => {

@@ -456,6 +456,8 @@ describe('VaultaController: eine abgebrochene Einrichtung', () => {
       enableRecovery: false,
       vaultName: 'Privat',
     });
+    // The original is only ever called with an explicit `this` below.
+    // eslint-disable-next-line @typescript-eslint/unbound-method
     const record = AuditService.prototype.record;
     vi.spyOn(AuditService.prototype, 'record').mockImplementation(async function (
       this: AuditService,

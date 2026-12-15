@@ -90,6 +90,7 @@
   --duration-fast: 100ms;
   --duration-normal: 160ms;
   --duration-slow: 240ms;
+  --duration-pulse: 1200ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-decelerate: cubic-bezier(0, 0, 0, 1);
   --ease-accelerate: cubic-bezier(0.3, 0, 1, 1);
@@ -114,6 +115,7 @@
     --duration-fast: 0ms;
     --duration-normal: 0ms;
     --duration-slow: 0ms;
+    --duration-pulse: 0ms;
   }
 }
 
@@ -121,6 +123,7 @@
   --duration-fast: 0ms;
   --duration-normal: 0ms;
   --duration-slow: 0ms;
+  --duration-pulse: 0ms;
 }
 
 * {
@@ -781,8 +784,7 @@ input[type='range'] {
   margin: 4px 0 0;
 }
 
-.loading-state,
-.empty-state {
+.loading-state {
   display: flex;
   min-height: 260px;
   align-items: center;
@@ -800,31 +802,151 @@ input[type='range'] {
   color: var(--color-text-secondary);
 }
 
+.empty-state {
+  display: flex;
+  max-width: 360px;
+  min-height: 260px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  margin: 0 auto;
+  padding: var(--space-8) 0;
+  text-align: center;
+}
+
 .empty-state__icon {
-  display: grid;
-  width: 58px;
-  height: 58px;
-  place-items: center;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-lg);
+  display: inline-flex;
+  margin-bottom: var(--space-3);
   color: var(--color-text-secondary);
-  background: var(--color-surface-2);
 }
 
 .empty-state__icon svg {
-  width: 27px;
-  height: 27px;
+  width: 32px;
+  height: 32px;
 }
 
 .empty-state h3 {
-  margin: 2px 0 0;
+  margin: 0;
   color: var(--color-text-primary);
-  font-size: var(--font-size-title);
+  font-size: var(--font-size-subtitle);
+  font-weight: var(--font-weight-semibold);
 }
 
 .empty-state p {
-  max-width: 420px;
-  margin: 0 0 6px;
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+}
+
+.empty-state__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+/* Loading rows in the list geometry (SkeletonRows). */
+.skeleton-row {
+  display: flex;
+  height: 60px;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-4);
+}
+
+.skeleton {
+  display: block;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+}
+
+.skeleton-rows--pulse .skeleton {
+  animation: skeleton-pulse var(--duration-pulse) var(--ease-standard) infinite alternate;
+}
+
+.skeleton--square {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+}
+
+.skeleton-row__lines {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: var(--space-2);
+}
+
+.skeleton--line {
+  width: 60%;
+  height: 12px;
+}
+
+.skeleton--short {
+  width: 40%;
+}
+
+@keyframes skeleton-pulse {
+  to {
+    opacity: 0.5;
+  }
+}
+
+/* Tool pages (ToolPage): one readable column, the primary action in the header row. */
+.tool-page {
+  width: min(880px, 100%);
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-8);
+}
+
+.tool-page__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.tool-page__heading {
+  min-width: 0;
+}
+
+.tool-page__heading h1 {
+  margin: 0;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-semibold);
+}
+
+.tool-page__heading p {
+  max-width: 72ch;
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+}
+
+.tool-page__actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--space-2);
+}
+
+.tool-section + .tool-section {
+  margin-top: var(--space-8);
+}
+
+.tool-section__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.tool-section__header h2 {
+  margin: 0;
+  font-size: var(--font-size-subtitle);
+  font-weight: var(--font-weight-semibold);
 }
 
 .modal-backdrop {

@@ -11,7 +11,14 @@ import {
   MenuSeparator,
   Popover,
 } from '../../src/renderer/components/Menu';
-import { Modal, ToastRegion } from '../../src/renderer/components/ui';
+import {
+  EmptyState,
+  Modal,
+  SkeletonRows,
+  ToastRegion,
+  ToolPage,
+  ToolSection,
+} from '../../src/renderer/components/ui';
 import type { ToastMessage } from '../../src/renderer/types';
 
 afterEach(() => {
@@ -494,5 +501,74 @@ describe('Meldungen', () => {
     expect(onHoldChange).toHaveBeenLastCalledWith(true);
     rerender(<ToastRegion messages={[]} onDismiss={() => undefined} onHoldChange={onHoldChange} />);
     expect(onHoldChange).toHaveBeenLastCalledWith(false);
+  });
+});
+
+describe('Vorlagen', () => {
+  it('zeigt eine Werkzeugseite mit Titel, einem Satz, Hauptaktion und Abschnitten', () => {
+    render(
+      <ToolPage
+        title="Sicherheitszentrale"
+        description="Prüfe deine Zugangsdaten lokal."
+        actions={<button type="button">Jetzt prüfen</button>}
+      >
+        <ToolSection title="Befunde">
+          <p>Keine</p>
+        </ToolSection>
+      </ToolPage>,
+    );
+    const page = screen.getByRole('region', { name: 'Sicherheitszentrale' });
+    const header = page.querySelector('.tool-page__header') as HTMLElement;
+    expect(within(header).getByRole('heading', { level: 1 })).toHaveTextContent(
+      'Sicherheitszentrale',
+    );
+    expect(within(header).getByText('Prüfe deine Zugangsdaten lokal.')).toBeInTheDocument();
+    expect(within(header).getByRole('button', { name: 'Jetzt prüfen' })).toBeInTheDocument();
+    const section = within(page).getByRole('region', { name: 'Befunde' });
+    expect(within(section).getByRole('heading', { level: 2 })).toHaveTextContent('Befunde');
+    expect(page.querySelector('.eyebrow')).toBeNull();
+  });
+
+  it('zeigt einen leeren Zustand mit eigenem Symbol, Haupt- und Nebenaktion', () => {
+    render(
+      <EmptyState
+        icon={<svg data-testid="symbol" />}
+        title="Noch keine Vorlagen"
+        description="Lege eine wiederverwendbare Struktur an."
+        action={<button type="button">Vorlage erstellen</button>}
+        secondaryAction={<button type="button">Mehr erfahren</button>}
+      />,
+    );
+    expect(screen.getByRole('heading', { name: 'Noch keine Vorlagen' })).toBeInTheDocument();
+    expect(screen.getByTestId('symbol').closest('.empty-state__icon')).toHaveAttribute(
+      'aria-hidden',
+      'true',
+    );
+    const actions = document.querySelector('.empty-state__actions') as HTMLElement;
+    expect(
+      within(actions)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Vorlage erstellen', 'Mehr erfahren']);
+  });
+
+  it('zeigt Ladezeilen erst nach 150 ms, acht in der Listengeometrie', () => {
+    vi.useFakeTimers();
+    try {
+      render(<SkeletonRows label="Einträge werden geladen …" />);
+      act(() => {
+        vi.advanceTimersByTime(149);
+      });
+      expect(screen.queryByRole('status')).toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      const status = screen.getByRole('status', { name: 'Einträge werden geladen …' });
+      expect(status.querySelectorAll('.skeleton-row')).toHaveLength(8);
+      expect(status.querySelectorAll('.skeleton--square')).toHaveLength(8);
+      expect(status).not.toHaveClass('skeleton-rows--pulse');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

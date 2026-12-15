@@ -474,23 +474,121 @@ export function LoadingState({ label = 'Kryptris wird geladen …' }: { label?: 
 }
 
 export function EmptyState({
+  icon = <SearchX />,
   title,
   description,
   action,
+  secondaryAction,
 }: {
+  /** A 32 px line icon; the default stands for "nothing found". */
+  icon?: ReactNode;
   title: string;
+  /** One sentence. */
   description: string;
+  /** The one primary button. */
   action?: ReactNode;
+  secondaryAction?: ReactNode;
 }) {
   return (
     <div className="empty-state">
       <span className="empty-state__icon" aria-hidden="true">
-        <SearchX />
+        {icon}
       </span>
       <h3>{title}</h3>
       <p>{description}</p>
-      {action}
+      {(action || secondaryAction) && (
+        <div className="empty-state__actions">
+          {action}
+          {secondaryAction}
+        </div>
+      )}
     </div>
+  );
+}
+
+/** Rows in the list geometry while a list loads; nothing for the first 150 ms. */
+export function SkeletonRows({
+  rows = 8,
+  label = 'Wird geladen …',
+  pulse = false,
+}: {
+  rows?: number;
+  label?: string;
+  pulse?: boolean;
+}) {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setShown(true), 150);
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (!shown) return null;
+  return (
+    <div
+      className={`skeleton-rows ${pulse ? 'skeleton-rows--pulse' : ''}`}
+      role="status"
+      aria-label={label}
+    >
+      {Array.from({ length: rows }, (_row, index) => (
+        <div className="skeleton-row" key={index} aria-hidden="true">
+          <span className="skeleton skeleton--square" />
+          <span className="skeleton-row__lines">
+            <span className="skeleton skeleton--line" />
+            <span className="skeleton skeleton--line skeleton--short" />
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * A tool page (security, backups, reports …): a header with the title, one sentence and the
+ * primary action, then the content at a readable width.
+ */
+export function ToolPage({
+  title,
+  description,
+  actions,
+  className = '',
+  children,
+}: PropsWithChildren<{
+  title: string;
+  /** One sentence. */
+  description?: string;
+  /** The primary action, in the header row. */
+  actions?: ReactNode;
+  className?: string;
+}>) {
+  const titleId = useId();
+  return (
+    <section className={`tool-page ${className}`} aria-labelledby={titleId}>
+      <header className="tool-page__header">
+        <div className="tool-page__heading">
+          <h1 id={titleId}>{title}</h1>
+          {description && <p>{description}</p>}
+        </div>
+        {actions && <div className="tool-page__actions">{actions}</div>}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+export function ToolSection({
+  title,
+  actions,
+  className = '',
+  children,
+}: PropsWithChildren<{ title: string; actions?: ReactNode; className?: string }>) {
+  const titleId = useId();
+  return (
+    <section className={`tool-section ${className}`} aria-labelledby={titleId}>
+      <header className="tool-section__header">
+        <h2 id={titleId}>{title}</h2>
+        {actions}
+      </header>
+      {children}
+    </section>
   );
 }
 

@@ -233,11 +233,11 @@ const csvVendors: CsvVendorCase[] = [
 ];
 
 describe('Property-basierte Hersteller-Importer', () => {
-  it('erhält CSV-Werte auch mit Trennzeichen, Anführungszeichen und Zeilenumbrüchen', () => {
-    fc.assert(
-      fc.property(fc.constantFrom(...csvVendors), csvValues, (vendor, values) => {
+  it('erhält CSV-Werte auch mit Trennzeichen, Anführungszeichen und Zeilenumbrüchen', async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.constantFrom(...csvVendors), csvValues, async (vendor, values) => {
         const service = new ImportService();
-        const preview = service.preview({
+        const preview = await service.preview({
           format: vendor.format,
           sourceName: vendor.sourceName,
           content: Papa.unparse([vendor.record(values)]),
@@ -268,79 +268,85 @@ describe('Property-basierte Hersteller-Importer', () => {
     );
   });
 
-  it('erhält Bitwarden-Felder und ihre Schutzsemantik für beliebige Inhalte', () => {
-    fc.assert(
-      fc.property(csvValues, richText, richText, fc.boolean(), (values, text, secret, flag) => {
-        const service = new ImportService();
-        const preview = service.preview({
-          format: 'bitwarden-json',
-          sourceName: 'bitwarden.json',
-          content: JSON.stringify({
-            encrypted: false,
-            folders: [{ id: 'folder-1', name: values.folder }],
-            items: [
-              {
-                type: 1,
-                name: values.title,
-                folderId: 'folder-1',
-                notes: values.note,
-                favorite: flag,
-                fields: [
-                  { name: 'Text', value: text, type: 0 },
-                  { name: 'Geheimnis', value: secret, type: 1 },
-                  { name: 'Schalter', value: String(flag), type: 2 },
-                ],
-                login: {
-                  username: values.username,
-                  password: values.password,
-                  uris: [{ uri: values.website }],
+  it('erhält Bitwarden-Felder und ihre Schutzsemantik für beliebige Inhalte', async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        csvValues,
+        richText,
+        richText,
+        fc.boolean(),
+        async (values, text, secret, flag) => {
+          const service = new ImportService();
+          const preview = await service.preview({
+            format: 'bitwarden-json',
+            sourceName: 'bitwarden.json',
+            content: JSON.stringify({
+              encrypted: false,
+              folders: [{ id: 'folder-1', name: values.folder }],
+              items: [
+                {
+                  type: 1,
+                  name: values.title,
+                  folderId: 'folder-1',
+                  notes: values.note,
+                  favorite: flag,
+                  fields: [
+                    { name: 'Text', value: text, type: 0 },
+                    { name: 'Geheimnis', value: secret, type: 1 },
+                    { name: 'Schalter', value: String(flag), type: 2 },
+                  ],
+                  login: {
+                    username: values.username,
+                    password: values.password,
+                    uris: [{ uri: values.website }],
+                  },
                 },
-              },
-            ],
-          }),
-        });
-        const imported = service.materialize(preview.token, [0])[0]!;
+              ],
+            }),
+          });
+          const imported = service.materialize(preview.token, [0])[0]!;
 
-        expect(preview.errors).toEqual([]);
-        expect(imported.folderName).toBe(values.folder);
-        expect(entryInputSchema.safeParse(imported.entry).success).toBe(true);
-        expect(imported.entry.favorite).toBe(flag);
-        expect(imported.entry.customFields).toEqual([
-          expect.objectContaining({
-            label: 'Text',
-            value: text,
-            type: 'text',
-            secret: false,
-            searchable: true,
-            order: 0,
-          }),
-          expect.objectContaining({
-            label: 'Geheimnis',
-            value: secret,
-            type: 'secret',
-            secret: true,
-            searchable: false,
-            order: 1,
-          }),
-          expect.objectContaining({
-            label: 'Schalter',
-            value: flag,
-            type: 'boolean',
-            secret: false,
-            searchable: true,
-            order: 2,
-          }),
-        ]);
-      }),
+          expect(preview.errors).toEqual([]);
+          expect(imported.folderName).toBe(values.folder);
+          expect(entryInputSchema.safeParse(imported.entry).success).toBe(true);
+          expect(imported.entry.favorite).toBe(flag);
+          expect(imported.entry.customFields).toEqual([
+            expect.objectContaining({
+              label: 'Text',
+              value: text,
+              type: 'text',
+              secret: false,
+              searchable: true,
+              order: 0,
+            }),
+            expect.objectContaining({
+              label: 'Geheimnis',
+              value: secret,
+              type: 'secret',
+              secret: true,
+              searchable: false,
+              order: 1,
+            }),
+            expect.objectContaining({
+              label: 'Schalter',
+              value: flag,
+              type: 'boolean',
+              secret: false,
+              searchable: true,
+              order: 2,
+            }),
+          ]);
+        },
+      ),
       { numRuns: 150 },
     );
   });
 
-  it('erhält Proton-Pass-Zusatzfelder und Tresorzuordnung für beliebige Inhalte', () => {
-    fc.assert(
-      fc.property(csvValues, richText, richText, (values, text, secret) => {
+  it('erhält Proton-Pass-Zusatzfelder und Tresorzuordnung für beliebige Inhalte', async () => {
+    await fc.assert(
+      fc.asyncProperty(csvValues, richText, richText, async (values, text, secret) => {
         const service = new ImportService();
-        const preview = service.preview({
+        const preview = await service.preview({
           format: 'protonpass-json',
           sourceName: 'proton-pass.json',
           content: JSON.stringify({

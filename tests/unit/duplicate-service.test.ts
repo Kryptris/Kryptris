@@ -99,7 +99,7 @@ describe('DuplicateService scan', () => {
     ).toBe(true);
   });
 
-  it('invalidiert einen synchronen Matcher samt HMAC-Schlüssel nach dem Callback', () => {
+  it('invalidiert einen Matcher samt HMAC-Schlüssel nach dem Callback', async () => {
     const canary = 'CANARY-MATCHER-SECRET';
     const key = Buffer.alloc(32, 0x37);
     const left = baseEntry('credential', 'left', 'Links');
@@ -110,7 +110,7 @@ describe('DuplicateService scan', () => {
     const service = new DuplicateService({ createHmacKey: () => key });
     let retained: DuplicateMatcher | undefined;
 
-    const result = service.withMatcher((matcher) => {
+    const result = await service.withMatcher((matcher) => {
       retained = matcher;
       expect(matcher.add(left)).toEqual([]);
       return matcher.add(right);

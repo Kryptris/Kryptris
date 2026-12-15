@@ -151,10 +151,10 @@ function fixture(file: string): string {
 }
 
 describe('Repräsentative Hersteller-Import-Fixtures', () => {
-  it.each(fixtures)('liest $format mit den nativen Exportspalten', (expected) => {
+  it.each(fixtures)('liest $format mit den nativen Exportspalten', async (expected) => {
     const service = new ImportService();
     const content = fixture(expected.file);
-    const preview = service.preview({
+    const preview = await service.preview({
       format: expected.format,
       content,
       sourceName: expected.file,
@@ -182,9 +182,9 @@ describe('Repräsentative Hersteller-Import-Fixtures', () => {
     }
   });
 
-  it('übernimmt herstellerspezifische Zusatzfelder und Flags', () => {
+  it('übernimmt herstellerspezifische Zusatzfelder und Flags', async () => {
     const service = new ImportService();
-    const bitwarden = service.preview({
+    const bitwarden = await service.preview({
       format: 'bitwarden-json',
       content: fixture('bitwarden.json'),
       sourceName: 'bitwarden.json',
@@ -210,7 +210,7 @@ describe('Repräsentative Hersteller-Import-Fixtures', () => {
       }),
     ]);
 
-    const proton = service.preview({
+    const proton = await service.preview({
       format: 'protonpass-json',
       content: fixture('proton-pass.json'),
       sourceName: 'proton-pass.json',
@@ -249,9 +249,9 @@ describe('Repräsentative Hersteller-Import-Fixtures', () => {
     expect(service.detectFormat('enpass.csv', generic)).toBe('generic-csv');
   });
 
-  it('lehnt eine als Herstellerformat deklarierte Datei ohne passende Inhalts-Signatur ab', () => {
+  it('lehnt eine als Herstellerformat deklarierte Datei ohne passende Inhalts-Signatur ab', async () => {
     const service = new ImportService();
-    expect(() =>
+    await expect(
       service.preview({
         format: 'roboform-csv',
         sourceName: 'roboform.csv',
@@ -260,6 +260,6 @@ describe('Repräsentative Hersteller-Import-Fixtures', () => {
           'Beliebiger Eintrag,anonymous-user,fixture-only-value,https://generic.example',
         ].join('\n'),
       }),
-    ).toThrow(/dokumentierte Spaltenstruktur/u);
+    ).rejects.toThrow(/dokumentierte Spaltenstruktur/u);
   });
 });

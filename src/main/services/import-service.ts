@@ -18,6 +18,7 @@ import { DuplicateService, type DuplicateCandidate } from './duplicate-service';
 import { emptyEntryInput } from './entry-utils';
 import { validateImportMapping } from './import-mapping-utils';
 import { summarizeImportPreview, type ImportSummary } from './import-summary';
+import { createTimeSlicer } from './time-slice';
 import { TotpService } from './totp-service';
 
 const MAX_IMPORT_BYTES = 50 * 1024 * 1024;
@@ -45,6 +46,8 @@ interface ImportSession {
   parserErrors: Array<{ row: number; message: string }>;
   prepared: ImportPreparedEntry[];
   preview: ImportPreviewResult;
+  /** Counts started rebuilds; a rebuild that is no longer the latest one stops. */
+  rebuilds: number;
 }
 
 interface PreparedResult {
@@ -74,18 +77,23 @@ export interface ImportPreparedEntry {
 
 export interface ImportServiceDependencies {
   duplicates: DuplicateService;
+  yieldControl: () => Promise<void>;
 }
 
 export class ImportService {
   private readonly sessions = new Map<string, ImportSession>();
   private readonly totpService = new TotpService();
   private readonly duplicates: DuplicateService;
+  private readonly yieldControl: (() => Promise<void>) | undefined;
+  /** Advanced by clear(), which a lock calls: a rebuild of an older epoch stops. */
+  private epoch = 0;
 
   public constructor(dependencies: Partial<ImportServiceDependencies> = {}) {
     this.duplicates = dependencies.duplicates ?? new DuplicateService();
+    this.yieldControl = dependencies.yieldControl;
   }
 
-  public preview(input: ImportSource): ImportPreviewResult {
+  public async preview(input: ImportSource): Promise<ImportPreviewResult> {
     this.pruneExpiredSessions();
     ensureSafeSize(input.content);
     if (isWelleTenVendorFormat(input.format)) {
@@ -111,6 +119,7 @@ export class ImportService {
       detectedColumns: parsed.detectedColumns,
       parserErrors: parsed.errors,
       prepared: [],
+      rebuilds: 0,
       preview: {
         token,
         format: input.format,
@@ -121,19 +130,19 @@ export class ImportService {
         mapping,
       },
     };
-    this.rebuild(session, input.existingEntries ?? []);
+    await this.rebuild(session, mapping, input.existingEntries ?? []);
     this.sessions.set(token, session);
     return structuredClone(session.preview);
   }
 
-  public remap(
+  /** A newer remap of the same preview, or a lock, stops this one with CANCELLED. */
+  public async remap(
     token: string,
     mapping: ImportMapping,
     existingEntries: readonly VaultEntry[] = [],
-  ): ImportPreviewResult {
+  ): Promise<ImportPreviewResult> {
     const session = this.requireSession(token);
-    session.mapping = validateImportMapping(mapping);
-    this.rebuild(session, existingEntries);
+    await this.rebuild(session, validateImportMapping(mapping), existingEntries);
     return structuredClone(session.preview);
   }
 
@@ -160,6 +169,7 @@ export class ImportService {
   }
 
   public clear(): void {
+    this.epoch += 1;
     this.sessions.clear();
   }
 
@@ -187,7 +197,27 @@ export class ImportService {
     return detectCsvFormat(content);
   }
 
-  private rebuild(session: ImportSession, existingEntries: readonly VaultEntry[]): void {
+  /**
+   * Prepares the rows and matches them against the vault in time slices, so the Main process
+   * keeps answering while a large file is previewed. The result is the same as in one run.
+   */
+  private async rebuild(
+    session: ImportSession,
+    mapping: ImportMapping,
+    existingEntries: readonly VaultEntry[],
+  ): Promise<void> {
+    session.rebuilds += 1;
+    const rebuild = session.rebuilds;
+    const epoch = this.epoch;
+    const assertCurrent = (): void => {
+      if (this.epoch !== epoch || session.rebuilds !== rebuild) {
+        throw new VaultaError('CANCELLED', 'Die Importvorschau wurde abgebrochen.');
+      }
+    };
+    const slice = createTimeSlicer(this.yieldControl);
+    const checkpoint = async (): Promise<void> => {
+      if (await slice()) assertCurrent();
+    };
     const prepared: ImportPreparedEntry[] = [];
     const candidates: ImportPreview['candidates'] = [];
     const errors = [...session.parserErrors];
@@ -197,14 +227,15 @@ export class ImportService {
       const record = session.records[index];
       if (record === undefined) continue;
       try {
-        const result = this.prepareRecord(session.format, record, session.mapping, index);
+        const result = this.prepareRecord(session.format, record, mapping, index);
         preparedRows.push({ result, sourceIndex: index });
       } catch {
         errors.push({ row: index + 1, message: 'Dieser Datensatz konnte nicht gelesen werden.' });
       }
+      await checkpoint();
     }
 
-    this.duplicates.withMatcher((matcher) => {
+    await this.duplicates.withMatcher(async (matcher) => {
       const knownReferences = new Map<string, ImportDuplicateSource>();
       for (let index = 0; index < existingEntries.length; index += 1) {
         const entry = existingEntries[index]!;
@@ -216,6 +247,7 @@ export class ImportService {
             order: index,
           });
         }
+        await checkpoint();
       }
 
       for (const row of preparedRows) {
@@ -242,9 +274,12 @@ export class ImportService {
           imported: true,
           order: row.sourceIndex,
         });
+        await checkpoint();
       }
     });
 
+    assertCurrent();
+    session.mapping = mapping;
     session.prepared = prepared;
     session.preview = {
       token: session.preview.token,
@@ -253,7 +288,7 @@ export class ImportService {
       candidates,
       errors,
       detectedColumns: session.detectedColumns,
-      mapping: session.mapping,
+      mapping,
     };
   }
 

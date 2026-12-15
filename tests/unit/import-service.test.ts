@@ -5,9 +5,9 @@ import { ImportService } from '../../src/main/services/import-service';
 import { credentialEntry } from './service-fixtures';
 
 describe('ImportService', () => {
-  it('unterstützt generisches CSV mit expliziter Feldzuordnung', () => {
+  it('unterstützt generisches CSV mit expliziter Feldzuordnung', async () => {
     const service = new ImportService();
-    const preview = service.preview({
+    const preview = await service.preview({
       format: 'generic-csv',
       sourceName: 'eigene-spalten.csv',
       content: [
@@ -43,7 +43,7 @@ describe('ImportService', () => {
     });
   });
 
-  it('importiert Bitwarden-Typen und erkennt vorhandene Dubletten', () => {
+  it('importiert Bitwarden-Typen und erkennt vorhandene Dubletten', async () => {
     const service = new ImportService();
     const content = JSON.stringify({
       encrypted: false,
@@ -62,7 +62,7 @@ describe('ImportService', () => {
         { type: 2, name: 'Notiz', notes: '# Lokal' },
       ],
     });
-    const preview = service.preview({
+    const preview = await service.preview({
       format: 'bitwarden-json',
       content,
       sourceName: 'C:\\Users\\person\\Desktop\\bitwarden.json',
@@ -76,7 +76,7 @@ describe('ImportService', () => {
     expect(JSON.stringify(preview)).not.toContain('Users');
   });
 
-  it('nutzt für bestehende Einträge die normalisierten typspezifischen Merkmale', () => {
+  it('nutzt für bestehende Einträge die normalisierten typspezifischen Merkmale', async () => {
     const service = new ImportService();
     const existing = credentialEntry({
       id: 'existing-entry',
@@ -84,7 +84,7 @@ describe('ImportService', () => {
       username: 'User@Example.DE',
       websites: ['https://login.example.de/account'],
     });
-    const preview = service.preview({
+    const preview = await service.preview({
       format: 'generic-csv',
       sourceName: 'normalisiert.csv',
       content: [
@@ -101,9 +101,9 @@ describe('ImportService', () => {
     expect(preview.candidates[0]?.warnings).toContain('Mögliche Dublette erkannt.');
   });
 
-  it('erkennt Dubletten innerhalb derselben Importdatei über denselben Matcher', () => {
+  it('erkennt Dubletten innerhalb derselben Importdatei über denselben Matcher', async () => {
     const service = new ImportService();
-    const preview = service.preview({
+    const preview = await service.preview({
       format: 'generic-csv',
       sourceName: 'interne-dubletten.csv',
       content: [
@@ -122,7 +122,7 @@ describe('ImportService', () => {
     expect(preview.candidates[1]?.warnings).toContain('Mögliche Dublette erkannt.');
   });
 
-  it('vergleicht Geheimnisse nur im kurzlebigen Matcher und redigiert die Vorschau', () => {
+  it('vergleicht Geheimnisse nur im kurzlebigen Matcher und redigiert die Vorschau', async () => {
     const comparisonKey = Buffer.alloc(32, 0x5a);
     const canary = 'CANARY_IMPORT_SECRET_DO_NOT_EXPOSE';
     const service = new ImportService({
@@ -131,7 +131,7 @@ describe('ImportService', () => {
         yieldControl: () => Promise.resolve(),
       }),
     });
-    const preview = service.preview({
+    const preview = await service.preview({
       format: 'bitwarden-json',
       sourceName: 'notizen.json',
       content: JSON.stringify({
@@ -155,9 +155,9 @@ describe('ImportService', () => {
     });
   });
 
-  it('importiert Proton Pass und behaelt den Tresornamen als Ordnerhinweis', () => {
+  it('importiert Proton Pass und behaelt den Tresornamen als Ordnerhinweis', async () => {
     const service = new ImportService();
-    const preview = service.preview({
+    const preview = await service.preview({
       format: 'protonpass-json',
       sourceName: '/home/person/proton.json',
       content: JSON.stringify({
@@ -187,9 +187,9 @@ describe('ImportService', () => {
     expect(preview.sourceName).toBe('proton.json');
   });
 
-  it('unterstuetzt generisches JSON mit expliziter Feldzuordnung', () => {
+  it('unterstuetzt generisches JSON mit expliziter Feldzuordnung', async () => {
     const service = new ImportService();
-    const preview = service.preview({
+    const preview = await service.preview({
       format: 'generic-json',
       sourceName: 'generic.json',
       content: JSON.stringify([{ bez: 'Portal', konto: 'lauri', geheim: 'pw' }]),

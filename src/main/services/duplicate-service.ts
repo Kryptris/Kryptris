@@ -91,7 +91,7 @@ export interface DuplicateServiceDependencies {
 }
 
 /**
- * A short-lived, in-memory matcher for pipelines which already operate synchronously.
+ * A short-lived, in-memory matcher for pipelines which add entries one at a time.
  *
  * Implementations retain transient entry references and normalized comparison features only for
  * the duration of the {@link DuplicateService.withMatcher} callback which created them.
@@ -390,16 +390,19 @@ export class DuplicateService {
   }
 
   /**
-   * Runs a synchronous pipeline against the same type-specific matching core as {@link scan}.
+   * Runs a pipeline against the same type-specific matching core as {@link scan}. The pipeline
+   * may yield between additions, so a long run does not block the Main process.
    *
    * The matcher and its HMAC key are scoped to the callback. The key is erased before this method
-   * returns or rethrows, so callers cannot accidentally retain a secret-comparison index.
+   * resolves or rejects, so callers cannot accidentally retain a secret-comparison index.
    */
-  public withMatcher<T>(operation: (matcher: DuplicateMatcher) => T): T {
+  public async withMatcher<T>(
+    operation: (matcher: DuplicateMatcher) => T | Promise<T>,
+  ): Promise<T> {
     const hmacKey = this.acquireHmacKey();
     const matcher = new IncrementalDuplicateMatcher(hmacKey);
     try {
-      return operation(matcher);
+      return await operation(matcher);
     } finally {
       matcher.dispose();
       hmacKey.fill(0);

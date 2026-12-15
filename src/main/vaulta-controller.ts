@@ -2760,7 +2760,7 @@ export class VaultaController {
       existingEntries: document.entries,
       ...(input.mapping === undefined ? {} : { mapping: input.mapping }),
     };
-    const preview = this.importer.preview(source);
+    const preview = await this.importer.preview(source);
     this.importVaults.set(preview.token, input.vaultId);
     this.assertAuthenticated(epoch);
     return preview;
@@ -2773,7 +2773,7 @@ export class VaultaController {
       throw new VaultaError('NOT_FOUND', 'Die Importvorschau ist abgelaufen.');
     const entries = (await this.vaults.readVault(vaultId)).entries;
     this.assertAuthenticated(epoch);
-    const preview = this.importer.remap(input.token, input.mapping, entries);
+    const preview = await this.importer.remap(input.token, input.mapping, entries);
     this.assertAuthenticated(epoch);
     return preview;
   }

@@ -671,7 +671,6 @@ input[type='range'] {
   place-items: center;
   padding: 28px;
   background: rgb(2 8 15 / 76%);
-  backdrop-filter: blur(8px);
 }
 
 .modal {
@@ -2569,7 +2568,6 @@ input[type='range'] {
   padding: 17px 24px;
   border-top: 1px solid var(--border);
   background: rgb(14 27 42 / 96%);
-  backdrop-filter: blur(8px);
 }
 
 .custom-fields {

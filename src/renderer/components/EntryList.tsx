@@ -205,6 +205,16 @@ export function EntryList({
     if (listMounted && listRef.current !== null) setScrollTop(listRef.current.scrollTop);
   }, [listMounted]);
 
+  // A list mounted again (back from a tool view) starts at the top: it shows the selected row
+  // once, as far as needed, and then leaves the position to the user.
+  const mountScrolled = useRef(false);
+  useLayoutEffect(() => {
+    if (mountScrolled.current || !listMounted) return;
+    mountScrolled.current = true;
+    const index = primaryEntryId === null ? undefined : sortedIndexById.get(primaryEntryId);
+    if (index !== undefined) scrollEntryIntoView(index);
+  }, [listMounted, primaryEntryId, scrollEntryIntoView, sortedIndexById]);
+
   // The list scrolls to a row when the user picks one (selectEntry) and for a reveal, never
   // because a list answer moved the selection.
   useLayoutEffect(() => {

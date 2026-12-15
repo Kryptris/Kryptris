@@ -2041,6 +2041,29 @@ describe('Vaulta Renderer', () => {
     expect(entryList.scrollTop).toBe(9_000);
   });
 
+  it('zeigt nach einer Werkzeugansicht den ausgewählten Eintrag weiter unten in der Liste wieder', async () => {
+    const api = createApi({
+      ...unlockedState,
+      vaults: [{ ...unlockedState.vaults[0]!, entryCount: 300 }],
+    });
+    scrollableVault(api);
+    await renderScrolledList(api);
+    fireEvent.click(screen.getByRole('option', { name: /Synthetischer Eintrag 105/u }));
+    await waitFor(() => expect(currentOption()).toEqual(['Synthetischer Eintrag 105']));
+    await settle();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Einstellungen öffnen' }));
+    await settle();
+    expect(screen.queryByRole('listbox', { name: 'Tresoreinträge' })).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: /^Alle Einträge/u })[0]!);
+    const returned = await screen.findByRole('listbox', { name: 'Tresoreinträge' });
+    await settle();
+
+    // Scrolled just far enough: the row is the last one of the 540 px viewport.
+    expect(returned.scrollTop).toBe(105 * 90 - 540);
+    expect(currentOption()).toEqual(['Synthetischer Eintrag 105']);
+  });
+
   it('beginnt nach einer geänderten Suche mit einer neuen Liste am Anfang', async () => {
     const api = createApi(unlockedState);
     scrollableVault(api);

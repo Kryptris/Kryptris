@@ -253,4 +253,45 @@ describe('Sicherheitszentrale', () => {
     );
     expect(removeButton).toBeEnabled();
   });
+
+  it('zeigt viele Eintragsbefunde in Schritten von 100 und öffnet sie mit dem aktuellen Handler', async () => {
+    const template = centerReport.entryFindings[0]!;
+    const report: SecurityCenterReportDto = {
+      ...centerReport,
+      cards: centerReport.cards.map((card) =>
+        card.id === 'integrity' ? { ...card, action: 'run-integrity' } : card,
+      ),
+      entryFindings: Array.from({ length: 250 }, (_, index) => ({
+        ...template,
+        id: `finding-${String(index)}`,
+        entryId: `entry-${String(index)}`,
+        entryTitle: `Zugang ${String(index).padStart(3, '0')}`,
+      })),
+    };
+    const props = createProps({ onScanCenter: vi.fn(async () => report) });
+    const view = render(<SecurityView {...props} />);
+    await screen.findByLabelText('Lokaler Vorsorgewert 73 von 100');
+    const findingButtons = () => screen.getAllByRole('button', { name: /Zugang \d{3}/u });
+
+    expect(findingButtons()).toHaveLength(100);
+    expect(screen.getByText('100 von 250 Befunden angezeigt')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Weitere 100 anzeigen' }));
+    expect(findingButtons()).toHaveLength(200);
+    fireEvent.click(screen.getByRole('button', { name: 'Weitere 50 anzeigen' }));
+    expect(findingButtons()).toHaveLength(250);
+    expect(screen.queryByRole('button', { name: /^Weitere/u })).not.toBeInTheDocument();
+
+    const latestOpenEntry = vi.fn();
+    view.rerender(<SecurityView {...props} onOpenEntry={latestOpenEntry} />);
+    fireEvent.click(screen.getByRole('button', { name: /Zugang 249/u }));
+    expect(latestOpenEntry).toHaveBeenCalledWith('vault-2', 'entry-249');
+    expect(props.onOpenEntry).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      within(screen.getByLabelText('Lokale Sicherheitsbereiche')).getByRole('button', {
+        name: 'Integrität prüfen',
+      }),
+    );
+    await waitFor(() => expect(props.onScanIntegrity).toHaveBeenCalledTimes(1));
+  });
 });

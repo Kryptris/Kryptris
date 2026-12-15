@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import type { CSSProperties, FormEvent, ReactNode } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 
 import type {
   BreachListStatusDto,
@@ -29,6 +29,7 @@ import type {
   SecurityCenterAction,
   SecurityCenterCardDto,
   SecurityCenterCardId,
+  SecurityCenterEntryFindingDto,
   SecurityCenterFindingCode,
   SecurityCenterReportDto,
   SecuritySeverity,
@@ -69,6 +70,10 @@ export interface SecurityViewProps {
   onOpenSettings: (tab: 'security' | 'factors') => void;
   onOpenEntry: (vaultId: string, entryId: string) => void;
 }
+
+// Entry findings are rendered in steps, so a vault with a thousand findings
+// does not build and lay out every row at once.
+const FINDINGS_STEP = 100;
 
 const CARD_COPY: Record<SecurityCenterCardId, { title: string; description: string }> = {
   credentials: {
@@ -226,6 +231,7 @@ export function SecurityView({
   const [removeConfirmed, setRemoveConfirmed] = useState(false);
   const [removeBusy, setRemoveBusy] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
+  const [visibleFindings, setVisibleFindings] = useState(FINDINGS_STEP);
   const activeJobRef = useRef<SecurityJob | null>(null);
   const mountedRef = useRef(true);
   const initialLoadStartedRef = useRef(false);
@@ -501,7 +507,9 @@ export function SecurityView({
     }
   };
 
-  const handleCardAction = (card: SecurityCenterCardDto) => {
+  const openEntry = useStableCallback(onOpenEntry);
+
+  const handleCardAction = useStableCallback((card: SecurityCenterCardDto) => {
     switch (card.action) {
       case 'review-credentials':
         findingsRef.current?.focus();
@@ -533,7 +541,7 @@ export function SecurityView({
       case 'none':
         break;
     }
-  };
+  });
 
   return (
     <section className="tool-view security-center" aria-labelledby="security-center-title">
@@ -617,7 +625,7 @@ export function SecurityView({
                 key={card.id}
                 card={card}
                 disabled={activeJob !== null}
-                onAction={() => handleCardAction(card)}
+                onAction={handleCardAction}
               />
             ))}
           </div>
@@ -644,25 +652,29 @@ export function SecurityView({
                 description="Die lokale Bewertung hat derzeit keine konkreten Eintragsempfehlungen."
               />
             ) : (
-              <div className="security-center__finding-list">
-                {center.entryFindings.map((finding) => (
-                  <button
-                    type="button"
-                    key={finding.id}
-                    className={`security-center__finding security-center__finding--${finding.severity}`}
-                    onClick={() => onOpenEntry(finding.vaultId, finding.entryId)}
-                  >
-                    <FindingIcon severity={finding.severity} />
+              <>
+                <div className="security-center__finding-list">
+                  {center.entryFindings.slice(0, visibleFindings).map((finding) => (
+                    <EntryFindingRow key={finding.id} finding={finding} onOpenEntry={openEntry} />
+                  ))}
+                </div>
+                {visibleFindings < center.entryFindings.length && (
+                  <div className="security-center__more">
                     <span>
-                      <strong>{finding.title}</strong>
-                      <small>
-                        {finding.entryTitle} · Tresor {finding.vaultName}
-                      </small>
-                      <span>{finding.recommendation}</span>
+                      {String(visibleFindings)} von {String(center.entryFindings.length)} Befunden
+                      angezeigt
                     </span>
-                  </button>
-                ))}
-              </div>
+                    <Button
+                      variant="ghost"
+                      onClick={() => setVisibleFindings((current) => current + FINDINGS_STEP)}
+                    >
+                      {`Weitere ${String(
+                        Math.min(FINDINGS_STEP, center.entryFindings.length - visibleFindings),
+                      )} anzeigen`}
+                    </Button>
+                  </div>
+                )}
+              </>
             )}
           </section>
         </>
@@ -850,14 +862,50 @@ export function SecurityView({
   );
 }
 
-function SecurityCenterCard({
+/** A stable function that calls the latest `callback`, so memoized rows keep equal props. */
+function useStableCallback<Args extends unknown[]>(
+  callback: (...args: Args) => void,
+): (...args: Args) => void {
+  const callbackRef = useRef(callback);
+  useEffect(() => {
+    callbackRef.current = callback;
+  }, [callback]);
+  return useCallback((...args: Args) => callbackRef.current(...args), []);
+}
+
+const EntryFindingRow = memo(function EntryFindingRow({
+  finding,
+  onOpenEntry,
+}: {
+  finding: SecurityCenterEntryFindingDto;
+  onOpenEntry: (vaultId: string, entryId: string) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`security-center__finding security-center__finding--${finding.severity}`}
+      onClick={() => onOpenEntry(finding.vaultId, finding.entryId)}
+    >
+      <FindingIcon severity={finding.severity} />
+      <span>
+        <strong>{finding.title}</strong>
+        <small>
+          {finding.entryTitle} · Tresor {finding.vaultName}
+        </small>
+        <span>{finding.recommendation}</span>
+      </span>
+    </button>
+  );
+});
+
+const SecurityCenterCard = memo(function SecurityCenterCard({
   card,
   disabled,
   onAction,
 }: {
   card: SecurityCenterCardDto;
   disabled: boolean;
-  onAction: () => void;
+  onAction: (card: SecurityCenterCardDto) => void;
 }) {
   const copy = CARD_COPY[card.id];
   return (
@@ -888,14 +936,14 @@ function SecurityCenterCard({
             Kein Handlungsbedarf
           </span>
         ) : (
-          <Button variant="ghost" disabled={disabled} onClick={onAction}>
+          <Button variant="ghost" disabled={disabled} onClick={() => onAction(card)}>
             {ACTION_COPY[card.action]}
           </Button>
         )}
       </footer>
     </article>
   );
-}
+});
 
 function RecoveryPanel({
   status,

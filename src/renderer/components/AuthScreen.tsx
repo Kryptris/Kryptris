@@ -332,6 +332,9 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | ErrorDetail | null>(null);
   const [slowUnlock, setSlowUnlock] = useState(false);
+  const [restoreOpen, setRestoreOpen] = useState(false);
+  // Damaged local data does not open with any password; a backup is the way back.
+  const damaged = typeof error === 'object' && error?.code === 'CORRUPT_DATA';
 
   /** Runs an unlock call and says so when its key derivation takes longer than usual. */
   const whileDeriving = async <Result,>(call: () => Promise<Result>): Promise<Result> => {
@@ -546,6 +549,14 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
               Wiederherstellungsschlüssel verwenden
             </Button>
           )}
+          <Button
+            type="button"
+            variant={damaged ? 'secondary' : 'ghost'}
+            icon={<ArchiveRestore />}
+            onClick={() => setRestoreOpen(true)}
+          >
+            Sicherung wiederherstellen
+          </Button>
         </form>
       )}
 
@@ -648,6 +659,15 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
           </Button>
         </form>
       )}
+      <BackupRestoreModal
+        open={restoreOpen}
+        notify={notify}
+        onClose={() => setRestoreOpen(false)}
+        onRestored={(restored) => {
+          setError(null);
+          onStateChange(restored);
+        }}
+      />
     </section>
   );
 }

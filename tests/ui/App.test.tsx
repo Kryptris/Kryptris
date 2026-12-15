@@ -5869,6 +5869,42 @@ describe('Beschädigte oder fehlende Dateien', () => {
     expect(screen.getByRole('button', { name: 'Privat löschen' })).toBeDisabled();
   });
 
+  it('bietet beim Entsperren die Wiederherstellung an und hebt sie bei beschädigten Daten hervor', async () => {
+    const lockedState = { ...unlockedState, locked: true };
+    const api = createApi(lockedState);
+    vi.mocked(api.auth.unlock).mockRejectedValue(
+      mainError('Das lokale Profil ist beschädigt.', null, 'CORRUPT_DATA'),
+    );
+    vi.mocked(api.backup.restore).mockResolvedValue(lockedState);
+    window.vaulta = api;
+    render(<App />);
+
+    const restore = await screen.findByRole('button', { name: 'Sicherung wiederherstellen' });
+    expect(restore).toHaveClass('button--ghost');
+    fireEvent.change(screen.getByLabelText('Master-Passwort', { exact: true }), {
+      target: { value: 'irgendein langes Passwort' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Kryptris entsperren' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Das lokale Profil ist beschädigt.');
+    expect(restore).toHaveClass('button--secondary');
+
+    fireEvent.click(restore);
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Verschlüsseltes Backup wiederherstellen',
+    });
+    fireEvent.change(within(dialog).getByLabelText('Master-Passwort des Backups'), {
+      target: { value: 'Passwort des Backups' },
+    });
+    fireEvent.submit(within(dialog).getByLabelText('Master-Passwort des Backups').closest('form')!);
+    await waitFor(() =>
+      expect(api.backup.restore).toHaveBeenCalledWith({
+        credential: { type: 'master', value: 'Passwort des Backups' },
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryByText('Das lokale Profil ist beschädigt.')).not.toBeInTheDocument();
+  });
+
   it('zeigt ein beschädigtes Aktivitätsprotokoll als Hinweis in der Ansicht', async () => {
     const api = createApi(unlockedState);
     const auditAction = 'Stelle das Aktivitätsprotokoll aus einer geprüften Sicherung wieder her.';

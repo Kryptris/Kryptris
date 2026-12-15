@@ -49,4 +49,35 @@ describe('describeError', () => {
     ).toEqual(GENERIC);
     expect(describeError({ name: 'KryptrisError', message: 'x', action: null })).toEqual(GENERIC);
   });
+
+  it('gives a security-key failure a German text by its name or @simplewebauthn code', () => {
+    const notAllowed = describeError(
+      new DOMException('The operation either timed out or was not allowed.', 'NotAllowedError'),
+    );
+    expect(notAllowed.message).toBe(
+      'Die Anfrage an den Sicherheitsschlüssel wurde abgebrochen oder ist abgelaufen.',
+    );
+    expect(notAllowed.code).toBeNull();
+    // @simplewebauthn's WebAuthnError: the DOMException's name, an English message, a code.
+    const webAuthnError = Object.assign(new Error('The authenticator was previously registered'), {
+      name: 'InvalidStateError',
+      code: 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED',
+    });
+    expect(describeError(webAuthnError).message).toBe(
+      'Dieser Sicherheitsschlüssel ist bereits registriert.',
+    );
+    const general = Object.assign(new Error('The authenticator was unable to process'), {
+      name: 'UnknownError',
+      code: 'ERROR_AUTHENTICATOR_GENERAL_ERROR',
+    });
+    expect(describeError(general).message).toBe(
+      'Der Sicherheitsschlüssel konnte die Anfrage nicht verarbeiten.',
+    );
+    for (const name of ['AbortError', 'SecurityError', 'NotSupportedError']) {
+      const described = describeError(new DOMException('English text', name));
+      expect(described.message).not.toBe(GENERIC.message);
+      expect(described.message).not.toContain('English');
+    }
+    expect(describeError(new Error('WebAuthn is not supported in this browser'))).toEqual(GENERIC);
+  });
 });

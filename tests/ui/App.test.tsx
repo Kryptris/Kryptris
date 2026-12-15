@@ -5087,4 +5087,44 @@ describe('Fehler sichtbar machen', () => {
       vi.useRealTimers();
     }
   });
+
+  it('zeigt einen abgebrochenen Sicherheitsschlüssel beim Entsperren auf Deutsch', async () => {
+    const lockedState = { ...unlockedState, locked: true };
+    const api = createApi(lockedState);
+    vi.mocked(api.auth.unlock).mockResolvedValue({
+      status: 'security-key-required',
+      securityKeyOptions: { options: { challenge: 'AA', allowCredentials: [] }, prfSalt: 'AA' },
+      challengeId: 'challenge-1',
+    });
+    vi.stubGlobal('PublicKeyCredential', function PublicKeyCredential() {});
+    Object.defineProperty(navigator, 'credentials', {
+      configurable: true,
+      value: {
+        get: () =>
+          Promise.reject(
+            new DOMException(
+              'The operation either timed out or was not allowed. See: https://www.w3.org/TR/webauthn-2/#sctn-privacy-considerations-client.',
+              'NotAllowedError',
+            ),
+          ),
+      },
+    });
+    try {
+      window.vaulta = api;
+      render(<App />);
+      fireEvent.change(await screen.findByLabelText('Master-Passwort', { exact: true }), {
+        target: { value: 'irgendein langes Passwort' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Kryptris entsperren' }));
+      await waitFor(() => expect(api.auth.cancelSecurityKey).toHaveBeenCalled());
+
+      const notice = await screen.findByRole('alert');
+      expect(notice).toHaveTextContent(
+        'Die Anfrage an den Sicherheitsschlüssel wurde abgebrochen oder ist abgelaufen.',
+      );
+      expect(document.body).not.toHaveTextContent(/not allowed|timed out/u);
+    } finally {
+      Reflect.deleteProperty(navigator, 'credentials');
+    }
+  });
 });

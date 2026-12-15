@@ -55,14 +55,76 @@ const isIpcErrorObject = (error: unknown): error is IpcErrorObject => {
   );
 };
 
+type SecurityKeyFailure = Omit<ErrorDetail, 'code'>;
+
+const SECURITY_KEY_ABORTED: SecurityKeyFailure = {
+  message: 'Die Anfrage an den Sicherheitsschlüssel wurde abgebrochen.',
+  action: 'Versuche es erneut.',
+};
+
+const SECURITY_KEY_ALREADY_REGISTERED: SecurityKeyFailure = {
+  message: 'Dieser Sicherheitsschlüssel ist bereits registriert.',
+  action: 'Verwende einen anderen Sicherheitsschlüssel.',
+};
+
+const SECURITY_KEY_NOT_SUPPORTED: SecurityKeyFailure = {
+  message: 'Dieser Sicherheitsschlüssel unterstützt das nötige Verfahren nicht.',
+  action: 'Verwende einen anderen Sicherheitsschlüssel.',
+};
+
+// A security-key prompt fails with a DOMException, or with an @simplewebauthn WebAuthnError that
+// keeps the DOMException's name and adds a code. Both carry English texts.
+const SECURITY_KEY_ERRORS_BY_NAME: Record<string, SecurityKeyFailure> = {
+  NotAllowedError: {
+    message: 'Die Anfrage an den Sicherheitsschlüssel wurde abgebrochen oder ist abgelaufen.',
+    action: 'Versuche es erneut und bestätige die Anfrage rechtzeitig am Sicherheitsschlüssel.',
+  },
+  AbortError: SECURITY_KEY_ABORTED,
+  InvalidStateError: SECURITY_KEY_ALREADY_REGISTERED,
+  SecurityError: {
+    message: 'Der Sicherheitsschlüssel wurde aus Sicherheitsgründen abgelehnt.',
+    action: null,
+  },
+  NotSupportedError: SECURITY_KEY_NOT_SUPPORTED,
+  ConstraintError: SECURITY_KEY_NOT_SUPPORTED,
+};
+
+const SECURITY_KEY_ERRORS_BY_CODE: Record<string, SecurityKeyFailure> = {
+  ERROR_CEREMONY_ABORTED: SECURITY_KEY_ABORTED,
+  ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED: SECURITY_KEY_ALREADY_REGISTERED,
+  ERROR_AUTHENTICATOR_GENERAL_ERROR: {
+    message: 'Der Sicherheitsschlüssel konnte die Anfrage nicht verarbeiten.',
+    action: 'Versuche es erneut.',
+  },
+  ERROR_AUTHENTICATOR_MISSING_DISCOVERABLE_CREDENTIAL_SUPPORT: SECURITY_KEY_NOT_SUPPORTED,
+  ERROR_AUTHENTICATOR_MISSING_USER_VERIFICATION_SUPPORT: SECURITY_KEY_NOT_SUPPORTED,
+  ERROR_AUTO_REGISTER_USER_VERIFICATION_FAILURE: SECURITY_KEY_NOT_SUPPORTED,
+  ERROR_AUTHENTICATOR_NO_SUPPORTED_PUBKEYCREDPARAMS_ALG: SECURITY_KEY_NOT_SUPPORTED,
+};
+
+const securityKeyFailure = (error: unknown): SecurityKeyFailure | undefined => {
+  if (typeof error !== 'object' || error === null) return undefined;
+  const { name, code } = error as { name?: unknown; code?: unknown };
+  if (typeof code === 'string' && Object.hasOwn(SECURITY_KEY_ERRORS_BY_CODE, code)) {
+    return SECURITY_KEY_ERRORS_BY_CODE[code];
+  }
+  if (typeof name === 'string' && Object.hasOwn(SECURITY_KEY_ERRORS_BY_NAME, name)) {
+    return SECURITY_KEY_ERRORS_BY_NAME[name];
+  }
+  return undefined;
+};
+
 /**
  * The only way the renderer reads a failure for display. Main's texts are German and shown as they
- * are; any other error (a library or browser text, often English) gets a generic German text.
+ * are; a security-key failure gets a German text by its name; any other error (a library or
+ * browser text, often English) gets a generic German text.
  */
 export const describeError = (error: unknown): ErrorDetail => {
   if (isIpcErrorObject(error)) {
     return { message: error.message, action: error.action, code: error.code };
   }
+  const securityKey = securityKeyFailure(error);
+  if (securityKey !== undefined) return { ...securityKey, code: null };
   return { message: GENERIC_ERROR, action: null, code: null };
 };
 

@@ -163,3 +163,22 @@ describe('Design-Tokens', () => {
     expect(main.match(/backgroundColor: '(#[0-9a-f]{6})'/u)?.[1]).toBe(tokens['--color-bg']);
   });
 });
+
+describe('Breakpoints of the renderer layout', () => {
+  it('kennen nur die zwei Breiten aus layout.ts und die Höhe 720 px', async () => {
+    const { COMPACT_MAX_WIDTH, OFF_CANVAS_MAX_WIDTH } = await import('../../src/renderer/layout');
+    const widths = new Set(
+      [...CSS.matchAll(/@media[^{]*\((?:max|min)-width:\s*(\d+)px\)/gu)].map((match) =>
+        Number(match[1]),
+      ),
+    );
+    expect([...widths].sort()).toEqual([OFF_CANVAS_MAX_WIDTH, COMPACT_MAX_WIDTH].sort());
+    const heights = new Set(
+      [...CSS.matchAll(/\((?:max|min)-height:\s*(\d+)px\)/gu)].map((match) => Number(match[1])),
+    );
+    expect([...heights]).toEqual([720]);
+    const workspace = readFileSync('src/renderer/components/VaultWorkspace.tsx', 'utf8');
+    expect(workspace).toContain('OFF_CANVAS_QUERY');
+    expect(workspace).not.toMatch(/max-width:\s*\d+px/u);
+  });
+});

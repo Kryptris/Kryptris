@@ -39,6 +39,7 @@ import type {
 import { SMART_VIEW_LABELS } from '../../shared/models';
 import { UNAVAILABLE_VAULT_ACTION } from '../../shared/errors';
 import { useVaultData } from '../hooks/useVaultData';
+import { OFF_CANVAS_QUERY } from '../layout';
 import type { EntryFilters, Notify, WorkspaceSection } from '../types';
 import {
   createEntryFromTemplate,
@@ -1846,13 +1847,12 @@ function useSessionNotify(notify: Notify): Notify {
 }
 
 function useOffCanvasSidebar(): boolean {
-  const query = '(max-width: 1180px)';
   const [matches, setMatches] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia?.(query).matches === true,
+    () => typeof window !== 'undefined' && window.matchMedia?.(OFF_CANVAS_QUERY).matches === true,
   );
 
   useEffect(() => {
-    const media = window.matchMedia?.(query);
+    const media = window.matchMedia?.(OFF_CANVAS_QUERY);
     if (!media) return;
     const update = () => setMatches(media.matches);
     update();

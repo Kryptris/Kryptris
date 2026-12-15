@@ -95,10 +95,10 @@
   --ease-decelerate: cubic-bezier(0, 0, 0, 1);
   --ease-accelerate: cubic-bezier(0.3, 0, 1, 1);
 
-  /* layout (unchanged in this step) */
+  /* layout */
   --topbar-height: 100px;
-  --sidebar-width: 260px;
-  --list-width: 416px;
+  --sidebar-width: 220px;
+  --list-width: clamp(320px, 28vw, 400px);
 
   /* stacking */
   --z-popover: 500;
@@ -1538,7 +1538,6 @@ body:has(.workspace) .toast-region {
 .workspace {
   position: relative;
   height: 100%;
-  min-width: 760px;
   overflow: hidden;
 }
 
@@ -1852,9 +1851,9 @@ body:has(.workspace) .toast-region {
   position: relative;
   display: grid;
   height: calc(100% - var(--topbar-height));
-  grid-template-columns: var(--sidebar-width) minmax(330px, var(--list-width)) minmax(510px, 1fr);
-  gap: 11px;
-  padding: 0 24px 42px 0;
+  grid-template-columns: var(--sidebar-width) var(--list-width) minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: 0 var(--space-2) var(--space-2) 0;
 }
 
 .workspace-grid--tool {
@@ -4145,12 +4144,6 @@ body:has(.workspace) .toast-region {
   accent-color: var(--color-accent);
 }
 
-@media (max-width: 700px) {
-  .backup-dry-run-progress {
-    grid-template-columns: 1fr;
-  }
-}
-
 .timeline {
   position: relative;
   padding: 10px 22px;
@@ -5377,87 +5370,6 @@ body:has(.workspace) .toast-region {
   color: var(--color-text-secondary);
 }
 
-@media (max-width: 900px) {
-  .quality-panel__header,
-  .duplicate-card > footer {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .quality-panel__header > .button,
-  .duplicate-card > footer > .button {
-    width: 100%;
-  }
-
-  .duplicate-card > footer > div {
-    display: grid;
-    grid-template-columns: 1fr;
-  }
-
-  .duplicate-card > footer > div > .button {
-    width: 100%;
-    white-space: normal;
-  }
-
-  .quality-job,
-  .quality-finding {
-    grid-template-columns: 1fr;
-  }
-
-  .quality-job > .button,
-  .quality-finding__action > .button {
-    width: 100%;
-  }
-
-  .quality-finding__action {
-    justify-content: stretch;
-  }
-
-  .duplicate-card__entries,
-  .merge-overview {
-    grid-template-columns: 1fr;
-  }
-
-  .duplicate-card__separator {
-    transform: rotate(90deg);
-  }
-
-  .merge-overview > span {
-    justify-self: center;
-    transform: rotate(-90deg);
-  }
-
-  .merge-field__options,
-  .merge-collection {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 650px) {
-  .quality-tabs,
-  .quality-summary {
-    grid-template-columns: 1fr;
-  }
-
-  .quality-tabs {
-    display: grid;
-  }
-
-  .quality-summary {
-    display: grid;
-  }
-
-  .merge-dialog__footer {
-    align-items: stretch;
-    flex-direction: column-reverse;
-  }
-
-  .merge-dialog__footer > .button {
-    width: 100%;
-    white-space: normal;
-  }
-}
-
 .sr-only {
   position: absolute;
   width: 1px;
@@ -5469,77 +5381,16 @@ body:has(.workspace) .toast-region {
   white-space: nowrap;
 }
 
-/* Responsive desktop behavior */
-@media (max-width: 1440px) {
+/* Window widths: compact up to 1279 px, off-canvas navigation up to 1079 px (layout.ts). The
+   minimum window (1080 px) keeps the navigation docked. */
+@media (max-width: 1279px) {
   :root {
-    --sidebar-width: 235px;
-    --list-width: 380px;
+    --list-width: 320px;
   }
 
   .topbar {
-    grid-template-columns: 195px 150px minmax(200px, 1fr) auto 44px 44px auto;
-    gap: 16px;
-  }
-
-  .brand {
-    min-width: 180px;
-  }
-
-  .detail-header {
-    grid-template-columns: 76px minmax(0, 1fr) auto;
-    gap: 18px;
-    padding: 20px 24px;
-  }
-
-  .detail-header .entry-icon--large {
-    width: 76px;
-    height: 76px;
-  }
-
-  .detail-header .entry-icon--large svg {
-    width: 38px;
-    height: 38px;
-  }
-
-  .detail-header__actions .button span {
-    display: none;
-  }
-
-  .detail-header__actions .button {
-    width: 46px;
-    padding: 0;
-  }
-
-  .display-field {
-    grid-template-columns: 125px minmax(0, 1fr);
-  }
-
-  .metric-grid {
-    grid-template-columns: repeat(3, 1fr);
-  }
-}
-
-@media (max-width: 1180px) {
-  :root {
-    --list-width: 360px;
-  }
-
-  /* The sidebar is off-canvas here. */
-  body:has(.workspace) .toast-region {
-    left: var(--space-4);
-  }
-
-  .workspace {
-    min-width: 720px;
-  }
-
-  .topbar {
-    grid-template-columns: 48px 62px 150px minmax(180px, 1fr) auto 44px 44px auto;
+    grid-template-columns: 62px 150px minmax(180px, 1fr) auto 44px 44px auto;
     padding-left: 10px;
-  }
-
-  .topbar__menu {
-    display: inline-flex;
   }
 
   .topbar .brand {
@@ -5558,10 +5409,25 @@ body:has(.workspace) .toast-region {
   .vault-picker__current small {
     display: none;
   }
+}
+
+@media (max-width: 1079px) {
+  /* The sidebar is off-canvas here. */
+  body:has(.workspace) .toast-region {
+    left: var(--space-4);
+  }
+
+  .topbar {
+    grid-template-columns: 48px 62px 150px minmax(180px, 1fr) auto 44px 44px auto;
+  }
+
+  .topbar__menu {
+    display: inline-flex;
+  }
 
   .workspace-grid,
   .workspace-grid--tool {
-    grid-template-columns: minmax(320px, var(--list-width)) minmax(400px, 1fr);
+    grid-template-columns: var(--list-width) minmax(0, 1fr);
     padding-left: 12px;
   }
 
@@ -5612,107 +5478,6 @@ body:has(.workspace) .toast-region {
 
   .template-grid {
     grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-@media (max-width: 900px) {
-  .workspace {
-    min-width: 560px;
-  }
-
-  .topbar {
-    grid-template-columns: 48px 52px 130px minmax(160px, 1fr) 48px 44px 44px auto;
-    gap: 8px;
-  }
-
-  .topbar__new {
-    width: 48px;
-    padding: 0;
-  }
-
-  .topbar__new span,
-  .global-search kbd {
-    display: none;
-  }
-
-  .global-search input {
-    padding-right: 48px;
-  }
-
-  .global-search .icon-button {
-    right: 4px;
-  }
-
-  .window-controls .icon-button {
-    width: 44px;
-  }
-
-  .workspace-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .workspace.has-detail .entry-list-panel {
-    display: none;
-  }
-
-  .workspace:not(.has-detail) .detail-panel {
-    display: none;
-  }
-
-  .detail-back {
-    position: absolute;
-    z-index: 2;
-    top: 8px;
-    left: 8px;
-    display: inline-flex;
-  }
-
-  .settings-layout {
-    grid-template-columns: 1fr;
-  }
-
-  .settings-tabs {
-    flex-flow: row wrap;
-  }
-
-  .settings-tabs > button {
-    flex: 1 1 150px;
-  }
-
-  .dashboard-grid--two,
-  .detail-cards {
-    grid-template-columns: 1fr;
-  }
-
-  .mapping-grid,
-  .form-grid--four {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .mapping-profile-controls,
-  .vault-package-export-fields {
-    grid-template-columns: 1fr;
-  }
-
-  .mapping-profile-controls__actions {
-    justify-content: stretch;
-  }
-
-  .mapping-profile-controls__actions > .button {
-    flex: 1 1 180px;
-  }
-
-  .type-picker > div {
-    grid-template-columns: repeat(3, 1fr);
-  }
-
-  .custom-field-editor {
-    grid-template-columns: 32px 1fr 130px 42px;
-  }
-
-  .custom-field-editor > .field:nth-of-type(3),
-  .custom-field-editor > .custom-field-options {
-    grid-column: 2 / 4;
   }
 }
 
@@ -5786,7 +5551,7 @@ body:has(.workspace) .toast-region {
   }
 }
 
-@media (max-height: 720px) and (min-width: 760px) {
+@media (max-height: 720px) {
   .auth-card--setup {
     width: min(900px, 100%);
   }
@@ -6252,195 +6017,6 @@ body:has(.workspace) .toast-region {
 
 .security-center__dialog-actions {
   justify-content: flex-end;
-}
-
-@media (max-width: 950px) {
-  .security-center__overview {
-    grid-template-columns: 130px minmax(0, 1fr);
-  }
-
-  .security-center__overview .offline-seal {
-    grid-column: 1 / -1;
-  }
-
-  .security-center__details,
-  .security-center__breach-body {
-    grid-template-columns: 1fr;
-  }
-
-  .security-center__breach-status {
-    border-right: 0;
-    border-bottom: 1px solid var(--color-border-subtle);
-  }
-}
-
-@media (max-width: 700px) {
-  .security-center .tool-view__header,
-  .security-center__overview,
-  .security-center__job {
-    align-items: stretch;
-    grid-template-columns: 1fr;
-  }
-
-  .security-center .tool-view__header {
-    flex-direction: column;
-  }
-
-  .security-center .tool-view__header > .button,
-  .security-center__job > .button,
-  .security-center__inline-actions,
-  .security-center__inline-actions > .button {
-    width: 100%;
-  }
-
-  .security-center__overview .score-ring {
-    justify-self: center;
-  }
-
-  .security-center__overview .offline-seal {
-    grid-column: auto;
-  }
-
-  .security-center-card > footer,
-  .security-center__dialog-actions {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .security-center-card > footer .button,
-  .security-center__dialog-actions > .button {
-    width: 100%;
-  }
-}
-
-@media (max-width: 700px) {
-  .vault-package-transfer > .card-actions,
-  .import-result > header,
-  .import-drop-target {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .vault-package-transfer > .card-actions > .button,
-  .import-result > header > .button,
-  .import-drop-target > .button {
-    width: 100%;
-    white-space: normal;
-  }
-
-  .package-preview-facts {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 900px) {
-  .help-view__sections {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 760px) {
-  .workspace {
-    min-width: 0;
-  }
-
-  .topbar {
-    grid-template-columns: 44px 48px minmax(0, 1fr) 44px 44px 44px;
-    gap: 6px;
-    padding: 0 8px;
-  }
-
-  .topbar .brand,
-  .topbar .window-controls {
-    display: none;
-  }
-
-  .vault-picker__trigger {
-    width: 48px;
-    padding: 0;
-    justify-content: center;
-  }
-
-  .vault-picker__current,
-  .vault-picker__trigger > svg {
-    display: none;
-  }
-
-  .workspace-grid,
-  .workspace-grid--tool {
-    padding-right: 8px;
-    padding-bottom: 18px;
-    padding-left: 8px;
-  }
-
-  .workspace--focus-mode .workspace-grid {
-    padding-top: 58px;
-  }
-
-  .focus-mode-boundary {
-    top: calc(var(--topbar-height) + 6px);
-    right: 8px;
-    left: 8px;
-    align-items: flex-start;
-  }
-
-  .focus-mode-boundary > span {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-  }
-
-  .tool-view {
-    padding: 20px 14px 28px;
-  }
-
-  .tool-view__header,
-  .settings-action-row {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .tool-view__header > div {
-    align-items: flex-start;
-  }
-
-  .tool-view__header > .button,
-  .settings-action-row > .button,
-  .help-view .card-actions > .button {
-    width: 100%;
-  }
-
-  .help-view__sections {
-    grid-template-columns: 1fr;
-  }
-
-  .help-view__shortcuts > div {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .help-view__shortcuts dd {
-    text-align: left;
-  }
-
-  .settings-tabs {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .settings-tabs > button {
-    min-height: 52px;
-    padding: 8px 10px;
-  }
-
-  .settings-section {
-    padding: 17px;
-  }
-
-  .toggle-row {
-    align-items: flex-start;
-  }
 }
 
 :root[data-reduced-motion='true'] *,

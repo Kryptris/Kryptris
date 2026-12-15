@@ -37,6 +37,7 @@ import type {
   TagSummary,
   VaultaSettings,
 } from '../../shared/models';
+import { SMART_VIEW_LABELS } from '../../shared/models';
 import { UNAVAILABLE_VAULT_ACTION } from '../../shared/errors';
 import { useVaultData } from '../hooks/useVaultData';
 import type { EntryFilters, Notify, WorkspaceSection } from '../types';
@@ -68,6 +69,7 @@ import { DataQualityViews } from './DataQualityViews';
 import { EntryDetailPanel } from './EntryDetailPanel';
 import { EntryEditor } from './EntryEditor';
 import { EntryList } from './EntryList';
+import { ListViewMenu } from './ListViewMenu';
 import { ErrorBoundary } from './ErrorBoundary';
 import {
   BatchToolbar,
@@ -792,6 +794,14 @@ export function VaultWorkspace({
     }
   };
 
+  /** "Alle Einträge" of the Ansicht menu: leaves a view, keeps the search and the filters. */
+  const showAllEntries = () => {
+    setReveal(null);
+    setSection('all');
+    setActiveSavedViewId(null);
+    setSmartView(null);
+  };
+
   const selectType = (type: EntryType) => {
     setReveal(null);
     setSection('all');
@@ -1004,6 +1014,14 @@ export function VaultWorkspace({
     setActiveSavedViewId(null);
     setSidebarOpen(false);
   };
+
+  // The list title: a saved view, an intelligent view, a folder, else the section.
+  const listTitle =
+    savedViews.find((view) => view.id === activeSavedViewId)?.name ??
+    (smartView === null ? undefined : SMART_VIEW_LABELS[smartView]) ??
+    folders.find((folder) => folder.id === filters.folderId)?.name ??
+    LIST_TITLES[section] ??
+    'Einträge';
 
   const renameSavedView = async (view: SavedView, name: string) => {
     try {
@@ -1433,6 +1451,26 @@ export function VaultWorkspace({
           <>
             <EntryList
               section={section}
+              title={listTitle}
+              viewMenu={
+                section === 'all' || section === 'recent' ? (
+                  <ListViewMenu
+                    section={section}
+                    smartView={smartView}
+                    activeSavedViewId={activeSavedViewId}
+                    savedViews={savedViews}
+                    overview={overview}
+                    overviewError={data.overviewError}
+                    onRetryOverview={data.retryOverview}
+                    onShowAll={showAllEntries}
+                    onShowRecent={() => changeSection('recent')}
+                    onSmartView={applySmartView}
+                    onSavedView={applySavedView}
+                    onSaveView={() => setSaveViewOpen(true)}
+                    onManageViews={() => setSavedViewManagerOpen(true)}
+                  />
+                ) : null
+              }
               entries={displayedEntries}
               sort={sort}
               primaryEntryId={selectedEntryId}
@@ -1766,6 +1804,13 @@ export function VaultWorkspace({
     </main>
   );
 }
+
+const LIST_TITLES: Partial<Record<WorkspaceSection, string>> = {
+  all: 'Alle Einträge',
+  favorites: 'Favoriten',
+  recent: 'Zuletzt verwendet',
+  trash: 'Papierkorb',
+};
 
 function LifecycleOverview({
   report,

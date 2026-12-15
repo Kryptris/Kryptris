@@ -86,11 +86,26 @@ export async function openSettings(tab?: Name): Promise<void> {
 }
 
 /**
- * A view of the list: 'Zuletzt verwendet', an intelligent view, a saved view, or one of the view
- * actions ('Aktuelle Ansicht speichern', 'Gespeicherte Ansichten verwalten').
+ * A view of the list through the Ansicht menu at the list title: 'Alle Einträge', 'Zuletzt
+ * verwendet', an intelligent view, a saved view, or one of the view actions ('Aktuelle Ansicht
+ * speichern', 'Gespeicherte Ansichten verwalten'). Items match by the start of their name, which
+ * may go on with "…" or a count. In Favoriten and Papierkorb, which have no Ansicht menu, the
+ * main navigation is used.
  */
 export async function chooseView(name: string): Promise<void> {
-  await click(name, await sidebar());
+  if (screen.queryByRole('button', { name: /^Ansicht:/u }) === null) {
+    await goTo('Alle Einträge');
+  }
+  const menu = await openMenu(/^Ansicht:/u);
+  const item = [
+    ...within(menu).queryAllByRole('menuitemradio'),
+    ...within(menu).queryAllByRole('menuitem'),
+  ].find((candidate) => {
+    const text = candidate.textContent ?? '';
+    return text === name || text.startsWith(`${name} `);
+  });
+  if (item === undefined) throw new Error(`Ansicht nicht im Menü: ${name}`);
+  fireEvent.click(item);
 }
 
 /** The menu of a list header button, opened when it is closed. */

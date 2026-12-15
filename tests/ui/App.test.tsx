@@ -2270,6 +2270,8 @@ describe('Vaulta Renderer', () => {
     const list = (rows: EntrySummary[], reveal: { entryId: string; token: number } | null) => (
       <EntryList
         section="all"
+        title="Alle Einträge"
+        viewMenu={null}
         entries={rows}
         sort="updated"
         primaryEntryId={null}
@@ -3645,6 +3647,117 @@ describe('Vaulta Renderer', () => {
     );
     expect(screen.queryByRole('group', { name: 'Aktive Filter' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Typ: Alle Typen' })).toBeInTheDocument();
+  });
+
+  it('bedient das Ansicht-Menü am Listentitel mit der Tastatur', async () => {
+    const api = createApi(unlockedState);
+    fakeVault(api, [alpha, beta, gamma]);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für Beta');
+    await settle();
+
+    const trigger = screen.getByRole('button', { name: 'Ansicht: Alle Einträge' });
+    expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    const menu = screen.getByRole('menu', { name: 'Ansicht: Alle Einträge' });
+    // Opens on the current view.
+    expect(within(menu).getByRole('menuitemradio', { name: 'Alle Einträge' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement ?? document, { key: 'ArrowDown' });
+    expect(within(menu).getByRole('menuitemradio', { name: 'Zuletzt verwendet' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement ?? document, { key: 'End' });
+    expect(
+      within(menu).getByRole('menuitem', { name: 'Gespeicherte Ansichten verwalten …' }),
+    ).toHaveFocus();
+    fireEvent.keyDown(document.activeElement ?? document, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(trigger).toHaveFocus();
+
+    fireEvent.keyDown(trigger, { key: 'ArrowUp' });
+    expect(
+      within(screen.getByRole('menu')).getByRole('menuitem', {
+        name: 'Gespeicherte Ansichten verwalten …',
+      }),
+    ).toHaveFocus();
+    fireEvent.keyDown(document.activeElement ?? document, { key: 'ArrowUp' });
+    fireEvent.click(document.activeElement as HTMLElement);
+    expect(await screen.findByRole('dialog', { name: 'Aktuelle Ansicht speichern' })).toBeVisible();
+  });
+
+  it('wählt im Ansicht-Menü genau eine intelligente Ansicht und benennt die Liste danach', async () => {
+    const api = createApi(unlockedState);
+    fakeVault(api, [alpha, beta, gamma]);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für Beta');
+    await settle();
+    const checkedViews = () => {
+      fireEvent.click(screen.getByRole('button', { name: /^Ansicht:/u }));
+      const checked = within(screen.getByRole('menu'))
+        .getAllByRole('menuitemradio')
+        .filter((item) => item.getAttribute('aria-checked') === 'true')
+        .map((item) => item.textContent);
+      fireEvent.keyDown(document.activeElement ?? document, { key: 'Escape' });
+      return checked;
+    };
+
+    await chooseView('Ohne Ordner');
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ view: 'all', smartView: 'without-folder' }),
+      ),
+    );
+    expect(screen.getByRole('button', { name: 'Ansicht: Ohne Ordner' })).toBeInTheDocument();
+    expect(checkedViews()).toEqual(['Ohne Ordner']);
+
+    await chooseView('Mit Anhängen');
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ smartView: 'with-attachments' }),
+      ),
+    );
+    expect(checkedViews()).toEqual(['Mit Anhängen']);
+
+    await chooseView('Alle Einträge');
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ view: 'all', smartView: null }),
+      ),
+    );
+    expect(screen.getByRole('button', { name: 'Ansicht: Alle Einträge' })).toBeInTheDocument();
+    expect(checkedViews()).toEqual(['Alle Einträge']);
+  });
+
+  it('zeigt „Zuletzt verwendet“ aus dem Ansicht-Menü als eigene Liste, die eine Nutzung neu ordnet', async () => {
+    const api = createApi(unlockedState);
+    const vault = fakeVault(api, [
+      used(alpha, '2026-07-15T00:00:00.000Z'),
+      used(beta, '2026-07-13T00:00:00.000Z'),
+      used(gamma, '2026-07-14T00:00:00.000Z'),
+    ]);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für Beta');
+    await settle();
+
+    await chooseView('Zuletzt verwendet');
+    await waitFor(() => expect(shownTitles()).toEqual(['Alpha', 'Gamma', 'Beta']));
+    expect(api.entries.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ view: 'recent', smartView: null }),
+    );
+    expect(screen.getByRole('button', { name: 'Ansicht: Zuletzt verwendet' })).toBeInTheDocument();
+    expect(sortMenu().checked).toBe('Zuletzt verwendet');
+
+    // Beta was used elsewhere (a copy from the tray): main reports usage only.
+    vault.entries = vault.entries.map((entry) =>
+      entry.id === beta.id ? { ...entry, lastUsedAt: '2026-07-20T00:00:00.000Z' } : entry,
+    );
+    act(() => {
+      main(api).vaultChanged('vault-1', 'usage');
+    });
+    await waitFor(() => expect(shownTitles()).toEqual(['Beta', 'Alpha', 'Gamma']));
+    expect(api.entries.list).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'recent' }));
   });
 
   it('hält das Filter-Popover bei 1080 × 680 im Fenster', async () => {

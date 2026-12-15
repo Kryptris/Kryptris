@@ -19,6 +19,10 @@ import { Button, EmptyState, IconButton, InlineNotice, LoadingState } from './ui
 
 interface EntryListProps {
   section: WorkspaceSection;
+  /** What the list shows: a saved view, an intelligent view, a folder or the section. */
+  title: string;
+  /** The items of the "Ansicht" menu at the title; without them the title is plain text. */
+  viewMenu: ReactNode | null;
   /** Rows in displayed order: the workspace sorts them. */
   entries: EntrySummary[];
   sort: SortMode;
@@ -53,15 +57,10 @@ const VIRTUAL_ROW_HEIGHT = 90;
 const VIRTUAL_OVERSCAN = 8;
 const FALLBACK_VIEWPORT_HEIGHT = 540;
 
-const SECTION_TITLES: Partial<Record<WorkspaceSection, string>> = {
-  all: 'Alle Einträge',
-  favorites: 'Favoriten',
-  recent: 'Zuletzt verwendet',
-  trash: 'Papierkorb',
-};
-
 export function EntryList({
   section,
+  title,
+  viewMenu,
   entries,
   sort,
   primaryEntryId,
@@ -286,10 +285,24 @@ export function EntryList({
     <section className="entry-list-panel" aria-label="Eintragsliste">
       <header className="entry-list-panel__header">
         <div>
-          <button className="list-title" type="button">
-            {SECTION_TITLES[section] ?? 'Einträge'}
-            <ChevronDown aria-hidden="true" />
-          </button>
+          {viewMenu === null ? (
+            <h2 className="list-title">
+              <span className="list-title__text">{title}</span>
+            </h2>
+          ) : (
+            <MenuButton
+              label={`Ansicht: ${title}`}
+              className="list-title"
+              trigger={
+                <>
+                  <span className="list-title__text">{title}</span>
+                  <ChevronDown aria-hidden="true" />
+                </>
+              }
+            >
+              {viewMenu}
+            </MenuButton>
+          )}
           {countKnown && <span className="entry-count">{String(entries.length)}</span>}
           {entries.length > 0 && (
             <button

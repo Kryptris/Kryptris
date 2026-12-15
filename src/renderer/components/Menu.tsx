@@ -258,7 +258,13 @@ function ItemContent({
         {icon}
       </span>
       <span className="menu__label">{children}</span>
-      {shortcut && <span className="menu__shortcut">{shortcut}</span>}
+      {/* The space separates the hint in the accessible name; flex layout does not render it. */}
+      {shortcut && (
+        <>
+          {' '}
+          <span className="menu__shortcut">{shortcut}</span>
+        </>
+      )}
     </>
   );
 }

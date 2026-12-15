@@ -136,22 +136,20 @@ export class WindowsIntegrationService {
     return this.tray !== null && !this.tray.isDestroyed();
   }
 
-  /** Preserves close-to-tray's lock-before-hide invariant even when the lock emits state later. */
+  /**
+   * Preserves close-to-tray's lock-before-hide invariant even when the lock emits state later.
+   * The tray says "gesperrt" only once the lock resolved; a failed lock keeps the window visible.
+   */
   public async hideAfterLock(hide: () => void): Promise<void> {
-    this.locked = true;
-    this.refreshTray();
-    try {
-      await this.onLock();
-    } finally {
-      hide();
-    }
+    await this.onLock();
+    this.markLocked();
+    hide();
   }
 
   /** Notification activation never reveals a previously unlocked workspace before locking it. */
   public async showAfterLock(show: () => void): Promise<void> {
-    this.locked = true;
-    this.refreshTray();
     await this.onLock();
+    this.markLocked();
     show();
   }
 
@@ -161,6 +159,11 @@ export class WindowsIntegrationService {
     this.settings = null;
     this.lastLoginItemSignature = null;
     this.locked = true;
+  }
+
+  private markLocked(): void {
+    this.locked = true;
+    this.refreshTray();
   }
 
   private refreshTray(): void {
@@ -177,9 +180,10 @@ export class WindowsIntegrationService {
           label: 'Jetzt sperren',
           enabled: !this.locked,
           click: () => {
-            this.locked = true;
-            this.refreshTray();
-            void Promise.resolve(this.onLock()).catch((error: unknown) => this.onError(error));
+            void Promise.resolve()
+              .then(() => this.onLock())
+              .then(() => this.markLocked())
+              .catch((error: unknown) => this.onError(error));
           },
         },
         { type: 'separator' },

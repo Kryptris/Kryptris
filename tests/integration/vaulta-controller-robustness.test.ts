@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type * as ProfileServiceModule from '../../src/main/services/profile-service';
+import { clipboard } from 'electron';
 
 vi.mock('electron', () => ({
   clipboard: { writeText: vi.fn(), readText: vi.fn(() => ''), clear: vi.fn() },
@@ -212,6 +213,41 @@ describe('VaultaController: Zustandsmeldung nach einer Änderung', () => {
     expect(harness.events.onBackgroundWarning.mock.calls[0]?.[0]).toEqual({
       message: 'Die Anzahl der Einträge in der Tresorübersicht konnte nicht aktualisiert werden.',
       action: 'Sperre Kryptris und entsperre es erneut, falls die Zahlen veraltet wirken.',
+    });
+  });
+});
+
+describe('VaultaController: Sperren ist nie halb erledigt', () => {
+  it('löscht die Schlüssel und meldet gesperrt, auch wenn die Zwischenablage beim Sperren scheitert', async () => {
+    const harness = await createUnlockedProfile();
+    const entry = await harness.controller.createEntry({
+      vaultId: harness.vaultId,
+      entry: credentialInput('Synthetischer Zugang'),
+    });
+    await harness.controller.copyEntryField({
+      vaultId: harness.vaultId,
+      entryId: entry.id,
+      fieldPath: 'data.password',
+    });
+    await settle();
+    harness.events.onBackgroundWarning.mockClear();
+    vi.spyOn(clipboard, 'readText').mockImplementationOnce(() => {
+      throw new Error('Zwischenablage blockiert');
+    });
+
+    await expect(harness.controller.lock()).resolves.toBeUndefined();
+
+    const profile = Reflect.get(harness.controller, 'profile') as ProfileService;
+    expect(profile.isUnlocked()).toBe(false);
+    expect(harness.events.onLocked).toHaveBeenCalledOnce();
+    expect(harness.events.onStateChanged).toHaveBeenLastCalledWith(
+      expect.objectContaining({ locked: true }),
+    );
+    await expect(harness.controller.getState()).resolves.toMatchObject({ locked: true });
+    expect(harness.events.onBackgroundWarning).toHaveBeenCalledOnce();
+    expect(harness.events.onBackgroundWarning.mock.calls[0]?.[0]).toEqual({
+      message: 'Kryptris ist gesperrt, aber nicht alle Aufräumschritte sind gelungen.',
+      action: 'Prüfe die Zwischenablage und starte Kryptris neu, falls etwas auffällig ist.',
     });
   });
 });

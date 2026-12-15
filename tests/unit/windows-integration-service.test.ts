@@ -125,9 +125,8 @@ describe('WindowsIntegrationService', () => {
     const lockItem = findMenuItem(unlocked ?? [], 'Jetzt sperren');
     expect(lockItem.enabled).toBe(true);
     (lockItem.click as (() => void) | undefined)?.();
-    await Promise.resolve();
+    await vi.waitFor(() => expect(tray.setToolTip).toHaveBeenLastCalledWith('Kryptris – gesperrt'));
     expect(onLock).toHaveBeenCalledOnce();
-    expect(tray.setToolTip).toHaveBeenLastCalledWith('Kryptris – gesperrt');
 
     tray.click();
     expect(onOpen).toHaveBeenCalledOnce();
@@ -228,6 +227,41 @@ describe('WindowsIntegrationService', () => {
     await service.hideAfterLock(() => events.push('hide'));
 
     expect(events).toEqual(['lock', 'hide']);
+  });
+
+  it('zeigt erst nach einem gelungenen Sperren „gesperrt“ und verbirgt sonst nichts', async () => {
+    const tray = createTrayHarness();
+    const templates: MenuItemConstructorOptions[][] = [];
+    const lockFailure = new Error('Sperren fehlgeschlagen');
+    const onError = vi.fn();
+    const hide = vi.fn();
+    const show = vi.fn();
+    const service = new WindowsIntegrationService({
+      app: { setLoginItemSettings: vi.fn() },
+      createTray: () => tray.tray,
+      buildMenu: (template) => {
+        templates.push(template);
+        return {} as Menu;
+      },
+      onOpen: () => undefined,
+      onLock: () => Promise.reject(lockFailure),
+      onQuit: () => undefined,
+      onError,
+    });
+    service.initialize();
+    service.updateState({ locked: false, settings: DEFAULT_SETTINGS });
+    tray.setToolTip.mockClear();
+
+    await expect(service.hideAfterLock(hide)).rejects.toBe(lockFailure);
+    await expect(service.showAfterLock(show)).rejects.toBe(lockFailure);
+    const lockItem = findMenuItem(templates.at(-1) ?? [], 'Jetzt sperren');
+    (lockItem.click as (() => void) | undefined)?.();
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledWith(lockFailure));
+
+    expect(hide).not.toHaveBeenCalled();
+    expect(show).not.toHaveBeenCalled();
+    expect(tray.setToolTip).not.toHaveBeenCalledWith('Kryptris – gesperrt');
+    expect(findMenuItem(templates.at(-1) ?? [], 'Jetzt sperren').enabled).toBe(true);
   });
 
   it('sperrt bei einer lokalen Benachrichtigung vor dem Zeigen des Fensters', async () => {

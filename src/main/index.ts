@@ -362,9 +362,12 @@ async function createWindow(): Promise<void> {
       return;
     }
     closingWindow = true;
-    void (controller?.lock() ?? Promise.resolve()).finally(() => {
-      if (!window.isDestroyed()) window.destroy();
-    });
+    void (controller?.lock() ?? Promise.resolve())
+      // lock() erases the keys in a finally and does not reject; the window closes either way.
+      .catch(() => undefined)
+      .finally(() => {
+        if (!window.isDestroyed()) window.destroy();
+      });
   });
   window.on('closed', () => {
     mainWindow = null;

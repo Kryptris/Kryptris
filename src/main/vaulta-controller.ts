@@ -939,39 +939,70 @@ export class VaultaController {
     if (this.authentication.isAuthenticated(this.profile.isUnlocked())) this.autoLock.activity();
   }
 
+  /**
+   * Locks the session. Every cleanup step runs on its own so that one failing step cannot keep
+   * the keys alive: the key material is erased in a finally, the renderer is always told, and the
+   * call never rejects. A failed cleanup step becomes one background warning of kind 'lock'.
+   */
   public async lock(): Promise<void> {
     const previousState = this.authentication.getState();
     const wasAuthenticated = this.authentication.isAuthenticated(this.profile.isUnlocked());
-    this.authorizedBackupFolder = null;
-    this.clearPendingSetupSession();
-    this.authentication.reset();
-    if (wasAuthenticated) this.pendingLockAuditEvents += 1;
-    this.cancelScheduledStatePush();
-    this.cancelDayChangeSignal();
-    this.autoLock.stop();
-    this.clipboard.clearOwnedValue();
-    this.factors.clearPending();
-    this.importer.clear();
-    this.importMappingProfiles.clear();
-    this.pendingVaultPackageImports.clear();
-    this.localJobs.clear();
-    this.lastBreachReport = null;
-    this.lastBreachReportRevision = null;
-    this.trashRetention.stop();
-    this.dataQualityFindings.clear();
-    this.pendingDataQualityFixes.clear();
-    this.pendingIntegrityReports.clear();
-    this.entryViews.clearCaches();
-    this.templates = new TemplateService();
-    this.productivity = new ProductivityService();
-    this.importVaults.clear();
-    this.pendingVaultNames.clear();
-    this.vaults.clearCachedDocuments?.();
-    this.profile.lock();
-    this.activeVaultId = null;
-    this.configureAutomaticBackups();
-    if (previousState !== 'locked' || wasAuthenticated) this.onLocked();
-    await this.emitState();
+    const failures: unknown[] = [];
+    const attempt = (step: () => void): void => {
+      try {
+        step();
+      } catch (error) {
+        failures.push(error);
+      }
+    };
+    try {
+      this.authorizedBackupFolder = null;
+      this.authentication.reset();
+      if (wasAuthenticated) this.pendingLockAuditEvents += 1;
+      attempt(() => this.clearPendingSetupSession());
+      attempt(() => this.cancelScheduledStatePush());
+      attempt(() => this.cancelDayChangeSignal());
+      attempt(() => this.autoLock.stop());
+      attempt(() => this.clipboard.clearOwnedValue());
+      attempt(() => this.factors.clearPending());
+      attempt(() => this.importer.clear());
+      attempt(() => this.importMappingProfiles.clear());
+      attempt(() => this.pendingVaultPackageImports.clear());
+      attempt(() => this.localJobs.clear());
+      this.lastBreachReport = null;
+      this.lastBreachReportRevision = null;
+      attempt(() => this.trashRetention.stop());
+      attempt(() => this.dataQualityFindings.clear());
+      attempt(() => this.pendingDataQualityFixes.clear());
+      attempt(() => this.pendingIntegrityReports.clear());
+      attempt(() => this.entryViews.clearCaches());
+      this.templates = new TemplateService();
+      this.productivity = new ProductivityService();
+      attempt(() => this.importVaults.clear());
+      attempt(() => this.pendingVaultNames.clear());
+    } finally {
+      this.authentication.reset();
+      attempt(() => this.vaults.clearCachedDocuments?.());
+      attempt(() => this.profile.lock());
+      this.activeVaultId = null;
+    }
+    attempt(() => this.configureAutomaticBackups());
+    if (previousState !== 'locked' || wasAuthenticated) attempt(() => this.onLocked());
+    try {
+      await this.emitState();
+    } catch (error) {
+      failures.push(error);
+    }
+    if (failures.length > 0) {
+      this.backgroundWarnings.report(
+        'lock',
+        {
+          message: 'Kryptris ist gesperrt, aber nicht alle Aufräumschritte sind gelungen.',
+          action: 'Prüfe die Zwischenablage und starte Kryptris neu, falls etwas auffällig ist.',
+        },
+        failures[0],
+      );
+    }
   }
 
   public clearClipboard(): boolean {

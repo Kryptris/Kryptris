@@ -744,6 +744,8 @@ export class VaultaController {
   private pendingFailedAuditEvents = 0;
   private pendingLockAuditEvents = 0;
   private pendingRestoredAuditEvent = false;
+  private pendingUnlockedAuditEvents = 0;
+  private pendingAuditFlush: Promise<void> | null = null;
   private backupTimer: NodeJS.Timeout | null = null;
   private authorizedBackupFolder: string | null = null;
   private pendingSetupTimer: NodeJS.Timeout | null = null;
@@ -4062,27 +4064,79 @@ export class VaultaController {
 
   private async finishUnlock(epoch: number): Promise<void> {
     await this.loadUnlockedData(epoch);
-    for (let index = 0; index < this.pendingLockAuditEvents; index += 1) {
-      await this.audit.record({ type: 'locked' });
-      this.authentication.assertEpoch(epoch);
-    }
-    this.pendingLockAuditEvents = 0;
-    for (let index = 0; index < this.pendingFailedAuditEvents; index += 1) {
-      await this.audit.record({ type: 'unlock-failed' });
-      this.authentication.assertEpoch(epoch);
-    }
-    this.pendingFailedAuditEvents = 0;
-    if (this.pendingRestoredAuditEvent) {
-      await this.audit.record({ type: 'backup-restored' });
-      this.authentication.assertEpoch(epoch);
-      this.pendingRestoredAuditEvent = false;
-    }
-    await this.audit.record({ type: 'unlocked' });
-    this.authentication.assertEpoch(epoch);
+    this.pendingUnlockedAuditEvents += 1;
+    const auditFailure = await this.writePendingAuditEvents(() =>
+      this.authentication.assertEpoch(epoch),
+    );
     this.authentication.complete(this.profile.isUnlocked(), epoch);
     this.startAuthenticatedServices();
+    // Reported after startAuthenticatedServices, which starts the warnings of a new session.
+    if (auditFailure !== null) this.reportAuditWriteFailure(auditFailure);
     this.resetUnlockFailures();
     await this.emitState();
+  }
+
+  /**
+   * Writes the audit events that wait in memory (lock, failed unlock, restore, unlock) in order.
+   * They are bookkeeping: a write that fails (disk full, file locked) keeps the rest pending for
+   * the next successful write or unlock instead of failing the unlock. Returns that failure.
+   */
+  private async writePendingAuditEvents(assertCurrent: () => void): Promise<unknown> {
+    for (;;) {
+      const type =
+        this.pendingLockAuditEvents > 0
+          ? 'locked'
+          : this.pendingFailedAuditEvents > 0
+            ? 'unlock-failed'
+            : this.pendingRestoredAuditEvent
+              ? 'backup-restored'
+              : this.pendingUnlockedAuditEvents > 0
+                ? 'unlocked'
+                : null;
+      if (type === null) return null;
+      try {
+        await this.audit.record({ type });
+      } catch (error) {
+        return error;
+      }
+      if (type === 'locked') this.pendingLockAuditEvents -= 1;
+      else if (type === 'unlock-failed') this.pendingFailedAuditEvents -= 1;
+      else if (type === 'backup-restored') this.pendingRestoredAuditEvent = false;
+      else this.pendingUnlockedAuditEvents -= 1;
+      assertCurrent();
+    }
+  }
+
+  private reportAuditWriteFailure(error: unknown): void {
+    const reason = toVaultaError(error);
+    this.backgroundWarnings.report(
+      'audit-write',
+      {
+        message: `Das Aktivitätsprotokoll konnte nicht ergänzt werden; Kryptris holt das nach. ${reason.message}`,
+        action: reason.action,
+      },
+      error,
+    );
+  }
+
+  /** After a successful write, audit events left over from the unlock get another chance. */
+  private writePendingAuditEventsLater(): void {
+    const pending =
+      this.pendingLockAuditEvents > 0 ||
+      this.pendingFailedAuditEvents > 0 ||
+      this.pendingRestoredAuditEvent ||
+      this.pendingUnlockedAuditEvents > 0;
+    if (!pending || this.pendingAuditFlush !== null) return;
+    const epoch = this.requireUnlocked();
+    this.pendingAuditFlush = this.writePendingAuditEvents(() => this.assertAuthenticated(epoch))
+      .then((failure) => {
+        if (failure === null) this.backgroundWarnings.succeeded('audit-write');
+        else if (this.isAuthenticationCurrent(epoch)) this.reportAuditWriteFailure(failure);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        this.pendingAuditFlush = null;
+      });
   }
 
   /**
@@ -4115,6 +4169,7 @@ export class VaultaController {
     this.announceVaultChange(commit.vaultId, commit.kind);
     // Entry and trash counts are part of the application state.
     if (commit.kind === 'content') this.scheduleStatePush();
+    this.writePendingAuditEventsLater();
   }
 
   /** One state push for all content commits of the current turn of the event loop. */

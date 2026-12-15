@@ -176,6 +176,40 @@ describe('VaultaController: Nutzungszeitpunkt bei vollem Datenträger', () => {
   });
 });
 
+describe('VaultaController: Aktivitätsprotokoll beim Entsperren', () => {
+  it('entsperrt mit einer Warnung und trägt die Ereignisse beim nächsten Speichern nach', async () => {
+    const harness = await createUnlockedProfile();
+    const { controller, vaultId, events } = harness;
+    const auditTypes = async () => (await controller.listAudit()).map((event) => event.type);
+    const before = await auditTypes();
+    await controller.lock();
+    faults.push({ op: 'rename:dest', match: /audit\.vaulta$/u, code: 'EBUSY', times: 1 });
+
+    await expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).resolves.toEqual({
+      status: 'unlocked',
+    });
+    await expect(controller.getState()).resolves.toMatchObject({ locked: false });
+
+    expect(events.onBackgroundWarning).toHaveBeenCalledTimes(1);
+    expect(events.onBackgroundWarning).toHaveBeenCalledWith({
+      message:
+        'Das Aktivitätsprotokoll konnte nicht ergänzt werden; Kryptris holt das nach. Eine Datei von Kryptris wird gerade von einem anderen Programm verwendet oder ist gesperrt (z. B. Virenscanner, OneDrive).',
+      action: 'Warte einen Moment und versuche es erneut.',
+    });
+    expect(await auditTypes()).toEqual(before);
+
+    faults.length = 0;
+    await controller.createEntry({ vaultId, entry: credentialInput('Nach dem Entsperren') });
+    // The content write and the two events that waited since the unlock.
+    await vi.waitFor(async () => {
+      expect((await auditTypes()).sort()).toEqual(
+        [...before, 'entry-created', 'locked', 'unlocked'].sort(),
+      );
+    });
+    expect(events.onBackgroundWarning).toHaveBeenCalledTimes(1);
+  });
+});
+
 async function createUnlockedProfile() {
   const root = await mkdtemp(path.join(os.tmpdir(), 'kryptris-speicherfehler-'));
   roots.push(root);

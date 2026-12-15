@@ -5,6 +5,7 @@ import path from 'node:path';
 
 import { VaultaError } from '../../shared/errors';
 import type { AttachmentMetadata } from '../../shared/models';
+import { reportDiagnostic } from '../diagnostics/diagnostics';
 import { requireCurrentFormatVersion } from '../migrations/format-version';
 import { type AesGcmEnvelope, CryptoService } from '../security/crypto-service';
 import { AtomicFileWriter } from '../storage/atomic-file';
@@ -1062,6 +1063,7 @@ export class AttachmentService {
     }
     const missing = [...expectedById].find(([id]) => !actualIds.has(id))?.[1];
     if (missing !== undefined) {
+      reportDiagnostic('storage.damaged', undefined, { reason: 'attachment-missing' });
       throw new VaultaError(
         'CONFLICT',
         'Die Datei eines Anhangs fehlt.',
@@ -1088,6 +1090,7 @@ export class AttachmentService {
         );
       } catch (error) {
         if (!(error instanceof VaultaError) || error.code !== 'CORRUPT_DATA') throw error;
+        reportDiagnostic('storage.damaged', error, { reason: 'attachment-damaged' });
         throw new VaultaError(
           'CORRUPT_DATA',
           'Ein Anhang ist beschädigt.',

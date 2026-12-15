@@ -20,6 +20,7 @@ import path from 'node:path';
 
 import { VaultaError } from '../../shared/errors';
 import type { BackupInfo, BackupRotation } from '../../shared/models';
+import { reportDiagnostic } from '../diagnostics/diagnostics';
 import { type AesGcmEnvelope, CryptoService } from '../security/crypto-service';
 import { AtomicFileWriter, type AtomicRecoveryResult } from '../storage/atomic-file';
 import { assertSafeIdentifier, normalizeBackupPath, resolveInside } from '../storage/path-safety';
@@ -1116,6 +1117,7 @@ export class BackupService {
       // state, so startup conservatively restores the byte-exact rollback.
       await rm(resolvedTarget, { recursive: true, force: true });
       await rename(rollbackRoot, resolvedTarget);
+      reportDiagnostic('storage.damaged', undefined, { reason: 'restore-rolled-back' });
       recovered = true;
     } else if (rollbackExists) {
       if (targetExists) {
@@ -1129,6 +1131,7 @@ export class BackupService {
         await rm(resolvedTarget, { recursive: true });
       }
       await rename(rollbackRoot, resolvedTarget);
+      reportDiagnostic('storage.damaged', undefined, { reason: 'restore-rolled-back' });
       recovered = true;
     }
 

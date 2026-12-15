@@ -14,6 +14,13 @@ import {
 } from 'electron';
 
 import { toVaultaError } from '../shared/errors';
+import {
+  installDiagnosticSink,
+  reportDiagnostic,
+  reportDiagnosticSync,
+  type DiagnosticArea,
+} from './diagnostics/diagnostics';
+import { ErrorLog } from './diagnostics/error-log';
 import { IPC_CHANNELS } from '../shared/ipc';
 import type { AppState } from '../shared/models';
 import { registerIpcHandlers } from './ipc/register-handlers';
@@ -52,6 +59,13 @@ app.setName('Kryptris');
 if (process.env.VAULTA_E2E_MODE === undefined) {
   app.setPath('userData', path.join(app.getPath('appData'), 'Vaulta'));
 }
+// Installed before anything else can fail, so that a failed start leaves a line, too.
+const errorLog = new ErrorLog({
+  directory: path.join(process.env.KRYPTRIS_E2E_DATA_DIR ?? app.getPath('userData'), 'logs'),
+  appRoot: app.getAppPath(),
+  version: app.getVersion(),
+});
+installDiagnosticSink(errorLog);
 app.enableSandbox();
 app.commandLine.appendSwitch('disable-background-networking');
 app.commandLine.appendSwitch('disable-component-update');
@@ -379,9 +393,17 @@ async function createWindow(): Promise<void> {
   hardenWebContents(window, renderer.development, () => controller?.activity());
   window.webContents.on('render-process-gone', (_event, details) => {
     console.error(`Kryptris: renderer gone (${details.reason}, exit code ${details.exitCode})`);
+    reportDiagnostic('renderer.gone', undefined, {
+      reason: details.reason,
+      exitCode: details.exitCode,
+    });
     void recovery.onRenderProcessGone(details.reason);
   });
-  window.webContents.on('unresponsive', () => recovery.onUnresponsive());
+  window.webContents.on('unresponsive', () => {
+    // The window reports the same hang; one line is enough.
+    reportDiagnostic('renderer.unresponsive');
+    recovery.onUnresponsive();
+  });
   window.on('unresponsive', () => recovery.onUnresponsive());
   window.webContents.on('responsive', () => recovery.onResponsive());
   window.on('responsive', () => recovery.onResponsive());
@@ -437,7 +459,8 @@ async function createWindow(): Promise<void> {
   await window.loadURL(renderer.url);
 }
 
-function exitWithStartupError(error: unknown): void {
+function exitWithStartupError(error: unknown, area: DiagnosticArea = 'startup.failed'): void {
+  reportDiagnosticSync(area, error);
   // Raw file-system errors carry paths; show the German message and action instead.
   const reason = toVaultaError(error);
   const message = reason.action === null ? reason.message : `${reason.message}\n\n${reason.action}`;
@@ -449,7 +472,8 @@ if (ownsInstance) {
   // Main keeps running after an error nobody caught; the session is locked and the user told.
   process.on('uncaughtException', (error) =>
     handleUncaughtException(controller, error, () => {
-      if (!shuttingDown) exitWithStartupError(error);
+      if (shuttingDown) reportDiagnosticSync('main.uncaught', error);
+      else exitWithStartupError(error, 'main.uncaught');
     }),
   );
   process.on('unhandledRejection', (reason) => handleUnhandledRejection(controller, reason));
@@ -457,6 +481,10 @@ if (ownsInstance) {
     console.error(
       `Kryptris: child process gone (${details.type}, ${details.reason}, exit code ${details.exitCode})`,
     );
+    reportDiagnostic('child.gone', undefined, {
+      reason: details.reason,
+      exitCode: details.exitCode,
+    });
   });
   app.on('second-instance', () => {
     showMainWindow();

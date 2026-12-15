@@ -6,6 +6,7 @@ import { Worker } from 'node:worker_threads';
 import type * as HashWasm from 'hash-wasm';
 
 import { VaultaError } from '../../shared/errors';
+import { reportDiagnostic } from '../diagnostics/diagnostics';
 
 export const PRODUCT_ARGON2_MEMORY_KIB = 256 * 1024;
 export const PRODUCT_ARGON2_TARGET_MS = 1_000;
@@ -58,6 +59,7 @@ interface TimedDerivation {
 }
 
 function derivationFailed(cause: unknown): VaultaError {
+  reportDiagnostic('derivation.failed', cause);
   return new VaultaError(
     'INTERNAL',
     'Die Schlüsselableitung konnte nicht ausgeführt werden.',
@@ -67,6 +69,7 @@ function derivationFailed(cause: unknown): VaultaError {
 }
 
 function componentMissing(cause: unknown): VaultaError {
+  reportDiagnostic('derivation.failed', cause);
   return new VaultaError(
     'INTERNAL',
     'Eine Programmkomponente von Kryptris konnte nicht geladen werden.',
@@ -173,6 +176,7 @@ async function deriveInProcess(
 }
 
 function derivationTimedOut(): VaultaError {
+  reportDiagnostic('derivation.timeout');
   return new VaultaError(
     'INTERNAL',
     'Die Schlüsselableitung hat nicht rechtzeitig geantwortet.',
@@ -425,6 +429,7 @@ export class KeyDerivationService {
     parameters: Argon2idParameters,
   ): Promise<TimedDerivation> {
     if (!(error instanceof WorkerStartFailure)) throw error;
+    reportDiagnostic('derivation.worker-start', error.cause);
     const code = (error.cause as { code?: unknown } | null | undefined)?.code;
     try {
       fallbackListener?.({ code: typeof code === 'string' ? code : null });

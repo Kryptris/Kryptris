@@ -1,5 +1,6 @@
 import { VaultaError } from '../../shared/errors';
 import type { BackgroundWarningEvent } from '../../shared/models';
+import { reportDiagnostic } from '../diagnostics/diagnostics';
 
 export type BackgroundWarningKind =
   | 'automatic-backup'
@@ -22,6 +23,13 @@ function isDeliberateStop(cause: unknown): boolean {
   return cause instanceof VaultaError && (cause.code === 'LOCKED' || cause.code === 'CANCELLED');
 }
 
+/** These kinds already have their own error log line (main.uncaught, derivation.worker-start). */
+const LOGGED_ELSEWHERE: ReadonlySet<BackgroundWarningKind> = new Set([
+  'internal',
+  'internal-lock',
+  'derivation-in-process',
+]);
+
 /**
  * The one place main reports work that failed without a user action waiting for it. Each kind
  * is reported at most once per session, so a failure that repeats on a timer does not flood the
@@ -40,6 +48,7 @@ export class BackgroundWarnings {
   ): boolean {
     if (isDeliberateStop(cause) || this.reported.has(kind)) return false;
     this.reported.add(kind);
+    if (!LOGGED_ELSEWHERE.has(kind)) reportDiagnostic(`background.${kind}`, cause);
     const event =
       typeof warning === 'string'
         ? { message: warning, action: null }

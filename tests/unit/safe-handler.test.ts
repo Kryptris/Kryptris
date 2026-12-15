@@ -2,7 +2,9 @@ import type { BrowserWindow, IpcMain, IpcMainInvokeEvent } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
+import { installDiagnosticSink } from '../../src/main/diagnostics/diagnostics';
 import { registerSafeHandler } from '../../src/main/ipc/safe-handler';
+import { VaultaError } from '../../src/shared/errors';
 import type { IpcResult } from '../../src/shared/ipc';
 
 type RegisteredHandler = (
@@ -11,6 +13,37 @@ type RegisteredHandler = (
 ) => Promise<IpcResult<{ echoed: string }>>;
 
 describe('registerSafeHandler', () => {
+  it('schreibt nur unerwartete Fehler mit dem Kanal ins Fehlerprotokoll', async () => {
+    const record = vi.fn();
+    installDiagnosticSink({ appRoot: process.cwd(), record, recordSync: vi.fn() });
+    try {
+      const harness = createHarness();
+      const failures: unknown[] = [
+        new VaultaError('AUTH_FAILED', 'Falsch.'),
+        new VaultaError('INTERNAL', 'Intern.'),
+        new TypeError('roh'),
+      ];
+      registerSafeHandler(harness.context, 'vaulta:test', z.object({ value: z.string() }), () => {
+        throw failures.shift();
+      });
+      for (let round = 0; round < 3; round += 1) {
+        await harness.invoke(harness.event, { value: 'x' });
+      }
+      await harness.invoke(harness.makeEvent({ senderId: 99 }), { value: 'x' });
+      await harness.invoke(harness.event, { value: 1 });
+      expect(record.mock.calls).toEqual([
+        [
+          'ipc.unexpected',
+          expect.objectContaining({ code: 'INTERNAL' }),
+          { reason: 'vaulta:test' },
+        ],
+        ['ipc.unexpected', expect.any(TypeError), { reason: 'vaulta:test' }],
+      ]);
+    } finally {
+      installDiagnosticSink(null);
+    }
+  });
+
   it('validiert Fenster, Origin und Eingabe vor dem Handler-Aufruf', async () => {
     const harness = createHarness();
     const handler = vi.fn((input: { value: string }) => ({ echoed: input.value }));

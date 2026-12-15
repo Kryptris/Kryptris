@@ -1,3 +1,5 @@
+import { diagnosticAppRoot, reportDiagnostic } from './diagnostics/diagnostics';
+import { sanitizeError } from './diagnostics/error-log';
 import type { BackgroundWarningKind } from './services/background-warnings';
 
 interface FailureTarget {
@@ -11,17 +13,17 @@ interface FailureTarget {
 }
 
 /**
- * The log line names the error and where it came from, but leaves out its message: a message
- * can quote what was being parsed or written, such as file contents.
+ * The console line holds what the error log holds: names, codes and the app's own stack frames,
+ * never a message (it can quote what was being parsed or written) or a path outside the app.
  */
 export function describeForLog(error: unknown): string {
   if (!(error instanceof Error)) return `non-error value (${typeof error})`;
-  const code = (error as { code?: unknown }).code;
-  const name = typeof code === 'string' ? `${error.name} ${code}` : error.name;
-  const frames = (error.stack ?? '')
-    .split('\n')
-    .filter((line) => line.trimStart().startsWith('at '));
-  return [name, ...frames].join('\n');
+  return sanitizeError(error, diagnosticAppRoot())
+    .flatMap((entry, index) => [
+      `${index === 0 ? '' : 'caused by '}${[entry.name, entry.code, entry.syscall].filter(Boolean).join(' ')}`,
+      ...entry.frames.map((frame) => `    at ${frame}`),
+    ])
+    .join('\n');
 }
 
 /**
@@ -37,9 +39,11 @@ export function handleUncaughtException(
 ): void {
   console.error(`Kryptris: uncaught exception in the main process: ${describeForLog(error)}`);
   if (target === null) {
+    // The start ends right away; the caller writes the log line synchronously.
     exitBeforeStart();
     return;
   }
+  reportDiagnostic('main.uncaught', error);
   void target.lock().then(() =>
     target.reportBackgroundWarning(
       'internal-lock',
@@ -55,6 +59,7 @@ export function handleUncaughtException(
 /** process 'unhandledRejection': reported once per session; a lock or cancel is not reported. */
 export function handleUnhandledRejection(target: FailureTarget | null, reason: unknown): void {
   console.error(`Kryptris: unhandled rejection in the main process: ${describeForLog(reason)}`);
+  reportDiagnostic('main.rejection', reason);
   target?.reportBackgroundWarning(
     'internal',
     {

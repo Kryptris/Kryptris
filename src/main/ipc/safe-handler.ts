@@ -3,6 +3,7 @@ import type { z } from 'zod';
 
 import { toVaultaError, VaultaError } from '../../shared/errors';
 import type { IpcResult } from '../../shared/ipc';
+import { reportDiagnostic } from '../diagnostics/diagnostics';
 
 export interface SafeHandlerContext {
   ipcMain: IpcMain;
@@ -50,6 +51,10 @@ export function registerSafeHandler<TInput, TOutput>(
       }
       return { ok: true, value: await handler(parsed.data, event) };
     } catch (error) {
+      // An expected refusal (wrong password, invalid input, locked) is no fault to log.
+      if (!(error instanceof VaultaError) || error.code === 'INTERNAL') {
+        reportDiagnostic('ipc.unexpected', error, { reason: channel });
+      }
       return { ok: false, error: toVaultaError(error).serialize() };
     }
   });

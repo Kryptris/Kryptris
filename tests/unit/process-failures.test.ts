@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { installDiagnosticSink, type DiagnosticSink } from '../../src/main/diagnostics/diagnostics';
 import { BackgroundWarnings } from '../../src/main/services/background-warnings';
 import {
   describeForLog,
@@ -76,7 +77,7 @@ describe('Fehler, die im Hauptprozess niemand abgefangen hat', () => {
     const error = Object.assign(
       new SyntaxError('Unexpected token, "geheim-123" is not valid JSON'),
       {
-        code: 'E_TEST',
+        code: 'ETEST',
       },
     );
     const exitBeforeStart = vi.fn();
@@ -85,8 +86,49 @@ describe('Fehler, die im Hauptprozess niemand abgefangen hat', () => {
     // Before the controller exists the start ends with a visible error, not only a log line.
     expect(exitBeforeStart).toHaveBeenCalledTimes(1);
     const logged = log.mock.calls.flat().join('\n');
-    expect(logged).toContain('SyntaxError E_TEST');
+    expect(logged).toContain('SyntaxError ETEST');
     expect(logged).not.toContain('geheim');
     expect(describeForLog(error)).toMatch(/\n\s+at /);
+  });
+
+  it('schreibt in die Konsole nur Namen, Codes und Frames des App-Codes', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const cause = Object.assign(new Error('open /home/max/geheim.csv'), {
+      code: 'ENOENT',
+      syscall: 'open',
+      path: '/home/max/geheim.csv',
+    });
+    const error = Object.assign(new Error('Tresor „Privat“', { cause }), { code: 'geheim-code' });
+    error.stack = [
+      'Error: Tresor „Privat“',
+      '    at fremd (/home/max/geheim.js:1:1)',
+      `    at App.run (${process.cwd()}/dist/main/main/x.js:2:3)`,
+    ].join('\n');
+    handleUnhandledRejection(null, error);
+    const logged = log.mock.calls.flat().join('\n');
+    expect(logged).toContain('Error\n    at App.run (dist/main/main/x.js:2:3)');
+    expect(logged).toContain('caused by Error ENOENT open');
+    for (const secret of ['geheim', 'Privat', '/home/max']) expect(logged).not.toContain(secret);
+  });
+
+  it('schreibt Ausnahmen und Ablehnungen ins Fehlerprotokoll, vor dem Start nicht doppelt', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const record = vi.fn<DiagnosticSink['record']>();
+    const recordSync = vi.fn<DiagnosticSink['recordSync']>();
+    installDiagnosticSink({ appRoot: process.cwd(), record, recordSync });
+    try {
+      const { target } = setup();
+      const uncaught = new Error('kaputt');
+      handleUncaughtException(target, uncaught, () => undefined);
+      handleUnhandledRejection(target, 'geheim');
+      handleUncaughtException(null, new Error('vor dem Start'), () => undefined);
+      expect(record.mock.calls).toEqual([
+        ['main.uncaught', uncaught, undefined],
+        ['main.rejection', 'geheim', undefined],
+      ]);
+      expect(recordSync).not.toHaveBeenCalled();
+    } finally {
+      installDiagnosticSink(null);
+    }
   });
 });

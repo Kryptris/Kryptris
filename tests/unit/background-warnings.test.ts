@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { installDiagnosticSink } from '../../src/main/diagnostics/diagnostics';
 import {
   BackgroundWarningDelivery,
   BackgroundWarnings,
@@ -7,6 +8,24 @@ import {
 import { VaultaError } from '../../src/shared/errors';
 
 describe('BackgroundWarnings', () => {
+  it('schreibt eine gemeldete Warnung einmal ins Fehlerprotokoll, interne Fehler dort nicht doppelt', () => {
+    const record = vi.fn();
+    installDiagnosticSink({ appRoot: process.cwd(), record, recordSync: vi.fn() });
+    try {
+      const warnings = new BackgroundWarnings(vi.fn());
+      const cause = new Error('Sicherung nach C:\\Users\\Max');
+      warnings.report('automatic-backup', 'Sicherung fehlgeschlagen.', cause);
+      warnings.report('automatic-backup', 'Sicherung fehlgeschlagen.', cause);
+      warnings.report('trash-sweep', 'Gesperrt.', new VaultaError('LOCKED', 'Gesperrt.'));
+      for (const kind of ['internal', 'internal-lock', 'derivation-in-process'] as const) {
+        warnings.report(kind, 'Intern.');
+      }
+      expect(record.mock.calls).toEqual([['background.automatic-backup', cause, undefined]]);
+    } finally {
+      installDiagnosticSink(null);
+    }
+  });
+
   it('meldet jede Art höchstens einmal pro Sitzung, bis sie wieder gelingt', () => {
     const deliver = vi.fn();
     const warnings = new BackgroundWarnings(deliver);

@@ -72,6 +72,7 @@ import {
 } from '../shared/schemas';
 import { isSecurityWeakeningSettingsChange } from '../shared/settings-security';
 import { normalizeTags } from '../shared/tags';
+import { reportDiagnostic } from './diagnostics/diagnostics';
 import { AttachmentService } from './services/attachment-service';
 import { AuthenticationSession } from './services/authentication-session';
 import {
@@ -941,6 +942,7 @@ export class VaultaController {
       const problem = await this.startupProblemFor(error, recovering);
       // A raw file-system error names the path; startup shows the mapped German text instead.
       if (problem === null) throw toVaultaError(error);
+      reportDiagnostic('storage.damaged', error, { reason: problem });
       this.startupProblem = problem;
     }
     return this.getState();
@@ -4202,6 +4204,11 @@ export class VaultaController {
     else this.importMappingProfiles.restoreSnapshot(rawImportMappingProfiles);
     const summaries = await this.vaults.listVaults();
     this.authentication.assertEpoch(epoch);
+    for (const vault of summaries) {
+      if (vault.unavailable !== undefined) {
+        reportDiagnostic('storage.damaged', undefined, { reason: `vault-${vault.unavailable}` });
+      }
+    }
     // Only an empty key registry gets a first vault; missing vault files are listed, not replaced.
     if (summaries.length === 0) {
       const created = await this.vaults.createVault('Privat', '#14b8a6');
@@ -4296,7 +4303,7 @@ export class VaultaController {
 
   private reportAuditWriteFailure(error: unknown): void {
     const reason = toVaultaError(error);
-    this.backgroundWarnings.report(
+    const reported = this.backgroundWarnings.report(
       'audit-write',
       {
         // A damaged file does not heal by retrying; only a restore brings it back.
@@ -4308,6 +4315,9 @@ export class VaultaController {
       },
       error,
     );
+    if (reported && reason.code === 'CORRUPT_DATA') {
+      reportDiagnostic('storage.damaged', error, { reason: 'audit' });
+    }
   }
 
   /** After a successful write, audit events left over from the unlock get another chance. */

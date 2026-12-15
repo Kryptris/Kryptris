@@ -3,6 +3,7 @@ import type * as WorkerThreads from 'node:worker_threads';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { installDiagnosticSink } from '../../src/main/diagnostics/diagnostics';
 import { VaultaError } from '../../src/shared/errors';
 
 interface WorkerDataRecord {
@@ -324,5 +325,38 @@ describe('Kein Rückfall, wenn der Worker lief', () => {
     expect(control.spawned).toHaveLength(1);
     expect(control.inProcessCalls).toHaveLength(0);
     expect(notices).toHaveLength(0);
+  });
+});
+
+describe('Fehlerprotokoll der Schlüsselableitung', () => {
+  function recordAreas(): string[] {
+    const areas: string[] = [];
+    const record = (area: string, error?: unknown) => {
+      const code = (error as { code?: unknown } | undefined)?.code;
+      areas.push(typeof code === 'string' ? `${area}:${code}` : area);
+    };
+    installDiagnosticSink({ appRoot: process.cwd(), record, recordSync: record });
+    return areas;
+  }
+
+  afterEach(() => {
+    installDiagnosticSink(null);
+  });
+
+  it('schreibt einen Rückfall, eine Zeitüberschreitung und einen Absturz je einmal auf', async () => {
+    const areas = recordAreas();
+    control.refuseThread = 'before-hand-over';
+    await testDerivation().derive(PASSWORD, Buffer.alloc(16, 5));
+    control.refuseThread = null;
+    control.script = 'setInterval(() => {}, 1000);';
+    await expect(testDerivation(300).derive(PASSWORD, Buffer.alloc(16, 5))).rejects.toThrow();
+    control.script =
+      "setTimeout(() => { throw new RangeError('WebAssembly.Memory(): could not allocate memory'); }, 20);";
+    await expect(testDerivation().derive(PASSWORD, Buffer.alloc(16, 5))).rejects.toThrow();
+    expect(areas).toEqual([
+      'derivation.worker-start:ERR_WORKER_INIT_FAILED',
+      'derivation.timeout',
+      'derivation.failed',
+    ]);
   });
 });

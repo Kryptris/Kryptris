@@ -9,10 +9,8 @@ import {
   ScrollText,
   Wifi,
 } from 'lucide-react';
-import type { CSSProperties } from 'react';
 
 import type { EntryType } from '../../shared/models';
-import { ENTRY_ACCENTS } from '../utils';
 
 const icons: Record<EntryType, typeof KeyRound> = {
   credential: KeyRound,
@@ -35,11 +33,7 @@ export function EntryIcon({
 }) {
   const Icon = icons[type];
   return (
-    <span
-      className={`entry-icon entry-icon--${size}`}
-      style={{ '--entry-accent': ENTRY_ACCENTS[type] } as CSSProperties}
-      aria-hidden="true"
-    >
+    <span className={`entry-icon entry-icon--${size}`} aria-hidden="true">
       <Icon />
     </span>
   );

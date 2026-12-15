@@ -14,7 +14,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import type { CSSProperties, FormEvent, ReactNode } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 
 import type {
@@ -595,7 +595,6 @@ export function SecurityView({
           <section className="security-center__overview" aria-labelledby="local-score-title">
             <div
               className="score-ring"
-              style={{ '--score': `${String(center.score * 3.6)}deg` } as CSSProperties}
               aria-label={`Lokaler Vorsorgewert ${String(center.score)} von 100`}
             >
               <strong>{String(center.score)}</strong>

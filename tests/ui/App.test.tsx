@@ -1039,6 +1039,43 @@ describe('Vaulta Renderer', () => {
     expect(screen.getByDisplayValue('4711')).toHaveAttribute('type', 'password');
   });
 
+  it('zeichnet Eintragstypen einfarbig, ohne Farbe je Typ', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.templates.list).mockResolvedValue([
+      {
+        id: 'template-1',
+        name: 'Serverzugang',
+        entryType: 'ssh-key',
+        fields: [],
+        createdAt: '2026-07-14T02:00:00.000Z',
+        updatedAt: '2026-07-14T02:00:00.000Z',
+      },
+    ]);
+    window.vaulta = api;
+    const { container } = render(<App />);
+
+    await screen.findByRole('option', { name: /^GitHub/u });
+    const icons = [...container.querySelectorAll('.entry-icon')];
+    expect(icons.length).toBeGreaterThan(9);
+    for (const icon of icons) expect(icon).not.toHaveAttribute('style');
+    const categories = [...container.querySelectorAll('.category-list > button')];
+    expect(categories).toHaveLength(9);
+    for (const category of categories) expect(category).not.toHaveAttribute('style');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Eigene Vorlagen' }));
+    await screen.findByRole('heading', { name: 'Serverzugang' });
+    const templateIcon = container.querySelector('.template-card > header > span');
+    expect(templateIcon).not.toBeNull();
+    expect(templateIcon).not.toHaveAttribute('style');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lokale Berichte' }));
+    await waitFor(() => expect(container.querySelectorAll('.chart-row i')).toHaveLength(9));
+    for (const bar of container.querySelectorAll<HTMLElement>('.chart-row i')) {
+      expect(bar.style.background).toBe('');
+      expect(bar.style.width).not.toBe('');
+    }
+  });
+
   it('nennt den Sicherheitszustand jeder Zeile mit dem deutschen Glossarbegriff', async () => {
     const api = createApi(unlockedState);
     vi.mocked(api.entries.list).mockResolvedValue(

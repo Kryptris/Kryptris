@@ -22,7 +22,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { CSSProperties, ReactNode, Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { useEffect, useState } from 'react';
 
 import {
@@ -33,7 +33,6 @@ import {
 } from '../../shared/models';
 import type { AppState, EntryType, SavedView, SmartViewKind } from '../../shared/models';
 import type { WorkspaceSection } from '../types';
-import { ENTRY_ACCENTS } from '../utils';
 import { EntryIcon } from './EntryIcon';
 import { IconButton } from './ui';
 
@@ -217,7 +216,6 @@ export function Sidebar({
               type="button"
               key={type}
               className={selectedTypes.includes(type) && section === 'all' ? 'is-active' : ''}
-              style={{ '--category-color': ENTRY_ACCENTS[type] } as CSSProperties}
               onClick={() => onTypeSelect(type)}
             >
               <EntryIcon type={type} size="small" />
@@ -352,16 +350,7 @@ function AutoLockCountdown({
       onClick={onLock}
       aria-label={`Jetzt sperren. Automatische Sperre in ${formatCountdown(seconds)}`}
     >
-      <span
-        className="auto-lock__ring"
-        style={
-          {
-            '--progress': `${String(
-              Math.max(0, Math.min(360, (seconds / Math.max(1, autoLockSeconds)) * 360)),
-            )}deg`,
-          } as CSSProperties
-        }
-      >
+      <span className="auto-lock__ring">
         <LockKeyhole />
       </span>
       <span>

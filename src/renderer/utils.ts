@@ -12,18 +12,6 @@ import {
 } from '../shared/models';
 import type { Notify } from './types';
 
-export const ENTRY_ACCENTS: Record<EntryType, string> = {
-  credential: '#23d5cc',
-  'secure-note': '#f2bd28',
-  'credit-card': '#bb78ef',
-  identity: '#67a6ff',
-  wifi: '#31d6e4',
-  'software-license': '#ef8e57',
-  'ssh-key': '#77da70',
-  file: '#7bb8fb',
-  custom: '#a18afe',
-};
-
 /** Glossary labels of the four security states, for rows, filters and status badges. */
 export const SECURITY_STATE_LABELS: Record<SecuritySeverity, string> = {
   good: 'Sicher',

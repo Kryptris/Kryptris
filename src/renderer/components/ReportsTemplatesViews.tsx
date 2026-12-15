@@ -25,7 +25,6 @@ import {
 import type { Notify } from '../types';
 import {
   CUSTOM_FIELD_TYPE_LABELS,
-  ENTRY_ACCENTS,
   describeError,
   type ErrorDetail,
   formatBytes,
@@ -101,12 +100,7 @@ export function ReportsView({
                   <div className="chart-row" key={type}>
                     <span>{ENTRY_TYPE_LABELS[type]}</span>
                     <div>
-                      <i
-                        style={{
-                          width: `${String((value / max) * 100)}%`,
-                          background: ENTRY_ACCENTS[type],
-                        }}
-                      />
+                      <i style={{ width: `${String((value / max) * 100)}%` }} />
                     </div>
                     <strong>{String(value)}</strong>
                   </div>
@@ -290,7 +284,7 @@ export function TemplatesView({
           {templates.map((template) => (
             <article className="tool-card template-card" key={template.id}>
               <header>
-                <span style={{ background: ENTRY_ACCENTS[template.entryType] }}>
+                <span>
                   <Blocks />
                 </span>
                 <div>

@@ -19,7 +19,6 @@ import {
   Wifi,
   X,
 } from 'lucide-react';
-import type { CSSProperties } from 'react';
 import { useCallback, useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 
@@ -430,11 +429,6 @@ export function EntryDetailPanel({
                 <strong>{totp.code.replace(/(.{3})/u, '$1 ')}</strong>
                 <span
                   className="totp-ring"
-                  style={
-                    {
-                      '--totp-progress': `${String((totp.remainingSeconds / totp.period) * 360)}deg`,
-                    } as CSSProperties
-                  }
                   aria-label={`${String(totp.remainingSeconds)} Sekunden verbleibend`}
                 >
                   {totp.remainingSeconds}

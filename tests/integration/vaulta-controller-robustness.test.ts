@@ -252,6 +252,25 @@ describe('VaultaController: Sperren ist nie halb erledigt', () => {
   });
 });
 
+describe('VaultaController: Zeitangaben aus der Zukunft', () => {
+  it('erstellt eine automatische Sicherung, wenn die letzte Sicherung in der Zukunft liegt', async () => {
+    const harness = await createUnlockedProfile();
+    const profile = Reflect.get(harness.controller, 'profile') as ProfileService;
+    await profile.setProtectedMetadata(
+      'last-automatic-backup',
+      new Date(Date.now() + 30 * 24 * 60 * 60 * 1_000).toISOString(),
+    );
+    const backups = Reflect.get(harness.controller, 'backups') as BackupService;
+    const createBackup = vi
+      .spyOn(backups, 'createBackup')
+      .mockRejectedValue(Object.assign(new Error('ENOSPC: simuliert'), { code: 'ENOSPC' }));
+
+    startAutomaticBackups(harness.controller, path.join(harness.root, 'sicherungen'));
+
+    await vi.waitFor(() => expect(createBackup).toHaveBeenCalledOnce(), { timeout: 3_000 });
+  });
+});
+
 /**
  * Turns automatic backups on in memory and starts the scheduler the way every unlock starts it.
  * The settings API is not used: it accepts only a Windows path as backup folder.

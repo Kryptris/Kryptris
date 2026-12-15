@@ -4172,8 +4172,9 @@ export class VaultaController {
     for (const vault of vaults) this.announceVaultChange(vault.id, 'content');
   }
 
+  /** The block runs on a monotonic clock, so changing the system clock neither ends nor extends it. */
   private assertNotRateLimited(): void {
-    const remaining = this.blockedUntil - Date.now();
+    const remaining = this.blockedUntil - performance.now();
     if (remaining > 0) {
       throw new VaultaError(
         'AUTH_RATE_LIMITED',
@@ -4191,7 +4192,7 @@ export class VaultaController {
     this.failedUnlocks += 1;
     this.pendingFailedAuditEvents += 1;
     if (this.failedUnlocks >= 5) {
-      this.blockedUntil = Date.now() + Math.min(60, 2 ** (this.failedUnlocks - 5)) * 1_000;
+      this.blockedUntil = performance.now() + Math.min(60, 2 ** (this.failedUnlocks - 5)) * 1_000;
     }
   }
 
@@ -5762,8 +5763,9 @@ export class VaultaController {
     const last =
       await this.profile.getProtectedMetadata<ProtectedMetadataValue>(LAST_BACKUP_NAMESPACE);
     this.assertAuthenticated(epoch);
-    if (typeof last === 'string' && Date.now() - Date.parse(last) < AUTOMATIC_BACKUP_INTERVAL_MS)
-      return null;
+    // A last backup in the future (clock set back) counts as due instead of postponing every backup.
+    const sinceLast = typeof last === 'string' ? Date.now() - Date.parse(last) : Number.NaN;
+    if (sinceLast >= 0 && sinceLast < AUTOMATIC_BACKUP_INTERVAL_MS) return null;
     this.automaticBackupRunning = true;
     try {
       const backup = await this.backups.createBackup({

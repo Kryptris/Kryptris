@@ -471,7 +471,7 @@ describe('Entsperren: falsches Master-Passwort bleibt unverändert', () => {
   });
 
   it('sperrt nach dem fünften Fehlversuch und leitet während der Sperre nicht ab', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
     try {
       vi.setSystemTime(new Date('2026-03-01T10:00:00.000Z'));
       const { controller } = await createLockedProfile();
@@ -480,7 +480,7 @@ describe('Entsperren: falsches Master-Passwort bleibt unverändert', () => {
           code: 'AUTH_FAILED',
         });
       }
-      expect(blockedUntil(controller)).toBe(Date.now() + 1_000);
+      expect(blockedUntil(controller)).toBe(performance.now() + 1_000);
 
       const blocked = await countDerivations(() =>
         expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).rejects.toMatchObject({
@@ -494,11 +494,42 @@ describe('Entsperren: falsches Master-Passwort bleibt unverändert', () => {
         pendingFailedAuditEvents: 5,
       });
 
-      vi.setSystemTime(Date.now() + 1_001);
+      vi.advanceTimersByTime(1_001);
       await expect(controller.unlock({ masterPassword: WRONG_PASSWORD })).rejects.toMatchObject({
         code: 'AUTH_FAILED',
       });
-      expect(blockedUntil(controller)).toBe(Date.now() + 2_000);
+      expect(blockedUntil(controller)).toBe(performance.now() + 2_000);
+      controller.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('hält die Sperre auch dann, wenn die Systemuhr vor- oder zurückgestellt wird', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+    try {
+      vi.setSystemTime(new Date('2026-03-01T10:00:00.000Z'));
+      const { controller } = await createLockedProfile();
+      for (let attempt = 1; attempt <= 5; attempt += 1) {
+        await expect(controller.unlock({ masterPassword: WRONG_PASSWORD })).rejects.toMatchObject({
+          code: 'AUTH_FAILED',
+        });
+      }
+
+      vi.setSystemTime(new Date('2026-03-02T10:00:00.000Z'));
+      await expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).rejects.toMatchObject({
+        code: 'AUTH_RATE_LIMITED',
+      });
+      vi.setSystemTime(new Date('2026-02-01T10:00:00.000Z'));
+      await expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).rejects.toMatchObject({
+        code: 'AUTH_RATE_LIMITED',
+        message: 'Zu viele fehlgeschlagene Versuche. Warte noch 1 Sekunden.',
+      });
+
+      vi.advanceTimersByTime(1_001);
+      await expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).resolves.toEqual({
+        status: 'unlocked',
+      });
       controller.dispose();
     } finally {
       vi.useRealTimers();

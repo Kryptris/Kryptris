@@ -38,6 +38,8 @@ const control = vi.hoisted(() => ({
   refuseThread: null as 'before-hand-over' | 'after-hand-over' | null,
   /** The password views of the refused spawns, as the main thread still holds them. */
   refused: [] as Uint8Array[],
+  /** Emitted as the worker's 'error' right after the spawn, before it can go online. */
+  errorBeforeOnline: null as Error | null,
 }));
 
 vi.mock('node:worker_threads', async (importOriginal) => {
@@ -69,6 +71,9 @@ vi.mock('node:worker_threads', async (importOriginal) => {
       else super(control.script, { ...options, eval: true });
       control.spawned.push(record);
       control.alive += 1;
+      const early = control.errorBeforeOnline;
+      // After the caller attached its listeners, before the thread can report 'online'.
+      if (early !== null) queueMicrotask(() => this.emit('error', early));
       this.on('message', (message: unknown) => {
         record.replies.push(message);
       });
@@ -198,6 +203,7 @@ afterEach(() => {
   control.script = null;
   control.refuseThread = null;
   control.refused.length = 0;
+  control.errorBeforeOnline = null;
 });
 
 describe('Argon2id-Ableitung im Worker-Thread', () => {
@@ -526,6 +532,19 @@ describe('Argon2id-Ableitung im Worker-Thread', () => {
     });
     control.script = null;
     await expect(derivation.derive('ein langes Testpasswort', salt)).resolves.toHaveLength(32);
+  });
+
+  it('rät zur Neuinstallation bei jedem Fehler, bevor der Worker läuft', async () => {
+    control.script = 'process.exit(1);';
+    control.errorBeforeOnline = Object.assign(new Error('init'), {
+      code: 'ERR_WORKER_INIT_FAILED',
+    });
+    await expect(
+      testDerivation().derive('ein langes Testpasswort', Buffer.alloc(16, 5)),
+    ).rejects.toMatchObject({
+      code: 'INTERNAL',
+      message: 'Eine Programmkomponente von Kryptris konnte nicht geladen werden.',
+    });
   });
 
   it('prüft Eingaben weiterhin vor dem Start eines Workers', async () => {

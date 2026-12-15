@@ -49,10 +49,12 @@ danach selbst über die validierten IPC-Kanäle. Zwei Ereignisse tragen dafür k
 - `vaulta:event:vault-changed` mit genau `{ vaultId, revision, kind }`. `revision` wächst je
   Ereignis über die gesamte Laufzeit der Anwendung und wird nicht aus Dokumentdaten abgeleitet.
   `kind` ist `content` (jede dauerhaft geschriebene und in den entschlüsselten Cache übernommene
-  Änderung des Tresors sowie ein Wechsel des UTC-Tages), `usage` (nur der Zeitpunkt der letzten
-  Verwendung nach Kopieren, Anzeigen, TOTP-Kopie oder Schlüsselexport) oder `views` (gespeicherte
-  Ansichten). Titel, Benutzernamen, Eintrags-IDs, Zähler oder Zusammenfassungen sind nie enthalten.
-  Nach jeder geschriebenen `content`-Änderung schickt der Main-Prozess zusätzlich einmal den
+  Änderung des Tresors sowie ein Wechsel des UTC-Tages), `entries` (wie `content`, aber Ordner und
+  Tags samt Zählern sind nachweislich unverändert; der Main-Prozess vergleicht dafür den alten und
+  den neuen Cache-Stand), `usage` (nur der Zeitpunkt der letzten Verwendung nach Kopieren, Anzeigen,
+  TOTP-Kopie oder Schlüsselexport; kann der Zeitpunkt nicht gespeichert werden, wird nichts
+  gemeldet) oder `views` (gespeicherte Ansichten). Titel, Benutzernamen, Eintrags-IDs, Zähler oder Zusammenfassungen sind nie enthalten.
+  Nach jeder geschriebenen `content`- oder `entries`-Änderung schickt der Main-Prozess zusätzlich einmal den
   Anwendungszustand mit den Tresorzählern (nicht beim Tageswechsel); der Renderer fragt ihn wegen
   eines Änderungssignals nicht selbst ab.
 - `vaulta:event:auto-lock-deadline` mit genau `{ autoLockAt }`, der Frist der automatischen Sperre
@@ -75,6 +77,67 @@ Diese Tresordaten sind ausschließlich Zustand von Komponenten unterhalb des Arb
 Modulzustand. Beim Sperrereignis werden laufende Anfragen verworfen, die Daten geleert und der
 Arbeitsbereich entfernt; der Anwendungszustand wird sofort auf gesperrt ohne Tresore und Einstellungen
 zurückgesetzt, und offene Hinweismeldungen werden geschlossen.
+
+## Fehler über die Grenze
+
+IPC-Handler antworten mit `IpcResult`. Bei einem Fehler weist der Preload das Promise mit einem
+einfachen, serialisierbaren Objekt `{ name: 'KryptrisError', code, message, action }` ab
+(`IpcErrorObject` in `src/shared/errors.ts`), nie mit einem `Error`: `contextBridge` übernimmt von
+einem `Error` nur die Meldung und verwirft `code` und `action`. `message` und `action` sind feste
+deutsche Texte des Main-Prozesses. Dateisystemfehler werden in `toVaultaError` anhand des errno-Codes
+(auch in der `cause`-Kette) auf feste Texte abgebildet (voller Datenträger, gesperrte Datei,
+schreibgeschützter Ort, zu langer Pfad); Pfade, Stack, Dateiinhalte und interne Meldungen gelangen
+nie in den Renderer.
+
+Der Renderer liest Fehler ausschließlich über `describeError` (`src/renderer/utils.ts`). Ein
+`IpcErrorObject` wird wörtlich gezeigt, DOM- und WebAuthn-Fehler werden anhand ihres Namens auf
+deutsche Texte abgebildet, alles andere erhält einen allgemeinen deutschen Text; Bibliothekstexte
+werden nie wörtlich gezeigt. Meldungen und Hinweise zeigen den Rat als eigene Zeile „Was du tun
+kannst: …“. Fehler- und Warnmeldungen haben `role="alert"` und bleiben bis zum Schließen stehen;
+Meldungen nehmen außer ihrer Schließen-Schaltfläche keine Mausereignisse an.
+
+## Hintergrundwarnungen
+
+`vaulta:event:background-warning` trägt genau `{ message, action }`, feste deutsche Texte ohne
+Tresorinhalt. Der Main-Prozess meldet über einen einzigen `BackgroundWarnings`-Melder jede Art
+(automatische Sicherung, Papierkorbfristen, Erinnerungen, Infobereich, Tresorpaket, Zustandsmeldung,
+Nutzungszeitpunkt, Aktivitätsprotokoll, Sperren, interner Fehler) höchstens einmal je Sitzung; die
+Sperre gegen Wiederholung fällt beim Entsperren und beim nächsten Erfolg dieser Art. Fehler mit
+`LOCKED` oder `CANCELLED` und Arbeit einer beendeten Sitzung werden nicht gemeldet. Warnungen werden
+bis zum `did-finish-load` des Fensters zurückgehalten und nach einem Neuladen einmal erneut gesendet.
+
+## Sperren, Absturz und Hänger der Anzeige
+
+Der Main-Prozess besitzt die Sperre. `lock()` weist nie ab: Anmeldung, Profilschlüssel und
+Tresor-Caches werden in einem `finally` gelöscht, jeder weitere Aufräumschritt läuft in einem eigenen
+`try`, die Sperrmeldung an den Renderer wird immer gesendet, und ein gescheiterter Schritt wird als
+Hintergrundwarnung gemeldet. Der Infobereich zeigt „gesperrt“ erst nach abgeschlossener Sperre.
+
+`RendererRecovery` (`src/main/renderer-recovery.ts`) sorgt dafür, dass eine abgestürzte, hängende
+oder eingefrorene Anzeige weder eine Sitzung offen lässt noch Daten einer gesperrten Sitzung zeigt:
+
+- `render-process-gone` (außer `clean-exit`): erst `lock()` abwarten, dann die eigene Seite neu
+  laden; die neu geladene Seite zeigt wegen des gesperrten Zustands den Sperrbildschirm. Mehr als
+  zwei Abstürze innerhalb von 60 s führen zu einem deutschen Dialog mit „Neu laden“ und „Beenden“.
+- `unresponsive` (WebContents oder Fenster): sofort sperren. Kommt innerhalb von 5 s kein
+  `responsive`, wird der Renderer mit `forcefullyCrashRenderer()` beendet und über den Absturzpfad
+  neu geladen.
+- Nach jeder Sperre, gleich welchen Auslösers, prüft der Main-Prozess mit
+  `webContents.executeJavaScript('0')` gegen einen 3-s-Timer, ob die Seite antwortet. Antwortet sie
+  nicht, wird sie wie oben beendet und neu geladen. Dafür gibt es keinen zusätzlichen IPC-Kanal. Die
+  Prüfung entfällt, solange die Seite lädt oder ein Absturz- oder Hängerpfad ohnehin neu lädt.
+- Ereignisse an einen abgestürzten Renderer werden nicht gesendet.
+
+Ein nicht abgefangener Fehler im Main-Prozess (`uncaughtException`) sperrt und meldet danach die
+Hintergrundwarnung „Ein interner Fehler ist aufgetreten; Kryptris wurde gesperrt.“; der Prozess
+läuft weiter. Eine nicht behandelte Ablehnung wird protokolliert und einmal je Sitzung gemeldet.
+Protokollzeilen enthalten nur Fehlername, Code und Stack, nie die Fehlermeldung, weil diese
+Dateiinhalte zitieren kann.
+
+Im Renderer fangen Error Boundaries Anzeigefehler um die ganze Anwendung, jede Werkzeugansicht, die
+Detailansicht und den Editor ab. Die Ersatzansicht zeigt „Diese Ansicht konnte nicht angezeigt
+werden.“ mit „Ansicht neu laden“ und „Sperren“ und keine Daten der Ansicht; die oberste Ersatzansicht
+enthält auch die Fenstersteuerung, weil das Fenster rahmenlos ist.
 
 ## Externe Links
 

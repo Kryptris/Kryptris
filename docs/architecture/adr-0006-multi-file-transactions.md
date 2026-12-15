@@ -45,6 +45,11 @@ eine unterbrochene Dateiänderung abschließen …“ mit dem Hinweis, sperrende
 Umbenennen, Löschen und exklusives Anlegen eigener Dateien werden unter Windows bei EBUSY, EPERM
 und EACCES bis zu zehnmal innerhalb von 2 s wiederholt, auch im Rollback und in der
 Startup-Recovery.
+Scheitert die Startup-Recovery dauerhaft mit `CORRUPT_DATA` oder `CONFLICT` (etwa ein
+beschädigter Rollback-Sidecar), beendet sich Kryptris nicht mehr, sondern startet in eine
+Wiederherstellungsansicht (`profileDamaged: 'interrupted-change'`): Entsperren, Wiederherstellung
+mit dem Wiederherstellungsschlüssel und Einrichtung werden abgewiesen, nur eine Sicherung kann
+eingespielt werden. Die Dateien bleiben dabei unverändert.
 
 Vault-Writer werden für alle beteiligten Tresore in lexikografischer Reihenfolge gehalten. Andere
 Renderer-Lesezugriffe sehen bis zum Commit die alte entschlüsselte Cachegeneration; neue

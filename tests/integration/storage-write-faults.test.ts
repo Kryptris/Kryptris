@@ -97,6 +97,23 @@ describe('Aufräumen nach dem Austausch einer Datei', () => {
     await expect(readFile(`${target}.previous`)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
+  it('meldet einen installierten Stand als gespeichert, auch wenn der Ordner nicht synchronisiert', async () => {
+    const root = await dataRoot();
+    const target = path.join(root, 'vault.vaulta');
+    // Only the directory handle matches; the temporary file's sync runs on its own path.
+    faults.push({
+      op: 'handle.sync',
+      match: /kryptris-write-faults-[^/\\]+$/u,
+      code: 'EIO',
+      times: 1,
+    });
+
+    await new AtomicFileWriter().writeFile(target, Buffer.from('neu'));
+
+    expect(faults[0]?.hits).toBe(1);
+    await expect(readFile(target, 'utf8')).resolves.toBe('neu');
+  });
+
   it('legt einen nicht löschbaren alten Stand beiseite und entfernt ihn beim nächsten Start', async () => {
     const root = await dataRoot();
     const target = path.join(root, 'audit.vaulta');

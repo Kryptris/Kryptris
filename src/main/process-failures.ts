@@ -26,11 +26,20 @@ export function describeForLog(error: unknown): string {
 
 /**
  * process 'uncaughtException': main keeps running, but in a state nobody planned for, so the
- * session is locked first. The warning follows the lock, so the lock screen shows it.
+ * session is locked first. The warning follows the lock, so the lock screen shows it. Before the
+ * controller exists there is no window to tell, so the start ends with a visible error instead
+ * (this listener replaces Electron's own error box).
  */
-export function handleUncaughtException(target: FailureTarget | null, error: unknown): void {
+export function handleUncaughtException(
+  target: FailureTarget | null,
+  error: unknown,
+  exitBeforeStart: () => void,
+): void {
   console.error(`Kryptris: uncaught exception in the main process: ${describeForLog(error)}`);
-  if (target === null) return;
+  if (target === null) {
+    exitBeforeStart();
+    return;
+  }
   void target.lock().then(() =>
     target.reportBackgroundWarning(
       'internal-lock',

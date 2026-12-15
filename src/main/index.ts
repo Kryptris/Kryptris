@@ -435,9 +435,19 @@ async function createWindow(): Promise<void> {
   await window.loadURL(renderer.url);
 }
 
+function exitWithStartupError(error: unknown): void {
+  // Raw file-system errors carry paths; show the German message and action instead.
+  const reason = toVaultaError(error);
+  const message = reason.action === null ? reason.message : `${reason.message}\n\n${reason.action}`;
+  dialog.showErrorBox('Kryptris konnte nicht gestartet werden', message);
+  app.exit(1);
+}
+
 if (ownsInstance) {
   // Main keeps running after an error nobody caught; the session is locked and the user told.
-  process.on('uncaughtException', (error) => handleUncaughtException(controller, error));
+  process.on('uncaughtException', (error) =>
+    handleUncaughtException(controller, error, () => exitWithStartupError(error)),
+  );
   process.on('unhandledRejection', (reason) => handleUnhandledRejection(controller, reason));
   app.on('child-process-gone', (_event, details) => {
     console.error(
@@ -458,14 +468,7 @@ if (ownsInstance) {
       powerMonitor.on('suspend', () => controller?.onSystemSuspend());
       await createWindow();
     })
-    .catch((error: unknown) => {
-      // Raw file-system errors carry paths; show the German message and action instead.
-      const reason = toVaultaError(error);
-      const message =
-        reason.action === null ? reason.message : `${reason.message}\n\n${reason.action}`;
-      dialog.showErrorBox('Kryptris konnte nicht gestartet werden', message);
-      app.exit(1);
-    });
+    .catch(exitWithStartupError);
 
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => {

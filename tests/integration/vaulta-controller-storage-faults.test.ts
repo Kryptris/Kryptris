@@ -98,7 +98,12 @@ describe('VaultaController: fehlgeschlagenes Zurücksetzen einer Mehrdatei-Ände
     const kept = await controller.createEntry({ vaultId, entry: credentialInput('Bleibt') });
     // The second vault file cannot be installed and the first cannot be put back: a file
     // stays locked by another program.
-    faults.push({ op: 'rename:dest', match: /vaults\/[^/]+\.vaulta$/u, code: 'EPERM', skip: 1 });
+    faults.push({
+      op: 'rename:dest',
+      match: /vaults[\\/][^\\/]+\.vaulta$/u,
+      code: 'EPERM',
+      skip: 1,
+    });
 
     await expect(
       controller.runProductivityBatch({

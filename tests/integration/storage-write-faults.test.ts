@@ -156,7 +156,7 @@ describe('Fehlgeschlagenes Zurücksetzen einer Mehrdatei-Änderung', () => {
     // The second file cannot be installed and the installed first one cannot be put back.
     faults.push({
       op: 'rename:dest',
-      match: /vaults\/(one|two)\.vaulta$/u,
+      match: /vaults[\\/](one|two)\.vaulta$/u,
       code: 'EPERM',
       skip: 1,
     });
@@ -187,7 +187,7 @@ describe('Fehlgeschlagenes Zurücksetzen einer Mehrdatei-Änderung', () => {
     // Install of the second file and the first rollback attempt fail; the retry gets through.
     faults.push({
       op: 'rename:dest',
-      match: /vaults\/(one|two)\.vaulta$/u,
+      match: /vaults[\\/](one|two)\.vaulta$/u,
       code: 'EBUSY',
       skip: 1,
       times: 3,
@@ -205,7 +205,7 @@ describe('Fehlgeschlagenes Zurücksetzen einer Mehrdatei-Änderung', () => {
     const { transactions, changes } = await twoVaults();
     faults.push({
       op: 'rename:dest',
-      match: /vaults\/(one|two)\.vaulta$/u,
+      match: /vaults[\\/](one|two)\.vaulta$/u,
       code: 'EPERM',
       skip: 1,
     });

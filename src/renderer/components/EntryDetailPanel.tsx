@@ -309,7 +309,7 @@ export function EntryDetailPanel({
             <h1>{detail.title}</h1>
             <IconButton
               label={shownFavorite ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'}
-              active={shownFavorite}
+              className={shownFavorite ? 'favorite-toggle is-on' : 'favorite-toggle'}
               onClick={onToggleFavorite}
             >
               <Star fill={shownFavorite ? 'currentColor' : 'none'} />

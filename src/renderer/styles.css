@@ -362,6 +362,12 @@ svg {
 }
 
 .icon-button.is-active {
+  background: var(--color-fill-pressed);
+}
+
+/* The favourite star is the one icon whose on state carries colour. */
+.favorite-toggle.is-on,
+.favorite-toggle.is-on:hover:not(:disabled) {
   color: var(--color-warning);
 }
 

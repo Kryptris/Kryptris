@@ -477,7 +477,7 @@ export function EntryList({
                   />
                   <IconButton
                     label={entry.favorite ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'}
-                    active={entry.favorite}
+                    className={entry.favorite ? 'favorite-toggle is-on' : 'favorite-toggle'}
                     onClick={(event) => {
                       event.stopPropagation();
                       onToggleFavorite(entry);

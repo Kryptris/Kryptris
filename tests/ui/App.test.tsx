@@ -3654,6 +3654,19 @@ describe('Vaulta Renderer', () => {
     expect(currentOption()).toEqual(['Gamma']);
   });
 
+  it('markiert den gesetzten Favoritenstern als eigenen Schalter', async () => {
+    window.vaulta = createApi(unlockedState);
+    render(<App />);
+    const panel = await pickEntry('GitHub');
+    const row = screen.getByRole('option', { name: /GitHub/u });
+
+    for (const scope of [row, panel]) {
+      const star = within(scope).getByRole('button', { name: 'Aus Favoriten entfernen' });
+      expect(star).toHaveClass('favorite-toggle', 'is-on');
+      expect(star).not.toHaveClass('is-active');
+    }
+  });
+
   it('zeigt den bestätigten Stern sofort, bevor die Liste neu geantwortet hat', async () => {
     const api = createApi(unlockedState);
     const vault = fakeVault(api, [alpha, beta, gamma]);

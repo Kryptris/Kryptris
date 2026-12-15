@@ -37,6 +37,8 @@ let allowedOrigin = '';
 let closingWindow = false;
 let hidingToTray = false;
 let quitting = false;
+/** Set once the app quits: controller is gone, but an error now is no failed start. */
+let shuttingDown = false;
 let windowsIntegration: WindowsIntegrationService | null = null;
 let localReminders: LocalReminderService | null = null;
 let reminderPreferencesSignature: string | null = null;
@@ -446,7 +448,9 @@ function exitWithStartupError(error: unknown): void {
 if (ownsInstance) {
   // Main keeps running after an error nobody caught; the session is locked and the user told.
   process.on('uncaughtException', (error) =>
-    handleUncaughtException(controller, error, () => exitWithStartupError(error)),
+    handleUncaughtException(controller, error, () => {
+      if (!shuttingDown) exitWithStartupError(error);
+    }),
   );
   process.on('unhandledRejection', (reason) => handleUnhandledRejection(controller, reason));
   app.on('child-process-gone', (_event, details) => {
@@ -472,6 +476,7 @@ if (ownsInstance) {
 
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => {
+    shuttingDown = true;
     localReminders?.dispose();
     localReminders = null;
     reminderPreferencesSignature = null;

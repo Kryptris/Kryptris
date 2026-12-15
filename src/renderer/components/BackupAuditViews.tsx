@@ -438,11 +438,20 @@ export function BackupView({
         onClose={() => setDryRunOpen(false)}
         onRestored={onStateChange}
         onDryRunCompleted={(result: RestoreDryRunResult) => {
-          notify(
-            'success',
-            'Backup probeweise geprüft',
-            `${String(result.vaultCount)} Tresor${result.vaultCount === 1 ? '' : 'e'} und ${String(result.attachmentCount)} Anhang${result.attachmentCount === 1 ? '' : 'e'} wurden lokal verifiziert.`,
-          );
+          const missing = result.missingAttachments;
+          if (missing > 0) {
+            notify(
+              'warning',
+              'Backup probeweise geprüft',
+              `Probelauf bestanden – ${missing === 1 ? '1 Anhang fehlt' : `${String(missing)} Anhänge fehlen`} in diesem Backup (beim Erstellen übersprungen).`,
+            );
+          } else {
+            notify(
+              'success',
+              'Backup probeweise geprüft',
+              `${String(result.vaultCount)} Tresor${result.vaultCount === 1 ? '' : 'e'} und ${String(result.attachmentCount)} ${result.attachmentCount === 1 ? 'Anhang' : 'Anhänge'} wurden lokal verifiziert.`,
+            );
+          }
           void loadHealth(true);
         }}
       />

@@ -142,7 +142,31 @@ export interface ExpectedAttachment {
   attachmentId: string;
   /** Only for the open vault: an error never names an entry of another vault. */
   entryTitle: string | null;
+  /** Only for the open vault, like the title. */
+  fileName: string | null;
   vaultName: string;
+}
+
+/** Why an attachment cannot be read: its file is gone, or its bytes fail authentication. */
+export type UnusableAttachmentKind = 'missing' | 'damaged';
+
+/**
+ * An attachment file that is missing or damaged. The code stays CONFLICT or CORRUPT_DATA as before;
+ * the kind lets a manual backup ask whether to leave the attachment out instead of failing.
+ */
+export class UnusableAttachmentError extends VaultaError {
+  public constructor(
+    public readonly kind: UnusableAttachmentKind,
+    attachment: ExpectedAttachment,
+    options?: ErrorOptions,
+  ) {
+    super(
+      kind === 'missing' ? 'CONFLICT' : 'CORRUPT_DATA',
+      kind === 'missing' ? 'Die Datei eines Anhangs fehlt.' : 'Ein Anhang ist beschädigt.',
+      attachmentAction(attachment),
+      options,
+    );
+  }
 }
 
 function attachmentAction({ entryTitle, vaultName }: ExpectedAttachment): string {
@@ -1018,9 +1042,14 @@ export class AttachmentService {
     return inventory.references;
   }
 
+  /**
+   * Throws for the first missing or damaged attachment unless `tolerate` accepts it; a tolerated
+   * attachment is skipped. Every other inconsistency still fails.
+   */
   public async validateStorageConsistency(
     expected: readonly ExpectedAttachment[],
     assertAuthorized: () => void = () => undefined,
+    tolerate?: (attachment: ExpectedAttachment, kind: UnusableAttachmentKind) => boolean,
   ): Promise<void> {
     const expectedById = new Map<string, ExpectedAttachment>(
       expected.map((attachment) => {
@@ -1061,15 +1090,14 @@ export class AttachmentService {
         actualIds.add(`${directory.name}/${file.name.slice(0, -'.vatt'.length)}`);
       }
     }
-    const missing = [...expectedById].find(([id]) => !actualIds.has(id))?.[1];
-    if (missing !== undefined) {
+    const missing = [...expectedById].filter(([id]) => !actualIds.has(id));
+    if (missing.length > 0) {
       reportDiagnostic('storage.damaged', undefined, { reason: 'attachment-missing' });
-      throw new VaultaError(
-        'CONFLICT',
-        'Die Datei eines Anhangs fehlt.',
-        attachmentAction(missing),
-      );
     }
+    const untolerated = missing.find(
+      ([, attachment]) => tolerate?.(attachment, 'missing') !== true,
+    );
+    if (untolerated !== undefined) throw new UnusableAttachmentError('missing', untolerated[1]);
     if ([...actualIds].some((id) => !expectedById.has(id))) {
       throw new VaultaError(
         'CONFLICT',
@@ -1078,10 +1106,12 @@ export class AttachmentService {
       );
     }
 
-    for (const [, attachment] of [...expectedById].sort(([left], [right]) =>
+    let damagedReported = false;
+    for (const [id, attachment] of [...expectedById].sort(([left], [right]) =>
       left.localeCompare(right),
     )) {
       assertAuthorized();
+      if (!actualIds.has(id)) continue;
       try {
         await this.inspectStoredFormatVersion(
           attachment.vaultId,
@@ -1090,15 +1120,12 @@ export class AttachmentService {
         );
       } catch (error) {
         if (!(error instanceof VaultaError) || error.code !== 'CORRUPT_DATA') throw error;
-        reportDiagnostic('storage.damaged', error, { reason: 'attachment-damaged' });
-        throw new VaultaError(
-          'CORRUPT_DATA',
-          'Ein Anhang ist beschädigt.',
-          attachmentAction(attachment),
-          {
-            cause: error,
-          },
-        );
+        if (!damagedReported) {
+          reportDiagnostic('storage.damaged', error, { reason: 'attachment-damaged' });
+          damagedReported = true;
+        }
+        if (tolerate?.(attachment, 'damaged') === true) continue;
+        throw new UnusableAttachmentError('damaged', attachment, { cause: error });
       }
     }
     assertAuthorized();

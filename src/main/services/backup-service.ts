@@ -174,6 +174,8 @@ export interface RestoreDryRunInput {
 export interface RestoreDryRunResult extends BackupInspection {
   readonly verifiedAt: string;
   readonly semanticallyVerified: true;
+  /** Attachment files the backup lacks because they were left out when it was made. */
+  readonly missingAttachments: number;
 }
 
 interface SourceFile {
@@ -989,7 +991,7 @@ export class BackupService {
       assertActive();
       input.onProgress?.({ phase: 'semantisch-pruefen', completed: 1, total: 2 });
       await this.assertDryRunWorkspaceTree(workspace);
-      await this.validateDryRunStage(workspace, input, assertActive);
+      const missingAttachments = await this.validateDryRunStage(workspace, input, assertActive);
       assertActive();
       const verifiedAt = this.now().toISOString();
       if (Number.isNaN(Date.parse(verifiedAt))) {
@@ -997,7 +999,7 @@ export class BackupService {
       }
       const inspection = this.toInspection(result);
       input.onProgress?.({ phase: 'abgeschlossen', completed: 2, total: 2 });
-      return { ...inspection, verifiedAt, semanticallyVerified: true };
+      return { ...inspection, verifiedAt, semanticallyVerified: true, missingAttachments };
     } finally {
       try {
         if (workspace !== null) await this.removeDryRunWorkspace(workspace);
@@ -1282,11 +1284,12 @@ export class BackupService {
     };
   }
 
+  /** Returns the number of missing attachment files, the one finding a restore accepts. */
   private async validateDryRunStage(
     workspace: DryRunWorkspace,
     input: RestoreDryRunInput,
     assertActive: () => void,
-  ): Promise<void> {
+  ): Promise<number> {
     const stageRoot = workspace.canonicalStageRoot;
     await this.assertDryRunWorkspaceTree(workspace);
     const stagedProfile = this.stagedProfileFactory(stageRoot);
@@ -1346,12 +1349,14 @@ export class BackupService {
       });
       await this.assertDryRunWorkspaceTree(workspace);
       assertActive();
-      if (!report.success) {
+      // A backup made without an unusable attachment lacks its file; the restore accepts that.
+      if (report.findings.some((finding) => finding.code !== 'attachment-missing')) {
         throw new VaultaError(
           'CORRUPT_DATA',
           'Das Backup hat die semantische Prüfung nicht bestanden.',
         );
       }
+      return report.findings.length;
     } finally {
       stagedVaults.clearCachedDocuments();
       stagedProfile.lock();

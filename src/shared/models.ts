@@ -1117,6 +1117,8 @@ export interface RestoreDryRunResult {
   automatic: boolean;
   verifiedAt: string;
   semanticallyVerified: true;
+  /** Attachment files the backup lacks because they were left out when it was made. */
+  missingAttachments: number;
 }
 
 export interface VaultPackageExportResult {

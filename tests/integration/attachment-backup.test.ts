@@ -177,6 +177,7 @@ describe('Gestreamte Anhänge und native Sicherungen', () => {
           vaultId: vault.id,
           attachmentId: orphan.id,
           entryTitle: 'Vertrag',
+          fileName: null,
           vaultName: 'Konsistenz',
         },
       ]),

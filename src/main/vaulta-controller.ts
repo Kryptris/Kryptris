@@ -74,7 +74,11 @@ import {
 import { isSecurityWeakeningSettingsChange } from '../shared/settings-security';
 import { normalizeTags } from '../shared/tags';
 import { reportDiagnostic } from './diagnostics/diagnostics';
-import { AttachmentService } from './services/attachment-service';
+import {
+  AttachmentService,
+  type ExpectedAttachment,
+  type UnusableAttachmentKind,
+} from './services/attachment-service';
 import { AuthenticationSession } from './services/authentication-session';
 import {
   AUDIT_DOCUMENT_FORMAT_VERSION,
@@ -781,6 +785,8 @@ export class VaultaController {
   private pendingFailedAuditEvents = 0;
   private pendingLockAuditEvents = 0;
   private pendingRestoredAuditEvent = false;
+  /** Attachment files a just finished restore did not bring back; told once after the unlock. */
+  private missingAttachmentsAfterRestore = 0;
   private pendingUnlockedAuditEvents = 0;
   private pendingAuditFlush: Promise<void> | null = null;
   private backupTimer: NodeJS.Timeout | null = null;
@@ -4247,10 +4253,24 @@ export class VaultaController {
       this.authentication.assertEpoch(epoch);
     }
     this.audit = this.createAuditService(this.settings);
-    await this.backups.finalizeInterruptedRestore(() =>
-      this.validateProtectedLiveState(() => this.authentication.assertEpoch(epoch)),
-    );
+    // A backup made without an unusable attachment restores without its file. Damaged bytes
+    // cannot come out of an authenticated backup, so they still roll the restore back.
+    let missingAttachments = 0;
+    const finalized = await this.backups.finalizeInterruptedRestore(() => {
+      missingAttachments = 0;
+      return this.validateProtectedLiveState(
+        () => this.authentication.assertEpoch(epoch),
+        (_attachment, kind) => {
+          if (kind !== 'missing') return false;
+          missingAttachments += 1;
+          return true;
+        },
+      );
+    });
     this.authentication.assertEpoch(epoch);
+    if (finalized && missingAttachments > 0) {
+      this.missingAttachmentsAfterRestore = missingAttachments;
+    }
     this.requireWindow().setContentProtection(this.settings.contentProtection);
   }
 
@@ -4372,10 +4392,25 @@ export class VaultaController {
   private startAuthenticatedServices(): void {
     if (!this.authentication.isAuthenticated(this.profile.isUnlocked())) return;
     this.backgroundWarnings.resetSession();
+    this.reportMissingAttachmentsAfterRestore();
     this.autoLock.start(this.settings.autoLockSeconds);
     this.configureAutomaticBackups();
     this.configureTrashRetention();
     this.armDayChangeSignal();
+  }
+
+  /** A count only: the warning is pushed, so it never names an entry or a file. */
+  private reportMissingAttachmentsAfterRestore(): void {
+    const count = this.missingAttachmentsAfterRestore;
+    if (count === 0) return;
+    this.missingAttachmentsAfterRestore = 0;
+    this.backgroundWarnings.report('restore-missing-attachments', {
+      message:
+        count === 1
+          ? 'Nach der Wiederherstellung fehlt 1 Anhang. Die Einträge sind vollständig; der Anhang lässt sich nicht öffnen.'
+          : `Nach der Wiederherstellung fehlen ${String(count)} Anhänge. Die Einträge sind vollständig; die Anhänge lassen sich nicht öffnen.`,
+      action: null,
+    });
   }
 
   /**
@@ -4891,26 +4926,39 @@ export class VaultaController {
     await this.validateProtectedLiveState(() => this.assertAuthenticated(epoch));
   }
 
-  private async validateProtectedLiveState(assertAuthorized: () => void): Promise<void> {
+  private async validateProtectedLiveState(
+    assertAuthorized: () => void,
+    tolerate?: (attachment: ExpectedAttachment, kind: UnusableAttachmentKind) => boolean,
+  ): Promise<void> {
     assertAuthorized();
     const documents = await this.vaults.validateStorageConsistency(assertAuthorized);
     assertAuthorized();
     await this.attachments.validateStorageConsistency(
-      documents.flatMap((document) =>
-        document.entries.flatMap((entry) =>
-          entry.attachments.map((attachment) => ({
-            vaultId: document.id,
-            attachmentId: attachment.id,
-            entryTitle: document.id === this.activeVaultId ? entry.title : null,
-            vaultName: document.name,
-          })),
-        ),
-      ),
+      this.expectedAttachments(documents),
       assertAuthorized,
+      tolerate,
     );
     assertAuthorized();
     await this.audit.inspectStoredDocumentFormatVersion();
     assertAuthorized();
+  }
+
+  /** Entry titles and file names only for the open vault: no message names another vault's entry. */
+  private expectedAttachments(documents: readonly VaultDocument[]): ExpectedAttachment[] {
+    return documents.flatMap((document) =>
+      document.entries.flatMap((entry) =>
+        entry.attachments.map((attachment) => {
+          const open = document.id === this.activeVaultId;
+          return {
+            vaultId: document.id,
+            attachmentId: attachment.id,
+            entryTitle: open ? entry.title : null,
+            fileName: open ? attachment.name : null,
+            vaultName: document.name,
+          };
+        }),
+      ),
+    );
   }
 
   private async readSecurityCenterSnapshot(

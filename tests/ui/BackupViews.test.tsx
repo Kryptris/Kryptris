@@ -161,6 +161,7 @@ describe('Backup-Sicherheitsstatus', () => {
       automatic: boolean;
       verifiedAt: string;
       semanticallyVerified: true;
+      missingAttachments: number;
     } | null>();
     const dryRun = vi.fn(() => dryRunDeferred.promise);
     const testApi = createApi({ dryRun });
@@ -224,6 +225,7 @@ describe('Backup-Sicherheitsstatus', () => {
       automatic: false,
       verifiedAt: '2026-08-09T10:05:00.000Z',
       semanticallyVerified: true,
+      missingAttachments: 0,
     });
     await waitFor(() =>
       expect(
@@ -266,5 +268,51 @@ describe('Backup-Sicherheitsstatus', () => {
       }),
     );
     expect(testApi.restore).not.toHaveBeenCalled();
+  });
+
+  it('nennt nach dem Probelauf die Zahl der beim Erstellen übersprungenen Anhänge', async () => {
+    const dryRun = vi.fn(() =>
+      Promise.resolve({
+        profileId: 'synthetisches-profil',
+        createdAt: '2026-08-09T10:00:00.000Z',
+        fileCount: 4,
+        vaultCount: 2,
+        attachmentCount: 1,
+        automatic: false,
+        verifiedAt: '2026-08-09T10:05:00.000Z',
+        semanticallyVerified: true,
+        missingAttachments: 2,
+      }),
+    );
+    const testApi = createApi({ dryRun });
+    window.vaulta = testApi.api;
+    const notify = vi.fn();
+
+    render(
+      <BackupView
+        state={state}
+        notify={notify}
+        onStateChange={vi.fn()}
+        onSettingsSaved={vi.fn()}
+      />,
+    );
+    await screen.findByText('Backup-Ziel erreichbar');
+    fireEvent.click(screen.getByRole('button', { name: 'Probelauf starten' }));
+    const dialog = screen.getByRole('dialog', { name: 'Verschlüsseltes Backup probeweise prüfen' });
+    fireEvent.change(
+      within(dialog).getByLabelText('Master-Passwort des Backups für den Probelauf'),
+      { target: { value: 'Synthetisches-Backup-Passwort' } },
+    );
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Backup auswählen und probeweise prüfen' }),
+    );
+
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(
+        'warning',
+        'Backup probeweise geprüft',
+        'Probelauf bestanden – 2 Anhänge fehlen in diesem Backup (beim Erstellen übersprungen).',
+      ),
+    );
   });
 });

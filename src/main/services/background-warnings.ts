@@ -13,6 +13,8 @@ export type BackgroundWarningKind =
   | 'audit-write'
   | 'lock'
   | 'internal'
+  /** A restored backup lacked attachment files that were left out when it was made. */
+  | 'restore-missing-attachments'
   /** The Argon2id worker could not start; a derivation ran in the main process. */
   | 'derivation-in-process'
   /** An uncaught exception that locked the session; never hidden by an earlier 'internal'. */

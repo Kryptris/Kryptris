@@ -98,6 +98,7 @@ describe('Isolierter Restore-Probelauf', () => {
       vaultCount: 1,
       attachmentCount: 0,
       semanticallyVerified: true,
+      missingAttachments: 0,
     });
 
     expect(await readdir(dryRunRoot)).toEqual([]);

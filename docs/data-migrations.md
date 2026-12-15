@@ -184,3 +184,14 @@ AES-256-GCM-Records authentifiziert; der Paket-Schlüssel wird ausschließlich m
 Argon2id-Exportpasswort geschützt. Ein Import remappt technische IDs, verschlüsselt Anhänge unter
 einem frischen Ziel-Tresorschlüssel und committet Profil-Registry, Vault, Anhänge und Audit in einer
 Mehrdatei-Transaktion. Journal und Staging enthalten keine fachlichen Klartextwerte.
+
+## Backups ohne unbrauchbare Anhänge
+
+Ein manuelles Backup kann nach ausdrücklicher Rückfrage ohne beschädigte oder fehlende Anhangsdateien
+erstellt werden. Das native Backupformat bleibt Version 1: Der Eintrag behält seine
+Anhangsmetadaten, nur die `.vatt`-Datei fehlt im Backup. Probelauf und Restore akzeptieren genau
+diesen Befund (`attachment-missing`) und nennen danach nur die Anzahl der fehlenden Anhänge;
+beschädigte Anhangsbytes führen weiterhin zur Rücknahme des Restores. Kompatibilität: Ältere
+Kryptris-Versionen prüfen fehlende Anhangsdateien strenger: Sie lehnen das Entsperren nach dem
+Restore eines solchen Backups ab und nehmen den Restore beim nächsten Start zurück; das vorherige
+Profil bleibt erhalten.

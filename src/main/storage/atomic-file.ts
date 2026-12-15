@@ -17,6 +17,17 @@ export type AtomicFileVerifier = (temporaryPath: string) => Promise<void>;
 
 export type AtomicFileSourceGuard = (targetPath: string) => Promise<void> | void;
 
+/**
+ * Lets the multi-file transaction stop single-file writes while one of its changes is only
+ * partly rolled back: a write then would be undone by the pending rollback, and promoting a
+ * previous generation of a file the rollback still has to restore would show a wrong state.
+ */
+export interface AtomicWriteGuard {
+  /** Throws while a write must not replace any file. */
+  assertWritable(): void;
+  isPendingRecovery(targetPath: string): boolean;
+}
+
 export interface AtomicRecoveryResult {
   readonly restoredPrevious: number;
   readonly removedStalePrevious: number;
@@ -38,7 +49,10 @@ function managedTarget(root: string, candidate: string): boolean {
 }
 
 export class AtomicFileWriter {
-  public constructor(private readonly hooks: AtomicWriteHooks = {}) {}
+  public constructor(
+    private readonly hooks: AtomicWriteHooks = {},
+    private readonly guard: AtomicWriteGuard | null = null,
+  ) {}
 
   public async writeFile(
     targetPath: string,
@@ -85,6 +99,7 @@ export class AtomicFileWriter {
       await verifier?.(temporaryPath);
       await this.hooks.beforeReplace?.(temporaryPath, targetPath);
       await sourceGuard?.(targetPath);
+      this.guard?.assertWritable();
       const targetExists = await access(targetPath).then(
         () => true,
         (error: NodeJS.ErrnoException) => {
@@ -126,6 +141,7 @@ export class AtomicFileWriter {
   }
 
   public async recoverPreviousIfTargetMissing(targetPath: string): Promise<boolean> {
+    if (this.guard?.isPendingRecovery(targetPath) === true) return false;
     const previousPath = `${targetPath}.previous`;
     const targetExists = await access(targetPath).then(
       () => true,
@@ -214,6 +230,7 @@ export class AtomicFileWriter {
 
         const targetPath = entryPath.slice(0, -'.previous'.length);
         if (!managedTarget(root, targetPath)) continue;
+        if (this.guard?.isPendingRecovery(targetPath) === true) continue;
         const targetExists = await access(targetPath).then(
           () => true,
           (error: NodeJS.ErrnoException) => {

@@ -151,6 +151,7 @@ import {
   MultiFileTransactionService,
   type MultiFileChange,
 } from './storage/multi-file-transaction';
+import { AtomicFileWriter } from './storage/atomic-file';
 import { SerialExecutor } from './storage/serial-executor';
 import { writeExclusiveCleartextFile } from './storage/cleartext-file';
 import { PRODUCT_ARGON2_MEMORY_KIB } from './security/key-derivation';
@@ -693,6 +694,8 @@ export class VaultaController {
   private readonly vaults: VaultService;
   private readonly attachments: AttachmentService;
   private readonly transactions: MultiFileTransactionService;
+  /** Shared by every service that writes below the data root; refuses writes while a rollback is pending. */
+  private readonly atomicWriter: AtomicFileWriter;
   private readonly entryTransactions: EntryTransactionService;
   private readonly duplicates = new DuplicateService();
   private readonly duplicateMerges: DuplicateMergeCoordinator;
@@ -768,18 +771,29 @@ export class VaultaController {
     this.onLocked = options.onLocked;
     this.backgroundWarnings = new BackgroundWarnings(options.onBackgroundWarning);
     this.desktopSettingsPolicy = options.desktopSettingsPolicy ?? null;
-    this.profile = new ProfileService({ rootDir: this.rootDir });
+    this.transactions = new MultiFileTransactionService({
+      rootDir: this.rootDir,
+      onRollbackFailed: (recovered) => this.handleFailedRollback(recovered),
+    });
+    this.atomicWriter = new AtomicFileWriter({}, this.transactions);
+    const atomicWriter = this.atomicWriter;
+    this.profile = new ProfileService({ rootDir: this.rootDir, atomicWriter });
     this.vaults = new VaultService({
       rootDir: this.rootDir,
       profileService: this.profile,
+      atomicWriter,
       onCommitted: (commit) => this.handleVaultCommit(commit),
     });
-    this.attachments = new AttachmentService({ rootDir: this.rootDir, vaultService: this.vaults });
+    this.attachments = new AttachmentService({
+      rootDir: this.rootDir,
+      vaultService: this.vaults,
+      atomicWriter,
+    });
     this.vaultPackages = new VaultPackageService({
       vaultService: this.vaults,
       attachmentService: this.attachments,
+      atomicWriter,
     });
-    this.transactions = new MultiFileTransactionService({ rootDir: this.rootDir });
     this.entryTransactions = new EntryTransactionService({
       rootDir: this.rootDir,
       vaultService: this.vaults,
@@ -787,7 +801,11 @@ export class VaultaController {
       transactions: this.transactions,
       getAuditService: () => this.audit,
     });
-    this.backups = new BackupService({ rootDir: this.rootDir, profileService: this.profile });
+    this.backups = new BackupService({
+      rootDir: this.rootDir,
+      profileService: this.profile,
+      atomicWriter,
+    });
     this.backupHealth = new BackupHealthService({
       rootDir: this.rootDir,
       profile: this.profile,
@@ -807,6 +825,7 @@ export class VaultaController {
       rootDir: this.rootDir,
       profileService: this.profile,
       backupService: this.backups,
+      atomicWriter,
       embeddedInspectors: [
         createVaultDocumentEmbeddedMigrationAdapter(this.vaults),
         {
@@ -1098,6 +1117,7 @@ export class VaultaController {
   public async unlock(input: UnlockInput) {
     return this.authenticationOperations.run(async () => {
       this.assertNotRateLimited();
+      await this.transactions.completePendingRecovery();
       const epoch = this.authentication.begin();
       try {
         const result = await this.factors.beginUnlock(input.masterPassword, input.totpCode);
@@ -1146,6 +1166,7 @@ export class VaultaController {
   public async recover(input: RecoverInput): Promise<AppState> {
     return this.authenticationOperations.run(async () => {
       this.assertNotRateLimited();
+      await this.transactions.completePendingRecovery();
       const epoch = this.authentication.begin();
       try {
         this.factors.clearPending();
@@ -3973,6 +3994,7 @@ export class VaultaController {
     return new AuditService({
       rootDir: this.rootDir,
       profileService: this.profile,
+      atomicWriter: this.atomicWriter,
       maxEvents: settings.auditMaxEvents,
       retentionDays: settings.auditRetentionDays,
     });
@@ -4061,6 +4083,16 @@ export class VaultaController {
     this.startAuthenticatedServices();
     this.resetUnlockFailures();
     await this.emitState();
+  }
+
+  /**
+   * A multi-file change failed and so did its rollback. If the immediate second rollback
+   * restored every file, the decrypted documents are read again from disk. Otherwise the
+   * session ends: writes are refused and unlock finishes the rollback first.
+   */
+  private handleFailedRollback(recovered: boolean): void {
+    if (recovered) this.vaults.clearCachedDocuments();
+    else void this.lock();
   }
 
   private startAuthenticatedServices(): void {

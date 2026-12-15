@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -10,6 +10,7 @@ vi.mock('node:fs/promises', async (importOriginal) =>
 
 import { AtomicFileWriter } from '../../src/main/storage/atomic-file';
 import { setTransientRetryPolicy } from '../../src/main/storage/fs-retry';
+import { MultiFileTransactionService } from '../../src/main/storage/multi-file-transaction';
 import { faults } from './fs-faults';
 
 const FAST_RETRY = { attempts: 10, initialDelayMs: 1, maxDelayMs: 4, totalMs: 2_000 };
@@ -113,5 +114,91 @@ describe('Aufräumen nach dem Austausch einer Datei', () => {
     await new AtomicFileWriter().recoverInterruptedWrites(root);
 
     expect(await readdir(root)).toEqual(['audit.vaulta']);
+  });
+});
+
+describe('Fehlgeschlagenes Zurücksetzen einer Mehrdatei-Änderung', () => {
+  async function twoVaults() {
+    const root = await dataRoot();
+    await mkdir(path.join(root, 'vaults'));
+    const one = path.join(root, 'vaults', 'one.vaulta');
+    const two = path.join(root, 'vaults', 'two.vaulta');
+    await writeFile(one, 'eins-alt');
+    await writeFile(two, 'zwei-alt');
+    const onRollbackFailed = vi.fn<(recovered: boolean) => void>();
+    const transactions = new MultiFileTransactionService({ rootDir: root, onRollbackFailed });
+    const changes = [
+      { type: 'write', relativePath: 'vaults/one.vaulta', contents: Buffer.from('eins-neu') },
+      { type: 'write', relativePath: 'vaults/two.vaulta', contents: Buffer.from('zwei-neu') },
+    ] as const;
+    return { root, one, two, transactions, onRollbackFailed, changes };
+  }
+
+  it('sperrt jedes weitere Schreiben, bis das Zurücksetzen gelungen ist', async () => {
+    const { one, two, transactions, onRollbackFailed, changes } = await twoVaults();
+    // The second file cannot be installed and the installed first one cannot be put back.
+    faults.push({
+      op: 'rename:dest',
+      match: /vaults\/(one|two)\.vaulta$/u,
+      code: 'EPERM',
+      skip: 1,
+    });
+
+    await expect(transactions.execute(changes)).rejects.toMatchObject({ code: 'CORRUPT_DATA' });
+
+    expect(onRollbackFailed).toHaveBeenCalledWith(false);
+    expect(transactions.isRecoveryRequired()).toBe(true);
+    faults.length = 0;
+    const guarded = new AtomicFileWriter({}, transactions);
+    await expect(guarded.writeFile(one, Buffer.from('später'))).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: expect.stringContaining('unterbrochene Dateiänderung') as unknown,
+    });
+    await expect(guarded.recoverPreviousIfTargetMissing(two)).resolves.toBe(false);
+
+    await transactions.completePendingRecovery();
+
+    expect(transactions.isRecoveryRequired()).toBe(false);
+    await expect(readFile(one, 'utf8')).resolves.toBe('eins-alt');
+    await expect(readFile(two, 'utf8')).resolves.toBe('zwei-alt');
+    await guarded.writeFile(one, Buffer.from('später'));
+    await expect(readFile(one, 'utf8')).resolves.toBe('später');
+  });
+
+  it('meldet den ursprünglichen Fehler, wenn der sofortige zweite Versuch alles zurücksetzt', async () => {
+    const { one, two, transactions, onRollbackFailed, changes } = await twoVaults();
+    // Install of the second file and the first rollback attempt fail; the retry gets through.
+    faults.push({
+      op: 'rename:dest',
+      match: /vaults\/(one|two)\.vaulta$/u,
+      code: 'EBUSY',
+      skip: 1,
+      times: 3,
+    });
+
+    await expect(transactions.execute(changes)).rejects.toMatchObject({ code: 'EBUSY' });
+
+    expect(onRollbackFailed).toHaveBeenCalledWith(true);
+    expect(transactions.isRecoveryRequired()).toBe(false);
+    await expect(readFile(one, 'utf8')).resolves.toBe('eins-alt');
+    await expect(readFile(two, 'utf8')).resolves.toBe('zwei-alt');
+  });
+
+  it('schließt eine noch gesperrte Änderung nicht ab und meldet, was zu tun ist', async () => {
+    const { transactions, changes } = await twoVaults();
+    faults.push({
+      op: 'rename:dest',
+      match: /vaults\/(one|two)\.vaulta$/u,
+      code: 'EPERM',
+      skip: 1,
+    });
+    await expect(transactions.execute(changes)).rejects.toMatchObject({ code: 'CORRUPT_DATA' });
+
+    await expect(transactions.completePendingRecovery()).rejects.toMatchObject({
+      code: 'CONFLICT',
+      action:
+        'Schließe Programme, die Kryptris-Dateien sperren (z. B. Virenscanner, OneDrive), und versuche es erneut.',
+    });
+    expect(transactions.isRecoveryRequired()).toBe(true);
   });
 });

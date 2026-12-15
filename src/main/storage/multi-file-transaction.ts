@@ -15,7 +15,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 
 import { VaultaError } from '../../shared/errors';
-import { AtomicFileWriter } from './atomic-file';
+import { AtomicFileWriter, type AtomicWriteGuard } from './atomic-file';
 import { retryTransient } from './fs-retry';
 import { resolveInside } from './path-safety';
 import { SerialExecutor } from './serial-executor';
@@ -159,6 +159,11 @@ export interface MultiFileTransactionServiceOptions {
   readonly rootDir: string;
   readonly atomicWriter?: AtomicFileWriter;
   readonly hooks?: MultiFileTransactionHooks;
+  /**
+   * Told after a rollback failed and was retried at once: `recovered` says whether the retry
+   * restored every file. Until a recovery succeeds, writes through guarded writers are refused.
+   */
+  readonly onRollbackFailed?: (recovered: boolean) => void;
 }
 
 export interface MultiFileExecuteOptions {
@@ -183,16 +188,40 @@ export interface MultiFileRecoveryResult {
  * byte-for-byte into rollback sidecars, so encrypted at-rest data remains encrypted and
  * no semantic vault values are introduced into transaction metadata.
  */
-export class MultiFileTransactionService {
+export class MultiFileTransactionService implements AtomicWriteGuard {
   private readonly rootDir: string;
   private readonly atomicWriter: AtomicFileWriter;
   private readonly hooks: MultiFileTransactionHooks;
+  private readonly onRollbackFailed: (recovered: boolean) => void;
   private readonly executor = new SerialExecutor();
+  /** Target paths of a journal whose rollback failed in this process; null when none is pending. */
+  private pendingRecovery: ReadonlySet<string> | null = null;
 
   public constructor(options: MultiFileTransactionServiceOptions) {
     this.rootDir = path.resolve(options.rootDir);
     this.atomicWriter = options.atomicWriter ?? new AtomicFileWriter();
     this.hooks = options.hooks ?? {};
+    this.onRollbackFailed = options.onRollbackFailed ?? (() => undefined);
+  }
+
+  public isRecoveryRequired(): boolean {
+    return this.pendingRecovery !== null;
+  }
+
+  public assertWritable(): void {
+    if (this.pendingRecovery !== null) throw recoveryRequiredError();
+  }
+
+  public isPendingRecovery(targetPath: string): boolean {
+    return this.pendingRecovery?.has(path.resolve(targetPath)) === true;
+  }
+
+  /** Finishes a rollback that failed earlier in this process; nothing to do otherwise. */
+  public async completePendingRecovery(): Promise<void> {
+    if (this.pendingRecovery === null) return;
+    await this.recoverInterruptedTransaction().catch((error: unknown) => {
+      throw recoveryRequiredError(error);
+    });
   }
 
   public async execute(
@@ -235,10 +264,23 @@ export class MultiFileTransactionService {
         try {
           await this.rollbackTransaction(transaction);
         } catch (rollbackError) {
+          // Every later write would be undone by the pending rollback, so they stop until it
+          // has run. One immediate retry covers a lock that has just ended.
+          this.pendingRecovery = new Set(
+            transaction.journal.entries.map((entry) =>
+              this.resolveTransactionTarget(entry.relativePath),
+            ),
+          );
+          const recovered = await this.recoverLocked().then(
+            () => true,
+            () => false,
+          );
+          this.onRollbackFailed(recovered);
+          if (recovered) throw error;
           throw new VaultaError(
             'CORRUPT_DATA',
             'Die Dateitransaktion ist fehlgeschlagen und konnte nicht vollständig zurückgesetzt werden.',
-            'Kryptris neu starten, damit die technische Recovery erneut ausgeführt wird.',
+            'Kryptris wurde gesperrt. Schließe Programme, die Kryptris-Dateien sperren (z. B. Virenscanner, OneDrive), und entsperre Kryptris dann erneut.',
             { cause: new AggregateError([error, rollbackError]) },
           );
         }
@@ -458,6 +500,12 @@ export class MultiFileTransactionService {
   }
 
   private async recoverLocked(): Promise<MultiFileRecoveryResult> {
+    const result = await this.recoverJournal();
+    this.pendingRecovery = null;
+    return result;
+  }
+
+  private async recoverJournal(): Promise<MultiFileRecoveryResult> {
     await this.assertRootSafe();
     const rootPath = resolveInside(this.rootDir, MULTI_FILE_TRANSACTION_DIRECTORY);
     const transactionInfo = await lstat(rootPath).catch((error) => {
@@ -1355,6 +1403,15 @@ export class MultiFileTransactionService {
     }
     await this.syncDirectory(directory);
   }
+}
+
+function recoveryRequiredError(cause?: unknown): VaultaError {
+  return new VaultaError(
+    'CONFLICT',
+    'Kryptris muss eine unterbrochene Dateiänderung abschließen, bevor der Tresor wieder geöffnet oder geändert werden kann.',
+    'Schließe Programme, die Kryptris-Dateien sperren (z. B. Virenscanner, OneDrive), und versuche es erneut.',
+    cause === undefined ? undefined : { cause },
+  );
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

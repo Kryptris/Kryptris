@@ -32,6 +32,20 @@ persistiert noch an Renderer oder Audit weitergegeben. Der Koordinator prüft di
 symlinkfreie Staging-Datei vor Journalinstallation und nochmals während des Streams auf Identität,
 Größe und Inhalt.
 
+Scheitert nach einem Fehler auch das Zurücksetzen (z. B. weil ein Virenscanner oder OneDrive eine
+Datei weiter sperrt), versucht der Koordinator es sofort ein zweites Mal. Gelingt das, liest
+Kryptris die Tresore neu von der Platte und meldet den ursprünglichen Fehler. Gelingt es nicht,
+merkt sich der Koordinator die im Journal genannten Pfade, die Sitzung wird gesperrt und jeder
+Schreibvorgang über die gemeinsamen `AtomicFileWriter` des Controllers (Tresore, Profil, Audit,
+Anhänge, Sicherungen, Migrationen) wird abgewiesen, bis das Zurücksetzen gelungen ist: Ein
+späterer Schreibvorgang würde sonst vom ausstehenden Rollback überschrieben und ginge still
+verloren. Ein `.previous`-Stand eines im Journal genannten Pfads wird in dieser Zeit nicht
+hochgestuft. Entsperren führt zuerst das Zurücksetzen aus und meldet bis zum Erfolg „Kryptris muss
+eine unterbrochene Dateiänderung abschließen …“ mit dem Hinweis, sperrende Programme zu schließen.
+Umbenennen, Löschen und exklusives Anlegen eigener Dateien werden unter Windows bei EBUSY, EPERM
+und EACCES bis zu zehnmal innerhalb von 2 s wiederholt, auch im Rollback und in der
+Startup-Recovery.
+
 Vault-Writer werden für alle beteiligten Tresore in lexikografischer Reihenfolge gehalten. Andere
 Renderer-Lesezugriffe sehen bis zum Commit die alte entschlüsselte Cachegeneration; neue
 Cachegenerationen werden erst nach erfolgreichem Gesamtcommit veröffentlicht. Sperren invalidiert

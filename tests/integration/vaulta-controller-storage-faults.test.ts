@@ -85,6 +85,56 @@ describe('VaultaController: Aufräumfehler nach dem Speichern', () => {
   });
 });
 
+describe('VaultaController: fehlgeschlagenes Zurücksetzen einer Mehrdatei-Änderung', () => {
+  it('nimmt danach keine Änderung an, die beim nächsten Start verloren ginge', async () => {
+    const harness = await createUnlockedProfile();
+    const { controller, vaultId } = harness;
+    const work = await controller.createVault({ name: 'Arbeit', color: '#14b8a6' });
+    const moved = await controller.createEntry({ vaultId, entry: credentialInput('Wandert') });
+    const kept = await controller.createEntry({ vaultId, entry: credentialInput('Bleibt') });
+    // The second vault file cannot be installed and the first cannot be put back: a file
+    // stays locked by another program.
+    faults.push({ op: 'rename:dest', match: /vaults\/[^/]+\.vaulta$/u, code: 'EPERM', skip: 1 });
+
+    await expect(
+      controller.runProductivityBatch({
+        vaultId,
+        entryIds: [moved.id],
+        action: { type: 'move-to-vault', targetVaultId: work.id },
+      }),
+    ).rejects.toMatchObject({ code: 'CORRUPT_DATA' });
+
+    await expect(controller.getState()).resolves.toMatchObject({ locked: true });
+    expect(harness.events.onLocked).toHaveBeenCalled();
+    await expect(
+      controller.updateEntry({ vaultId, entryId: kept.id, entry: credentialInput('Verloren') }),
+    ).rejects.toMatchObject({ code: 'LOCKED' });
+    await expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: expect.stringContaining('unterbrochene Dateiänderung') as unknown,
+    });
+
+    faults.length = 0;
+    await controller.unlock({ masterPassword: MASTER_PASSWORD });
+    const counts = (await controller.getState()).vaults.map(
+      (vault) => `${vault.name}:${vault.entryCount}`,
+    );
+    expect(counts.sort()).toEqual(['Arbeit:0', 'Synthetischer Tresor:2']);
+    await controller.updateEntry({
+      vaultId,
+      entryId: kept.id,
+      entry: credentialInput('Nach der Wiederherstellung'),
+    });
+
+    const restarted = createController(harness.root).controller;
+    await restarted.initialize();
+    await restarted.unlock({ masterPassword: MASTER_PASSWORD });
+    const titles = (await restarted.listEntries(query(vaultId))).map((entry) => entry.title);
+    expect(titles.sort()).toEqual(['Nach der Wiederherstellung', 'Wandert']);
+    await expect(restarted.listEntries(query(work.id))).resolves.toEqual([]);
+  });
+});
+
 async function createUnlockedProfile() {
   const root = await mkdtemp(path.join(os.tmpdir(), 'kryptris-speicherfehler-'));
   roots.push(root);

@@ -11,7 +11,9 @@ export type BackgroundWarningKind =
   | 'usage-write'
   | 'audit-write'
   | 'lock'
-  | 'internal';
+  | 'internal'
+  /** An uncaught exception that locked the session; never hidden by an earlier 'internal'. */
+  | 'internal-lock';
 
 /** A lock or a cancel ends a job on purpose; that is not a failure to tell the user about. */
 function isDeliberateStop(cause: unknown): boolean {

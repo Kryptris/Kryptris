@@ -33,7 +33,7 @@ export function handleUncaughtException(target: FailureTarget | null, error: unk
   if (target === null) return;
   void target.lock().then(() =>
     target.reportBackgroundWarning(
-      'internal',
+      'internal-lock',
       {
         message: 'Ein interner Fehler ist aufgetreten; Kryptris wurde gesperrt.',
         action: 'Entsperre Kryptris erneut. Falls das wiederholt passiert, starte Kryptris neu.',

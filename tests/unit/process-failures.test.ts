@@ -57,6 +57,20 @@ describe('Fehler, die im Hauptprozess niemand abgefangen hat', () => {
     expect(steps).toEqual(['warn:Ein interner Fehler ist aufgetreten.']);
   });
 
+  it('erklärt eine Sperre nach einer Ausnahme auch nach einer gemeldeten Ablehnung', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { steps, target } = setup();
+    handleUnhandledRejection(target, new Error('harmlos'));
+    handleUncaughtException(target, new Error('kaputt'));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(steps).toEqual([
+      'warn:Ein interner Fehler ist aufgetreten.',
+      'lock',
+      'warn:Ein interner Fehler ist aufgetreten; Kryptris wurde gesperrt.',
+    ]);
+  });
+
   it('protokolliert vor dem Start nur und schreibt keine Fehlermeldung ins Protokoll', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const error = Object.assign(

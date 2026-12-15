@@ -32,16 +32,21 @@ export function BatchToolbar({
   vaults,
   activeVaultId,
   busy,
+  visibleCount,
   onRun,
+  onSelectAll,
   onClear,
 }: {
   selectedCount: number;
+  /** Rows in the list now; "Alle auswählen" selects them while some are not selected. */
+  visibleCount: number;
   trashView: boolean;
   folders: Folder[];
   vaults: VaultSummary[];
   activeVaultId: string;
   busy: boolean;
   onRun: (action: BatchEntryAction) => Promise<boolean>;
+  onSelectAll: () => void;
   onClear: () => void;
 }) {
   const [tagMode, setTagMode] = useState<'tags-add' | 'tags-remove' | null>(null);
@@ -106,6 +111,11 @@ export function BatchToolbar({
     <>
       <section className="batch-toolbar" aria-label="Batch-Aktionen" aria-live="polite">
         <strong>{String(selectedCount)} ausgewählt</strong>
+        {selectedCount < visibleCount && (
+          <Button variant="ghost" disabled={busy} onClick={onSelectAll}>
+            Alle auswählen
+          </Button>
+        )}
         {!trashView && (
           <>
             <Button
@@ -622,6 +632,7 @@ export function ShortcutHelp({ open, onClose }: { open: boolean; onClose: () => 
     ['Strg + S', 'Geöffneten Editor speichern'],
     ['Strg + L', 'Kryptris sofort sperren'],
     ['Esc', 'Dialog, Editor oder Auswahl schließen'],
+    ['Strg + A', 'Alle Einträge der Liste auswählen'],
     ['Strg/Klick', 'Einzelne Listeneinträge zur Auswahl hinzufügen'],
     ['Umschalt/Klick', 'Zusammenhängenden Listenbereich auswählen'],
   ];

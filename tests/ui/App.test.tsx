@@ -2253,9 +2253,17 @@ describe('Vaulta Renderer', () => {
     expect(entryList.scrollTop).toBe(9_000);
     await screen.findByRole('option', { name: /Synthetischer Eintrag 101/u, current: true });
 
-    // Selecting everything makes the first row the open entry. The list stays where it is.
-    fireEvent.click(screen.getByRole('button', { name: 'Alle sichtbaren auswählen' }));
-    await screen.findByRole('button', { name: 'Auswahl aufheben', pressed: true });
+    // Selecting everything (Strg+A in the list) makes the first row the open entry. The list
+    // stays where it is.
+    fireEvent.keyDown(screen.getByRole('option', { name: /Synthetischer Eintrag 101/u }), {
+      key: 'a',
+      ctrlKey: true,
+    });
+    expect(
+      await within(screen.getByRole('region', { name: 'Batch-Aktionen' })).findByText(
+        '300 ausgewählt',
+      ),
+    ).toBeInTheDocument();
     await settle();
     expect(entryList.scrollTop).toBe(9_000);
     expect(within(entryList).getByText('Synthetischer Eintrag 101')).toBeInTheDocument();
@@ -3866,6 +3874,41 @@ describe('Vaulta Renderer', () => {
     });
     await waitFor(() => expect(shownTitles()).toEqual(['Beta', 'Alpha', 'Gamma']));
     expect(api.entries.list).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'recent' }));
+  });
+
+  it('wählt alle Einträge mit Strg+A in der Liste oder „Alle auswählen“ in der Auswahlleiste', async () => {
+    const api = createApi(unlockedState);
+    fakeVault(api, [alpha, beta, gamma]);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für Beta');
+    await settle();
+    const header = screen.getByRole('region', { name: 'Eintragsliste' }).querySelector('header')!;
+    expect(within(header).queryByRole('button', { name: /auswählen/u })).toBeNull();
+
+    fireEvent.click(screen.getByRole('option', { name: /Beta/u }));
+    fireEvent.click(screen.getByRole('option', { name: /Alpha/u }), { ctrlKey: true });
+    const batch = await screen.findByRole('region', { name: 'Batch-Aktionen' });
+    expect(await within(batch).findByText('2 ausgewählt')).toBeInTheDocument();
+    fireEvent.click(within(batch).getByRole('button', { name: 'Alle auswählen' }));
+    expect(await within(batch).findByText('3 ausgewählt')).toBeInTheDocument();
+    expect(within(batch).queryByRole('button', { name: 'Alle auswählen' })).toBeNull();
+
+    fireEvent.click(within(batch).getByRole('button', { name: 'Auswahl aufheben' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Batch-Aktionen' })).toBeNull(),
+    );
+    fireEvent.keyDown(screen.getByRole('option', { name: /Gamma/u }), { key: 'a', ctrlKey: true });
+    expect(
+      await within(screen.getByRole('region', { name: 'Batch-Aktionen' })).findByText(
+        '3 ausgewählt',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('listbox', { name: 'Tresoreinträge' }))
+        .getAllByRole('option')
+        .map((option) => option.getAttribute('aria-selected')),
+    ).toEqual(['true', 'true', 'true']);
   });
 
   it('hält das Filter-Popover bei 1080 × 680 im Fenster', async () => {

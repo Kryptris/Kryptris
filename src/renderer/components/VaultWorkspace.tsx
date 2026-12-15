@@ -1506,7 +1506,14 @@ export function VaultWorkspace({
                     vaults={state.vaults}
                     activeVaultId={activeVault.id}
                     busy={batchBusy}
+                    visibleCount={displayedEntries.length}
                     onRun={runBatch}
+                    onSelectAll={() =>
+                      changeSelection(
+                        displayedEntries.map((entry) => entry.id),
+                        displayedEntries[0]?.id ?? null,
+                      )
+                    }
                     onClear={() => changeSelection([], null)}
                   />
                 </>

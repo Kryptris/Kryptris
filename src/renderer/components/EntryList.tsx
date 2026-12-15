@@ -127,8 +127,6 @@ export function EntryList({
         : [...filters.types, type],
     });
   const selectedSet = useMemo(() => new Set(selectedEntryIds), [selectedEntryIds]);
-  const allVisibleSelected =
-    entries.length > 0 && entries.every((entry) => selectedSet.has(entry.id));
   const preferredFocusEntryId =
     focusedEntryId !== null && sortedIndexById.has(focusedEntryId)
       ? focusedEntryId
@@ -284,7 +282,7 @@ export function EntryList({
   return (
     <section className="entry-list-panel" aria-label="Eintragsliste">
       <header className="entry-list-panel__header">
-        <div>
+        <div className="entry-list-panel__heading">
           {viewMenu === null ? (
             <h2 className="list-title">
               <span className="list-title__text">{title}</span>
@@ -304,20 +302,6 @@ export function EntryList({
             </MenuButton>
           )}
           {countKnown && <span className="entry-count">{String(entries.length)}</span>}
-          {entries.length > 0 && (
-            <button
-              type="button"
-              className="select-visible"
-              aria-pressed={allVisibleSelected}
-              onClick={() => {
-                const next = allVisibleSelected ? [] : entries.map((entry) => entry.id);
-                onSelectionChange(next, next[0] ?? null);
-                setSelectionAnchorId(next[0] ?? null);
-              }}
-            >
-              {allVisibleSelected ? 'Auswahl aufheben' : 'Alle sichtbaren auswählen'}
-            </button>
-          )}
         </div>
         <div className="entry-list-panel__tools">
           <MenuButton
@@ -480,6 +464,18 @@ export function EntryList({
                   }
                   onKeyDown={(event) => {
                     if (event.target !== event.currentTarget) return;
+                    if (
+                      (event.ctrlKey || event.metaKey) &&
+                      !event.altKey &&
+                      event.key.toLowerCase() === 'a'
+                    ) {
+                      // Strg+A selects every row of the list; the first one is opened.
+                      event.preventDefault();
+                      const all = entries.map((item) => item.id);
+                      onSelectionChange(all, all[0] ?? null);
+                      setSelectionAnchorId(all[0] ?? null);
+                      return;
+                    }
                     if (event.key === 'Enter' || event.key === ' ') {
                       event.preventDefault();
                       selectEntry(entry, {

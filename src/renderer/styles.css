@@ -2162,46 +2162,75 @@ body:has(.workspace) .toast-region {
 
 .entry-list-panel__header {
   display: flex;
-  min-height: 70px;
+  height: 44px;
+  min-width: 0;
+  flex: none;
   align-items: center;
   justify-content: space-between;
-  padding: 0 var(--space-3) 0 var(--space-4);
+  gap: var(--space-2);
+  padding: 0 var(--space-2) 0 var(--space-4);
+  overflow-x: hidden;
   border-bottom: 1px solid var(--color-border-subtle);
 }
 
-.entry-list-panel__header > div,
+.entry-list-panel__heading {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* The tools never shrink: the title gives way first. */
 .entry-list-panel__tools {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-1);
+}
+
+.entry-list-panel__tools > .icon-button {
+  width: 32px;
+  height: 32px;
+}
+
+.entry-list-panel__tools > .icon-button > svg {
+  width: 16px;
+  height: 16px;
 }
 
 .list-title {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: var(--space-1);
-  padding: 4px 0;
+  margin: 0;
+  padding: 0;
   border: 0;
   color: var(--color-text-primary);
   background: transparent;
   font-size: var(--font-size-subtitle);
   font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-subtitle);
 }
 
-.list-title svg {
-  width: 16px;
+.list-title__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-title > svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
 }
 
 .entry-count {
-  display: grid;
-  min-width: 25px;
-  height: 23px;
-  place-items: center;
-  padding: 0 6px;
-  border-radius: var(--radius-round);
-  color: var(--color-text-secondary);
-  background: var(--color-surface-3);
-  font-size: var(--font-size-caption);
+  flex: none;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-small);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2307,22 +2336,6 @@ body:has(.workspace) .toast-region {
 
 .link-button:hover {
   text-decoration: underline;
-}
-
-.select-visible {
-  padding: var(--space-1);
-  border: 0;
-  border-radius: var(--radius-sm);
-  color: var(--color-text-tertiary);
-  background: transparent;
-  font-size: var(--font-size-caption);
-  white-space: nowrap;
-}
-
-.select-visible:hover,
-.select-visible[aria-pressed='true'] {
-  color: var(--color-accent);
-  background: var(--color-selected);
 }
 
 .batch-toolbar {

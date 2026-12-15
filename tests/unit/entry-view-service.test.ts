@@ -314,6 +314,20 @@ describe('EntryViewService', () => {
     ).toEqual(['without-totp']);
   });
 
+  it('findet Zugangsdaten für den Schnellzugriff nach Titel, Benutzername und Domain, nie nach dem Passwort', async () => {
+    const service = new EntryViewService();
+    const entries = [
+      credentialEntry({ id: 'by-title', title: 'GitHub', websites: ['https://example.de'] }),
+      credentialEntry({ id: 'by-username', title: 'Code', username: 'githubber@example.de' }),
+      credentialEntry({ id: 'by-domain', title: 'Arbeit', websites: ['https://github.com/acme'] }),
+      credentialEntry({ id: 'by-password', title: 'Bank', password: 'gith-nur-im-Passwort-7#' }),
+    ];
+
+    const found = await service.listAsync(entries, { ...query('all'), search: 'gith' });
+
+    expect(found.map(({ id }) => id).sort()).toEqual(['by-domain', 'by-title', 'by-username']);
+  });
+
   it('arbeitet bei großen Listen in 10er-Batches und verwendet den warmen Sicherheitscache', async () => {
     const scanAsync = vi.fn(
       async (activeEntries: readonly VaultEntry[], options: SecurityScanOptions) => {

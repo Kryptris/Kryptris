@@ -138,7 +138,7 @@ export function HelpView({
               </div>
               <div>
                 <dt>Strg + K</dt>
-                <dd>Befehlspalette öffnen</dd>
+                <dd>Schnellzugriff öffnen</dd>
               </div>
               <div>
                 <dt>Strg + L</dt>

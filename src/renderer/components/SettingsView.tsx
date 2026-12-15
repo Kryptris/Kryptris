@@ -26,6 +26,7 @@ import {
   type VaultaSettings,
 } from '../../shared/models';
 import { isSecurityWeakeningSettingsChange } from '../../shared/settings-security';
+import { SETTINGS_TAB_LABELS, SETTINGS_TAB_ORDER, type SettingsTab } from '../settings-tabs';
 import type { Notify } from '../types';
 import {
   type ErrorDetail,
@@ -45,16 +46,13 @@ import {
   PasswordInput,
 } from './ui';
 
-export type SettingsTab = 'security' | 'clipboard' | 'windows' | 'backup' | 'factors' | 'advanced';
+export type { SettingsTab };
 
-const SETTINGS_TAB_ORDER: SettingsTab[] = [
-  'security',
-  'clipboard',
-  'windows',
-  'backup',
-  'factors',
-  'advanced',
-];
+/** A place asked for from outside the page (Strg+K); each request object is shown once. */
+export interface SettingsRequest {
+  tab: SettingsTab;
+  changePassword?: boolean;
+}
 
 interface TotpSetup {
   setupId: string;
@@ -70,12 +68,14 @@ export function SettingsView({
   onRefreshState,
   onSettingsSaved,
   initialTab = 'security',
+  request = null,
 }: {
   state: AppState;
   notify: Notify;
   onRefreshState: () => Promise<void>;
   onSettingsSaved: (settings: VaultaSettings) => void;
   initialTab?: SettingsTab;
+  request?: SettingsRequest | null;
 }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [draft, setDraft] = useState<VaultaSettings>(state.settings ?? DEFAULT_SETTINGS);
@@ -102,6 +102,14 @@ export function SettingsView({
   useEffect(() => {
     setTab(initialTab);
   }, [initialTab]);
+
+  const handledRequest = useRef<SettingsRequest | null>(null);
+  useEffect(() => {
+    if (request === null || handledRequest.current === request) return;
+    handledRequest.current = request;
+    setTab(request.tab);
+    if (request.changePassword === true) setChangePasswordOpen(true);
+  }, [request]);
 
   useEffect(() => {
     if (state.settings) {
@@ -234,7 +242,7 @@ export function SettingsView({
             value="security"
             current={tab}
             icon={<LockKeyhole />}
-            label="Sicherheit"
+            label={SETTINGS_TAB_LABELS.security}
             onSelect={selectTab}
             onKeyDown={handleTabKeyDown}
             tabRef={tabRefs}
@@ -243,7 +251,7 @@ export function SettingsView({
             value="clipboard"
             current={tab}
             icon={<Clipboard />}
-            label="Zwischenablage"
+            label={SETTINGS_TAB_LABELS.clipboard}
             onSelect={selectTab}
             onKeyDown={handleTabKeyDown}
             tabRef={tabRefs}
@@ -252,7 +260,7 @@ export function SettingsView({
             value="windows"
             current={tab}
             icon={<Monitor />}
-            label="Windows & Sichtschutz"
+            label={SETTINGS_TAB_LABELS.windows}
             onSelect={selectTab}
             onKeyDown={handleTabKeyDown}
             tabRef={tabRefs}
@@ -261,7 +269,7 @@ export function SettingsView({
             value="backup"
             current={tab}
             icon={<ArchiveRestore />}
-            label="Backups"
+            label={SETTINGS_TAB_LABELS.backup}
             onSelect={selectTab}
             onKeyDown={handleTabKeyDown}
             tabRef={tabRefs}
@@ -270,7 +278,7 @@ export function SettingsView({
             value="factors"
             current={tab}
             icon={<Fingerprint />}
-            label="Zugang & Faktoren"
+            label={SETTINGS_TAB_LABELS.factors}
             onSelect={selectTab}
             onKeyDown={handleTabKeyDown}
             tabRef={tabRefs}
@@ -279,7 +287,7 @@ export function SettingsView({
             value="advanced"
             current={tab}
             icon={<HardDrive />}
-            label="Erweitert"
+            label={SETTINGS_TAB_LABELS.advanced}
             onSelect={selectTab}
             onKeyDown={handleTabKeyDown}
             tabRef={tabRefs}

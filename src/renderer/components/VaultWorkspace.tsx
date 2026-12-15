@@ -1,4 +1,24 @@
-import { Check, ChevronDown, EyeOff, LockKeyhole, Menu, Plus, Search, X } from 'lucide-react';
+import {
+  ArchiveRestore,
+  Check,
+  ChevronDown,
+  Clock,
+  EyeOff,
+  Import,
+  LayoutGrid,
+  Lock,
+  LockKeyhole,
+  Menu,
+  Plus,
+  Search,
+  Settings,
+  Shapes,
+  ShieldCheck,
+  Star,
+  Trash2,
+  Wrench,
+  X,
+} from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -27,10 +47,16 @@ import type {
   TagSummary,
   VaultaSettings,
 } from '../../shared/models';
-import { SMART_VIEW_LABELS } from '../../shared/models';
+import {
+  ENTRY_TYPE_LABELS,
+  ENTRY_TYPES,
+  SMART_VIEW_KINDS,
+  SMART_VIEW_LABELS,
+} from '../../shared/models';
 import { UNAVAILABLE_VAULT_ACTION } from '../../shared/errors';
 import { useVaultData } from '../hooks/useVaultData';
 import { OFF_CANVAS_QUERY } from '../layout';
+import { SETTINGS_TAB_LABELS, SETTINGS_TAB_ORDER, type SettingsTab } from '../settings-tabs';
 import type { EntryFilters, Notify, WorkspaceSection } from '../types';
 import {
   createEntryFromTemplate,
@@ -54,24 +80,18 @@ import {
   type ViewConstraint,
   withoutConstraints,
 } from '../view-policy';
-import { AuditView, BackupView } from './BackupAuditViews';
+import { AuditView, type BackupRequest, BackupView } from './BackupAuditViews';
 import { DataQualityViews, type QualityCounts, type QualityTab } from './DataQualityViews';
 import { EntryDetailPanel } from './EntryDetailPanel';
 import { EntryEditor } from './EntryEditor';
 import { EntryList } from './EntryList';
 import { ListViewMenu } from './ListViewMenu';
 import { ErrorBoundary } from './ErrorBoundary';
-import {
-  BatchToolbar,
-  CommandPalette,
-  type PaletteCommand,
-  SavedViewManager,
-  ShortcutHelp,
-  TagManager,
-} from './ProductivityViews';
+import { BatchToolbar, SavedViewManager, ShortcutHelp, TagManager } from './ProductivityViews';
+import { QuickSwitcher, type SwitcherCommand } from './QuickSwitcher';
 import { ReportsView, TemplatesView } from './ReportsTemplatesViews';
 import { SecurityView } from './SecurityView';
-import { SettingsView, type SettingsTab } from './SettingsView';
+import { type SettingsRequest, SettingsView } from './SettingsView';
 import { Sidebar } from './Sidebar';
 import { ToolsView, type ToolTarget } from './ToolsView';
 import { ExportView, ImportView, VaultPackageExportPanel } from './TransferViews';
@@ -211,7 +231,11 @@ export function VaultWorkspace({
     views: SavedView[];
   } | null>(null);
   const [batchBusy, setBatchBusy] = useState(false);
-  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  // Places Strg+K asks a page to show (a settings tab, a backup dialog); cleared on navigation.
+  const [settingsRequest, setSettingsRequest] = useState<SettingsRequest | null>(null);
+  const [backupRequest, setBackupRequest] = useState<BackupRequest | null>(null);
+  const closeSwitcher = useCallback(() => setSwitcherOpen(false), []);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('security');
   const [qualityTab, setQualityTab] = useState<QualityTab>('duplicates');
@@ -647,7 +671,9 @@ export function VaultWorkspace({
       }
       if (modifier && key === 'k') {
         event.preventDefault();
-        if (!blockingDialogOpen) setCommandPaletteOpen(true);
+        // Strg+K toggles the switcher; over any other dialog it does nothing.
+        if (switcherOpen) setSwitcherOpen(false);
+        else if (!blockingDialogOpen) setSwitcherOpen(true);
         return;
       }
       if (modifier && key === 's' && editor !== null) {
@@ -655,12 +681,12 @@ export function VaultWorkspace({
         if (editorIsOnlyDialog) editorForm.requestSubmit();
         return;
       }
-      if (modifier && key === 'f' && !blockingDialogOpen && !commandPaletteOpen) {
+      if (modifier && key === 'f' && !blockingDialogOpen && !switcherOpen) {
         event.preventDefault();
         searchRef.current?.focus();
         return;
       }
-      if (modifier && key === 'n' && !blockingDialogOpen && !commandPaletteOpen) {
+      if (modifier && key === 'n' && !blockingDialogOpen && !switcherOpen) {
         event.preventDefault();
         if (activeVaultId) setEditor({ type: filters.types[0] ?? 'credential' });
         return;
@@ -668,14 +694,14 @@ export function VaultWorkspace({
       if (
         event.key === '/' &&
         !blockingDialogOpen &&
-        !commandPaletteOpen &&
+        !switcherOpen &&
         !isFormControl(event.target)
       ) {
         event.preventDefault();
         searchRef.current?.focus();
         return;
       }
-      if (event.key === 'Escape' && !blockingDialogOpen && !commandPaletteOpen) {
+      if (event.key === 'Escape' && !blockingDialogOpen && !switcherOpen) {
         if (vaultPickerOpen) {
           closeVaultPicker(true);
         } else if (isOffCanvasSidebar && sidebarOpen) {
@@ -692,7 +718,7 @@ export function VaultWorkspace({
     activeVaultId,
     closeSidebar,
     closeVaultPicker,
-    commandPaletteOpen,
+    switcherOpen,
     editor,
     filters.types,
     folderManagerOpen,
@@ -804,6 +830,8 @@ export function VaultWorkspace({
         : null;
     setReveal(null);
     setSection(next);
+    setSettingsRequest(null);
+    setBackupRequest(null);
     if (next === 'settings') setSettingsInitialTab('security');
     setActiveSavedViewId(null);
     setSmartView(null);
@@ -1206,67 +1234,354 @@ export function VaultWorkspace({
     }
   };
 
-  const commands: PaletteCommand[] = [
+  /** Einstellungen on one tab, optionally with the master password change open. */
+  const openSettingsAt = (tab: SettingsTab, changePassword = false) => {
+    changeSection('settings');
+    setSettingsInitialTab(tab);
+    setSettingsRequest(changePassword ? { tab, changePassword } : { tab });
+  };
+
+  /** Sichern & Exportieren › Backup with one of its actions started. */
+  const openBackupAction = (action: BackupRequest['action']) => {
+    changeSection('backup');
+    setBackupRequest({ action });
+  };
+
+  const clearClipboardNow = async () => {
+    try {
+      await window.vaulta.system.clearClipboard();
+      notify('success', 'Zwischenablage geleert');
+    } catch (error: unknown) {
+      notify('error', 'Zwischenablage konnte nicht geleert werden', describeError(error));
+    }
+  };
+
+  const openErrorLog = async () => {
+    try {
+      const { empty } = await window.vaulta.system.openErrorLog();
+      if (empty) notify('info', 'Das Protokoll ist leer.');
+      else notify('success', 'Ordner geöffnet');
+    } catch (error: unknown) {
+      notify('error', 'Protokoll konnte nicht geöffnet werden', describeError(error));
+    }
+  };
+
+  const newEntry = () => setEditor({ type: filters.types[0] ?? 'credential' });
+
+  // Every place of the workspace, for Strg+K. Keywords also hold the old names of a place.
+  const commands: SwitcherCommand[] = [
     {
       id: 'new-entry',
-      label: 'Neuen Eintrag erstellen',
-      keywords: 'neu hinzufügen strg n',
-      run: () => setEditor({ type: filters.types[0] ?? 'credential' }),
+      label: 'Neuer Eintrag',
+      keywords: 'neu anlegen erstellen hinzufügen',
+      group: 'command',
+      shortcut: 'Strg+N',
+      icon: <Plus />,
+      frequent: true,
+      run: newEntry,
     },
     {
       id: 'search',
       label: 'Tresor durchsuchen',
-      keywords: 'suche finden strg f',
+      keywords: 'suche suchen finden',
+      group: 'command',
+      shortcut: 'Strg+F',
+      icon: <Search />,
+      frequent: true,
       run: () => searchRef.current?.focus(),
     },
     {
       id: 'all',
-      label: 'Alle Einträge öffnen',
-      keywords: 'navigation übersicht',
+      label: 'Alle Einträge',
+      keywords: 'liste navigation',
+      group: 'command',
+      icon: <LayoutGrid />,
       run: () => changeSection('all'),
     },
     {
       id: 'favorites',
-      label: 'Favoriten öffnen',
-      keywords: 'navigation favorisiert',
+      label: 'Favoriten',
+      keywords: 'stern favorisiert navigation',
+      group: 'command',
+      icon: <Star />,
       run: () => changeSection('favorites'),
     },
     {
+      id: 'recent',
+      label: 'Zuletzt verwendet',
+      keywords: 'kürzlich benutzt verlauf ansicht',
+      group: 'command',
+      icon: <Clock />,
+      run: () => changeSection('recent'),
+    },
+    {
       id: 'trash',
-      label: 'Papierkorb öffnen',
-      keywords: 'navigation gelöscht',
+      label: 'Papierkorb',
+      keywords: 'gelöscht wiederherstellen navigation',
+      group: 'command',
+      icon: <Trash2 />,
       run: () => changeSection('trash'),
+    },
+    ...SMART_VIEW_KINDS.map((view): SwitcherCommand => ({
+      id: `smart-${view}`,
+      label: SMART_VIEW_LABELS[view],
+      keywords: 'ansicht intelligente ansichten',
+      group: 'command',
+      run: () => applySmartView(view),
+    })),
+    ...ENTRY_TYPES.map((type): SwitcherCommand => ({
+      id: `type-${type}`,
+      label: `Typ: ${ENTRY_TYPE_LABELS[type]}`,
+      keywords: 'typen filter kategorie',
+      group: 'command',
+      icon: <Shapes />,
+      run: () => {
+        changeSection('all');
+        setFilters({ ...EMPTY_FILTERS, types: [type] });
+      },
+    })),
+    {
+      id: 'security',
+      label: 'Sicherheit',
+      keywords: 'übersicht risiken handlungsbedarf sicherheitszentrale',
+      group: 'command',
+      icon: <ShieldCheck />,
+      frequent: true,
+      run: () => openSecurityTab('overview'),
+    },
+    {
+      id: 'duplicates',
+      label: 'Dubletten prüfen',
+      keywords: 'doppelt duplikate sicherheit datenpflege',
+      group: 'command',
+      run: () => openSecurityTab('duplicates'),
+    },
+    {
+      id: 'data-quality',
+      label: 'Datenqualität prüfen',
+      keywords: 'unvollständig sicherheit datenpflege',
+      group: 'command',
+      run: () => openSecurityTab('data-quality'),
+    },
+    {
+      id: 'report',
+      label: 'Bericht',
+      keywords: 'kennzahlen statistik sicherheit',
+      group: 'command',
+      run: () => openSecurityTab('report'),
+    },
+    {
+      id: 'integrity',
+      label: 'Integrität prüfen',
+      keywords: 'integritätsprüfung sicherheit beschädigt',
+      group: 'command',
+      run: () => openSecurityTab('overview'),
+    },
+    {
+      id: 'tools',
+      label: 'Werkzeuge',
+      keywords: 'tools',
+      group: 'command',
+      icon: <Wrench />,
+      frequent: true,
+      run: () => changeSection('tools'),
+    },
+    {
+      id: 'import',
+      label: 'Importieren',
+      keywords: 'import csv datei übernehmen werkzeuge',
+      group: 'command',
+      icon: <Import />,
+      run: () => changeSection('import'),
+    },
+    {
+      id: 'transfer',
+      label: 'Sichern & Exportieren',
+      keywords: 'backup export werkzeuge',
+      group: 'command',
+      icon: <ArchiveRestore />,
+      run: () => changeSection('backup'),
+    },
+    {
+      id: 'backup-create',
+      label: 'Backup erstellen',
+      keywords: 'jetzt sichern',
+      group: 'command',
+      run: () => openBackupAction('create'),
+    },
+    {
+      id: 'backup-restore',
+      label: 'Backup wiederherstellen',
+      keywords: 'zurückspielen wiederherstellung',
+      group: 'command',
+      run: () => openBackupAction('restore'),
+    },
+    {
+      id: 'backup-dry-run',
+      label: 'Probelauf',
+      keywords: 'backup probeweise prüfen testen',
+      group: 'command',
+      run: () => openBackupAction('dry-run'),
+    },
+    {
+      id: 'export',
+      label: 'Exportieren',
+      keywords: 'export csv json klartext',
+      group: 'command',
+      run: () => changeSection('export'),
+    },
+    {
+      id: 'package',
+      label: 'Tresor-Paket exportieren',
+      keywords: 'paket weitergeben export',
+      group: 'command',
+      run: () => changeSection('package'),
+    },
+    {
+      id: 'audit',
+      label: 'Aktivitätsprotokoll',
+      keywords: 'ereignisse protokoll verlauf',
+      group: 'command',
+      run: () => changeSection('audit'),
+    },
+    {
+      id: 'templates',
+      label: 'Eigene Vorlagen',
+      keywords: 'vorlage felder',
+      group: 'command',
+      run: () => changeSection('templates'),
+    },
+    {
+      id: 'help',
+      label: 'Hilfe & Datenschutz',
+      keywords: 'hilfe datenschutz offline',
+      group: 'command',
+      run: () => changeSection('help'),
+    },
+    {
+      id: 'shortcuts',
+      label: 'Tastenkürzel',
+      keywords: 'tastatur kürzel',
+      group: 'command',
+      run: () => setShortcutHelpOpen(true),
+    },
+    {
+      id: 'settings',
+      label: 'Einstellungen',
+      keywords: 'optionen',
+      group: 'command',
+      icon: <Settings />,
+      frequent: true,
+      run: () => changeSection('settings'),
+    },
+    ...SETTINGS_TAB_ORDER.map((tab): SwitcherCommand => ({
+      id: `settings-${tab}`,
+      label: `Einstellungen: ${SETTINGS_TAB_LABELS[tab]}`,
+      keywords: 'optionen',
+      group: 'command',
+      icon: <Settings />,
+      run: () => openSettingsAt(tab),
+    })),
+    {
+      id: 'change-master-password',
+      label: 'Master-Passwort ändern',
+      keywords: 'kennwort einstellungen sicherheit',
+      group: 'command',
+      run: () => openSettingsAt('security', true),
+    },
+    {
+      id: 'error-log',
+      label: 'Fehlerprotokoll öffnen',
+      keywords: 'fehler log diagnose einstellungen',
+      group: 'command',
+      run: () => void openErrorLog(),
+    },
+    {
+      id: 'clear-clipboard',
+      label: 'Zwischenablage jetzt leeren',
+      keywords: 'kopiert löschen',
+      group: 'command',
+      run: () => void clearClipboardNow(),
+    },
+    {
+      id: 'lock',
+      label: 'Kryptris sperren',
+      keywords: 'sperren schützen',
+      group: 'command',
+      shortcut: 'Strg+L',
+      icon: <Lock />,
+      frequent: true,
+      run: () => lockNow(notify),
+    },
+    ...state.vaults
+      .filter((vault) => vault.id !== activeVaultId && vault.unavailable === undefined)
+      .map((vault): SwitcherCommand => ({
+        id: `vault-${vault.id}`,
+        label: `Tresor wechseln: ${vault.name}`,
+        keywords: 'tresor wechseln',
+        group: 'command',
+        icon: <LockKeyhole />,
+        run: () => void chooseVault(vault.id),
+      })),
+    {
+      id: 'vaults',
+      label: 'Tresore verwalten',
+      keywords: 'tresor anlegen umbenennen löschen',
+      group: 'command',
+      run: () => setVaultManagerOpen(true),
+    },
+    {
+      id: 'folders',
+      label: 'Ordner verwalten',
+      keywords: 'ordner anlegen umbenennen',
+      group: 'command',
+      run: () => openFolderManager(false),
+    },
+    {
+      id: 'tags',
+      label: 'Tags verwalten',
+      keywords: 'umbenennen zusammenführen löschen',
+      group: 'command',
+      run: () => setTagManagerOpen(true),
     },
     {
       id: 'save-view',
       label: 'Aktuelle Ansicht speichern',
-      keywords: 'filter saved view lesezeichen',
+      keywords: 'filter gespeicherte ansicht',
+      group: 'command',
       run: () => setSaveViewOpen(true),
     },
     {
-      id: 'manage-tags',
-      label: 'Tags verwalten',
-      keywords: 'umbenennen zusammenführen löschen',
-      run: () => setTagManagerOpen(true),
+      id: 'manage-views',
+      label: 'Gespeicherte Ansichten verwalten',
+      keywords: 'umbenennen sortieren löschen',
+      group: 'command',
+      run: () => setSavedViewManagerOpen(true),
     },
-    {
-      id: 'shortcuts',
-      label: 'Tastenkürzel anzeigen',
-      keywords: 'shortcuts kürzel',
-      run: () => setShortcutHelpOpen(true),
-    },
-    {
-      id: 'help',
-      label: 'Hilfe & Datenschutz öffnen',
-      keywords: 'offline sichtschutz fokusmodus',
-      run: () => changeSection('help'),
-    },
-    {
-      id: 'lock',
-      label: 'Kryptris sofort sperren',
-      keywords: 'schutz strg l',
-      run: () => lockNow(notify),
-    },
+    ...folders.map((folder): SwitcherCommand => ({
+      id: `folder-${folder.id}`,
+      label: `Ordner: ${folder.name}`,
+      keywords: '',
+      group: 'folder',
+      run: () => selectFolder(folder),
+    })),
+    ...tags.map((tag): SwitcherCommand => ({
+      id: `tag-${tag.normalizedName}`,
+      label: `Tag: ${tag.name}`,
+      keywords: '',
+      group: 'tag',
+      run: () => {
+        changeSection('all');
+        setFilters({ ...EMPTY_FILTERS, tags: [tag.name] });
+      },
+    })),
+    ...savedViews.map((view): SwitcherCommand => ({
+      id: `view-${view.id}`,
+      label: `Ansicht: ${view.name}`,
+      keywords: 'gespeicherte ansicht',
+      group: 'saved-view',
+      run: () => applySavedView(view),
+    })),
   ];
 
   if (!activeVault) {
@@ -1783,6 +2098,7 @@ export function VaultWorkspace({
                       tabs: ['backup'],
                       content: (
                         <BackupView
+                          request={backupRequest}
                           state={state}
                           notify={notify}
                           onStateChange={onStateChange}
@@ -1839,6 +2155,7 @@ export function VaultWorkspace({
                   onRefreshState={onRefreshState}
                   onSettingsSaved={onSettingsSaved}
                   initialTab={settingsInitialTab}
+                  request={settingsRequest}
                 />
               )}
               {section === 'templates' && (
@@ -1947,10 +2264,14 @@ export function VaultWorkspace({
         onMerge={mergeTags}
         onDelete={deleteTag}
       />
-      <CommandPalette
-        open={commandPaletteOpen}
+      <QuickSwitcher
+        open={switcherOpen}
+        vaultId={activeVault.id}
+        focusMode={focusMode}
         commands={commands}
-        onClose={() => setCommandPaletteOpen(false)}
+        notify={notify}
+        onOpenEntry={(vaultId, entryId) => void openEntryInVault(vaultId, entryId)}
+        onClose={closeSwitcher}
       />
       <ShortcutHelp open={shortcutHelpOpen} onClose={() => setShortcutHelpOpen(false)} />
     </main>

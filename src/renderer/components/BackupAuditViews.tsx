@@ -11,7 +11,7 @@ import {
   RotateCcw,
   ShieldCheck,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
 import type {
   AppState,
@@ -150,16 +150,23 @@ function BackupHealthDetails({ health }: { health: BackupHealthSnapshot }) {
   );
 }
 
+/** An action asked for from outside the page (Strg+K); each request object runs once. */
+export interface BackupRequest {
+  action: 'create' | 'restore' | 'dry-run';
+}
+
 export function BackupView({
   state,
   notify,
   onStateChange,
   onSettingsSaved,
+  request = null,
 }: {
   state: AppState;
   notify: Notify;
   onStateChange: (state: AppState) => void;
   onSettingsSaved: (settings: VaultaSettings) => void;
+  request?: BackupRequest | null;
 }) {
   const [folder, setFolder] = useState(state.settings?.backupFolder ?? null);
   const [lastBackup, setLastBackup] = useState<ManualBackupOutcome | null>(null);
@@ -267,6 +274,18 @@ export function BackupView({
       setBusy(false);
     }
   };
+
+  const handledRequest = useRef<BackupRequest | null>(null);
+  const runRequest = useEffectEvent((next: BackupRequest) => {
+    if (next.action === 'create') void createBackup();
+    else if (next.action === 'restore') setRestoreOpen(true);
+    else setDryRunOpen(true);
+  });
+  useEffect(() => {
+    if (request === null || handledRequest.current === request) return;
+    handledRequest.current = request;
+    runRequest(request);
+  }, [request]);
 
   const rotation = state.settings?.backupRotation ?? { daily: 7, weekly: 4, monthly: 6 };
 

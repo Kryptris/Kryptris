@@ -8,13 +8,12 @@ import {
   HeartOff,
   Keyboard,
   MoveRight,
-  Search,
   Tags,
   Trash2,
   Undo2,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useState } from 'react';
 
 import type {
   BatchEntryAction,
@@ -517,116 +516,9 @@ export function TagManager({
   );
 }
 
-export interface PaletteCommand {
-  id: string;
-  label: string;
-  keywords: string;
-  run: () => void;
-}
-
-export function CommandPalette({
-  open,
-  commands,
-  onClose,
-}: {
-  open: boolean;
-  commands: PaletteCommand[];
-  onClose: () => void;
-}) {
-  const [query, setQuery] = useState('');
-  const [activeIndex, setActiveIndex] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const timer = window.setTimeout(() => inputRef.current?.focus(), 0);
-    return () => window.clearTimeout(timer);
-  }, [open]);
-  const close = () => {
-    setQuery('');
-    setActiveIndex(0);
-    onClose();
-  };
-  const normalized = query.trim().normalize('NFKC').toLocaleLowerCase('de');
-  const visible = useMemo(
-    () =>
-      commands.filter((command) =>
-        `${command.label} ${command.keywords}`
-          .normalize('NFKC')
-          .toLocaleLowerCase('de')
-          .includes(normalized),
-      ),
-    [commands, normalized],
-  );
-  const runCommand = (command: PaletteCommand) => {
-    close();
-    command.run();
-  };
-  return (
-    <Modal open={open} title="Befehlspalette" size="medium" onClose={close}>
-      <label className="palette-search">
-        <Search aria-hidden="true" />
-        <span className="sr-only">Befehl suchen</span>
-        <input
-          ref={inputRef}
-          role="combobox"
-          value={query}
-          placeholder="Navigation oder Aktion suchen"
-          aria-autocomplete="list"
-          aria-controls="command-palette-results"
-          aria-expanded="true"
-          aria-activedescendant={
-            visible[activeIndex] ? `palette-command-${visible[activeIndex].id}` : undefined
-          }
-          onChange={(event) => {
-            setQuery(event.currentTarget.value);
-            setActiveIndex(0);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'ArrowDown') {
-              event.preventDefault();
-              setActiveIndex((current) => Math.min(current + 1, Math.max(0, visible.length - 1)));
-            } else if (event.key === 'ArrowUp') {
-              event.preventDefault();
-              setActiveIndex((current) => Math.max(0, current - 1));
-            } else if (event.key === 'Enter') {
-              const command = visible[Math.min(activeIndex, visible.length - 1)];
-              if (command) {
-                event.preventDefault();
-                runCommand(command);
-              }
-            }
-          }}
-        />
-      </label>
-      <div
-        id="command-palette-results"
-        className="palette-results"
-        role="listbox"
-        aria-label="Verfügbare Befehle"
-      >
-        {visible.map((command, index) => (
-          <button
-            type="button"
-            role="option"
-            id={`palette-command-${command.id}`}
-            aria-selected={index === activeIndex}
-            className={index === activeIndex ? 'is-active' : ''}
-            key={command.id}
-            onMouseEnter={() => setActiveIndex(index)}
-            onClick={() => runCommand(command)}
-          >
-            {command.label}
-          </button>
-        ))}
-        {visible.length === 0 && <p className="muted-copy">Keine passenden Befehle gefunden.</p>}
-      </div>
-    </Modal>
-  );
-}
-
 export function ShortcutHelp({ open, onClose }: { open: boolean; onClose: () => void }) {
   const shortcuts = [
-    ['Strg + K', 'Befehlspalette öffnen'],
+    ['Strg + K', 'Schnellzugriff öffnen'],
     ['Strg + F', 'Suche fokussieren'],
     ['Strg + N', 'Neuen Eintrag erstellen'],
     ['Strg + S', 'Geöffneten Editor speichern'],
@@ -654,7 +546,8 @@ export function ShortcutHelp({ open, onClose }: { open: boolean; onClose: () => 
         ))}
       </div>
       <InlineNotice kind="info">
-        Die Befehlspalette zeigt keine Passwörter, TOTP-Seeds oder andere maskierte Werte.
+        Der Schnellzugriff zeigt von Einträgen nur Titel und Untertitel, nie Passwörter, TOTP-Codes
+        oder andere maskierte Werte.
       </InlineNotice>
       <Button icon={<Keyboard />} onClick={onClose}>
         Verstanden

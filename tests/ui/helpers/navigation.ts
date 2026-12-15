@@ -153,14 +153,15 @@ export async function openFilters(): Promise<HTMLElement> {
   return screen.findByRole('dialog', { name: 'Filter' });
 }
 
-/** Runs a command of Strg+K by its visible name. */
+/** Runs a command of Strg+K (Schnellzugriff) by its visible name. */
 export async function runCommand(text: string): Promise<void> {
   fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
-  const palette = await screen.findByRole('dialog', { name: 'Befehlspalette' });
-  const input = within(palette).getByRole('combobox');
+  const switcher = await screen.findByRole('dialog', { name: 'Schnellzugriff' });
+  const input = within(switcher).getByRole('combobox');
   fireEvent.change(input, { target: { value: text } });
-  await within(palette).findByRole('option', { name: text });
-  fireEvent.keyDown(input, { key: 'Enter' });
+  // A click, not Enter: entries found for the same text are listed above the commands.
+  fireEvent.click(await within(switcher).findByRole('option', { name: text }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Schnellzugriff' })).toBeNull());
 }
 
 /** Moves the entry open in this detail panel to the trash. */

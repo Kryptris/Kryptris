@@ -634,7 +634,7 @@ describe('Vaulta Renderer', () => {
     expect(screen.getByRole('button', { name: 'Website kopieren' })).toBeInTheDocument();
   });
 
-  it('öffnet die sichere Befehlspalette und behandelt globale Tastaturkürzel konfliktfrei', async () => {
+  it('öffnet den sicheren Schnellzugriff und behandelt globale Tastaturkürzel konfliktfrei', async () => {
     const api = createApi(unlockedState);
     window.vaulta = api;
     render(<App />);
@@ -644,14 +644,12 @@ describe('Vaulta Renderer', () => {
     expect(search).toHaveFocus();
 
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
-    const palette = await screen.findByRole('dialog', { name: 'Befehlspalette' });
-    const paletteSearch = within(palette).getByPlaceholderText('Navigation oder Aktion suchen');
+    const palette = await screen.findByRole('dialog', { name: 'Schnellzugriff' });
+    const paletteSearch = within(palette).getByPlaceholderText('Eintrag oder Befehl suchen');
     expect(paletteSearch).toHaveFocus();
     expect(within(palette).queryByText('nicht-protokolliertes-geheimnis')).not.toBeInTheDocument();
     fireEvent.change(paletteSearch, { target: { value: 'Tastenkürzel' } });
-    expect(
-      within(palette).getByRole('option', { name: 'Tastenkürzel anzeigen' }),
-    ).toBeInTheDocument();
+    expect(within(palette).getByRole('option', { name: 'Tastenkürzel' })).toBeInTheDocument();
     fireEvent.keyDown(paletteSearch, { key: 'Enter' });
 
     const help = await screen.findByRole('dialog', { name: 'Tastenkürzel' });

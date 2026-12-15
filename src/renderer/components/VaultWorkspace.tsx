@@ -37,6 +37,7 @@ import type {
   TagSummary,
   VaultaSettings,
 } from '../../shared/models';
+import { UNAVAILABLE_VAULT_ACTION } from '../../shared/errors';
 import { useVaultData } from '../hooks/useVaultData';
 import type { EntryFilters, Notify, WorkspaceSection } from '../types';
 import {
@@ -1152,7 +1153,10 @@ export function VaultWorkspace({
             <div className="vault-picker__menu" role="dialog" aria-label="Tresor wechseln">
               <header>
                 <span>Tresor wechseln</span>
-                <small>{String(state.vaults.length)} verfügbar</small>
+                <small>
+                  {String(state.vaults.filter((vault) => vault.unavailable === undefined).length)}{' '}
+                  verfügbar
+                </small>
               </header>
               <div
                 id="vault-picker-options"
@@ -1174,6 +1178,7 @@ export function VaultWorkspace({
                       tabIndex={selected ? 0 : -1}
                       className={selected ? 'is-active' : ''}
                       key={vault.id}
+                      disabled={vault.unavailable !== undefined}
                       onClick={() => void chooseVault(vault.id)}
                       onKeyDown={(event) => handleVaultPickerOptionKeyDown(event, index)}
                     >
@@ -1186,8 +1191,19 @@ export function VaultWorkspace({
                       <span>
                         <strong>{vault.name}</strong>
                         <small>
-                          {String(vault.entryCount)} Einträge · {String(vault.deletedCount)} im
-                          Papierkorb
+                          {vault.unavailable === undefined ? (
+                            <>
+                              {String(vault.entryCount)} Einträge · {String(vault.deletedCount)} im
+                              Papierkorb
+                            </>
+                          ) : (
+                            <>
+                              {vault.unavailable === 'missing'
+                                ? 'Die Datei dieses Tresors fehlt.'
+                                : 'Dieser Tresor ist beschädigt.'}{' '}
+                              {UNAVAILABLE_VAULT_ACTION}
+                            </>
+                          )}
                         </small>
                       </span>
                       {selected && <Check aria-label="Aktiver Tresor" />}

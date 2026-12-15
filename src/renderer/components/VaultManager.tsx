@@ -1,6 +1,7 @@
 import { Check, Database, Pencil, Plus, Save, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+import { UNAVAILABLE_VAULT_ACTION } from '../../shared/errors';
 import type { AppState, VaultSummary } from '../../shared/models';
 import type { Notify } from '../types';
 import { describeError, formatDate, refreshAfterWrite } from '../utils';
@@ -26,6 +27,8 @@ export function VaultManager({
   const [color, setColor] = useState(COLORS[0] ?? '#25d2c8');
   const [deleteVault, setDeleteVault] = useState<VaultSummary | null>(null);
   const [busy, setBusy] = useState(false);
+  // Main keeps at least one vault that can be opened; damaged or missing ones do not count.
+  const availableVaults = state.vaults.filter((vault) => vault.unavailable === undefined).length;
 
   useEffect(() => {
     if (!open) {
@@ -136,19 +139,34 @@ export function VaultManager({
                 <div>
                   <strong>{vault.name}</strong>
                   <small>
-                    {String(vault.entryCount)} Einträge · {String(vault.deletedCount)} im Papierkorb
-                    · geändert {formatDate(vault.updatedAt)}
+                    {vault.unavailable === undefined ? (
+                      <>
+                        {String(vault.entryCount)} Einträge · {String(vault.deletedCount)} im
+                        Papierkorb · geändert {formatDate(vault.updatedAt)}
+                      </>
+                    ) : (
+                      <>
+                        {vault.unavailable === 'missing'
+                          ? 'Die Datei dieses Tresors fehlt.'
+                          : 'Dieser Tresor ist beschädigt.'}{' '}
+                        {UNAVAILABLE_VAULT_ACTION}
+                      </>
+                    )}
                   </small>
                 </div>
                 {state.activeVaultId === vault.id && (
                   <em className="status-pill status-pill--good">Geöffnet</em>
                 )}
-                <IconButton label={`${vault.name} bearbeiten`} onClick={() => startEdit(vault)}>
+                <IconButton
+                  label={`${vault.name} bearbeiten`}
+                  disabled={vault.unavailable !== undefined}
+                  onClick={() => startEdit(vault)}
+                >
                   <Pencil />
                 </IconButton>
                 <IconButton
                   label={`${vault.name} löschen`}
-                  disabled={state.vaults.length <= 1}
+                  disabled={availableVaults <= 1 || vault.unavailable !== undefined}
                   onClick={() => setDeleteVault(vault)}
                 >
                   <Trash2 />

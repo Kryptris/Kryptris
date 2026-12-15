@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 
-import { VaultaError } from '../../shared/errors';
+import { UNAVAILABLE_VAULT_ACTION, VaultaError } from '../../shared/errors';
 import {
   createDefaultEntryLifecycleMetadata,
   type EntryInput,
@@ -35,10 +35,6 @@ export const VAULT_DOCUMENT_FORMAT_VERSION = 2 as const;
 export const LEGACY_VAULT_DOCUMENT_FORMAT_VERSION = 1 as const;
 
 type VaultKeyRegistry = Record<string, string>;
-
-/** What the user can do about a vault whose file is damaged or missing. */
-export const UNAVAILABLE_VAULT_ACTION =
-  'Stelle den Tresor aus einer geprüften Sicherung wieder her oder öffne die Integritätsprüfung in der Sicherheitszentrale.';
 
 export interface VaultServiceOptions {
   rootDir: string;

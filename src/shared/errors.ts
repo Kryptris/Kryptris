@@ -13,6 +13,10 @@ export type VaultaErrorCode =
   | 'UNSAFE_PATH'
   | 'INTERNAL';
 
+/** What the user can do about a vault whose file is damaged or missing (main and renderer). */
+export const UNAVAILABLE_VAULT_ACTION =
+  'Stelle den Tresor aus einer geprüften Sicherung wieder her oder öffne die Integritätsprüfung in der Sicherheitszentrale.';
+
 export interface SerializedVaultaError {
   code: VaultaErrorCode;
   message: string;

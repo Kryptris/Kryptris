@@ -5824,3 +5824,48 @@ describe('Anzeigefehler', () => {
     expect(screen.getByRole('heading', { name: FALLBACK })).toBeInTheDocument();
   });
 });
+
+describe('Beschädigte oder fehlende Dateien', () => {
+  const damagedVault: VaultSummary = {
+    id: 'vault-damaged',
+    name: 'Tresor nicht lesbar',
+    color: '#64748b',
+    entryCount: 0,
+    deletedCount: 0,
+    updatedAt: '1970-01-01T00:00:00.000Z',
+    unavailable: 'damaged',
+  };
+  const restoreAction =
+    'Stelle den Tresor aus einer geprüften Sicherung wieder her oder öffne die Integritätsprüfung in der Sicherheitszentrale.';
+
+  it('zeigt einen nicht lesbaren Tresor im Tresorwähler gesperrt mit dem Ausweg', async () => {
+    const api = createApi({ ...unlockedState, vaults: [...unlockedState.vaults, damagedVault] });
+    window.vaulta = api;
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Aktiven Tresor wählen' }));
+    const picker = await screen.findByRole('dialog', { name: 'Tresor wechseln' });
+    expect(within(picker).getByText('1 verfügbar')).toBeInTheDocument();
+    const option = within(picker).getByRole('option', { name: /Tresor nicht lesbar/u });
+    expect(option).toBeDisabled();
+    expect(option).toHaveTextContent(`Dieser Tresor ist beschädigt. ${restoreAction}`);
+    fireEvent.click(option);
+    expect(api.vaults.select).not.toHaveBeenCalled();
+  });
+
+  it('zeigt einen fehlenden Tresor in der Tresorverwaltung ohne Bearbeiten und Löschen', async () => {
+    const missingVault: VaultSummary = { ...damagedVault, unavailable: 'missing' };
+    const api = createApi({ ...unlockedState, vaults: [...unlockedState.vaults, missingVault] });
+    window.vaulta = api;
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Tresore verwalten' }));
+    expect(
+      await screen.findByText(`Die Datei dieses Tresors fehlt. ${restoreAction}`),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tresor nicht lesbar bearbeiten' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Tresor nicht lesbar löschen' })).toBeDisabled();
+    // The last vault that can be opened is kept.
+    expect(screen.getByRole('button', { name: 'Privat löschen' })).toBeDisabled();
+  });
+});

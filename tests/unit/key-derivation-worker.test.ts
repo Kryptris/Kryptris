@@ -474,6 +474,40 @@ describe('Argon2id-Ableitung im Worker-Thread', () => {
     expect(control.spawned[1]?.file.endsWith('argon2-worker.cjs')).toBe(true);
   });
 
+  it('löscht einen Schlüssel, der erst nach der Zeitüberschreitung ankommt', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    control.script = replyingWorker('1', 20);
+    const derivation = new KeyDerivationService({
+      parameters: TEST_PARAMETERS,
+      allowUnsafeParametersForTests: true,
+      derivationTimeoutMs: 1_000,
+    });
+    const outcome = derivation.derive('ein langes Testpasswort', Buffer.alloc(16, 5)).then(
+      () => 'resolved',
+      (error: unknown) => error,
+    );
+    await until(() => control.spawned.length === 1);
+    const record = control.spawned[0]!;
+    // The watchdog fires while the key is on its way: right before the reply is handled.
+    const replies: unknown[] = [];
+    record.replies = Object.assign(replies, {
+      push: (message: unknown) => {
+        Array.prototype.push.call(replies, message);
+        vi.advanceTimersByTime(1_000);
+        return replies.length;
+      },
+    });
+
+    await expect(outcome).resolves.toMatchObject({
+      code: 'INTERNAL',
+      message: 'Die Schlüsselableitung hat nicht rechtzeitig geantwortet.',
+    });
+    await until(() => control.alive === 0);
+    const [late] = replies as { derived: Uint8Array }[];
+    expect(late?.derived.byteLength).toBe(32);
+    expect(Buffer.from(late?.derived ?? []).toString('hex')).toBe('00'.repeat(32));
+  });
+
   it.each([
     [
       'die Worker-Datei fehlt',

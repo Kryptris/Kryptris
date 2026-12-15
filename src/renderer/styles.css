@@ -752,6 +752,11 @@ input[type='range'] {
   border-radius: 10px;
   background: #132334;
   box-shadow: 0 12px 42px rgb(0 0 0 / 40%);
+  /* A toast never takes a click meant for the window below it (e.g. the editor's save button). */
+  pointer-events: none;
+}
+
+.toast .icon-button {
   pointer-events: auto;
 }
 

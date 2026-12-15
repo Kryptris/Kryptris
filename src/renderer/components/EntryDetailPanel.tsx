@@ -707,6 +707,7 @@ export function EntryDetailPanel({
         title={preview?.attachment.name ?? 'Sichere Vorschau'}
         description="Die Vorschau existiert nur im entsperrten Arbeitsspeicher."
         size="large"
+        dismissOnBackdrop
         onClose={() => setPreview(null)}
       >
         {preview?.content.kind === 'image' && (
@@ -803,6 +804,7 @@ export function EntryDetailPanel({
         title="WLAN-QR-Code"
         description="Der QR-Code enthält das WLAN-Passwort. Zeige ihn nur Personen, die Zugang erhalten sollen."
         size="small"
+        dismissOnBackdrop
         onClose={() => setWifiQrData(null)}
       >
         {wifiQrData && (

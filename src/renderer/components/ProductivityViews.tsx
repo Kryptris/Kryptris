@@ -631,6 +631,7 @@ export function ShortcutHelp({ open, onClose }: { open: boolean; onClose: () => 
       title="Tastaturhilfe"
       description="Alle Kürzel gelten nur im entsperrten Kryptris-Fenster."
       size="medium"
+      dismissOnBackdrop
       onClose={onClose}
     >
       <div className="shortcut-list">

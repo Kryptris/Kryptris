@@ -7049,3 +7049,85 @@ describe('Passwortgenerator: jeder Wert frisch', () => {
     );
   });
 });
+
+describe('Dialogebenen: ein Escape schließt eine Ebene', () => {
+  const editorProps = () => ({
+    vaultId: 'vault-1',
+    initialType: 'credential' as const,
+    knownFolders: [],
+    notify: vi.fn(),
+    holdRefresh: () => () => undefined,
+    onClose: vi.fn(),
+    onSaved: vi.fn(),
+  });
+
+  it('schließt mit einem Escape im Generator nur den Generator, nicht den Editor', async () => {
+    window.vaulta = createApi(unlockedState);
+    const props = editorProps();
+    render(<EntryEditor open {...props} />);
+    const generatorButton = screen.getByRole('button', { name: 'Generator' });
+    generatorButton.focus();
+    fireEvent.click(generatorButton);
+    await screen.findByRole('dialog', { name: 'Passwort- und Passphrasengenerator' });
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Passwort- und Passphrasengenerator' }),
+      ).toBeNull(),
+    );
+    expect(props.onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Neuen Eintrag anlegen' })).toBeInTheDocument();
+    expect(generatorButton).toHaveFocus();
+  });
+
+  it('schließt in „Tresore verwalten“ mit einem Escape nur die Löschrückfrage', async () => {
+    const secondVault: VaultSummary = {
+      id: 'vault-2',
+      name: 'Arbeit',
+      color: '#8b5cf6',
+      entryCount: 0,
+      deletedCount: 0,
+      updatedAt: '2026-07-14T02:00:00.000Z',
+    };
+    window.vaulta = createApi({
+      ...unlockedState,
+      vaults: [...unlockedState.vaults, secondVault],
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Tresore verwalten' }));
+    const deleteButton = await screen.findByRole('button', { name: 'Arbeit löschen' });
+    deleteButton.focus();
+    fireEvent.click(deleteButton);
+    expect(screen.getByRole('dialog', { name: 'Tresor endgültig löschen?' })).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(screen.queryByRole('dialog', { name: 'Tresor endgültig löschen?' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Tresore verwalten' })).toBeInTheDocument();
+    expect(deleteButton).toHaveFocus();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Tresore verwalten' })).toBeNull();
+  });
+
+  it('fokussiert im neuen Eintrag den Titel und gibt den Fokus nach dem Schließen zurück', async () => {
+    window.vaulta = createApi(unlockedState);
+    render(<App />);
+    const newEntry = (await screen.findAllByRole('button', { name: 'Neuer Eintrag' }))[0]!;
+    newEntry.focus();
+    fireEvent.click(newEntry);
+    const editor = await screen.findByRole('dialog', { name: 'Neuen Eintrag anlegen' });
+    expect(within(editor).getByLabelText('Titel')).toHaveFocus();
+
+    // The dimmed background never closes the editor.
+    fireEvent.mouseDown(editor.parentElement!);
+    expect(screen.getByRole('dialog', { name: 'Neuen Eintrag anlegen' })).toBeInTheDocument();
+
+    fireEvent.click(within(editor).getByRole('button', { name: 'Abbrechen' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Neuen Eintrag anlegen' })).toBeNull(),
+    );
+    expect(newEntry).toHaveFocus();
+  });
+});

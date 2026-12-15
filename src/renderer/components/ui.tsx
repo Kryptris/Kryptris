@@ -16,8 +16,9 @@ import {
   X,
 } from 'lucide-react';
 import type { ButtonHTMLAttributes, FormEvent, PropsWithChildren, ReactNode } from 'react';
-import { forwardRef, useEffect, useId, useRef, useState } from 'react';
+import { forwardRef, useId, useLayoutEffect, useRef, useState } from 'react';
 
+import { restoreFocus, trapTab, useLayer } from '../layer-stack';
 import type { Notify, ToastMessage } from '../types';
 import { describeError, type ErrorDetail, runDetached } from '../utils';
 
@@ -128,22 +129,42 @@ export function WindowControls({ notify }: { notify: Notify }) {
   );
 }
 
+/** Why a dialog asks to close: Escape, a click on the dimmed background or its close button. */
+export type CloseReason = 'escape' | 'backdrop' | 'button';
+
 interface ModalProps extends PropsWithChildren {
   open: boolean;
   title: string;
   description?: string;
   size?: 'small' | 'medium' | 'large' | 'wide';
   onClose: () => void;
+  /** Decides about Escape, the background and the close button instead of onClose (dirty guard). */
+  onRequestClose?: (reason: CloseReason) => void;
+  /** A click on the dimmed background closes the dialog; only for dialogs that show, never edit. */
+  dismissOnBackdrop?: boolean;
+  /** Takes the focus on close when the element that opened the dialog is gone or disabled. */
+  focusFallback?: () => HTMLElement | null | undefined;
   footer?: ReactNode;
   closeLabel?: string;
 }
 
-export function Modal({
-  open,
+/** Text fields only: a checkbox in a confirmation must not take the first keystroke. */
+const FIRST_FIELD =
+  'input:not([disabled]):not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), select:not([disabled]), textarea:not([disabled])';
+
+export function Modal(props: ModalProps) {
+  if (!props.open) return null;
+  return <ModalLayer {...props} />;
+}
+
+function ModalLayer({
   title,
   description,
   size = 'medium',
   onClose,
+  onRequestClose,
+  dismissOnBackdrop = false,
+  focusFallback,
   footer,
   closeLabel = 'Dialog schließen',
   children,
@@ -151,51 +172,52 @@ export function Modal({
   const titleId = useId();
   const descriptionId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
-  const onCloseRef = useRef(onClose);
+  // Read while rendering, before an autoFocus child takes the focus in the commit.
+  const [opener] = useState(() =>
+    document.activeElement instanceof HTMLElement ? document.activeElement : null,
+  );
+  const requestClose = (reason: CloseReason) => {
+    if (onRequestClose) onRequestClose(reason);
+    else onClose();
+  };
+  const fallbackRef = useRef(focusFallback);
+  useLayoutEffect(() => {
+    fallbackRef.current = focusFallback;
+  }, [focusFallback]);
 
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
-
-  useEffect(() => {
-    if (!open) return;
-    const previouslyFocused = document.activeElement as HTMLElement | null;
+  useLayer((event) => {
     const panel = panelRef.current;
-    panel?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        onCloseRef.current();
-        return;
-      }
-      if (event.key !== 'Tab' || !panel) return;
-      const controls = Array.from(
-        panel.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ),
-      );
-      const first = controls[0];
-      const last = controls.at(-1);
-      if (event.shiftKey && document.activeElement === first && last) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last && first) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      previouslyFocused?.focus();
-    };
-  }, [open]);
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      requestClose('escape');
+    } else if (event.key === 'Tab' && panel) {
+      trapTab(event, panel);
+    }
+  });
 
-  if (!open) return null;
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    // An autoFocus field already has the focus; never pull it back to the panel.
+    if (!panel.contains(document.activeElement)) {
+      const target =
+        panel.querySelector<HTMLElement>('[data-autofocus]') ??
+        panel.querySelector<HTMLElement>(FIRST_FIELD) ??
+        panel;
+      target.focus();
+    }
+    return () => restoreFocus(panel, opener, fallbackRef.current);
+  }, [opener]);
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (dismissOnBackdrop && event.target === event.currentTarget) requestClose('backdrop');
+      }}
+    >
       <div
         className={`modal modal--${size}`}
         role="dialog"
@@ -204,14 +226,13 @@ export function Modal({
         aria-describedby={description ? descriptionId : undefined}
         ref={panelRef}
         tabIndex={-1}
-        onMouseDown={(event) => event.stopPropagation()}
       >
         <header className="modal__header">
           <div>
             <h2 id={titleId}>{title}</h2>
             {description && <p id={descriptionId}>{description}</p>}
           </div>
-          <IconButton label={closeLabel} onClick={onClose}>
+          <IconButton label={closeLabel} onClick={() => requestClose('button')}>
             <X />
           </IconButton>
         </header>

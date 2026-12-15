@@ -1164,6 +1164,8 @@ export class VaultaController {
       const epoch = pendingSetup.epoch;
       this.authentication.assertEpoch(epoch);
       let profileWritten = false;
+      // Once every file is written the setup is complete; a lock after that is not a failure.
+      let setupWritten = false;
       try {
         const vaultName = this.pendingVaultNames.get(input.pendingId);
         if (vaultName === undefined)
@@ -1193,6 +1195,7 @@ export class VaultaController {
         await this.audit.record({ type: 'profile-created' });
         this.authentication.assertEpoch(epoch);
         await this.audit.record({ type: 'vault-created', vaultId: vault.id });
+        setupWritten = true;
         this.authentication.assertEpoch(epoch);
         await this.loadUnlockedData(epoch);
         this.authentication.assertEpoch(epoch);
@@ -1209,7 +1212,7 @@ export class VaultaController {
           this.pendingVaultNames.clear();
           this.profile.lock();
         }
-        if (profileWritten) await this.discardIncompleteSetup();
+        if (profileWritten && !setupWritten) await this.discardIncompleteSetup();
         throw error;
       }
     });

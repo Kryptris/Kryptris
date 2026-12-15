@@ -426,6 +426,42 @@ describe('VaultaController: eine abgebrochene Einrichtung', () => {
     const state = await controller.completeSetup({ pendingId: second.pendingId, confirmation: {} });
     expect(vaultsOf(state).map((vault) => vault.name)).toEqual(['Privat']);
   });
+
+  it('behält ein vollständig geschriebenes Profil, wenn danach gesperrt wird', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'kryptris-einrichtung-'));
+    roots.push(root);
+    const { controller } = createController(root);
+    await controller.initialize();
+    const pending = await controller.beginSetup({
+      masterPassword: MASTER_PASSWORD,
+      enableRecovery: false,
+      vaultName: 'Privat',
+    });
+    const record = AuditService.prototype.record;
+    vi.spyOn(AuditService.prototype, 'record').mockImplementation(async function (
+      this: AuditService,
+      input,
+    ) {
+      const result = await record.call(this, input);
+      // A system lock, a renderer recovery or an uncaught error right after the last write.
+      if (input.type === 'vault-created') await controller.lock();
+      return result;
+    });
+
+    await expect(
+      controller.completeSetup({ pendingId: pending.pendingId, confirmation: {} }),
+    ).rejects.toMatchObject({ code: 'LOCKED' });
+    vi.restoreAllMocks();
+
+    await expect(controller.getState()).resolves.toMatchObject({
+      hasProfile: true,
+      locked: true,
+    });
+    await expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).resolves.toMatchObject({
+      status: 'unlocked',
+    });
+    expect(vaultsOf(await controller.getState()).map((vault) => vault.name)).toEqual(['Privat']);
+  });
 });
 
 /** Every file below root with its hash, to show that nothing was written. */

@@ -47,7 +47,9 @@ vi.mock('../../src/main/services/profile-service', async (importOriginal) => {
 });
 
 import type { AppState, BackgroundWarningEvent, EntryInput } from '../../src/shared/models';
+import { AuditService } from '../../src/main/services/audit-service';
 import { VaultaController } from '../../src/main/vaulta-controller';
+import { VaultaError } from '../../src/shared/errors';
 
 const MASTER_PASSWORD = 'Synthetisches-Schaden-Masterpasswort!123';
 const UNAVAILABLE_ACTION =
@@ -362,6 +364,37 @@ describe('VaultaController: Tresordaten ohne Profil', () => {
         'Stelle das Profil aus einer geprüften Sicherung wieder her. Ein neues Profil könnte diese Daten nicht öffnen.',
     });
     expect(await listTree(harness.root)).toEqual(before);
+  });
+});
+
+describe('VaultaController: eine abgebrochene Einrichtung', () => {
+  it('entfernt ein halb angelegtes Profil, sodass die Einrichtung erneut gelingt', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'kryptris-einrichtung-'));
+    roots.push(root);
+    const { controller } = createController(root);
+    await controller.initialize();
+    const setup = () =>
+      controller.beginSetup({
+        masterPassword: MASTER_PASSWORD,
+        enableRecovery: false,
+        vaultName: 'Privat',
+      });
+    const failure = new VaultaError('INTERNAL', 'Synthetischer Schreibfehler.');
+    vi.spyOn(AuditService.prototype, 'record').mockRejectedValueOnce(failure);
+
+    const first = await setup();
+    await expect(
+      controller.completeSetup({ pendingId: first.pendingId, confirmation: {} }),
+    ).rejects.toBe(failure);
+
+    expect(await listTree(root)).toEqual({});
+    await expect(controller.getState()).resolves.toMatchObject({
+      hasProfile: false,
+      locked: true,
+    });
+    const second = await setup();
+    const state = await controller.completeSetup({ pendingId: second.pendingId, confirmation: {} });
+    expect(vaultsOf(state).map((vault) => vault.name)).toEqual(['Privat']);
   });
 });
 

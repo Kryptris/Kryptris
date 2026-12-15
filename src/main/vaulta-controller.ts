@@ -1158,11 +1158,13 @@ export class VaultaController {
       }
       const epoch = pendingSetup.epoch;
       this.authentication.assertEpoch(epoch);
+      let profileWritten = false;
       try {
         const vaultName = this.pendingVaultNames.get(input.pendingId);
         if (vaultName === undefined)
           throw new VaultaError('NOT_FOUND', 'Die ausstehende Einrichtung wurde nicht gefunden.');
         await this.profile.completeSetup(input.pendingId, input.confirmation);
+        profileWritten = true;
         this.authentication.assertEpoch(epoch);
         this.pendingVaultNames.delete(input.pendingId);
         this.settings = cloneSettings();
@@ -1202,9 +1204,33 @@ export class VaultaController {
           this.pendingVaultNames.clear();
           this.profile.lock();
         }
+        if (profileWritten) await this.discardIncompleteSetup();
         throw error;
       }
     });
+  }
+
+  /**
+   * Setup is all or nothing: a profile it wrote but could not finish is removed with the
+   * vault and audit files it created. Setup only starts on a data folder without these files
+   * (see assertNoDataWithoutProfile), so nothing older is removed. Best effort: what stays
+   * behind makes the next setup point to the restore instead.
+   */
+  private async discardIncompleteSetup(): Promise<void> {
+    this.activeVaultId = null;
+    const vaultFiles = await readdir(path.join(this.rootDir, 'vaults')).catch(() => []);
+    const files = [
+      'profile.json',
+      'audit.vaulta',
+      ...vaultFiles.map((name) => path.join('vaults', name)),
+    ];
+    await Promise.all(
+      files.flatMap((file) =>
+        [file, `${file}.previous`].map((target) =>
+          rm(path.join(this.rootDir, target), { force: true }).catch(() => undefined),
+        ),
+      ),
+    );
   }
 
   public async unlock(input: UnlockInput) {

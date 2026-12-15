@@ -46,10 +46,13 @@ describe('LocalReminderService', () => {
   it('zeigt ausschließlich einen generischen lokalen Hinweis und sperrt vor dem Öffnen', async () => {
     const scheduler = createSchedulerHarness();
     let click: (() => void) | undefined;
+    const events: string[] = [];
     const createNotification = vi.fn((): LocalReminderNotification => ({
-      on: (_event, callback) => {
-        click = callback;
+      on: (event: 'click' | 'close', callback: () => void) => {
+        events.push(`on:${event}`);
+        if (event === 'click') click = callback;
       },
+      show: () => events.push('show'),
     }));
     const onOpenLocked = vi.fn(() => Promise.resolve());
     const service = new LocalReminderService({
@@ -76,6 +79,9 @@ describe('LocalReminderService', () => {
       title: 'Kryptris',
       body: 'Eine lokale Erinnerung ist fällig. Öffne Kryptris, um sie nach dem Entsperren zu prüfen.',
     });
+    // An Electron notification appears only after show(), and only once its click is handled.
+    expect(events.at(-1)).toBe('show');
+    expect(events).toContain('on:click');
     const serialized = JSON.stringify(createNotification.mock.calls[0]);
     expect(serialized).not.toMatch(/Tresor|Eintrag|Passwort|Geheim/i);
     click?.();

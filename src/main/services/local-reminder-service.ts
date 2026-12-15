@@ -13,7 +13,8 @@ export interface LocalReminderCheckContext {
 }
 
 export interface LocalReminderNotification {
-  on(event: 'click', callback: () => void): void;
+  on(event: 'click' | 'close', callback: () => void): void;
+  show(): void;
 }
 
 export interface LocalReminderServiceOptions {
@@ -73,6 +74,8 @@ export class LocalReminderService {
   private activeRun = false;
   private run: ReminderRun | null = null;
   private lastNotifiedSignature: string | null = null;
+  // A notification that is no longer referenced can be collected before the user clicks it.
+  private readonly shownNotifications = new Set<LocalReminderNotification>();
 
   public constructor(options: LocalReminderServiceOptions) {
     this.createNotification = options.createNotification;
@@ -153,8 +156,13 @@ export class LocalReminderService {
       assertActive();
       if (notification === null) return;
       notification.on('click', () => {
+        this.shownNotifications.delete(notification);
         void Promise.resolve(this.onOpenLocked()).catch((error: unknown) => this.onError(error));
       });
+      notification.on('close', () => this.shownNotifications.delete(notification));
+      this.shownNotifications.add(notification);
+      // An Electron notification is not displayed until show() is called.
+      notification.show();
     } catch (error) {
       if (generation === this.generation) this.onError(error);
     } finally {

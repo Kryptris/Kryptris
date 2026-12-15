@@ -16,6 +16,7 @@ import {
 import { IPC_CHANNELS } from '../shared/ipc';
 import type { AppState } from '../shared/models';
 import { registerIpcHandlers } from './ipc/register-handlers';
+import { handleUncaughtException, handleUnhandledRejection } from './process-failures';
 import { RendererRecovery } from './renderer-recovery';
 import { RendererServer } from './renderer-server';
 import { BackgroundWarningDelivery } from './services/background-warnings';
@@ -426,6 +427,14 @@ async function createWindow(): Promise<void> {
 }
 
 if (ownsInstance) {
+  // Main keeps running after an error nobody caught; the session is locked and the user told.
+  process.on('uncaughtException', (error) => handleUncaughtException(controller, error));
+  process.on('unhandledRejection', (reason) => handleUnhandledRejection(controller, reason));
+  app.on('child-process-gone', (_event, details) => {
+    console.error(
+      `Kryptris: child process gone (${details.type}, ${details.reason}, exit code ${details.exitCode})`,
+    );
+  });
   app.on('second-instance', () => {
     showMainWindow();
   });

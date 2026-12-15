@@ -19,7 +19,6 @@ import { IPC_CHANNELS, type VaultaApi } from '../shared/ipc';
 import {
   createDefaultEntryLifecycleMetadata,
   DEFAULT_SETTINGS,
-  needsBackupConfirmation,
   type AppPlatform,
   type AppState,
   type StartupProblem,
@@ -3399,18 +3398,6 @@ export class VaultaController {
 
   public async exportData(input: ExportInput): Promise<string | null> {
     const epoch = this.requireUnlocked();
-    if (input.format === 'vaulta-backup') {
-      const backup = await this.createBackup();
-      if (backup === null) return null;
-      if (needsBackupConfirmation(backup)) {
-        throw new VaultaError(
-          'CONFLICT',
-          'Ein Anhang ist beschädigt oder fehlt.',
-          'Erstelle das Backup im Bereich Backups; Kryptris fragt dann, ob ohne diesen Anhang gesichert werden soll.',
-        );
-      }
-      return backup.path;
-    }
     if (!input.warningAccepted || input.confirmation !== 'EXPORTIEREN')
       throw new VaultaError(
         'INVALID_INPUT',

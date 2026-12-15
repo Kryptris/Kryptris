@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BackupView } from '../../src/renderer/components/BackupAuditViews';
+import { ExportView } from '../../src/renderer/components/TransferViews';
 import type { VaultaApi } from '../../src/shared/ipc';
 import type {
   AppState,
@@ -463,5 +464,47 @@ describe('Backup ohne unbrauchbare Anhänge', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ohne diese Anhänge sichern' }));
     expect(await screen.findByText('Backup erstellt. Nicht enthalten:')).toBeInTheDocument();
     expect(createSkipping).toHaveBeenNthCalledWith(2, { token: second.token });
+  });
+
+  it('stellt beim Export im Kryptris-Format dieselbe Frage und exportiert nichts im Klartext', async () => {
+    const create = vi.fn(() => Promise.resolve(QUESTION));
+    const createSkipping = vi.fn(() =>
+      Promise.resolve({ ...BACKUP_INFO, skippedAttachments: QUESTION.items }),
+    );
+    const exportData = vi.fn(() => Promise.resolve(null));
+    window.vaulta = {
+      backup: { create, createSkipping },
+      transfer: { export: exportData },
+      vaultPackages: {},
+    } as unknown as VaultaApi;
+    const notify = vi.fn();
+    render(<ExportView state={state} notify={notify} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Exportziel wählen' }));
+    let dialog = await screen.findByRole('dialog', {
+      name: 'Backup ohne unbrauchbare Anhänge erstellen?',
+    });
+    await waitFor(() =>
+      expect(within(dialog).getByRole('button', { name: 'Abbrechen' })).toHaveFocus(),
+    );
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(createSkipping).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Exportziel wählen' }));
+    dialog = await screen.findByRole('dialog', {
+      name: 'Backup ohne unbrauchbare Anhänge erstellen?',
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ohne diese Anhänge sichern' }));
+
+    expect(await screen.findByText('Backup erstellt. Nicht enthalten:')).toBeInTheDocument();
+    expect(create).toHaveBeenCalledWith({ automatic: false });
+    expect(createSkipping).toHaveBeenCalledWith({ token: QUESTION.token });
+    expect(exportData).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith(
+      'warning',
+      'Verschlüsseltes Backup exportiert',
+      `${BACKUP_INFO.path} – 2 Anhänge sind nicht enthalten.`,
+    );
   });
 });

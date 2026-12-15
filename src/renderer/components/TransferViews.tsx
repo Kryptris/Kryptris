@@ -23,10 +23,12 @@ import type {
   ImportMappingProfile,
   ImportPreview,
   ImportSummary,
+  UnusableAttachmentItem,
   VaultPackagePreviewDto,
 } from '../../shared/models';
+import { useManualBackup } from '../hooks/useManualBackup';
 import type { Notify } from '../types';
-import { describeError, type ErrorDetail, formatDate } from '../utils';
+import { describeError, describeUnusableAttachment, type ErrorDetail, formatDate } from '../utils';
 import { Button, EmptyState, Field, InlineNotice, PasswordInput } from './ui';
 
 const IMPORT_FORMATS: Array<{ value: ImportFormat; label: string; description: string }> = [
@@ -827,6 +829,8 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
   const [confirmation, setConfirmation] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [skipped, setSkipped] = useState<UnusableAttachmentItem[]>([]);
+  const manualBackup = useManualBackup();
 
   const cleartext = format !== 'vaulta-backup';
   const canExport =
@@ -842,22 +846,35 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
   const execute = async (event: FormEvent) => {
     event.preventDefault();
     setBusy(true);
+    setSkipped([]);
     try {
-      const input = {
+      if (format === 'vaulta-backup') {
+        // The same manual backup as on the backup page, with the same question.
+        const result = await manualBackup.run(() =>
+          window.vaulta.backup.create({ automatic: false }),
+        );
+        if (result) {
+          setSkipped(result.skipped);
+          const left = result.skipped.length;
+          notify(
+            left === 0 ? 'success' : 'warning',
+            'Verschlüsseltes Backup exportiert',
+            left === 0
+              ? result.backup.path
+              : `${result.backup.path} – ${left === 1 ? '1 Anhang ist' : `${String(left)} Anhänge sind`} nicht enthalten.`,
+          );
+        }
+        return;
+      }
+      const destination = await window.vaulta.transfer.export({
         format,
         vaultIds: selectedVaults,
-        warningAccepted: cleartext ? warningAccepted : true,
-        confirmation: cleartext ? confirmation : 'BACKUP',
+        warningAccepted,
+        confirmation,
         includeAttachments,
-        ...(cleartext ? { masterPassword: password } : {}),
-      };
-      const destination = await window.vaulta.transfer.export(input);
-      if (destination)
-        notify(
-          cleartext ? 'warning' : 'success',
-          cleartext ? 'Klartextexport erstellt' : 'Verschlüsseltes Backup exportiert',
-          destination,
-        );
+        masterPassword: password,
+      });
+      if (destination) notify('warning', 'Klartextexport erstellt', destination);
       setPassword('');
       setConfirmation('');
     } catch (error: unknown) {
@@ -1021,7 +1038,17 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
             Exportziel wählen
           </Button>
         </div>
+        {!cleartext && skipped.length > 0 && (
+          <InlineNotice kind="warning" title="Backup erstellt. Nicht enthalten:">
+            <ul className="backup-skip-list">
+              {skipped.map((item, index) => (
+                <li key={index}>• {describeUnusableAttachment(item)}</li>
+              ))}
+            </ul>
+          </InlineNotice>
+        )}
       </form>
+      {manualBackup.dialog}
       <VaultPackageExportPanel state={state} notify={notify} />
     </section>
   );

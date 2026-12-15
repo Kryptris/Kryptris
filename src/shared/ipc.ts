@@ -336,8 +336,9 @@ export interface VaultaApi {
       targetVaultName: string;
       allowNameConflict: boolean;
     }): Promise<VaultPackageImportResult>;
+    /** Cleartext only: the Kryptris backup format goes through backup.create and its question. */
     export(input: {
-      format: ExportFormat;
+      format: Exclude<ExportFormat, 'vaulta-backup'>;
       vaultIds: string[];
       masterPassword?: string;
       warningAccepted: boolean;

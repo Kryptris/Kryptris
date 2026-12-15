@@ -843,7 +843,7 @@ export const IPC_REQUEST_SCHEMAS: Record<string, z.ZodType> = {
     .strict(),
   'vaulta:export:execute': z
     .object({
-      format: z.enum(['vaulta-backup', 'json', 'csv']),
+      format: z.enum(['json', 'csv']),
       vaultIds: z.array(idSchema).min(1).max(1_000),
       masterPassword: z.string().min(1).max(1_024).optional(),
       warningAccepted: z.boolean(),

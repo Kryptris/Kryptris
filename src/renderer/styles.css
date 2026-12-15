@@ -3091,18 +3091,6 @@ input[type='range'] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.security-overview {
-  display: grid;
-  grid-template-columns: 150px minmax(0, 1fr) 230px;
-  align-items: center;
-  gap: 28px;
-  margin-bottom: 20px;
-  padding: 25px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: linear-gradient(130deg, rgb(19 39 55 / 90%), rgb(11 25 38 / 90%));
-}
-
 .score-ring {
   position: relative;
   width: 130px;
@@ -3133,55 +3121,6 @@ input[type='range'] {
   font-size: 11px;
 }
 
-.security-overview h2 {
-  margin-bottom: 5px;
-}
-
-.security-overview p {
-  color: var(--text-muted);
-}
-
-.severity-counts {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.severity-count {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px;
-  border-radius: 7px;
-  color: var(--info);
-  background: rgb(103 169 248 / 8%);
-}
-
-.severity-count--critical {
-  color: var(--danger);
-  background: rgb(242 111 127 / 8%);
-}
-
-.severity-count--warning {
-  color: var(--warning);
-  background: rgb(241 189 53 / 8%);
-}
-
-.severity-count--good {
-  color: var(--success);
-  background: rgb(117 214 111 / 8%);
-}
-
-.severity-count > span {
-  display: flex;
-  flex-direction: column;
-}
-
-.severity-count small {
-  color: var(--text-muted);
-  font-size: 9px;
-}
-
 .offline-seal {
   display: flex;
   align-items: center;
@@ -3198,56 +3137,6 @@ input[type='range'] {
 .offline-seal span {
   color: var(--text-muted);
   font-size: 11px;
-}
-
-.findings-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.finding {
-  display: grid;
-  grid-template-columns: 42px minmax(0, 1fr);
-  gap: 13px;
-  padding: 15px 18px;
-  border: 0;
-  border-bottom: 1px solid var(--border-soft);
-  background: transparent;
-  text-align: left;
-}
-
-.finding:hover {
-  background: var(--surface-hover);
-}
-
-.finding > span {
-  display: grid;
-  width: 38px;
-  height: 38px;
-  place-items: center;
-  border-radius: 9px;
-  color: var(--warning);
-  background: rgb(241 189 53 / 10%);
-}
-
-.finding--critical > span {
-  color: var(--danger);
-  background: rgb(242 111 127 / 10%);
-}
-
-.finding > div {
-  display: grid;
-  grid-template-columns: 1fr auto;
-}
-
-.finding small {
-  color: var(--text-muted);
-}
-
-.finding p {
-  grid-column: 1 / -1;
-  margin: 4px 0 0;
-  color: var(--text-soft);
 }
 
 .format-grid {
@@ -5119,10 +5008,6 @@ input[type='range'] {
     display: block;
     border: 0;
     background: rgb(1 7 13 / 64%);
-  }
-
-  .security-overview {
-    grid-template-columns: 140px 1fr;
   }
 
   .offline-seal {

@@ -17,6 +17,7 @@ import { IPC_CHANNELS } from '../shared/ipc';
 import type { AppState } from '../shared/models';
 import { registerIpcHandlers } from './ipc/register-handlers';
 import { RendererServer } from './renderer-server';
+import { BackgroundWarningDelivery } from './services/background-warnings';
 import { LocalReminderService } from './services/local-reminder-service';
 import {
   WindowsIntegrationService,
@@ -37,6 +38,9 @@ let windowsIntegration: WindowsIntegrationService | null = null;
 let localReminders: LocalReminderService | null = null;
 let reminderPreferencesSignature: string | null = null;
 const startMinimized = wasStartedMinimized(process.argv);
+const backgroundWarnings = new BackgroundWarningDelivery((warning) =>
+  sendValue(IPC_CHANNELS.eventBackgroundWarning, warning),
+);
 
 app.setName('Kryptris');
 // Bestehende Vaulta-Installationen behalten ihren Datenordner nach der Umbenennung.
@@ -84,10 +88,26 @@ function resolveTrayIcon() {
   return createKryptrisTrayIcon(nativeImage);
 }
 
-function reportWindowsIntegrationError(): void {
-  sendValue(
-    IPC_CHANNELS.eventBackgroundWarning,
-    'Die Windows-Integration konnte nicht vollständig ausgeführt werden.',
+function reportTrayError(error: unknown): void {
+  controller?.reportBackgroundWarning(
+    'tray',
+    {
+      message:
+        'Die Windows-Integration (Infobereich oder Autostart) konnte nicht vollständig ausgeführt werden.',
+      action: 'Starte Kryptris neu, falls das Symbol im Infobereich oder der Autostart fehlt.',
+    },
+    error,
+  );
+}
+
+function reportReminderError(error: unknown): void {
+  controller?.reportBackgroundWarning(
+    'reminders',
+    {
+      message: 'Lokale Erinnerungen konnten nicht geprüft oder angezeigt werden.',
+      action: 'Prüfe Fälligkeiten nach dem Entsperren in der Übersicht.',
+    },
+    error,
   );
 }
 
@@ -261,9 +281,8 @@ async function createWindow(): Promise<void> {
     onOpen: showMainWindow,
     onLock: () => controller?.lock() ?? Promise.resolve(),
     onQuit: quitApplication,
-    onError: reportWindowsIntegrationError,
+    onError: reportTrayError,
   });
-  windowsIntegration.initialize();
   localReminders ??= new LocalReminderService({
     createNotification: (options) =>
       Notification.isSupported() ? new Notification(options) : null,
@@ -276,7 +295,7 @@ async function createWindow(): Promise<void> {
       await (controller?.lock() ?? Promise.resolve());
       showMainWindow();
     },
-    onError: reportWindowsIntegrationError,
+    onError: reportReminderError,
   });
 
   const e2eDataRoot = process.env.KRYPTRIS_E2E_DATA_DIR;
@@ -298,9 +317,13 @@ async function createWindow(): Promise<void> {
       sendEvent(IPC_CHANNELS.eventLocked);
     },
     onClipboardCleared: () => sendEvent(IPC_CHANNELS.eventClipboardCleared),
-    onBackgroundWarning: (message) => sendValue(IPC_CHANNELS.eventBackgroundWarning, message),
+    onBackgroundWarning: (warning) => backgroundWarnings.push(warning),
     desktopSettingsPolicy: windowsIntegration,
   });
+  // Created once the reporter exists; its warning waits for the page like every other one.
+  windowsIntegration.initialize();
+  window.webContents.on('did-start-loading', () => backgroundWarnings.rendererLoading());
+  window.webContents.on('did-finish-load', () => backgroundWarnings.rendererLoaded());
   hardenWebContents(window, renderer.development, () => controller?.activity());
   registerIpcHandlers({
     ipcMain,
@@ -332,7 +355,7 @@ async function createWindow(): Promise<void> {
       hidingToTray = true;
       void windowsIntegration
         .hideAfterLock(() => window.hide())
-        .catch(() => reportWindowsIntegrationError())
+        .catch(reportTrayError)
         .finally(() => {
           hidingToTray = false;
         });

@@ -5,6 +5,7 @@ import { IPC_CHANNELS, type IpcResult, type VaultaApi } from '../shared/ipc';
 import type {
   AppState,
   AutoLockDeadlineEvent,
+  BackgroundWarningEvent,
   LocalJobProgressEvent,
   VaultChangedEvent,
 } from '../shared/models';
@@ -272,7 +273,7 @@ const api: VaultaApi = {
       onEvent<AutoLockDeadlineEvent>(IPC_CHANNELS.eventAutoLockDeadline, callback),
     onClipboardCleared: (callback) => onEvent<void>(IPC_CHANNELS.eventClipboardCleared, callback),
     onBackgroundWarning: (callback) =>
-      onEvent<string>(IPC_CHANNELS.eventBackgroundWarning, callback),
+      onEvent<BackgroundWarningEvent>(IPC_CHANNELS.eventBackgroundWarning, callback),
     onLocalJobProgress: (callback) =>
       onEvent<LocalJobProgressEvent>(IPC_CHANNELS.eventLocalJobProgress, callback),
   },

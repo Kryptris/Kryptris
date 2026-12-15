@@ -4,6 +4,7 @@ import type {
   AttachmentPreview,
   AuditEvent,
   AutoLockDeadlineEvent,
+  BackgroundWarningEvent,
   BackupHealthSnapshot,
   BackupInfo,
   BreachListStatusDto,
@@ -440,7 +441,7 @@ export interface VaultaApi {
     onVaultChanged(callback: (event: VaultChangedEvent) => void): () => void;
     onAutoLockDeadlineChanged(callback: (event: AutoLockDeadlineEvent) => void): () => void;
     onClipboardCleared(callback: () => void): () => void;
-    onBackgroundWarning(callback: (message: string) => void): () => void;
+    onBackgroundWarning(callback: (warning: BackgroundWarningEvent) => void): () => void;
     onLocalJobProgress(callback: (event: LocalJobProgressEvent) => void): () => void;
   };
 }

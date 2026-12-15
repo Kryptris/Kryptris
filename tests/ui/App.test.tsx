@@ -5032,6 +5032,37 @@ describe('Fehler sichtbar machen', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
+  it('zeigt eine Hintergrundwarnung von main mit Handlungshinweis, bis sie geschlossen wird', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = createApi(unlockedState);
+      window.vaulta = api;
+      render(<App />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50);
+      });
+
+      act(() => {
+        main(api).emit('onBackgroundWarning', {
+          message: 'Die automatische Sicherung ist fehlgeschlagen.',
+          action: 'Prüfe Zielordner und freien Speicherplatz.',
+        });
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+
+      const shown = screen.getByText('Hintergrundaktion fehlgeschlagen').closest('.toast');
+      expect(shown).toHaveAttribute('role', 'alert');
+      expect(shown).toHaveTextContent('Die automatische Sicherung ist fehlgeschlagen.');
+      expect(shown).toHaveTextContent(
+        'Was du tun kannst: Prüfe Zielordner und freien Speicherplatz.',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('zeigt Meldung und Handlungshinweis von main in der Fehlermeldung', async () => {
     const api = createApi(unlockedState);
     vi.mocked(api.entries.moveToTrash).mockRejectedValue(

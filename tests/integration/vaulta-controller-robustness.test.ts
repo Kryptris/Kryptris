@@ -39,9 +39,10 @@ vi.mock('../../src/main/services/profile-service', async (importOriginal) => {
   return { ...original, ProfileService: TestProfileService };
 });
 
-import type { EntryInput } from '../../src/shared/models';
+import type { AppState, BackgroundWarningEvent, EntryInput } from '../../src/shared/models';
 import { VaultaError } from '../../src/shared/errors';
 import type { KeyDerivationService } from '../../src/main/security/key-derivation';
+import type { BackupService } from '../../src/main/services/backup-service';
 import type { ProfileService } from '../../src/main/services/profile-service';
 import { VaultaController } from '../../src/main/vaulta-controller';
 
@@ -118,6 +119,81 @@ describe('VaultaController: eine fehlgeschlagene Schlüsselableitung ist kein fa
   });
 });
 
+describe('VaultaController: Hintergrundwarnungen der automatischen Sicherung', () => {
+  it('meldet eine durch Sperren beendete Sicherung nicht und einen echten Fehler danach einmal', async () => {
+    const harness = await createUnlockedProfile();
+    const backups = Reflect.get(harness.controller, 'backups') as BackupService;
+    const backupFolder = path.join(harness.root, 'sicherungen');
+    const held = deferred();
+    const started = deferred();
+    let running: Promise<unknown> = Promise.resolve();
+    const createBackup = vi
+      .spyOn(backups, 'createBackup')
+      .mockImplementation(async (input: { assertAuthorized?: () => void } = {}) => {
+        started.resolve();
+        await held.promise;
+        input.assertAuthorized?.();
+        throw new Error('unerreichbar');
+      });
+    startAutomaticBackups(harness.controller, backupFolder);
+    await started.promise;
+    running = createBackup.mock.results[0]?.value as Promise<unknown>;
+
+    await harness.controller.lock();
+    held.resolve();
+    await running.catch(() => undefined);
+    await settle();
+    expect(harness.events.onBackgroundWarning).not.toHaveBeenCalled();
+
+    await harness.controller.unlock({ masterPassword: MASTER_PASSWORD });
+    createBackup.mockImplementation(() =>
+      Promise.reject(Object.assign(new Error('ENOSPC: simuliert'), { code: 'ENOSPC' })),
+    );
+    startAutomaticBackups(harness.controller, backupFolder);
+    await vi.waitFor(() => expect(harness.events.onBackgroundWarning).toHaveBeenCalled());
+    // The interval of the same session fails again: no second warning.
+    startAutomaticBackups(harness.controller, backupFolder);
+    await vi.waitFor(() => expect(createBackup).toHaveBeenCalledTimes(3));
+    await settle();
+
+    expect(harness.events.onBackgroundWarning.mock.calls).toEqual([
+      [
+        {
+          message: 'Die automatische Sicherung ist fehlgeschlagen.',
+          action: 'Prüfe Zielordner und freien Speicherplatz.',
+        },
+      ],
+    ]);
+  });
+});
+
+/**
+ * Turns automatic backups on in memory and starts the scheduler the way every unlock starts it.
+ * The settings API is not used: it accepts only a Windows path as backup folder.
+ */
+function startAutomaticBackups(controller: VaultaController, backupFolder: string): void {
+  const settings = Reflect.get(controller, 'settings') as {
+    automaticBackups: boolean;
+    backupFolder: string | null;
+  };
+  settings.automaticBackups = true;
+  settings.backupFolder = backupFolder;
+  (Reflect.get(controller, 'configureAutomaticBackups') as () => void).call(controller);
+}
+
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+/** Lets the promise chains of a finished background job run to their end. */
+async function settle(): Promise<void> {
+  for (let turn = 0; turn < 5; turn += 1) await new Promise((done) => setImmediate(done));
+}
+
 function failDerivations(controller: VaultaController) {
   const profile = Reflect.get(controller, 'profile') as ProfileService;
   const keyDerivation = Reflect.get(profile, 'keyDerivation') as KeyDerivationService;
@@ -133,7 +209,7 @@ function failDerivations(controller: VaultaController) {
 async function createUnlockedProfile() {
   const root = await mkdtemp(path.join(os.tmpdir(), 'kryptris-robustheit-'));
   roots.push(root);
-  const controller = createController(root);
+  const { controller, events } = createController(root);
   await controller.initialize();
   const pending = await controller.beginSetup({
     masterPassword: MASTER_PASSWORD,
@@ -143,10 +219,15 @@ async function createUnlockedProfile() {
   const state = await controller.completeSetup({ pendingId: pending.pendingId, confirmation: {} });
   const vaultId = state.activeVaultId;
   if (vaultId === null) throw new Error('Die Einrichtung hat keinen aktiven Tresor geliefert.');
-  return { root, controller, vaultId };
+  return { root, controller, vaultId, events };
 }
 
-function createController(root: string): VaultaController {
+function createController(root: string) {
+  const events = {
+    onStateChanged: vi.fn<(state: AppState) => void>(),
+    onLocked: vi.fn<() => void>(),
+    onBackgroundWarning: vi.fn<(warning: BackgroundWarningEvent) => void>(),
+  };
   const controller = new VaultaController({
     rootDir: root,
     version: 'test',
@@ -157,13 +238,13 @@ function createController(root: string): VaultaController {
         webContents: { send: vi.fn() },
       }) as never,
     getOrigin: () => 'https://vaulta.invalid',
-    onStateChanged: vi.fn(),
-    onLocked: vi.fn(),
+    onStateChanged: events.onStateChanged,
+    onLocked: events.onLocked,
     onClipboardCleared: vi.fn(),
-    onBackgroundWarning: vi.fn(),
+    onBackgroundWarning: events.onBackgroundWarning,
   });
   controllers.push(controller);
-  return controller;
+  return { controller, events };
 }
 
 function credentialInput(title: string): EntryInput {

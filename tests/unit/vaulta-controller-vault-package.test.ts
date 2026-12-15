@@ -21,6 +21,7 @@ import { VaultaController } from '../../src/main/vaulta-controller';
 import {
   createDefaultEntryLifecycleMetadata,
   type AttachmentMetadata,
+  type BackgroundWarningEvent,
   type VaultDocument,
 } from '../../src/shared/models';
 
@@ -74,6 +75,7 @@ interface PackagePlanHarness {
 
 interface ControllerHarness {
   readonly controller: VaultaController;
+  readonly backgroundWarning: ReturnType<typeof vi.fn>;
   readonly rootDir: string;
   readonly packagePath: string;
   readonly exportPath: string;
@@ -316,9 +318,9 @@ describe('VaultaController Tresor-Pakete', () => {
     expect(harness.execute).toHaveBeenCalledTimes(1);
     expect(harness.installCommittedDocuments).toHaveBeenCalledTimes(1);
     expect(cleanup).toHaveBeenCalledTimes(1);
-    expect(
-      Reflect.get(harness.controller, 'onBackgroundWarning') as ReturnType<typeof vi.fn>,
-    ).toHaveBeenCalledWith(expect.stringContaining('Verschlüsselte temporäre Paketdaten'));
+    expect(warningMessages(harness)).toContainEqual(
+      expect.stringContaining('Verschlüsselte temporäre Paketdaten'),
+    );
   });
 
   it('liefert den committen Paketimport bei einem Lock direkt danach erfolgreich zurueck und publiziert keine neuen Geheim-Caches', async () => {
@@ -384,9 +386,7 @@ describe('VaultaController Tresor-Pakete', () => {
     expect(harness.installCommittedDocuments).toHaveBeenCalledTimes(1);
     expect(harness.clearCachedDocuments).toHaveBeenCalledTimes(1);
     expect(harness.clearEntryViewCaches).toHaveBeenCalledTimes(2);
-    expect(
-      Reflect.get(harness.controller, 'onBackgroundWarning') as ReturnType<typeof vi.fn>,
-    ).toHaveBeenCalledWith(expect.stringContaining('lokale Ansicht'));
+    expect(warningMessages(harness)).toContainEqual(expect.stringContaining('lokale Ansicht'));
   });
 
   it('lehnt nicht absolute und symlinkartige Drag-and-drop-Pfade vor jedem Lesen ab', async () => {
@@ -630,6 +630,12 @@ interface PackageStagingCapability {
   readonly directory: string;
 }
 
+function warningMessages(harness: ControllerHarness): string[] {
+  return harness.backgroundWarning.mock.calls.map(
+    ([warning]) => (warning as BackgroundWarningEvent).message,
+  );
+}
+
 async function createHarness(options: CreateHarnessOptions = {}): Promise<ControllerHarness> {
   const rootDir =
     options.rootDir ??
@@ -760,6 +766,7 @@ async function createHarness(options: CreateHarnessOptions = {}): Promise<Contro
       expectedSha256: null,
     }),
   );
+  const backgroundWarning = vi.fn();
   const controller = new VaultaController({
     rootDir,
     version: 'test',
@@ -773,7 +780,7 @@ async function createHarness(options: CreateHarnessOptions = {}): Promise<Contro
     onStateChanged: vi.fn(),
     onLocked: vi.fn(),
     onClipboardCleared: vi.fn(),
-    onBackgroundWarning: vi.fn(),
+    onBackgroundWarning: backgroundWarning,
   });
 
   Reflect.set(controller, 'profile', {
@@ -814,6 +821,7 @@ async function createHarness(options: CreateHarnessOptions = {}): Promise<Contro
 
   const harness: ControllerHarness = {
     controller,
+    backgroundWarning,
     rootDir,
     packagePath,
     exportPath,

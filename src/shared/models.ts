@@ -595,6 +595,12 @@ export interface AutoLockDeadlineEvent {
   autoLockAt: string | null;
 }
 
+/** Background work failed; the texts are main's German message and, if any, the user's action. */
+export interface BackgroundWarningEvent {
+  message: string;
+  action: string | null;
+}
+
 export interface LocalJobProgressEvent {
   requestId: string;
   job: LocalJobKind;

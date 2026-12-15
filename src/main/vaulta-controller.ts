@@ -25,6 +25,7 @@ import {
   type AuditEvent,
   type AuditEventType,
   type AutoLockDeadlineEvent,
+  type BackgroundWarningEvent,
   type BackupHealthSnapshot,
   type BackupInfo,
   type BatchEntryInput,
@@ -74,6 +75,7 @@ import { AttachmentService } from './services/attachment-service';
 import { AuthenticationSession } from './services/authentication-session';
 import { AUDIT_DOCUMENT_FORMAT_VERSION, AuditService } from './services/audit-service';
 import { AutoLockService } from './services/auto-lock-service';
+import { BackgroundWarnings, type BackgroundWarningKind } from './services/background-warnings';
 import { BackupHealthService } from './services/backup-health-service';
 import { BackupService } from './services/backup-service';
 import {
@@ -455,7 +457,7 @@ export interface VaultaControllerOptions {
   onAutoLockDeadlineChanged?: (event: AutoLockDeadlineEvent) => void;
   onLocked: () => void;
   onClipboardCleared: () => void;
-  onBackgroundWarning: (message: string) => void;
+  onBackgroundWarning: (warning: BackgroundWarningEvent) => void;
   /**
    * Main-process-only adapter for non-secret Windows behavior such as tray
    * and login-item policy. It deliberately is not part of the IPC API.
@@ -683,7 +685,7 @@ export class VaultaController {
   private scheduledStatePush: NodeJS.Immediate | null = null;
   private dayChangeTimer: NodeJS.Timeout | null = null;
   private readonly onLocked: () => void;
-  private readonly onBackgroundWarning: (message: string) => void;
+  private readonly backgroundWarnings: BackgroundWarnings;
   private readonly desktopSettingsPolicy: DesktopSettingsPolicy | null;
   private readonly profile: ProfileService;
   private readonly vaults: VaultService;
@@ -742,7 +744,6 @@ export class VaultaController {
   private pendingSetupTimer: NodeJS.Timeout | null = null;
   private pendingSetupSession: { pendingId: string; epoch: number } | null = null;
   private automaticBackupRunning = false;
-  private automaticBackupWarningSent = false;
   // Strength ratings are derived from secrets; no way into the locked state may keep them.
   private readonly authentication = new AuthenticationSession(clearPasswordStrengthMemo);
   private readonly authenticationOperations = new SerialExecutor();
@@ -763,7 +764,7 @@ export class VaultaController {
     this.onVaultChanged = options.onVaultChanged ?? (() => undefined);
     this.onAutoLockDeadlineChanged = options.onAutoLockDeadlineChanged ?? (() => undefined);
     this.onLocked = options.onLocked;
-    this.onBackgroundWarning = options.onBackgroundWarning;
+    this.backgroundWarnings = new BackgroundWarnings(options.onBackgroundWarning);
     this.desktopSettingsPolicy = options.desktopSettingsPolicy ?? null;
     this.profile = new ProfileService({ rootDir: this.rootDir });
     this.vaults = new VaultService({
@@ -840,9 +841,11 @@ export class VaultaController {
       },
     });
     this.trashRetention = new TrashRetentionService({
-      onError: () =>
-        this.onBackgroundWarning(
+      onError: (error) =>
+        this.backgroundWarnings.report(
+          'trash-sweep',
           'Die automatische Papierkorbbereinigung ist fehlgeschlagen. Es wurden keine Teiländerungen übernommen.',
+          error,
         ),
     });
   }
@@ -971,6 +974,15 @@ export class VaultaController {
 
   public clearClipboard(): boolean {
     return this.clipboard.clearManually();
+  }
+
+  /** The desktop shell (tray, reminders) reports its background failures through the same rules. */
+  public reportBackgroundWarning(
+    kind: BackgroundWarningKind,
+    warning: { message: string; action: string | null },
+    cause?: unknown,
+  ): void {
+    this.backgroundWarnings.report(kind, warning, cause);
   }
 
   public async beginSetup(input: SetupBeginInput) {
@@ -3142,13 +3154,12 @@ export class VaultaController {
     try {
       await this.desktopSettingsPolicy.apply(structuredClone(previousSettings));
     } catch {
-      try {
-        this.onBackgroundWarning(
-          'Die Windows-Integration konnte nach einem fehlgeschlagenen Einstellungs-Speichervorgang nicht vollständig zurückgesetzt werden. Bitte Kryptris neu starten und die Einstellungen prüfen.',
-        );
-      } catch {
-        // Warning delivery must never mask the original failed settings operation.
-      }
+      // The reporter never throws, so the original failed settings operation stays the result.
+      this.backgroundWarnings.report('tray', {
+        message:
+          'Die Windows-Integration konnte nach einem fehlgeschlagenen Einstellungs-Speichervorgang nicht vollständig zurückgesetzt werden.',
+        action: 'Starte Kryptris neu und prüfe die Einstellungen.',
+      });
     }
   }
 
@@ -3910,12 +3921,8 @@ export class VaultaController {
   }
 
   private reportNonFatalVaultPackageImportPostCommitIssue(message: string): void {
-    try {
-      this.onBackgroundWarning(message);
-    } catch {
-      // Warning delivery is non-authoritative and must not make a committed
-      // import appear retryable.
-    }
+    // The reporter never throws, so a committed import cannot appear retryable.
+    this.backgroundWarnings.report('vault-package', message);
   }
 
   private isImmediateLock(): boolean {
@@ -4025,6 +4032,7 @@ export class VaultaController {
 
   private startAuthenticatedServices(): void {
     if (!this.authentication.isAuthenticated(this.profile.isUnlocked())) return;
+    this.backgroundWarnings.resetSession();
     this.autoLock.start(this.settings.autoLockSeconds);
     this.configureAutomaticBackups();
     this.configureTrashRetention();
@@ -5549,9 +5557,10 @@ export class VaultaController {
     this.trashRetention.stop();
     if (!this.authentication.isAuthenticated(this.profile.isUnlocked())) return;
     const epoch = this.requireUnlocked();
-    this.trashRetention.start(this.settings.trashRetentionDays, (context) =>
-      this.sweepExpiredTrash(context, epoch),
-    );
+    this.trashRetention.start(this.settings.trashRetentionDays, async (context) => {
+      await this.sweepExpiredTrash(context, epoch);
+      this.backgroundWarnings.succeeded('trash-sweep');
+    });
   }
 
   private async sweepExpiredTrash(
@@ -5661,13 +5670,14 @@ export class VaultaController {
       this.settings.backupFolder === null
     )
       return;
+    const epoch = this.requireUnlocked();
     this.backupTimer = setInterval(() => {
       void this.createAutomaticBackup().catch((error: unknown) =>
-        this.handleAutomaticBackupFailure(error),
+        this.handleAutomaticBackupFailure(error, epoch),
       );
     }, AUTOMATIC_BACKUP_CHECK_MS);
     void this.createAutomaticBackup().catch((error: unknown) =>
-      this.handleAutomaticBackupFailure(error),
+      this.handleAutomaticBackupFailure(error, epoch),
     );
   }
 
@@ -5706,36 +5716,36 @@ export class VaultaController {
       this.assertAuthenticated(epoch);
       this.localJobs.invalidate('backup-health');
       await this.audit.record({ type: 'backup-created' });
-      this.automaticBackupWarningSent = false;
+      this.backgroundWarnings.succeeded('automatic-backup');
       return backup;
     } finally {
       this.automaticBackupRunning = false;
     }
   }
 
-  private reportAutomaticBackupFailure(error: unknown): void {
-    if (this.automaticBackupWarningSent) return;
-    this.automaticBackupWarningSent = true;
+  private async handleAutomaticBackupFailure(error: unknown, epoch: number): Promise<void> {
+    // A backup that a lock ended, or one of an earlier session, is not this session's failure.
+    if (!this.isAuthenticationCurrent(epoch)) return;
     // Damaged data no longer stops the unlock, so this may be the first place it is noticed.
-    this.onBackgroundWarning(
+    this.backgroundWarnings.report(
+      'automatic-backup',
       error instanceof VaultaError && error.code === 'CORRUPT_DATA'
-        ? 'Die automatische Sicherung ist fehlgeschlagen, weil beschädigte Daten gefunden wurden. Starte die Integritätsprüfung in der Sicherheitszentrale.'
-        : 'Die automatische Sicherung ist fehlgeschlagen. Prüfe Zielordner und freien Speicherplatz.',
+        ? {
+            message:
+              'Die automatische Sicherung ist fehlgeschlagen, weil beschädigte Daten gefunden wurden.',
+            action: 'Starte die Integritätsprüfung in der Sicherheitszentrale.',
+          }
+        : {
+            message: 'Die automatische Sicherung ist fehlgeschlagen.',
+            action: 'Prüfe Zielordner und freien Speicherplatz.',
+          },
+      error,
     );
-  }
-
-  private async handleAutomaticBackupFailure(error: unknown): Promise<void> {
-    const authenticated = this.authentication.isAuthenticated(this.profile.isUnlocked());
-    if (authenticated) {
-      try {
-        const epoch = this.requireUnlocked();
-        await this.rememberBackupFailure(error, epoch);
-      } catch {
-        // Locking wins over best-effort background status persistence. The
-        // generic, path-free warning below remains sufficient for the user.
-      }
+    try {
+      await this.rememberBackupFailure(error, epoch);
+    } catch {
+      // Locking wins over best-effort background status persistence.
     }
-    this.reportAutomaticBackupFailure(error);
   }
 
   private async rememberBackupFailure(error: unknown, epoch: number): Promise<void> {
@@ -5746,9 +5756,10 @@ export class VaultaController {
       this.localJobs.invalidate('backup-health');
     } catch (recordError) {
       if (!this.authentication.isAuthenticated(this.profile.isUnlocked())) return;
-      if (recordError instanceof VaultaError && recordError.code === 'LOCKED') return;
-      this.onBackgroundWarning(
+      this.backgroundWarnings.report(
+        'automatic-backup',
         'Der Status der letzten Sicherung konnte lokal nicht aktualisiert werden.',
+        recordError,
       );
     }
   }

@@ -74,7 +74,7 @@ vi.mock('../../src/main/services/profile-service', async (importOriginal) => {
   return { ...original, ProfileService: TestProfileService };
 });
 
-import type { EntryInput } from '../../src/shared/models';
+import type { BackgroundWarningEvent, EntryInput } from '../../src/shared/models';
 import { AttachmentService } from '../../src/main/services/attachment-service';
 import type { ProfileService } from '../../src/main/services/profile-service';
 import { VaultaController } from '../../src/main/vaulta-controller';
@@ -84,7 +84,7 @@ const WRONG_PASSWORD = 'Synthetisches-falsches-Masterpasswort!123';
 const ACTIVE_VAULT_NAMESPACE = 'active-vault';
 const roots: string[] = [];
 const controllers: VaultaController[] = [];
-const backgroundWarning = vi.fn<(message: string) => void>();
+const backgroundWarning = vi.fn<(warning: BackgroundWarningEvent) => void>();
 
 afterEach(async () => {
   for (const controller of controllers.splice(0)) controller.dispose();
@@ -199,7 +199,11 @@ describe('VaultaController: Anhänge beim Entsperren', () => {
     });
     expect(backgroundWarning.mock.calls).toEqual([
       [
-        'Die automatische Sicherung ist fehlgeschlagen, weil beschädigte Daten gefunden wurden. Starte die Integritätsprüfung in der Sicherheitszentrale.',
+        {
+          message:
+            'Die automatische Sicherung ist fehlgeschlagen, weil beschädigte Daten gefunden wurden.',
+          action: 'Starte die Integritätsprüfung in der Sicherheitszentrale.',
+        },
       ],
     ]);
     expect(await readdir(backupFolder)).toEqual([]);
@@ -218,7 +222,12 @@ describe('VaultaController: Anhänge beim Entsperren', () => {
       expect(backgroundWarning).toHaveBeenCalled();
     });
     expect(backgroundWarning.mock.calls).toEqual([
-      ['Die automatische Sicherung ist fehlgeschlagen. Prüfe Zielordner und freien Speicherplatz.'],
+      [
+        {
+          message: 'Die automatische Sicherung ist fehlgeschlagen.',
+          action: 'Prüfe Zielordner und freien Speicherplatz.',
+        },
+      ],
     ]);
   });
 

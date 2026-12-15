@@ -633,6 +633,7 @@ export const IPC_REQUEST_SCHEMAS: Record<string, z.ZodType> = {
   'vaulta:system:state': z.undefined(),
   'vaulta:system:lock': z.undefined(),
   'vaulta:system:clear-clipboard': z.undefined(),
+  'vaulta:system:open-error-log': z.undefined(),
   'vaulta:setup:begin': z
     .object({ masterPassword: passwordSchema, vaultName: titleSchema, enableRecovery: z.boolean() })
     .strict(),

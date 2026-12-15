@@ -139,6 +139,7 @@ const api: VaultaApi = {
     getState: () => invoke(IPC_CHANNELS.systemState),
     lock: () => invoke(IPC_CHANNELS.systemLock),
     clearClipboard: () => invoke(IPC_CHANNELS.systemClearClipboard),
+    openErrorLog: () => invoke(IPC_CHANNELS.systemOpenErrorLog),
   },
   setup: {
     begin: (input) => invoke(IPC_CHANNELS.setupBegin, input),

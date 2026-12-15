@@ -10,6 +10,7 @@ import {
   Notification,
   powerMonitor,
   session,
+  shell,
   Tray,
 } from 'electron';
 
@@ -412,6 +413,7 @@ async function createWindow(): Promise<void> {
     controller,
     getWindow: () => mainWindow,
     getAllowedOrigin: () => allowedOrigin,
+    openErrorLog: () => errorLog.reveal((file) => shell.showItemInFolder(file)),
   });
   const initialState = await controller.initialize();
   onControllerStateChanged(initialState);

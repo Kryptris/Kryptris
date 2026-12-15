@@ -3,6 +3,7 @@ import {
   ArchiveRestore,
   Check,
   Clipboard,
+  FileText,
   Fingerprint,
   HardDrive,
   KeyRound,
@@ -1067,7 +1068,49 @@ function AdvancedSettings({ draft, setDraft }: DraftProps) {
         Fachliche Metadaten, Suchindex, Aktivitätsprotokoll und Anhangsnamen bleiben verschlüsselt.
         Diagnoseprotokolle enthalten keine Tresorinhalte.
       </InlineNotice>
+      <ErrorLogSettings />
     </section>
+  );
+}
+
+function ErrorLogSettings() {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<'opened' | 'empty' | ErrorDetail | null>(null);
+  const openLog = async () => {
+    setBusy(true);
+    setResult(null);
+    try {
+      const { empty } = await window.vaulta.system.openErrorLog();
+      setResult(empty ? 'empty' : 'opened');
+    } catch (caught: unknown) {
+      setResult(describeError(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="settings-subsection">
+      <div className="subsection-heading">
+        <div>
+          <FileText aria-hidden="true" />
+          <div>
+            <h3>Fehlerprotokoll</h3>
+            <p>
+              Technische Fehler ohne Inhalte (keine Einträge, Titel, Pfade oder Passwörter). Die
+              Datei bleibt auf diesem Gerät und wird nie gesendet.
+            </p>
+          </div>
+        </div>
+        <Button icon={<FileText />} busy={busy} onClick={() => void openLog()}>
+          Protokoll öffnen
+        </Button>
+      </div>
+      {result === 'opened' && <InlineNotice kind="success">Ordner geöffnet</InlineNotice>}
+      {result === 'empty' && <InlineNotice kind="info">Das Protokoll ist leer.</InlineNotice>}
+      {typeof result === 'object' && result !== null && (
+        <InlineNotice kind="error" title="Protokoll konnte nicht geöffnet werden" detail={result} />
+      )}
+    </div>
   );
 }
 

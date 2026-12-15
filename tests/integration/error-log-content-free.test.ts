@@ -231,6 +231,7 @@ async function createProfile() {
     controller,
     getWindow: () => ({ isDestroyed: () => false, webContents: { id: 1 } }) as never,
     getAllowedOrigin: () => 'https://vaulta.invalid',
+    openErrorLog: () => Promise.resolve({ empty: true }),
   });
   const event = { sender: { id: 1, mainFrame: frame }, senderFrame: frame } as never;
   const invoke = async (channel: string, input: unknown) =>

@@ -254,6 +254,7 @@ function createApi(state: AppState): VaultaApi {
       getState: vi.fn(async () => state),
       lock: vi.fn(async () => undefined),
       clearClipboard: vi.fn(async () => true),
+      openErrorLog: vi.fn(async () => ({ empty: false })),
     },
     setup: {
       begin: vi.fn(async () => ({ pendingId: 'pending-1', recovery: null })),
@@ -2480,6 +2481,38 @@ describe('Vaulta Renderer', () => {
 
     expect(screen.queryByText('Passwort kopiert')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Master-Passwort')).toBeInTheDocument();
+  });
+
+  it('öffnet das Fehlerprotokoll und bestätigt es an Ort und Stelle', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.system.openErrorLog)
+      .mockResolvedValueOnce({ empty: false })
+      .mockResolvedValueOnce({ empty: true })
+      .mockRejectedValueOnce(
+        mainError('Der Ordner konnte nicht geöffnet werden.', 'Versuche es erneut.'),
+      );
+    window.vaulta = api;
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Einstellungen öffnen' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Erweitert' }));
+    expect(await screen.findByRole('heading', { name: 'Fehlerprotokoll' })).toBeInTheDocument();
+    expect(
+      screen.getByText(/Technische Fehler ohne Inhalte .* wird nie gesendet\./u),
+    ).toBeInTheDocument();
+    const open = screen.getByRole('button', { name: 'Protokoll öffnen' });
+
+    fireEvent.click(open);
+    expect(await screen.findByText('Ordner geöffnet')).toBeInTheDocument();
+    fireEvent.click(open);
+    expect(await screen.findByText('Das Protokoll ist leer.')).toBeInTheDocument();
+    expect(screen.queryByText('Ordner geöffnet')).not.toBeInTheDocument();
+    fireEvent.click(open);
+    const failure = await screen.findByRole('alert');
+    expect(failure).toHaveTextContent('Protokoll konnte nicht geöffnet werden');
+    expect(failure).toHaveTextContent('Der Ordner konnte nicht geöffnet werden.');
+    expect(failure).toHaveTextContent('Versuche es erneut.');
+    expect(api.system.openErrorLog).toHaveBeenCalledTimes(3);
   });
 
   const secondVault: VaultSummary = {

@@ -555,6 +555,7 @@ function installSyntheticVaultaApi(mode: string) {
       getState: () => Promise.resolve(initialState),
       lock: noOp,
       clearClipboard: () => Promise.resolve(true),
+      openErrorLog: () => Promise.resolve({ empty: true }),
     },
     setup: {
       begin: () => Promise.resolve({ pendingId: 'synthetic-setup', recovery: null }),

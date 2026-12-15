@@ -7,6 +7,8 @@ import { registerSafeHandler, type SafeHandlerContext } from './safe-handler';
 
 export interface RegisterHandlersOptions extends SafeHandlerContext {
   controller: VaultaController;
+  /** Shows the error log in the file manager; works locked and unlocked. */
+  openErrorLog: () => Promise<{ empty: boolean }>;
 }
 
 function requestSchema<T>(channel: string): z.ZodType<T> {
@@ -36,6 +38,12 @@ export function registerIpcHandlers(options: RegisterHandlersOptions): void {
     IPC_CHANNELS.systemClearClipboard,
     requestSchema<undefined>(IPC_CHANNELS.systemClearClipboard),
     () => controller.clearClipboard(),
+  );
+  registerSafeHandler(
+    context,
+    IPC_CHANNELS.systemOpenErrorLog,
+    requestSchema<undefined>(IPC_CHANNELS.systemOpenErrorLog),
+    () => options.openErrorLog(),
   );
 
   registerSafeHandler(

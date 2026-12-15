@@ -68,6 +68,7 @@ export const IPC_CHANNELS = {
   systemState: 'vaulta:system:state',
   systemLock: 'vaulta:system:lock',
   systemClearClipboard: 'vaulta:system:clear-clipboard',
+  systemOpenErrorLog: 'vaulta:system:open-error-log',
   setupBegin: 'vaulta:setup:begin',
   setupComplete: 'vaulta:setup:complete',
   authUnlock: 'vaulta:auth:unlock',
@@ -180,6 +181,8 @@ export interface VaultaApi {
     getState(): Promise<AppState>;
     lock(): Promise<void>;
     clearClipboard(): Promise<boolean>;
+    /** Shows the local error log in the file manager; its path stays in main. */
+    openErrorLog(): Promise<{ empty: boolean }>;
   };
   setup: {
     begin(input: {

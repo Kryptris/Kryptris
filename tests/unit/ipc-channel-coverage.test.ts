@@ -73,6 +73,7 @@ describe('IPC-Kanalabdeckung', () => {
       controller: new Proxy({}, { get: () => () => undefined }) as VaultaController,
       getWindow: () => null,
       getAllowedOrigin: () => 'http://localhost:4173',
+      openErrorLog: () => Promise.resolve({ empty: true }),
     });
 
     const exposed = electronState.exposed.get('vaulta');

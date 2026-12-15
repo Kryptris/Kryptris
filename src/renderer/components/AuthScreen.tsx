@@ -580,14 +580,14 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
           'Der Wiederherstellungsschlüssel ersetzt das bisherige Master-Passwort und entfernt zusätzliche Faktoren.'}
       </p>
 
-      {stage === 'password' && state.restoreRolledBack === true && (
-        <InlineNotice kind="warning">
-          Die letzte Wiederherstellung wurde zurückgenommen, weil die wiederhergestellten Daten
-          nicht vollständig geprüft werden konnten.
-        </InlineNotice>
-      )}
       {stage === 'password' && (
         <form className="stack" onSubmit={(event) => void unlock(event)}>
+          {state.restoreRolledBack === true && (
+            <InlineNotice kind="warning">
+              Die letzte Wiederherstellung wurde zurückgenommen, weil die wiederhergestellten Daten
+              nicht vollständig geprüft werden konnten.
+            </InlineNotice>
+          )}
           <Field label="Master-Passwort">
             <PasswordInput
               value={password}

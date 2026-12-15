@@ -263,6 +263,9 @@ interface IndexedEntry {
   entry: VaultEntry;
   reference: DuplicateEntryReference;
   features: MatchFeature[];
+  /** The match key of each feature, at the same index, computed once per entry. */
+  matchKeys: string[];
+  matchKeySet: ReadonlySet<string>;
 }
 
 interface FeatureBucket {
@@ -432,11 +435,7 @@ export class DuplicateService {
       for (let index = 0; index < activeEntries.length; index += 1) {
         assertCanContinue(options);
         const entry = activeEntries[index]!;
-        indexed.push({
-          entry,
-          reference: entryReference(entry),
-          features: featuresOf(entry, hmacKey),
-        });
+        indexed.push(indexEntry(entry, hmacKey));
         if ((index + 1) % CHECKPOINT_INTERVAL === 0) {
           await this.checkpoint(options, {
             phase: 'indexing',
@@ -959,11 +958,7 @@ class IncrementalDuplicateMatcher implements DuplicateMatcher {
     }
     this.references.add(referenceKey);
 
-    const indexed: IndexedEntry = {
-      entry,
-      reference: entryReference(entry),
-      features: featuresOf(entry, this.hmacKey),
-    };
+    const indexed = indexEntry(entry, this.hmacKey);
     const possibleMatches = new Set<number>();
     for (const feature of indexed.features) {
       const bucket = this.featureBuckets.get(featureBucketKey(entry.data.type, feature));
@@ -1000,19 +995,28 @@ class IncrementalDuplicateMatcher implements DuplicateMatcher {
   }
 }
 
+function indexEntry(entry: VaultEntry, hmacKey: Buffer): IndexedEntry {
+  const features = featuresOf(entry, hmacKey);
+  const matchKeys = features.map((feature) => JSON.stringify([feature.reason, feature.key]));
+  return {
+    entry,
+    reference: entryReference(entry),
+    features,
+    matchKeys,
+    matchKeySet: new Set(matchKeys),
+  };
+}
+
 function featureBucketKey(type: EntryType, feature: MatchFeature): string {
   return JSON.stringify([type, feature.reason, feature.key]);
 }
 
 function matchCandidate(left: IndexedEntry, right: IndexedEntry): DuplicateCandidate | null {
   if (left.entry.data.type !== right.entry.data.type) return null;
-  const rightFeatures = new Map<string, MatchFeature>();
-  for (const feature of right.features) {
-    rightFeatures.set(JSON.stringify([feature.reason, feature.key]), feature);
-  }
   const matched = new Map<DuplicateReasonCode, number>();
-  for (const feature of left.features) {
-    if (!rightFeatures.has(JSON.stringify([feature.reason, feature.key]))) continue;
+  for (let index = 0; index < left.features.length; index += 1) {
+    if (!right.matchKeySet.has(left.matchKeys[index]!)) continue;
+    const feature = left.features[index]!;
     matched.set(feature.reason, Math.max(matched.get(feature.reason) ?? 0, feature.weight));
   }
   const score = [...matched.values()].reduce((sum, weight) => sum + weight, 0);

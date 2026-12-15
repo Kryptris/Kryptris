@@ -1,6 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
+import { performance } from 'node:perf_hooks';
 import { Worker } from 'node:worker_threads';
+
+import type * as HashWasm from 'hash-wasm';
 
 import { VaultaError } from '../../shared/errors';
 
@@ -73,8 +76,9 @@ function componentMissing(cause: unknown): VaultaError {
 }
 
 /**
- * A worker file or module that cannot be found or parsed is a damaged installation, which closing
- * programs does not fix. Node reports both after the worker went online, so the code decides.
+ * A worker that fails before it went online, or whose file or module cannot be found or parsed,
+ * never started the derivation. Node reports a missing or broken module after the worker went
+ * online, so the code decides. Any other error happened during the derivation.
  */
 function isLoadFailure(error: unknown, beforeOnline: boolean): boolean {
   if (beforeOnline) return true;
@@ -83,8 +87,89 @@ function isLoadFailure(error: unknown, beforeOnline: boolean): boolean {
     code === 'MODULE_NOT_FOUND' ||
     code === 'ERR_MODULE_NOT_FOUND' ||
     code === 'ERR_WORKER_PATH' ||
+    code === 'ERR_WORKER_INIT_FAILED' ||
     name === 'SyntaxError'
   );
+}
+
+/** The worker could not be started or loaded: the derivation never began. */
+class WorkerStartFailure extends Error {
+  public constructor(cause: unknown) {
+    super('Argon2id worker could not be started', { cause });
+    this.name = 'WorkerStartFailure';
+  }
+}
+
+export interface DerivationFallbackNotice {
+  /** Node error code of the start failure, such as ERR_WORKER_INIT_FAILED; never a message. */
+  readonly code: string | null;
+}
+
+let fallbackListener: ((notice: DerivationFallbackNotice) => void) | null = null;
+
+/**
+ * Main shows a hint before a derivation runs in this thread. Returns a function that removes
+ * the listener again, unless another one has replaced it meanwhile.
+ */
+export function setDerivationFallbackListener(
+  listener: ((notice: DerivationFallbackNotice) => void) | null,
+): () => void {
+  fallbackListener = listener;
+  return () => {
+    if (fallbackListener === listener) fallbackListener = null;
+  };
+}
+
+/** Lets the hint leave for the window before the in-process derivation blocks this thread. */
+export const FALLBACK_HINT_DELAY_MS = 50;
+
+/**
+ * The same hash-wasm call with the same parameters as argon2-worker.cjs, in this thread. It is
+ * the fallback for a worker that cannot start, and blocks the main process for about one
+ * derivation: the timeout cannot interrupt it.
+ */
+async function deriveInProcess(
+  password: string,
+  salt: Buffer,
+  parameters: Argon2idParameters,
+): Promise<TimedDerivation> {
+  let argon2id: typeof HashWasm.argon2id;
+  try {
+    ({ argon2id } = await import('hash-wasm'));
+  } catch (error) {
+    throw componentMissing(error);
+  }
+  // Dedicated, unpooled copies that this function erases, as the worker path does.
+  const passwordBytes = new Uint8Array(Buffer.byteLength(password, 'utf8'));
+  Buffer.from(passwordBytes.buffer).write(password, 'utf8');
+  const saltBytes = Uint8Array.from(salt);
+  try {
+    // Only the Argon2id call is timed, as in the worker: calibration uses this duration.
+    const startedAt = performance.now();
+    const hash = await argon2id({
+      password: passwordBytes,
+      salt: saltBytes,
+      parallelism: parameters.parallelism,
+      iterations: parameters.iterations,
+      memorySize: parameters.memorySizeKiB,
+      hashLength: parameters.hashLength,
+      outputType: 'binary',
+    });
+    const elapsedMs = performance.now() - startedAt;
+    const derived = Buffer.alloc(hash.byteLength);
+    derived.set(hash);
+    hash.fill(0);
+    if (derived.byteLength !== parameters.hashLength) {
+      derived.fill(0);
+      throw new Error('Unexpected Argon2id result length');
+    }
+    return { derived, elapsedMs };
+  } catch (error) {
+    throw derivationFailed(error);
+  } finally {
+    passwordBytes.fill(0);
+    saltBytes.fill(0);
+  }
 }
 
 function derivationTimedOut(): VaultaError {
@@ -146,7 +231,7 @@ function deriveInWorker(
       // A thread that fails to start has already taken the buffers over: the view is then
       // detached, and filling it would throw instead of reporting the failure.
       if (passwordBytes.byteLength > 0) passwordBytes.fill(0);
-      reject(isLoadFailure(error, false) ? componentMissing(error) : derivationFailed(error));
+      reject(new WorkerStartFailure(error));
       return;
     }
 
@@ -182,7 +267,7 @@ function deriveInWorker(
       if (result !== null) {
         resolve(result);
       } else if (loadFailed) {
-        reject(componentMissing(failure));
+        reject(new WorkerStartFailure(failure));
       } else {
         reject(derivationFailed(failure ?? new Error(`Argon2id worker exited with code ${code}`)));
       }
@@ -317,13 +402,39 @@ export class KeyDerivationService {
     this.validateParameters(parameters);
 
     const run = derivationQueue.then(() =>
-      deriveInWorker(password, salt, parameters, this.derivationTimeoutMs),
+      deriveInWorker(password, salt, parameters, this.derivationTimeoutMs).catch((error: unknown) =>
+        this.deriveAfterStartFailure(error, password, salt, parameters),
+      ),
     );
     derivationQueue = run.then(
       () => undefined,
       () => undefined,
     );
     return run;
+  }
+
+  /**
+   * A worker that cannot start or load does not end the derivation: it runs once in this thread,
+   * inside the same queue slot, after main had a moment to show the hint. A timeout or a worker
+   * that failed after it started keeps its error. The next derivation tries the worker again.
+   */
+  private async deriveAfterStartFailure(
+    error: unknown,
+    password: string,
+    salt: Buffer,
+    parameters: Argon2idParameters,
+  ): Promise<TimedDerivation> {
+    if (!(error instanceof WorkerStartFailure)) throw error;
+    const code = (error.cause as { code?: unknown } | null | undefined)?.code;
+    try {
+      fallbackListener?.({ code: typeof code === 'string' ? code : null });
+    } catch {
+      // The hint is optional; the derivation is not.
+    }
+    await new Promise((resolve) => setTimeout(resolve, FALLBACK_HINT_DELAY_MS));
+    // The same parameters as for the worker, checked again: the fallback never weakens them.
+    this.validateParameters(parameters);
+    return deriveInProcess(password, salt, parameters);
   }
 
   private async measureSingleIteration(parameters: Argon2idParameters): Promise<number> {

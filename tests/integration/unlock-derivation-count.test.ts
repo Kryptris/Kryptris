@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import type * as WorkerThreads from 'node:worker_threads';
 
 import type * as ProfileServiceModule from '../../src/main/services/profile-service';
+import type { BackgroundWarningEvent } from '../../src/shared/models';
 
 const electronMocks = vi.hoisted(() => ({
   clipboard: {
@@ -599,26 +600,46 @@ describe('Entsperren: technisch gescheiterte Schlüsselableitung', () => {
     controller.dispose();
   });
 
-  it('zählt das richtige Passwort nicht als Fehlversuch, wenn kein Thread gestartet werden kann', async () => {
-    const { controller, root } = await createLockedProfile();
-    const before = await snapshot(root);
+  it('entsperrt im Hauptprozess, wenn kein Thread gestartet werden kann, und weist einmal je Sitzung darauf hin', async () => {
+    const { controller, warnings } = await createLockedProfile();
+    const hint = {
+      message:
+        'Die Schlüsselableitung läuft ausnahmsweise im Hauptprozess. Das Fenster kann kurz nicht reagieren.',
+      action: 'Installiere Kryptris neu, falls dieser Hinweis wiederholt erscheint.',
+    };
+    warnings.mockClear();
 
     derivationWorker.refuseThread = true;
-    await expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).rejects.toMatchObject({
-      name: 'VaultaError',
-      code: 'INTERNAL',
-      message: 'Die Schlüsselableitung konnte nicht ausgeführt werden.',
+    // A wrong password is still a wrong password when the derivation runs in this thread.
+    await expect(controller.unlock({ masterPassword: WRONG_PASSWORD })).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+      message: 'Das Master-Passwort ist falsch.',
     });
-    expect(failureCounters(controller)).toEqual({ failedUnlocks: 0, pendingFailedAuditEvents: 0 });
-    expect(await controller.getState()).toMatchObject({ locked: true });
-    expect(await snapshot(root)).toEqual(before);
-
-    derivationWorker.refuseThread = false;
+    expect(failureCounters(controller)).toEqual({ failedUnlocks: 1, pendingFailedAuditEvents: 1 });
     await expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).resolves.toEqual({
       status: 'unlocked',
     });
+    expect(failureCounters(controller)).toEqual({ failedUnlocks: 0, pendingFailedAuditEvents: 0 });
+    expect(derivationWorker.alive).toBe(0);
+    // One derivation after another needs the fallback, but the hint is shown once per session.
+    await controller.beginTotp({ masterPassword: MASTER_PASSWORD });
+    expect(warnings.mock.calls).toEqual([[hint]]);
+
+    await controller.lock();
+    await expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).resolves.toEqual({
+      status: 'unlocked',
+    });
+    expect(warnings.mock.calls).toEqual([[hint], [hint]]);
+
+    // The next derivation with a working worker does not fall back and shows nothing.
+    derivationWorker.refuseThread = false;
+    await controller.lock();
+    await expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).resolves.toEqual({
+      status: 'unlocked',
+    });
+    expect(warnings).toHaveBeenCalledTimes(2);
     const types = (await controller.listAudit({ limit: 100 })).map((event) => event.type);
-    expect(types).not.toContain('unlock-failed');
+    expect(types.filter((type) => type === 'unlock-failed')).toHaveLength(1);
     controller.dispose();
   });
 });
@@ -802,9 +823,15 @@ function recordMasterGateKeys(): () => Buffer[] {
 
 async function createLockedProfile(
   options: { totp?: boolean; securityKey?: 'prf' | 'presence' } = {},
-): Promise<{ controller: VaultaController; root: string; totpSecret: string }> {
+): Promise<{
+  controller: VaultaController;
+  root: string;
+  totpSecret: string;
+  warnings: MockInstance<(warning: BackgroundWarningEvent) => void>;
+}> {
   const root = await mkdtemp(path.join(os.tmpdir(), 'kryptris-unlock-count-'));
   roots.push(root);
+  const warnings = vi.fn<(warning: BackgroundWarningEvent) => void>();
   const controller = new VaultaController({
     rootDir: root,
     version: 'test',
@@ -818,7 +845,7 @@ async function createLockedProfile(
     onStateChanged: vi.fn(),
     onLocked: vi.fn(),
     onClipboardCleared: vi.fn(),
-    onBackgroundWarning: vi.fn(),
+    onBackgroundWarning: warnings,
   });
   await controller.initialize();
   const started = await controller.beginSetup({
@@ -846,7 +873,7 @@ async function createLockedProfile(
     });
   }
   await controller.lock();
-  return { controller, root, totpSecret };
+  return { controller, root, totpSecret, warnings };
 }
 
 function totpConfig(secret: string) {

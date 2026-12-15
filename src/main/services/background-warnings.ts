@@ -12,6 +12,8 @@ export type BackgroundWarningKind =
   | 'audit-write'
   | 'lock'
   | 'internal'
+  /** The Argon2id worker could not start; a derivation ran in the main process. */
+  | 'derivation-in-process'
   /** An uncaught exception that locked the session; never hidden by an earlier 'internal'. */
   | 'internal-lock';
 

@@ -160,7 +160,10 @@ import {
 import { AtomicFileWriter } from './storage/atomic-file';
 import { SerialExecutor } from './storage/serial-executor';
 import { writeExclusiveCleartextFile } from './storage/cleartext-file';
-import { PRODUCT_ARGON2_MEMORY_KIB } from './security/key-derivation';
+import {
+  PRODUCT_ARGON2_MEMORY_KIB,
+  setDerivationFallbackListener,
+} from './security/key-derivation';
 
 type SetupBeginInput = Parameters<VaultaApi['setup']['begin']>[0];
 type SetupCompleteInput = Parameters<VaultaApi['setup']['complete']>[0];
@@ -759,6 +762,9 @@ export class VaultaController {
   private breachListKnownCorrupt = false;
   private readonly importVaults = new Map<string, string>();
   private readonly pendingVaultPackageImports = new Map<string, PendingVaultPackageImport>();
+  /** The in-process derivation hint is shown once until the next lock. */
+  private derivationInProcessNoticed = false;
+  private readonly removeDerivationFallbackListener: () => void;
   private failedUnlocks = 0;
   private blockedUntil = 0;
   private pendingFailedAuditEvents = 0;
@@ -891,6 +897,20 @@ export class VaultaController {
           error,
         ),
     });
+    this.removeDerivationFallbackListener = setDerivationFallbackListener(() =>
+      this.reportDerivationInProcess(),
+    );
+  }
+
+  /** The Argon2id worker could not start; the derivation runs in the main process instead. */
+  private reportDerivationInProcess(): void {
+    if (this.derivationInProcessNoticed) return;
+    this.derivationInProcessNoticed = true;
+    this.backgroundWarnings.report('derivation-in-process', {
+      message:
+        'Die Schlüsselableitung läuft ausnahmsweise im Hauptprozess. Das Fenster kann kurz nicht reagieren.',
+      action: 'Installiere Kryptris neu, falls dieser Hinweis wiederholt erscheint.',
+    });
   }
 
   public async initialize(): Promise<AppState> {
@@ -979,6 +999,7 @@ export class VaultaController {
   }
 
   public dispose(): void {
+    this.removeDerivationFallbackListener();
     this.authorizedBackupFolder = null;
     this.clearPendingSetupSession();
     this.authentication.reset();
@@ -1072,6 +1093,7 @@ export class VaultaController {
     };
     try {
       this.authorizedBackupFolder = null;
+      this.derivationInProcessNoticed = false;
       this.authentication.reset();
       if (wasAuthenticated) this.pendingLockAuditEvents += 1;
       attempt(() => this.clearPendingSetupSession());

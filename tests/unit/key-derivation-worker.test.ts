@@ -395,24 +395,22 @@ describe('Argon2id-Ableitung im Worker-Thread', () => {
     ['vor', 'before-hand-over', 'geheimes Passwort'.length],
     ['nach', 'after-hand-over', 0],
   ] as const)(
-    'meldet einen internen Fehler, wenn der Thread %s der Übergabe nicht startet',
+    'rechnet im Hauptprozess, wenn der Thread %s der Übergabe nicht startet',
     async (_label, refuseThread, bytesLeft) => {
       const derivation = testDerivation();
       const salt = Buffer.alloc(16, 5);
       control.refuseThread = refuseThread;
-      const failure = await derivation
-        .derive('geheimes Passwort', salt)
-        .catch((error: unknown) => error);
-      expect(failure).toBeInstanceOf(VaultaError);
-      expect((failure as VaultaError).code).toBe('INTERNAL');
-      expect((failure as VaultaError).message).toBe(
-        'Die Schlüsselableitung konnte nicht ausgeführt werden.',
+      const derived = await derivation.derive('geheimes Passwort', salt);
+      // The derivation ran in this thread instead (OD8) and gives the same key as the worker.
+      expect(derived.toString('hex')).toBe(
+        Buffer.from(await direct('geheimes Passwort', salt)).toString('hex'),
       );
       // A copy that never left the main thread is erased; a moved one is no longer reachable here.
       expect(control.refused).toHaveLength(1);
       expect(control.refused.map(remainingHex)).toEqual(['00'.repeat(bytesLeft)]);
       control.refuseThread = null;
       await expect(derivation.derive('geheimes Passwort', salt)).resolves.toHaveLength(32);
+      expect(control.spawned).toHaveLength(1);
     },
   );
 
@@ -521,30 +519,34 @@ describe('Argon2id-Ableitung im Worker-Thread', () => {
     ],
     ['hash-wasm fehlt', "require('hash-wasm-fehlt');"],
     ['die Worker-Datei beschädigt ist', 'const = ;'],
-  ])('rät zur Neuinstallation, wenn %s', async (_label, script) => {
-    control.script = script;
-    const derivation = testDerivation();
-    const salt = Buffer.alloc(16, 5);
-    await expect(derivation.derive('ein langes Testpasswort', salt)).rejects.toMatchObject({
-      code: 'INTERNAL',
-      message: 'Eine Programmkomponente von Kryptris konnte nicht geladen werden.',
-      action: 'Installiere Kryptris neu; die Installation ist unvollständig oder wurde verändert.',
-    });
-    control.script = null;
-    await expect(derivation.derive('ein langes Testpasswort', salt)).resolves.toHaveLength(32);
-  });
+  ])(
+    'rechnet im Hauptprozess, wenn %s, und nimmt danach wieder den Worker',
+    async (_label, script) => {
+      control.script = script;
+      const derivation = testDerivation();
+      const salt = Buffer.alloc(16, 5);
+      const expected = Buffer.from(await direct('ein langes Testpasswort', salt)).toString('hex');
+      // A damaged installation no longer stops the derivation (OD8); the hint that advises a
+      // reinstall comes from the controller (unlock-derivation-count.test.ts).
+      await expect(derivation.derive('ein langes Testpasswort', salt)).resolves.toEqual(
+        Buffer.from(expected, 'hex'),
+      );
+      control.script = null;
+      await expect(derivation.derive('ein langes Testpasswort', salt)).resolves.toHaveLength(32);
+      expect(control.spawned).toHaveLength(2);
+      expect(control.spawned[1]?.file.endsWith('argon2-worker.cjs')).toBe(true);
+    },
+  );
 
-  it('rät zur Neuinstallation bei jedem Fehler, bevor der Worker läuft', async () => {
+  it('rechnet im Hauptprozess bei jedem Fehler, bevor der Worker läuft', async () => {
     control.script = 'process.exit(1);';
     control.errorBeforeOnline = Object.assign(new Error('init'), {
       code: 'ERR_WORKER_INIT_FAILED',
     });
-    await expect(
-      testDerivation().derive('ein langes Testpasswort', Buffer.alloc(16, 5)),
-    ).rejects.toMatchObject({
-      code: 'INTERNAL',
-      message: 'Eine Programmkomponente von Kryptris konnte nicht geladen werden.',
-    });
+    const salt = Buffer.alloc(16, 5);
+    await expect(testDerivation().derive('ein langes Testpasswort', salt)).resolves.toEqual(
+      Buffer.from(await direct('ein langes Testpasswort', salt)),
+    );
   });
 
   it('prüft Eingaben weiterhin vor dem Start eines Workers', async () => {

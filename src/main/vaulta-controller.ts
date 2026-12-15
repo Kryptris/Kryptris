@@ -941,6 +941,29 @@ export class VaultaController {
       : null;
   }
 
+  /**
+   * Vault, audit or attachment files without profile.json belong to a lost profile. A new
+   * profile could never open them, so setup waits for a restore instead of starting over them.
+   */
+  private async assertNoDataWithoutProfile(): Promise<void> {
+    if (await this.profile.hasProfile()) return;
+    const missingAsEmpty = (error: unknown): string[] => {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      throw error;
+    };
+    const [vaultFiles, attachmentFolders, auditFile] = await Promise.all([
+      readdir(path.join(this.rootDir, 'vaults')).catch(missingAsEmpty),
+      readdir(path.join(this.rootDir, 'attachments')).catch(missingAsEmpty),
+      stat(path.join(this.rootDir, 'audit.vaulta')).then(() => ['audit.vaulta'], missingAsEmpty),
+    ]);
+    if (vaultFiles.length + attachmentFolders.length + auditFile.length === 0) return;
+    throw new VaultaError(
+      'CONFLICT',
+      'Im Datenordner liegen noch Tresordaten, aber das Profil dazu fehlt.',
+      'Stelle das Profil aus einer geprüften Sicherung wieder her. Ein neues Profil könnte diese Daten nicht öffnen.',
+    );
+  }
+
   private assertNoStartupProblem(): void {
     if (this.startupProblem === null) return;
     throw new VaultaError(
@@ -1108,6 +1131,7 @@ export class VaultaController {
   public async beginSetup(input: SetupBeginInput) {
     return this.authenticationOperations.run(async () => {
       this.assertNoStartupProblem();
+      await this.assertNoDataWithoutProfile();
       const epoch = this.authentication.begin();
       try {
         const result = await this.profile.beginSetup(input.masterPassword, input.enableRecovery);

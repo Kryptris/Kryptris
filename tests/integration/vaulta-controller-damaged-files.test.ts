@@ -339,6 +339,43 @@ describe('VaultaController: ein beschädigtes Profil oder eine nicht abschließb
   });
 });
 
+describe('VaultaController: Tresordaten ohne Profil', () => {
+  it('richtet über Tresordaten ohne Profil kein neues Profil ein und schreibt nichts', async () => {
+    const harness = await createProfileWithTwoVaults();
+    await harness.controller.lock();
+    harness.controller.dispose();
+    await rm(path.join(harness.root, 'profile.json'));
+    const before = await listTree(harness.root);
+
+    const { controller } = createController(harness.root);
+    await expect(controller.initialize()).resolves.toMatchObject({ hasProfile: false });
+    await expect(
+      controller.beginSetup({
+        masterPassword: MASTER_PASSWORD,
+        enableRecovery: false,
+        vaultName: 'Neu',
+      }),
+    ).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: 'Im Datenordner liegen noch Tresordaten, aber das Profil dazu fehlt.',
+      action:
+        'Stelle das Profil aus einer geprüften Sicherung wieder her. Ein neues Profil könnte diese Daten nicht öffnen.',
+    });
+    expect(await listTree(harness.root)).toEqual(before);
+  });
+});
+
+/** Every file below root with its hash, to show that nothing was written. */
+async function listTree(root: string): Promise<Record<string, string>> {
+  const files: Record<string, string> = {};
+  for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const file = path.join(entry.parentPath, entry.name);
+    files[path.relative(root, file)] = await sha256(file);
+  }
+  return files;
+}
+
 /** The next save dialog answers with a backup file next to the profile folder. */
 function backupTarget(root: string): string {
   const target = path.join(root, '..', `${path.basename(root)}.vaulta-backup`);

@@ -5,6 +5,7 @@ import {
   activeConstraints,
   entryQueryKey,
   followFilterSubject,
+  hiddenSaveOutcome,
   isolateConstraint,
   type ListView,
   neighbourAfterRemoval,
@@ -13,6 +14,7 @@ import {
   toListQuery,
   type ViewConstraint,
   withoutConstraints,
+  WORK_QUEUE_VIEWS,
 } from '../../src/renderer/view-policy';
 
 const summary = (
@@ -388,6 +390,71 @@ describe('Was einen Eintrag verbergen kann', () => {
     expect(activeConstraints(withoutConstraints(view, activeConstraints(view)))).toEqual([]);
     expect(withoutConstraints(view, [])).toBe(view);
   });
+});
+
+describe('Gespeicherter Eintrag in einer Arbeitsliste', () => {
+  const queue = (smartView: ListView['smartView'], search = ''): ListView => ({
+    ...plainView,
+    search,
+    smartView,
+  });
+  const decide = (
+    current: ListView,
+    hiders: ViewConstraint[],
+    options: { edit?: boolean; entryId?: string; listed?: string[] } = {},
+  ) =>
+    hiddenSaveOutcome({
+      view: current,
+      hiders,
+      edit: options.edit ?? true,
+      entryId: options.entryId ?? 'b',
+      orderAtSave: ['a', 'b', 'c'],
+      listed: new Set(options.listed ?? ['a', 'c']),
+    });
+
+  it('kennt genau „Ohne 2FA“ und „Rotation fällig“ als Arbeitslisten', () => {
+    expect(WORK_QUEUE_VIEWS).toEqual(['without-two-factor', 'rotation-due']);
+  });
+
+  it.each(WORK_QUEUE_VIEWS)(
+    'wählt nach dem Verlassen von %s den nächsten, sonst den vorigen, sonst keinen Eintrag',
+    (smartView) => {
+      const current = queue(smartView);
+      const hiders: ViewConstraint[] = [{ kind: 'smartView' }];
+      expect(decide(current, hiders)).toEqual({ leftQueue: 'c' });
+      expect(decide(current, hiders, { entryId: 'c', listed: ['a', 'b'] })).toEqual({
+        leftQueue: 'b',
+      });
+      expect(decide(current, hiders, { listed: [] })).toEqual({ leftQueue: null });
+    },
+  );
+
+  it('leert nichts, wenn der Eintrag die Arbeitsliste und zugleich die Suche verlässt', () => {
+    expect(
+      decide(queue('rotation-due', 'bank'), [{ kind: 'search' }, { kind: 'smartView' }]),
+    ).toEqual({ leftQueue: 'c' });
+  });
+
+  it('leert nur die Suche, wenn der Eintrag in der Arbeitsliste bleibt und die Suche ihn ausblendet', () => {
+    expect(decide(queue('without-two-factor', 'bank'), [{ kind: 'search' }])).toEqual({
+      clear: [{ kind: 'search' }],
+    });
+  });
+
+  it('zeigt einen neu angelegten Eintrag wie bisher, indem es die Arbeitsliste verlässt', () => {
+    expect(decide(queue('without-two-factor'), [{ kind: 'smartView' }], { edit: false })).toEqual({
+      clear: [{ kind: 'smartView' }],
+    });
+  });
+
+  it.each(['without-tags', 'recently-changed', 'with-attachments'] as const)(
+    'leert in der Ansicht %s weiterhin genau, was den Eintrag ausblendet',
+    (smartView) => {
+      expect(decide(queue(smartView, 'bank'), [{ kind: 'smartView' }])).toEqual({
+        clear: [{ kind: 'smartView' }],
+      });
+    },
+  );
 });
 
 describe('Filter folgen dem, worauf sie filtern', () => {

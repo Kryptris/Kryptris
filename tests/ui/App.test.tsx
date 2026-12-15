@@ -4194,6 +4194,139 @@ describe('Vaulta Renderer', () => {
     expect(detailRequests(api)).toEqual(['entry-new']);
   });
 
+  /** "Ohne 2FA" in main: an entry saved with the 2FA status "Aktiv" leaves it. */
+  const twoFactorQueue = (api: VaultaApi) => {
+    const withTwoFactor = new Set<string>();
+    const list = vi.mocked(api.entries.list).getMockImplementation()!;
+    vi.mocked(api.entries.list).mockImplementation(async (query) =>
+      (await list(query)).filter(
+        (entry) => query.smartView !== 'without-two-factor' || !withTwoFactor.has(entry.id),
+      ),
+    );
+    const update = vi.mocked(api.entries.update).getMockImplementation()!;
+    vi.mocked(api.entries.update).mockImplementation(async (input) => {
+      if (input.entry.lifecycle?.twoFactorStatus === 'active') withTwoFactor.add(input.entryId);
+      return update(input);
+    });
+    const create = vi.mocked(api.entries.create).getMockImplementation()!;
+    vi.mocked(api.entries.create).mockImplementation(async (input) => {
+      const saved = await create(input);
+      if (input.entry.lifecycle?.twoFactorStatus === 'active') withTwoFactor.add(saved.id);
+      return saved;
+    });
+  };
+  const markTwoFactorActive = (editor: HTMLElement) =>
+    fireEvent.change(within(editor).getByLabelText(/^Lokal bestätigter 2FA-Status/u), {
+      target: { value: 'active' },
+    });
+  const openWithoutTwoFactor = async (api: VaultaApi) => {
+    fireEvent.click(await screen.findByRole('button', { name: /^Ohne 2FA: \d+$/u }));
+    await waitFor(() =>
+      expect(listQueries(api).at(-1)).toMatchObject({ smartView: 'without-two-factor' }),
+    );
+    await settle();
+  };
+
+  it.each([
+    ['vor', false],
+    ['nach', true],
+  ])(
+    'bleibt nach einer Bearbeitung, die „Ohne 2FA“ verlässt, in der Ansicht, behält die Suche und wählt den nächsten Eintrag (Meldung %s der Antwort)',
+    async (_order, announceAfterReply) => {
+      const api = createApi(unlockedState);
+      main(api).announceAfterReply = announceAfterReply;
+      writableVault(api, [alpha, beta, gamma]);
+      twoFactorQueue(api);
+      window.vaulta = api;
+      render(<App />);
+      await screen.findByLabelText('Details für Beta');
+      await openWithoutTwoFactor(api);
+      await typeSearch(api, 'a');
+      // On screen: Beta, Gamma, Alpha.
+      await pickEntry('Gamma');
+      await settle();
+
+      await editOpenEntry(markTwoFactorActive);
+
+      expect(await screen.findByLabelText('Details für Alpha')).toBeInTheDocument();
+      await settle();
+      expect(currentOption()).toEqual(['Alpha']);
+      // Gamma left the queue; without "Ohne 2FA" it would be listed again.
+      expect(shownTitles()).toEqual(['Beta', 'Alpha']);
+      expect(screen.getByLabelText('Tresor durchsuchen')).toHaveValue('a');
+    },
+  );
+
+  it('wählt nach dem letzten Eintrag, der „Ohne 2FA“ verlässt, den davor angezeigten', async () => {
+    const api = createApi(unlockedState);
+    writableVault(api, [alpha, beta, gamma]);
+    twoFactorQueue(api);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für Beta');
+    await openWithoutTwoFactor(api);
+    // On screen: Beta, Gamma, Alpha. Alpha is the last row.
+    await pickEntry('Alpha');
+    await settle();
+
+    await editOpenEntry(markTwoFactorActive);
+
+    expect(await screen.findByLabelText('Details für Gamma')).toBeInTheDocument();
+    await settle();
+    expect(currentOption()).toEqual(['Gamma']);
+    expect(shownTitles()).toEqual(['Beta', 'Gamma']);
+    expect(listQueries(api).at(-1)).toMatchObject({ smartView: 'without-two-factor' });
+  });
+
+  it('leert nach einer Bearbeitung, die in „Ohne 2FA“ bleibt, nur die Suche, die den Eintrag ausblendet', async () => {
+    const api = createApi(unlockedState);
+    writableVault(api, [alpha, beta, gamma]);
+    twoFactorQueue(api);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für Beta');
+    await openWithoutTwoFactor(api);
+    await typeSearch(api, 'Gam');
+    await pickEntry('Gamma');
+    await settle();
+
+    await editOpenEntry((editor) =>
+      fireEvent.change(within(editor).getByLabelText('Titel'), { target: { value: 'Delta' } }),
+    );
+
+    expect(await screen.findByLabelText('Details für Delta')).toBeInTheDocument();
+    await waitFor(() => expect(currentOption()).toEqual(['Delta']));
+    await settle();
+    expect(screen.getByLabelText('Tresor durchsuchen')).toHaveValue('');
+    expect(listQueries(api).at(-1)).toMatchObject({
+      search: '',
+      smartView: 'without-two-factor',
+    });
+  });
+
+  it('zeigt einen in „Ohne 2FA“ angelegten Eintrag mit 2FA, indem es die Ansicht verlässt', async () => {
+    const api = createApi(unlockedState);
+    writableVault(api, [alpha, beta, gamma]);
+    twoFactorQueue(api);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für Beta');
+    await openWithoutTwoFactor(api);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neuer Eintrag' }));
+    const editor = await screen.findByRole('dialog', { name: 'Neuen Eintrag anlegen' });
+    fireEvent.change(within(editor).getByLabelText('Titel'), { target: { value: 'Neues Konto' } });
+    markTwoFactorActive(editor);
+    fireEvent.click(
+      within(editor).getByRole('button', { name: 'Eintrag verschlüsselt speichern' }),
+    );
+
+    expect(await screen.findByLabelText('Details für Neues Konto')).toBeInTheDocument();
+    await waitFor(() => expect(currentOption()).toEqual(['Neues Konto']));
+    await settle();
+    expect(listQueries(api).at(-1)).toMatchObject({ smartView: null });
+  });
+
   it.each([
     ['vor', false],
     ['nach', true],

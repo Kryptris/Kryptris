@@ -52,6 +52,7 @@ import {
   entryQueryKey,
   type FilterSubjectChange,
   followFilterSubject,
+  hiddenSaveOutcome,
   isolateConstraint,
   type ListView,
   reconcileSelection,
@@ -102,13 +103,16 @@ interface EditorState {
 /**
  * Entries the workspace has to show (saved, opened, imported). The next accepted list answer of
  * their vault resolves it. `cleared`: what hid them has been cleared once. `probe`: the view whose
- * constraints main is being asked about one by one.
+ * constraints main is being asked about one by one. `edit`: an existing entry was saved, and
+ * `order` is the order displayed at that moment (an edit can leave a work-queue view).
  */
 interface RevealIntent {
   vaultId: string;
   entryIds: string[];
   cleared: boolean;
   probe: ListView | null;
+  edit: boolean;
+  order: string[];
 }
 
 /** A favourite main confirmed, shown on top of the rows and the open entry it was confirmed against. */
@@ -403,8 +407,26 @@ export function VaultWorkspace({
       // about each alone (its filter is a conjunction). Once cleared, or with nothing to clear,
       // they are not active entries of this vault (any more) and the reveal ends.
       const constraints = pending.cleared ? [] : activeConstraints(shownView);
-      if (constraints.length === 1) {
-        showView(shownView, withoutConstraints(shownView, constraints));
+      const decided =
+        constraints.length === 1
+          ? hiddenSaveOutcome({
+              view: shownView,
+              hiders: constraints,
+              edit: pending.edit,
+              entryId: pending.entryIds[0] ?? '',
+              orderAtSave: pending.order,
+              listed: new Set(orders.nextOrder),
+            })
+          : null;
+      if (decided !== null && 'leftQueue' in decided) {
+        setReveal(null);
+        outcome = {
+          selection: { entryIds: [], primaryEntryId: decided.leftQueue },
+          reveal: false,
+          missing: false,
+        };
+      } else if (decided !== null) {
+        showView(shownView, withoutConstraints(shownView, decided.clear));
         setReveal({ ...pending, cleared: true });
       } else if (constraints.length > 1) {
         if (pending.probe === null) setReveal({ ...pending, probe: shownView });
@@ -443,7 +465,20 @@ export function VaultWorkspace({
         setReconciled((current) => ({ ...current, version: null, queryKey: null }));
         return;
       }
-      showView(view, withoutConstraints(view, hiders));
+      const decided = hiddenSaveOutcome({
+        view,
+        hiders,
+        edit: intent.edit,
+        entryId: intent.entryIds[0] ?? '',
+        orderAtSave: intent.order,
+        listed: new Set(displayedEntries.map((entry) => entry.id)),
+      });
+      if ('leftQueue' in decided) {
+        setReveal(null);
+        setEntrySelection([], decided.leftQueue);
+        return;
+      }
+      showView(view, withoutConstraints(view, decided.clear));
       setReveal({ ...intent, cleared: true, probe: null });
     },
   );
@@ -662,10 +697,21 @@ export function VaultWorkspace({
    * Shows entries that were saved, opened or imported: selects them and makes sure the list shows
    * them, switching the vault first if they belong to another one.
    */
-  const revealEntries = async (vaultId: string, entryIds: string[]): Promise<void> => {
+  const revealEntries = async (
+    vaultId: string,
+    entryIds: string[],
+    edit = false,
+  ): Promise<void> => {
     const primaryEntryId = entryIds[0];
     if (primaryEntryId === undefined) return;
-    const intent: RevealIntent = { vaultId, entryIds: [...entryIds], cleared: false, probe: null };
+    const intent: RevealIntent = {
+      vaultId,
+      entryIds: [...entryIds],
+      cleared: false,
+      probe: null,
+      edit,
+      order: displayedEntries.map((entry) => entry.id),
+    };
     setReveal(intent);
     if (vaultId === activeVaultId) {
       setEntrySelection(entryIds, primaryEntryId);
@@ -1578,7 +1624,7 @@ export function VaultWorkspace({
           onClose={() => setEditor(null)}
           onSaved={(saved) => {
             setEditor(null);
-            void revealEntries(saved.vaultId, [saved.id]);
+            void revealEntries(saved.vaultId, [saved.id], editor?.entryId !== undefined);
           }}
         />
       </ErrorBoundary>

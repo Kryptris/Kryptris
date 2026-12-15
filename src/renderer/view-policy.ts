@@ -249,6 +249,39 @@ export function isolateConstraint(
   }
 }
 
+/**
+ * Smart views that are worked through ("Ohne 2FA", "Rotation fällig"): an entry the user fixes
+ * leaves them, and the user goes on with the next one.
+ */
+export const WORK_QUEUE_VIEWS: readonly SmartViewKind[] = ['without-two-factor', 'rotation-due'];
+
+/** `clear`: the constraints to clear so the saved entry is shown. `leftQueue`: the entry to select. */
+export type HiddenSaveOutcome = { clear: ViewConstraint[] } | { leftQueue: string | null };
+
+/**
+ * A saved entry is not in the list of `view`; `hiders` are the constraints it fails alone.
+ * An edited entry that fails a work-queue view has left the queue: nothing is cleared (not the
+ * queue, not a search, not a filter), and its neighbour in the order displayed when it was saved
+ * is selected. Everything else, a new entry included, clears exactly the hiders.
+ */
+export function hiddenSaveOutcome(input: {
+  view: ListView;
+  hiders: readonly ViewConstraint[];
+  edit: boolean;
+  entryId: string;
+  orderAtSave: readonly string[];
+  listed: ReadonlySet<string>;
+}): HiddenSaveOutcome {
+  const { view, hiders } = input;
+  const leftQueue =
+    input.edit &&
+    view.smartView !== null &&
+    WORK_QUEUE_VIEWS.includes(view.smartView) &&
+    hiders.some((hider) => hider.kind === 'smartView');
+  if (!leftQueue) return { clear: [...hiders] };
+  return { leftQueue: neighbourAfterRemoval(input.orderAtSave, input.listed, input.entryId) };
+}
+
 /** Clears exactly the given constraints and nothing else. */
 export function withoutConstraints(view: ListView, hiders: readonly ViewConstraint[]): ListView {
   let next = view;

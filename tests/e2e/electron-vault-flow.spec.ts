@@ -88,7 +88,12 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
       'vaults',
       'window',
     ]);
-    expect(isolation.systemBridgeKeys).toEqual(['clearClipboard', 'getState', 'lock']);
+    expect(isolation.systemBridgeKeys).toEqual([
+      'clearClipboard',
+      'getState',
+      'lock',
+      'openErrorLog',
+    ]);
 
     await fillInitialSetup(page, masterPassword);
     await page.getByRole('button', { name: 'Profil sicher einrichten' }).click();

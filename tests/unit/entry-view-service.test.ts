@@ -82,6 +82,22 @@ describe('EntryViewService', () => {
     ).toEqual(['newer', 'older']);
   });
 
+  it('gibt den Nutzungszeitpunkt in der Zusammenfassung mit, damit die Anzeige danach sortiert', async () => {
+    const usedOnce = {
+      ...credentialEntry({ id: 'used', title: 'A' }),
+      lastUsedAt: '2026-07-13T12:00:00.000Z',
+    };
+    const neverUsed = credentialEntry({ id: 'never', title: 'B' });
+    expect(
+      (await new EntryViewService().listAsync([usedOnce, neverUsed], query('all'))).map(
+        ({ id, lastUsedAt }) => ({ id, lastUsedAt }),
+      ),
+    ).toEqual([
+      { id: 'used', lastUsedAt: '2026-07-13T12:00:00.000Z' },
+      { id: 'never', lastUsedAt: null },
+    ]);
+  });
+
   it('sortiert Titel exakt wie der frühere localeCompare-Vergleich', async () => {
     // Umlauts, ß, case-only differences, digits, punctuation and empty titles.
     const titles = [

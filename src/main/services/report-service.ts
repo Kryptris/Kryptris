@@ -97,6 +97,7 @@ export class ReportService {
         folderId: entry.folderId,
         securityState: severityByEntry.get(entry.id) ?? 'good',
         updatedAt: entry.updatedAt,
+        lastUsedAt: entry.lastUsedAt,
         deletedAt: null,
       }));
 

@@ -267,6 +267,8 @@ export interface EntrySummary {
   folderId: string | null;
   securityState: SecuritySeverity;
   updatedAt: string;
+  /** When main last recorded a use (copy, reveal, TOTP copy); null if never. */
+  lastUsedAt: string | null;
   deletedAt: string | null;
 }
 

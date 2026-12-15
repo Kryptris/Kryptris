@@ -345,6 +345,7 @@ function toEntrySummary(entry: VaultEntry, securityState: SecuritySeverity): Ent
     folderId: entry.folderId,
     securityState,
     updatedAt: entry.updatedAt,
+    lastUsedAt: entry.lastUsedAt,
     deletedAt: entry.deletedAt,
   };
 }

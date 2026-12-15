@@ -320,6 +320,7 @@ export function EntryList({
               <div className="popover-menu popover-menu--compact" role="menu">
                 {(
                   [
+                    ...(section === 'recent' ? [['used', 'Zuletzt verwendet']] : []),
                     ['updated', 'Zuletzt geändert'],
                     ['title', 'Titel A–Z'],
                     ['security', 'Sicherheitszustand'],

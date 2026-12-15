@@ -14,7 +14,8 @@ import type { EntryFilters } from './types';
  * or a changed tag or folder does to the displayed order, the selection and the filters.
  */
 
-export type SortMode = 'title' | 'updated' | 'security';
+/** 'used' orders "Zuletzt verwendet": the most recent use first, ties by title. */
+export type SortMode = 'title' | 'updated' | 'security' | 'used';
 
 const SEVERITY_ORDER: Record<SecuritySeverity, number> = {
   critical: 0,
@@ -28,12 +29,20 @@ export function sortEntries(entries: readonly EntrySummary[], sort: SortMode): E
   const values = [...entries];
   values.sort((left, right) => {
     if (sort === 'title') return left.title.localeCompare(right.title, 'de');
+    if (sort === 'used') {
+      return usedTime(right) - usedTime(left) || left.title.localeCompare(right.title, 'de');
+    }
     if (sort === 'security') {
       return SEVERITY_ORDER[left.securityState] - SEVERITY_ORDER[right.securityState];
     }
     return Date.parse(right.updatedAt) - Date.parse(left.updatedAt);
   });
   return values;
+}
+
+/** Never used sorts last. */
+function usedTime(entry: EntrySummary): number {
+  return entry.lastUsedAt === null ? Number.NEGATIVE_INFINITY : Date.parse(entry.lastUsedAt);
 }
 
 /** Two queries with the same key ask main the same question. */

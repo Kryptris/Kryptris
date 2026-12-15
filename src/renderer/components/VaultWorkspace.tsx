@@ -141,6 +141,8 @@ export function VaultWorkspace({
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filters, setFilters] = useState<EntryFilters>(EMPTY_FILTERS);
   const [listSort, setListSort] = useState<SortMode>('updated');
+  // "Zuletzt verwendet" has a sort of its own: a choice there leaves every other list's sort.
+  const [recentSort, setRecentSort] = useState<SortMode>('used');
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   const [selectedEntryIds, setSelectedEntryIds] = useState<string[]>([]);
   // What the selection was last reconciled with: the accepted list answer, its query and rows.
@@ -211,6 +213,7 @@ export function VaultWorkspace({
     setReconciled({ version: null, queryKey: null, rows: [] });
   }
   const isEntrySection = ENTRY_SECTIONS.includes(section);
+  const sort = section === 'recent' ? recentSort : listSort;
   // A reveal shows the entry list once its vault is the active one. Leaving for another section
   // cancels the reveal, so this never overrides what the user chose meanwhile.
   if (reveal !== null && reveal.vaultId === activeVaultId && !isEntrySection) setSection('all');
@@ -356,9 +359,9 @@ export function VaultWorkspace({
               ? entry
               : { ...entry, favorite };
           }),
-      listSort,
+      sort,
     );
-  }, [activeVaultId, confirmedStars, entries, listSort]);
+  }, [activeVaultId, confirmedStars, entries, sort]);
   // The rows on screen are being asked for again.
   const listRefreshing =
     query !== null && !data.entriesLoading && !data.entriesFresh && search === debouncedSearch;
@@ -385,7 +388,7 @@ export function VaultWorkspace({
     const pending = reveal !== null && reveal.vaultId === query.vaultId ? reveal : null;
     const current = { entryIds: selectedEntryIds, primaryEntryId: selectedEntryId };
     const orders = {
-      previousOrder: sortEntries(reconciled.rows, listSort).map((entry) => entry.id),
+      previousOrder: sortEntries(reconciled.rows, sort).map((entry) => entry.id),
       nextOrder: displayedEntries.map((entry) => entry.id),
     };
     let outcome = reconcileSelection({
@@ -1327,7 +1330,7 @@ export function VaultWorkspace({
             <EntryList
               section={section}
               entries={displayedEntries}
-              sort={listSort}
+              sort={sort}
               primaryEntryId={selectedEntryId}
               selectedEntryIds={selectedEntryIds}
               filters={filters}
@@ -1367,7 +1370,7 @@ export function VaultWorkspace({
                 setFilters(next);
                 setActiveSavedViewId(null);
               }}
-              onSortChange={setListSort}
+              onSortChange={section === 'recent' ? setRecentSort : setListSort}
               onSelectionChange={changeSelection}
               onNew={() => setEditor({ type: filters.types[0] ?? 'credential' })}
               onToggleFavorite={(entry) => void toggleFavorite(entry)}

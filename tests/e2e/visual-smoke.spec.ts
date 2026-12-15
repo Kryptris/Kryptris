@@ -325,6 +325,7 @@ function installSyntheticVaultaApi(mode: string) {
       folderId: 'work',
       securityState: 'good',
       updatedAt: now,
+      lastUsedAt: null,
       deletedAt: null,
     },
     {
@@ -338,6 +339,7 @@ function installSyntheticVaultaApi(mode: string) {
       folderId: null,
       securityState: 'good',
       updatedAt: '2026-07-13T20:15:00.000Z',
+      lastUsedAt: null,
       deletedAt: null,
     },
     {
@@ -351,6 +353,7 @@ function installSyntheticVaultaApi(mode: string) {
       folderId: null,
       securityState: 'info',
       updatedAt: '2026-07-12T08:00:00.000Z',
+      lastUsedAt: null,
       deletedAt: null,
     },
     {
@@ -364,6 +367,7 @@ function installSyntheticVaultaApi(mode: string) {
       folderId: 'finance',
       securityState: 'warning',
       updatedAt: '2026-07-10T16:45:00.000Z',
+      lastUsedAt: null,
       deletedAt: null,
     },
   ];
@@ -382,6 +386,7 @@ function installSyntheticVaultaApi(mode: string) {
             folderId: null,
             securityState: 'good',
             updatedAt: now,
+            lastUsedAt: null,
             deletedAt: null,
           };
         })

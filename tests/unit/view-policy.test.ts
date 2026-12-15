@@ -20,6 +20,7 @@ const summary = (
   title: string,
   updatedAt: string,
   securityState: SecuritySeverity = 'good',
+  lastUsedAt: string | null = null,
 ): EntrySummary => ({
   id,
   vaultId: 'vault-1',
@@ -31,6 +32,7 @@ const summary = (
   folderId: null,
   securityState,
   updatedAt,
+  lastUsedAt,
   deletedAt: null,
 });
 const ids = (entries: readonly EntrySummary[]) => entries.map((entry) => entry.id);
@@ -82,6 +84,19 @@ describe('Angezeigte Reihenfolge', () => {
 
   it('sortiert nach Sicherheitszustand vom kritischsten an und lässt Gleichstände in Serverreihenfolge', () => {
     expect(ids(sortEntries(server, 'security'))).toEqual(['c', 'd', 'a', 'e', 'b']);
+  });
+
+  it('sortiert nach letzter Nutzung, Gleichstände nach Titel und nie Genutztes zuletzt', () => {
+    const usedAt = (id: string, title: string, lastUsedAt: string | null) =>
+      summary(id, title, '2026-07-01T00:00:00.000Z', 'good', lastUsedAt);
+    const entries = [
+      usedAt('never', 'Aaron', null),
+      usedAt('old', 'Anton', '2026-07-10T00:00:00.000Z'),
+      usedAt('tie-z', 'Zeta', '2026-07-12T00:00:00.000Z'),
+      usedAt('newest', 'Mitte', '2026-07-14T00:00:00.000Z'),
+      usedAt('tie-a', 'Äpfel', '2026-07-12T00:00:00.000Z'),
+    ];
+    expect(ids(sortEntries(entries, 'used'))).toEqual(['newest', 'tie-a', 'tie-z', 'old', 'never']);
   });
 
   it('verändert die übergebene Liste nicht', () => {

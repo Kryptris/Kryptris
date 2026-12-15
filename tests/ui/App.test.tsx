@@ -90,6 +90,7 @@ const entrySummary: EntrySummary = {
   folderId: null,
   securityState: 'good',
   updatedAt: '2026-07-14T02:00:00.000Z',
+  lastUsedAt: null,
   deletedAt: null,
 };
 
@@ -3101,6 +3102,7 @@ describe('Vaulta Renderer', () => {
           entry.title.includes(query.search) &&
           (query.view === 'trash') === (entry.deletedAt !== null) &&
           (query.view !== 'favorites' || entry.favorite) &&
+          (query.view !== 'recent' || entry.lastUsedAt !== null) &&
           query.tags.every((tag) => entry.tags.includes(tag)) &&
           (query.folderId === null || entry.folderId === query.folderId),
       ),
@@ -3131,6 +3133,98 @@ describe('Vaulta Renderer', () => {
     fireEvent.click(await screen.findByRole('option', { name: new RegExp(title, 'u') }));
     return screen.findByLabelText(`Details für ${title}`);
   };
+
+  const shownTitles = () =>
+    within(screen.getByRole('listbox', { name: 'Tresoreinträge' }))
+      .getAllByRole('option')
+      .map((option) => within(option).getByRole('strong').textContent);
+  const chooseSort = (label: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Sortierung ändern' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: label }));
+  };
+  const sortMenu = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Sortierung ändern' }));
+    const items = screen.getAllByRole('menuitemradio');
+    const checked = items.find((item) => item.getAttribute('aria-checked') === 'true');
+    const result = {
+      labels: items.map((item) => item.textContent),
+      checked: checked?.textContent ?? null,
+    };
+    fireEvent.click(screen.getByRole('button', { name: 'Sortierung ändern' }));
+    return result;
+  };
+  // Used last: Alpha, then Gamma, then Beta. "Zuletzt geändert" shows the opposite order.
+  const used = (entry: EntrySummary, lastUsedAt: string): EntrySummary => ({
+    ...entry,
+    lastUsedAt,
+  });
+
+  it('ordnet „Zuletzt verwendet“ nach der letzten Nutzung und hebt einen kopierten Eintrag ausgewählt nach oben', async () => {
+    const api = createApi(unlockedState);
+    const vault = fakeVault(api, [
+      used(alpha, '2026-07-15T00:00:00.000Z'),
+      used(beta, '2026-07-13T00:00:00.000Z'),
+      used(gamma, '2026-07-14T00:00:00.000Z'),
+      { ...entrySummary, id: 'entry-d', title: 'Delta', updatedAt: '2026-07-16T00:00:00.000Z' },
+    ]);
+    vi.mocked(api.entries.copy).mockImplementation(async ({ entryId }) => {
+      vault.entries = vault.entries.map((entry) =>
+        entry.id === entryId ? { ...entry, lastUsedAt: '2026-07-20T00:00:00.000Z' } : entry,
+      );
+    });
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für Delta');
+    await settle();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zuletzt verwendet' }));
+    await waitFor(() => expect(shownTitles()).toEqual(['Alpha', 'Gamma', 'Beta']));
+    expect(sortMenu()).toEqual({
+      labels: ['Zuletzt verwendet', 'Zuletzt geändert', 'Titel A–Z', 'Sicherheitszustand'],
+      checked: 'Zuletzt verwendet',
+    });
+    const panel = await pickEntry('Beta');
+    await settle();
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Passwort kopieren' }));
+
+    await waitFor(() => expect(shownTitles()).toEqual(['Beta', 'Alpha', 'Gamma']));
+    await settle();
+    expect(currentOption()).toEqual(['Beta']);
+    expect(screen.getByLabelText('Details für Beta')).toBeInTheDocument();
+  });
+
+  it('behält die Sortierung der anderen Listen, wenn in „Zuletzt verwendet“ anders sortiert wird', async () => {
+    const api = createApi(unlockedState);
+    fakeVault(api, [
+      used(alpha, '2026-07-15T00:00:00.000Z'),
+      used(beta, '2026-07-13T00:00:00.000Z'),
+      used(gamma, '2026-07-14T00:00:00.000Z'),
+    ]);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für Beta');
+    await settle();
+    expect(shownTitles()).toEqual(['Beta', 'Gamma', 'Alpha']);
+    chooseSort('Titel A–Z');
+    expect(shownTitles()).toEqual(['Alpha', 'Beta', 'Gamma']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zuletzt verwendet' }));
+    await waitFor(() => expect(shownTitles()).toEqual(['Alpha', 'Gamma', 'Beta']));
+    chooseSort('Zuletzt geändert');
+    expect(shownTitles()).toEqual(['Beta', 'Gamma', 'Alpha']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Alle Einträge' }));
+    await waitFor(() => expect(shownTitles()).toEqual(['Alpha', 'Beta', 'Gamma']));
+    expect(sortMenu()).toEqual({
+      labels: ['Zuletzt geändert', 'Titel A–Z', 'Sicherheitszustand'],
+      checked: 'Titel A–Z',
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zuletzt verwendet' }));
+    await waitFor(() => expect(shownTitles()).toEqual(['Beta', 'Gamma', 'Alpha']));
+    expect(sortMenu().checked).toBe('Zuletzt geändert');
+  });
 
   it('wählt nach dem Entsperren den ersten angezeigten Eintrag und lässt die Liste am Anfang', async () => {
     const api = createApi(unlockedState);

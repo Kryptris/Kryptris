@@ -5905,6 +5905,65 @@ describe('Beschädigte oder fehlende Dateien', () => {
     expect(screen.queryByText('Das lokale Profil ist beschädigt.')).not.toBeInTheDocument();
   });
 
+  it('zeigt bei einem beschädigten Profil nur die Wiederherstellung und danach die Anmeldung', async () => {
+    const lockedState: AppState = { ...unlockedState, locked: true, settings: null, vaults: [] };
+    const api = createApi({ ...lockedState, profileDamaged: 'profile' });
+    vi.mocked(api.backup.restore).mockResolvedValue(lockedState);
+    window.vaulta = api;
+    render(<App />);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Das lokale Profil ist beschädigt.' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Kryptris hat nichts gelöscht oder überschrieben/u),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('Master-Passwort', { exact: true })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Profil sicher einrichten' }),
+    ).not.toBeInTheDocument();
+    const card = screen.getByRole('heading', { name: 'Das lokale Profil ist beschädigt.' })
+      .parentElement as HTMLElement;
+    expect(
+      within(card)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Sicherung wiederherstellen']);
+
+    fireEvent.click(within(card).getByRole('button', { name: 'Sicherung wiederherstellen' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Verschlüsseltes Backup wiederherstellen',
+    });
+    const credential = within(dialog).getByLabelText('Master-Passwort des Backups');
+    fireEvent.change(credential, { target: { value: 'Passwort des Backups' } });
+    fireEvent.submit(credential.closest('form') as HTMLFormElement);
+
+    expect(await screen.findByRole('button', { name: 'Kryptris entsperren' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Das lokale Profil ist beschädigt.' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('nennt eine nicht abschließbare Dateiänderung beim Start', async () => {
+    const api = createApi({
+      ...unlockedState,
+      locked: true,
+      settings: null,
+      vaults: [],
+      profileDamaged: 'interrupted-change',
+    });
+    window.vaulta = api;
+    render(<App />);
+
+    expect(await screen.findByText('Unterbrochene Dateiänderung')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', {
+        name: 'Eine unterbrochene Dateiänderung lässt sich nicht abschließen.',
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sicherung wiederherstellen' })).toBeInTheDocument();
+  });
+
   it('zeigt ein beschädigtes Aktivitätsprotokoll als Hinweis in der Ansicht', async () => {
     const api = createApi(unlockedState);
     const auditAction = 'Stelle das Aktivitätsprotokoll aus einer geprüften Sicherung wieder her.';

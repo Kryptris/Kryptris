@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -253,6 +253,89 @@ describe('VaultaController: eine Sicherung über beschädigte oder fehlende Date
       action:
         'Entferne den Anhang von „Dienstlich“ im Tresor „Arbeit“ oder stelle ihn aus einer Sicherung wieder her.',
     });
+  });
+});
+
+describe('VaultaController: ein beschädigtes Profil oder eine nicht abschließbare Dateiänderung', () => {
+  const startupAction =
+    'Stelle eine geprüfte Sicherung wieder her. Kryptris hat die vorhandenen Dateien nicht verändert.';
+
+  it('startet mit einem abgeschnittenen Profil in die Wiederherstellung und kommt über eine Sicherung zurück', async () => {
+    const harness = await createProfileWithTwoVaults();
+    const backup = backupTarget(harness.root);
+    await harness.controller.createBackup();
+    await harness.controller.lock();
+    harness.controller.dispose();
+    const profileFile = path.join(harness.root, 'profile.json');
+    const bytes = await readFile(profileFile);
+    await writeFile(profileFile, bytes.subarray(0, Math.floor(bytes.length / 2)));
+
+    const { controller } = createController(harness.root);
+    const state = await controller.initialize();
+    expect(state).toMatchObject({
+      hasProfile: true,
+      locked: true,
+      vaults: [],
+      settings: null,
+      profileDamaged: 'profile',
+    });
+    await expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).rejects.toMatchObject({
+      code: 'CORRUPT_DATA',
+      message: 'Das lokale Profil ist beschädigt.',
+      action: startupAction,
+    });
+    await expect(
+      controller.beginSetup({
+        masterPassword: MASTER_PASSWORD,
+        enableRecovery: false,
+        vaultName: 'Neu',
+      }),
+    ).rejects.toMatchObject({ code: 'CORRUPT_DATA', action: startupAction });
+    expect((await readFile(profileFile)).length).toBe(Math.floor(bytes.length / 2));
+
+    dialogMock.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [backup] });
+    dialogMock.showMessageBox.mockResolvedValueOnce({ response: 1 });
+    const restored = await controller.restoreBackup({
+      credential: { type: 'master', value: MASTER_PASSWORD },
+    });
+    expect(restored).toMatchObject({ hasProfile: true, locked: true });
+    expect(restored).not.toHaveProperty('profileDamaged');
+    await expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).resolves.toEqual({
+      status: 'unlocked',
+    });
+    await expect(controller.listEntries(query(harness.privat))).resolves.toHaveLength(2);
+  });
+
+  it('startet mit einem leeren Profil in die Wiederherstellung', async () => {
+    const harness = await createProfileWithTwoVaults();
+    await harness.controller.lock();
+    harness.controller.dispose();
+    await writeFile(path.join(harness.root, 'profile.json'), '');
+
+    const { controller } = createController(harness.root);
+    await expect(controller.initialize()).resolves.toMatchObject({ profileDamaged: 'profile' });
+  });
+
+  it('startet mit einer nicht abschließbaren Dateiänderung in die Wiederherstellung', async () => {
+    const harness = await createProfileWithTwoVaults();
+    await harness.controller.lock();
+    harness.controller.dispose();
+    const journalFolder = path.join(harness.root, '.vaulta-multi-file-transaction');
+    await mkdir(journalFolder);
+    await writeFile(path.join(journalFolder, 'journal.json'), '{"beschädigt":');
+
+    const { controller } = createController(harness.root);
+    await expect(controller.initialize()).resolves.toMatchObject({
+      hasProfile: true,
+      locked: true,
+      profileDamaged: 'interrupted-change',
+    });
+    await expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).rejects.toMatchObject({
+      code: 'CORRUPT_DATA',
+      message: 'Eine unterbrochene Dateiänderung lässt sich nicht abschließen.',
+      action: startupAction,
+    });
+    expect(await readFile(path.join(journalFolder, 'journal.json'), 'utf8')).toBe('{"beschädigt":');
   });
 });
 

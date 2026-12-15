@@ -944,6 +944,9 @@ export interface FactorStatus {
   recoveryEnabled: boolean;
 }
 
+/** Local data that startup could not open: the profile itself, or an unfinishable file change. */
+export type StartupProblem = 'profile' | 'interrupted-change';
+
 export interface AppState {
   hasProfile: boolean;
   locked: boolean;
@@ -953,6 +956,8 @@ export interface AppState {
   settings: VaultaSettings | null;
   autoLockAt: string | null;
   version: string;
+  /** Set when startup found damaged local data; only a backup restore leads back. */
+  profileDamaged?: StartupProblem;
 }
 
 export interface RecoverySetup {

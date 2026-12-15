@@ -1,5 +1,6 @@
 import { startAuthentication } from '@simplewebauthn/browser';
 import {
+  AlertTriangle,
   ArchiveRestore,
   ArrowRight,
   Check,
@@ -14,7 +15,7 @@ import {
 import type { FormEvent } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 
-import type { AppState, RecoverySetup, UnlockResult } from '../../shared/models';
+import type { AppState, RecoverySetup, StartupProblem, UnlockResult } from '../../shared/models';
 import type { Notify } from '../types';
 import { type ErrorDetail, describeError } from '../utils';
 import { Brand, Button, Field, InlineNotice, PasswordInput, WindowControls } from './ui';
@@ -47,7 +48,13 @@ export function AuthScreen({ state, onStateChange, onRefreshState, notify }: Aut
       <div className="auth-glow auth-glow--teal" />
       <div className="auth-glow auth-glow--violet" />
       <div className="auth-content">
-        {state.hasProfile ? (
+        {state.profileDamaged !== undefined ? (
+          <DamagedDataFlow
+            problem={state.profileDamaged}
+            onStateChange={onStateChange}
+            notify={notify}
+          />
+        ) : state.hasProfile ? (
           <UnlockFlow
             state={state}
             onStateChange={onStateChange}
@@ -313,6 +320,54 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
       <BackupRestoreModal
         open={restoreOpen}
         freshProfile
+        notify={notify}
+        onClose={() => setRestoreOpen(false)}
+        onRestored={onStateChange}
+      />
+    </section>
+  );
+}
+
+/** Startup found local data it cannot open; a verified backup is the only way back. */
+function DamagedDataFlow({
+  problem,
+  onStateChange,
+  notify,
+}: Pick<AuthScreenProps, 'onStateChange' | 'notify'> & { problem: StartupProblem }) {
+  const [restoreOpen, setRestoreOpen] = useState(false);
+  return (
+    <section className="auth-card auth-card--unlock" aria-labelledby="damaged-title">
+      <div className="auth-card__icon">
+        <AlertTriangle />
+      </div>
+      <p className="eyebrow">
+        {problem === 'profile' ? 'Beschädigtes Profil' : 'Unterbrochene Dateiänderung'}
+      </p>
+      <h1 id="damaged-title">
+        {problem === 'profile'
+          ? 'Das lokale Profil ist beschädigt.'
+          : 'Eine unterbrochene Dateiänderung lässt sich nicht abschließen.'}
+      </h1>
+      <p className="auth-card__lead">
+        Kryptris kann deine Daten so nicht öffnen. Eine geprüfte Sicherung ersetzt die lokalen Daten
+        vollständig.
+      </p>
+      <div className="stack">
+        <Button
+          type="button"
+          variant="primary"
+          icon={<ArchiveRestore />}
+          onClick={() => setRestoreOpen(true)}
+        >
+          Sicherung wiederherstellen
+        </Button>
+        <InlineNotice kind="info">
+          Kryptris hat nichts gelöscht oder überschrieben. Ohne Sicherung: Kopiere den
+          Kryptris-Datenordner an einen sicheren Ort, bevor du etwas daran änderst.
+        </InlineNotice>
+      </div>
+      <BackupRestoreModal
+        open={restoreOpen}
         notify={notify}
         onClose={() => setRestoreOpen(false)}
         onRestored={onStateChange}

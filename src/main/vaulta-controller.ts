@@ -20,6 +20,7 @@ import {
   createDefaultEntryLifecycleMetadata,
   DEFAULT_SETTINGS,
   type AppState,
+  type StartupProblem,
   type AttachmentMetadata,
   type AttachmentPreview,
   type AuditEvent,
@@ -427,6 +428,14 @@ const DATA_QUALITY_FIX_COPY: Readonly<
   },
 };
 
+const STARTUP_PROBLEM_MESSAGES: Readonly<Record<StartupProblem, string>> = {
+  profile: 'Das lokale Profil ist beschädigt.',
+  'interrupted-change': 'Eine unterbrochene Dateiänderung lässt sich nicht abschließen.',
+};
+
+const STARTUP_PROBLEM_ACTION =
+  'Stelle eine geprüfte Sicherung wieder her. Kryptris hat die vorhandenen Dateien nicht verändert.';
+
 const EMPTY_FACTORS: FactorStatus = {
   totpEnabled: false,
   securityKeys: [],
@@ -734,6 +743,8 @@ export class VaultaController {
   private productivity = new ProductivityService();
   private settings: VaultaSettings = cloneSettings();
   private activeVaultId: string | null = null;
+  /** Damaged local data found at startup; until a restore replaces it, nothing may open it. */
+  private startupProblem: StartupProblem | null = null;
   private readonly pendingVaultNames = new Map<string, string>();
   private readonly dataQualityFindings = new Map<string, DataQualityFinding>();
   private readonly pendingDataQualityFixes = new Map<string, PendingDataQualityFix>();
@@ -878,6 +889,7 @@ export class VaultaController {
   }
 
   public async initialize(): Promise<AppState> {
+    let recovering = true;
     try {
       await mkdir(this.rootDir, { recursive: true, mode: 0o700 });
       await this.entryTransactions.recoverInterruptedTransaction();
@@ -886,6 +898,7 @@ export class VaultaController {
       await this.duplicateMerges.recoverOrphanedStaging();
       await this.backups.recoverInterruptedRestore();
       await this.migrations.recoverInterruptedWrites();
+      recovering = false;
       await this.migrations.inspect();
       if ((await this.profile.hasProfile()) && this.profile.isUnlocked()) {
         const epoch = this.authentication.begin();
@@ -900,10 +913,41 @@ export class VaultaController {
         }
       }
     } catch (error) {
+      const problem = await this.startupProblemFor(error, recovering);
       // A raw file-system error names the path; startup shows the mapped German text instead.
-      throw toVaultaError(error);
+      if (problem === null) throw toVaultaError(error);
+      this.startupProblem = problem;
     }
     return this.getState();
+  }
+
+  /**
+   * A damaged profile, or an interrupted file change whose journal or rollback copy is itself
+   * damaged, does not heal on the next start. The app starts into the restore screen instead.
+   * Other failures (a locked or unreadable folder) stay startup errors that a retry may fix.
+   */
+  private async startupProblemFor(
+    error: unknown,
+    recovering: boolean,
+  ): Promise<StartupProblem | null> {
+    const headerError = await this.profile.readPublicHeader().then(
+      () => null,
+      (caught: unknown) => caught,
+    );
+    if (headerError instanceof VaultaError && headerError.code === 'CORRUPT_DATA') return 'profile';
+    const reason = toVaultaError(error);
+    return recovering && (reason.code === 'CORRUPT_DATA' || reason.code === 'CONFLICT')
+      ? 'interrupted-change'
+      : null;
+  }
+
+  private assertNoStartupProblem(): void {
+    if (this.startupProblem === null) return;
+    throw new VaultaError(
+      'CORRUPT_DATA',
+      STARTUP_PROBLEM_MESSAGES[this.startupProblem],
+      STARTUP_PROBLEM_ACTION,
+    );
   }
 
   public dispose(): void {
@@ -936,6 +980,19 @@ export class VaultaController {
   }
 
   public async getState(): Promise<AppState> {
+    if (this.startupProblem !== null) {
+      return {
+        hasProfile: true,
+        locked: true,
+        activeVaultId: null,
+        vaults: [],
+        factorStatus: structuredClone(EMPTY_FACTORS),
+        settings: null,
+        autoLockAt: null,
+        version: this.version,
+        profileDamaged: this.startupProblem,
+      };
+    }
     const hasProfile = await this.profile.hasProfile();
     const locked = !this.authentication.isAuthenticated(this.profile.isUnlocked());
     const epoch = locked
@@ -1050,6 +1107,7 @@ export class VaultaController {
 
   public async beginSetup(input: SetupBeginInput) {
     return this.authenticationOperations.run(async () => {
+      this.assertNoStartupProblem();
       const epoch = this.authentication.begin();
       try {
         const result = await this.profile.beginSetup(input.masterPassword, input.enableRecovery);
@@ -1127,6 +1185,7 @@ export class VaultaController {
 
   public async unlock(input: UnlockInput) {
     return this.authenticationOperations.run(async () => {
+      this.assertNoStartupProblem();
       this.assertNotRateLimited();
       await this.transactions.completePendingRecovery();
       const epoch = this.authentication.begin();
@@ -1176,6 +1235,7 @@ export class VaultaController {
 
   public async recover(input: RecoverInput): Promise<AppState> {
     return this.authenticationOperations.run(async () => {
+      this.assertNoStartupProblem();
       this.assertNotRateLimited();
       await this.transactions.completePendingRecovery();
       const epoch = this.authentication.begin();
@@ -2523,6 +2583,7 @@ export class VaultaController {
             credential: input.credential,
             replaceExisting: true,
           });
+          this.startupProblem = null;
           this.pendingRestoredAuditEvent = true;
           this.settings = cloneSettings();
           this.activeVaultId = null;
@@ -2544,6 +2605,7 @@ export class VaultaController {
           credential: input.credential,
           replaceExisting: true,
         });
+        this.startupProblem = null;
         this.authentication.assertEpoch(epoch);
         this.pendingRestoredAuditEvent = true;
         await this.profile.recover(input.credential.value, input.newMasterPassword as string);

@@ -101,6 +101,8 @@ export function EntryDetailPanel({
     content: AttachmentPreview;
   } | null>(null);
   const [totp, setTotp] = useState<TotpCode | null>(null);
+  // A configured TOTP whose code could not be made; never shown as "no TOTP".
+  const [totpError, setTotpError] = useState<ErrorDetail | null>(null);
   const [privateKeyExportOpen, setPrivateKeyExportOpen] = useState(false);
   const [privateKeyPassword, setPrivateKeyPassword] = useState('');
   const [privateKeyConfirmation, setPrivateKeyConfirmation] = useState('');
@@ -114,6 +116,7 @@ export function EntryDetailPanel({
 
   useEffect(() => {
     setRevealPath(null);
+    setTotpError(null);
     // The open entry can change without the user picking another one (it left the list). A
     // confirmation that was opened for it must not end up acting on its successor.
     setPurgeOpen(false);
@@ -136,14 +139,17 @@ export function EntryDetailPanel({
   }, [revealed]);
 
   const refreshTotp = useCallback(async () => {
-    if (!detail || detail.type !== 'credential' || detail.deletedAt) {
+    if (!detail || !detail.totpConfigured || detail.deletedAt) {
       setTotp(null);
+      setTotpError(null);
       return;
     }
     try {
       setTotp(await window.vaulta.totp.getCode({ vaultId: detail.vaultId, entryId: detail.id }));
-    } catch {
+      setTotpError(null);
+    } catch (error: unknown) {
       setTotp(null);
+      setTotpError(describeError(error));
     }
   }, [detail]);
 
@@ -448,6 +454,18 @@ export function EntryDetailPanel({
                 </IconButton>
               </div>
             </div>
+          )}
+          {totpError !== null && (
+            <InlineNotice
+              kind="error"
+              title="TOTP-Code konnte nicht erzeugt werden"
+              detail={totpError}
+            >
+              {' '}
+              <Button variant="ghost" onClick={() => void refreshTotp()}>
+                Erneut versuchen
+              </Button>
+            </InlineNotice>
           )}
           {!focusMode && detail.tags.length > 0 && (
             <div className="display-field display-field--tags">

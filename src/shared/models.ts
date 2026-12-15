@@ -297,6 +297,8 @@ export interface EntryDetail {
   fields: DisplayField[];
   attachments: AttachmentMetadata[];
   lifecycle: EntryLifecycleMetadata;
+  /** A TOTP secret is stored: a code can be asked for, and failing to get one is an error. */
+  totpConfigured: boolean;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;

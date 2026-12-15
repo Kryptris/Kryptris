@@ -121,6 +121,7 @@ const entryDetail: EntryDetail = {
     twoFactorStatus: 'unknown',
     expiryReminderDate: null,
   },
+  totpConfigured: false,
   createdAt: '2026-07-14T02:00:00.000Z',
   updatedAt: '2026-07-14T02:00:00.000Z',
   deletedAt: null,
@@ -3548,6 +3549,11 @@ describe('Vaulta Renderer', () => {
   it('fragt wegen des bestätigten Sterns nicht noch einmal nach dem TOTP-Code', async () => {
     const api = createApi(unlockedState);
     flippingVault(api);
+    const detailOf = vi.mocked(api.entries.getDetail).getMockImplementation()!;
+    vi.mocked(api.entries.getDetail).mockImplementation(async (input) => ({
+      ...(await detailOf(input)),
+      totpConfigured: true,
+    }));
     window.vaulta = api;
     render(<App />);
     await pickEntry('Beta');
@@ -6506,5 +6512,44 @@ describe('Ein Fehler sieht nie wie Daten aus', () => {
     );
     await waitFor(() => expect(notice).not.toBeInTheDocument());
     expect(api.transfer.listMappingProfiles).toHaveBeenCalledTimes(2);
+  });
+
+  it('zeigt einen TOTP-Code, der nicht erzeugt werden kann, als Fehler und fragt ohne TOTP nicht', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    const { unmount } = render(<App />);
+    expect(await screen.findByRole('heading', { name: 'GitHub' })).toBeInTheDocument();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    // No TOTP stored: no code is asked for, and nothing is missing.
+    expect(api.totp.getCode).not.toHaveBeenCalled();
+    unmount();
+
+    const configured = createApi(unlockedState);
+    vi.mocked(configured.entries.getDetail).mockResolvedValue({
+      ...entryDetail,
+      totpConfigured: true,
+    });
+    vi.mocked(configured.totp.getCode).mockRejectedValueOnce(
+      mainError('Kryptris konnte die Aktion nicht abschließen.'),
+    );
+    window.vaulta = configured;
+    render(<App />);
+    const notice = (
+      await screen.findByText('Kryptris konnte die Aktion nicht abschließen.')
+    ).closest('.notice');
+    expect(notice).toHaveTextContent('TOTP-Code konnte nicht erzeugt werden');
+
+    vi.mocked(configured.totp.getCode).mockResolvedValue({
+      code: '123456',
+      period: 30,
+      remainingSeconds: 20,
+    });
+    fireEvent.click(
+      within(notice as HTMLElement).getByRole('button', { name: 'Erneut versuchen' }),
+    );
+    expect(await screen.findByText('TOTP-Code')).toBeInTheDocument();
+    expect(screen.queryByText('TOTP-Code konnte nicht erzeugt werden')).not.toBeInTheDocument();
   });
 });

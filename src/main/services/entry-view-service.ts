@@ -570,6 +570,7 @@ export class EntryViewService {
       fields: fieldsForEntry(entry),
       attachments: entry.attachments.map((attachment) => ({ ...attachment })),
       lifecycle: { ...entry.lifecycle },
+      totpConfigured: entry.data.type === 'credential' && entry.data.value.totp !== undefined,
       createdAt: entry.createdAt,
       updatedAt: entry.updatedAt,
       deletedAt: entry.deletedAt,

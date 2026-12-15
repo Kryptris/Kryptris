@@ -54,6 +54,25 @@ describe('EntryViewService', () => {
     expect(firstIndex).toBeLessThan(secondIndex);
   });
 
+  it('sagt, ob ein TOTP gespeichert ist, ohne das Geheimnis zu nennen', () => {
+    const plain = credentialEntry();
+    const withTotp = credentialEntry({ id: 'totp-1' });
+    if (withTotp.data.type !== 'credential') throw new Error('Zugangsdaten erwartet');
+    withTotp.data.value.totp = {
+      secret: 'JBSWY3DPEHPK3PXP',
+      issuer: 'Beispiel',
+      account: 'user@example.de',
+      algorithm: 'SHA1',
+      digits: 6,
+      period: 30,
+    };
+
+    expect(new EntryViewService().detail(plain).totpConfigured).toBe(false);
+    const detail = new EntryViewService().detail(withTotp);
+    expect(detail.totpConfigured).toBe(true);
+    expect(JSON.stringify(detail)).not.toContain('JBSWY3DPEHPK3PXP');
+  });
+
   it('kennzeichnet den Inhalt sicherer Notizen als Markdown', () => {
     const note: VaultEntry = {
       ...credentialEntry({ id: 'note-1' }),

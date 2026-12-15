@@ -436,6 +436,7 @@ function installSyntheticVaultaApi(mode: string) {
       twoFactorStatus: 'active',
       expiryReminderDate: null,
     },
+    totpConfigured: true,
     createdAt: '2026-01-10T09:00:00.000Z',
     updatedAt: now,
     deletedAt: null,

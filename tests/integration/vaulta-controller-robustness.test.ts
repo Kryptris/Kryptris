@@ -44,6 +44,7 @@ import { VaultaError } from '../../src/shared/errors';
 import type { KeyDerivationService } from '../../src/main/security/key-derivation';
 import type { BackupService } from '../../src/main/services/backup-service';
 import type { ProfileService } from '../../src/main/services/profile-service';
+import type { VaultService } from '../../src/main/services/vault-service';
 import { VaultaController } from '../../src/main/vaulta-controller';
 
 const MASTER_PASSWORD = 'Synthetisches-Robustheit-Masterpasswort!123';
@@ -164,6 +165,54 @@ describe('VaultaController: Hintergrundwarnungen der automatischen Sicherung', (
         },
       ],
     ]);
+  });
+});
+
+describe('VaultaController: Zustandsmeldung nach einer Änderung', () => {
+  it('versucht eine fehlgeschlagene Zustandsmeldung einmal erneut', async () => {
+    const harness = await createUnlockedProfile();
+    await settle();
+    const vaults = Reflect.get(harness.controller, 'vaults') as VaultService;
+    const listVaults = vaults.listVaults.bind(vaults);
+    vi.spyOn(vaults, 'listVaults')
+      .mockRejectedValueOnce(Object.assign(new Error('EBUSY: simuliert'), { code: 'EBUSY' }))
+      .mockImplementation(listVaults);
+    harness.events.onStateChanged.mockClear();
+
+    await harness.controller.createEntry({
+      vaultId: harness.vaultId,
+      entry: credentialInput('Zweiter Zugang'),
+    });
+
+    await vi.waitFor(() => expect(harness.events.onStateChanged).toHaveBeenCalledOnce(), {
+      timeout: 3_000,
+    });
+    expect(harness.events.onStateChanged.mock.calls[0]?.[0].vaults[0]?.entryCount).toBe(1);
+    expect(harness.events.onBackgroundWarning).not.toHaveBeenCalled();
+  });
+
+  it('meldet eine Zustandsmeldung, die auch beim zweiten Versuch scheitert, einmal', async () => {
+    const harness = await createUnlockedProfile();
+    await settle();
+    const vaults = Reflect.get(harness.controller, 'vaults') as VaultService;
+    const listVaults = vaults.listVaults.bind(vaults);
+    vi.spyOn(vaults, 'listVaults')
+      .mockRejectedValueOnce(Object.assign(new Error('EBUSY: simuliert'), { code: 'EBUSY' }))
+      .mockRejectedValueOnce(Object.assign(new Error('EBUSY: simuliert'), { code: 'EBUSY' }))
+      .mockImplementation(listVaults);
+
+    await harness.controller.createEntry({
+      vaultId: harness.vaultId,
+      entry: credentialInput('Zweiter Zugang'),
+    });
+
+    await vi.waitFor(() => expect(harness.events.onBackgroundWarning).toHaveBeenCalledOnce(), {
+      timeout: 3_000,
+    });
+    expect(harness.events.onBackgroundWarning.mock.calls[0]?.[0]).toEqual({
+      message: 'Die Anzahl der Einträge in der Tresorübersicht konnte nicht aktualisiert werden.',
+      action: 'Sperre Kryptris und entsperre es erneut, falls die Zahlen veraltet wirken.',
+    });
   });
 });
 

@@ -303,6 +303,7 @@ const AUTOMATIC_BACKUP_CHECK_MS = 60 * 60 * 1_000;
 const PENDING_SETUP_TIMEOUT_MS = 5 * 60 * 1_000;
 const DAY_MS = 24 * 60 * 60 * 1_000;
 const DAY_CHANGE_CHECK_INTERVAL_MS = 60 * 1_000;
+const STATE_PUSH_RETRY_MS = 500;
 const MAX_QR_IMAGE_BYTES = 20 * 1024 * 1024;
 const DATA_QUALITY_FIX_TTL_MS = 5 * 60 * 1_000;
 const INTEGRITY_REPORT_TTL_MS = 30 * 60 * 1_000;
@@ -683,6 +684,7 @@ export class VaultaController {
   private readonly onAutoLockDeadlineChanged: (event: AutoLockDeadlineEvent) => void;
   private vaultRevision = 0;
   private scheduledStatePush: NodeJS.Immediate | null = null;
+  private statePushRetry: NodeJS.Timeout | null = null;
   private dayChangeTimer: NodeJS.Timeout | null = null;
   private readonly onLocked: () => void;
   private readonly backgroundWarnings: BackgroundWarnings;
@@ -4057,13 +4059,44 @@ export class VaultaController {
     if (this.scheduledStatePush !== null) return;
     this.scheduledStatePush = setImmediate(() => {
       this.scheduledStatePush = null;
-      void this.emitState().catch(() => undefined);
+      this.pushState(true);
     });
+  }
+
+  /** A failed push is tried once more after a short pause; a second failure is reported. */
+  private pushState(retry: boolean): void {
+    if (!this.authentication.isAuthenticated(this.profile.isUnlocked())) return;
+    const epoch = this.requireUnlocked();
+    void this.emitState().then(
+      () => this.backgroundWarnings.succeeded('state-push'),
+      (error: unknown) => {
+        if (!this.isAuthenticationCurrent(epoch)) return;
+        if (retry) {
+          this.statePushRetry = setTimeout(() => {
+            this.statePushRetry = null;
+            this.pushState(false);
+          }, STATE_PUSH_RETRY_MS);
+          this.statePushRetry.unref();
+          return;
+        }
+        this.backgroundWarnings.report(
+          'state-push',
+          {
+            message:
+              'Die Anzahl der Einträge in der Tresorübersicht konnte nicht aktualisiert werden.',
+            action: 'Sperre Kryptris und entsperre es erneut, falls die Zahlen veraltet wirken.',
+          },
+          error,
+        );
+      },
+    );
   }
 
   private cancelScheduledStatePush(): void {
     if (this.scheduledStatePush !== null) clearImmediate(this.scheduledStatePush);
     this.scheduledStatePush = null;
+    if (this.statePushRetry !== null) clearTimeout(this.statePushRetry);
+    this.statePushRetry = null;
   }
 
   /** The only place a vault-changed event is built: three keys, no vault content. */
@@ -5791,7 +5824,7 @@ export class VaultaController {
   private async emitState(): Promise<AppState> {
     // The snapshot taken now covers every commit a scheduled push was waiting
     // for; a commit that lands while it is taken schedules a new push.
-    const replacesScheduledPush = this.scheduledStatePush !== null;
+    const replacesScheduledPush = this.scheduledStatePush !== null || this.statePushRetry !== null;
     this.cancelScheduledStatePush();
     let state: AppState;
     try {

@@ -74,10 +74,17 @@ describe('WindowsIntegrationService', () => {
     expect(() => service.initialize()).not.toThrow();
     expect(onError).toHaveBeenCalledWith(expect.any(Error));
 
-    const settings = { ...DEFAULT_SETTINGS, minimizeToTray: true, startWithWindows: true };
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      minimizeToTray: true,
+      closeToTray: true,
+      startWithWindows: true,
+    };
     service.apply(settings);
 
-    expect(service.shouldHideOnMinimize()).toBe(true);
+    // Without a tray icon a hidden window could only be found again by starting Kryptris anew.
+    expect(service.shouldHideOnMinimize()).toBe(false);
+    expect(service.shouldHideOnClose()).toBe(false);
     expect(setLoginItemSettings).toHaveBeenCalledWith({
       openAtLogin: true,
       openAsHidden: false,
@@ -194,6 +201,7 @@ describe('WindowsIntegrationService', () => {
       onQuit: () => undefined,
     });
     const enabled = { ...DEFAULT_SETTINGS, minimizeToTray: true, closeToTray: true };
+    service.initialize();
 
     service.updateState({ locked: false, settings: enabled });
     service.updateState({ locked: true, settings: null });

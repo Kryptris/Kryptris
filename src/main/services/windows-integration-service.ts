@@ -123,12 +123,17 @@ export class WindowsIntegrationService {
     this.refreshTray();
   }
 
+  /** Without a tray icon a hidden window could only be found again by starting Kryptris anew. */
   public shouldHideOnMinimize(): boolean {
-    return this.settings?.minimizeToTray === true;
+    return this.settings?.minimizeToTray === true && this.hasTray();
   }
 
   public shouldHideOnClose(): boolean {
-    return this.settings?.closeToTray === true;
+    return this.settings?.closeToTray === true && this.hasTray();
+  }
+
+  private hasTray(): boolean {
+    return this.tray !== null && !this.tray.isDestroyed();
   }
 
   /** Preserves close-to-tray's lock-before-hide invariant even when the lock emits state later. */

@@ -51,6 +51,7 @@ import type {
   EntryListQuery,
   VaultChangedEvent,
 } from '../../src/shared/models';
+import { AuditService } from '../../src/main/services/audit-service';
 import { setTransientRetryPolicy } from '../../src/main/storage/fs-retry';
 import { VaultaError } from '../../src/shared/errors';
 import { VaultaController } from '../../src/main/vaulta-controller';
@@ -208,6 +209,31 @@ describe('VaultaController: Aktivitätsprotokoll beim Entsperren', () => {
       );
     });
     expect(events.onBackgroundWarning).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('VaultaController: abgebrochenes Entsperren', () => {
+  it('trägt für ein abgebrochenes Entsperren kein Entsperren nach', async () => {
+    const harness = await createUnlockedProfile();
+    const { controller, vaultId } = harness;
+    await controller.lock();
+    // The session is locked while the unlock writes its first audit record, which then fails.
+    const record = vi.spyOn(AuditService.prototype, 'record').mockImplementationOnce(async () => {
+      await controller.lock();
+      throw new VaultaError('LOCKED', 'Kryptris ist gesperrt.');
+    });
+
+    await expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).rejects.toMatchObject({
+      code: 'LOCKED',
+    });
+    record.mockRestore();
+    await controller.unlock({ masterPassword: MASTER_PASSWORD });
+    await controller.createEntry({ vaultId, entry: credentialInput('Danach') });
+
+    await vi.waitFor(async () => {
+      const types = (await controller.listAudit()).map((event) => event.type);
+      expect(types.filter((type) => type === 'unlocked')).toHaveLength(1);
+    });
   });
 });
 

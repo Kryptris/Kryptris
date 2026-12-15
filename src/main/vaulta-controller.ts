@@ -4070,10 +4070,18 @@ export class VaultaController {
   private async finishUnlock(epoch: number): Promise<void> {
     await this.loadUnlockedData(epoch);
     this.pendingUnlockedAuditEvents += 1;
-    const auditFailure = await this.writePendingAuditEvents(() =>
-      this.authentication.assertEpoch(epoch),
-    );
-    this.authentication.complete(this.profile.isUnlocked(), epoch);
+    let auditFailure: unknown;
+    try {
+      auditFailure = await this.writePendingAuditEvents(() =>
+        this.authentication.assertEpoch(epoch),
+      );
+      this.authentication.complete(this.profile.isUnlocked(), epoch);
+    } catch (error) {
+      // The unlock was abandoned. Waiting 'unlocked' records are written oldest first, so one
+      // that still waits is this unlock's own.
+      if (this.pendingUnlockedAuditEvents > 0) this.pendingUnlockedAuditEvents -= 1;
+      throw error;
+    }
     this.startAuthenticatedServices();
     // Reported after startAuthenticatedServices, which starts the warnings of a new session.
     if (auditFailure !== null) this.reportAuditWriteFailure(auditFailure);

@@ -80,4 +80,18 @@ describe('describeError', () => {
     }
     expect(describeError(new Error('WebAuthn is not supported in this browser'))).toEqual(GENERIC);
   });
+
+  it('uses the caller’s fallback text for an error that is not main’s', () => {
+    expect(describeError(new Error('ENOENT'), 'Prüfe das Sicherungsziel.')).toEqual({
+      message: 'Prüfe das Sicherungsziel.',
+      action: null,
+      code: null,
+    });
+    expect(
+      describeError(
+        { name: 'KryptrisError', code: 'INTERNAL', message: 'Von main.', action: null },
+        'Prüfe das Sicherungsziel.',
+      ).message,
+    ).toBe('Von main.');
+  });
 });

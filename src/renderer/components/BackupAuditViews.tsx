@@ -23,7 +23,7 @@ import type {
   VaultaSettings,
 } from '../../shared/models';
 import type { Notify } from '../types';
-import { describeError, formatBytes, formatDate } from '../utils';
+import { describeError, type ErrorDetail, formatBytes, formatDate } from '../utils';
 import { BackupRestoreModal } from './BackupRestoreModal';
 import { Button, EmptyState, InlineNotice } from './ui';
 
@@ -164,6 +164,7 @@ export function BackupView({
   const [busy, setBusy] = useState(false);
   const [health, setHealth] = useState<BackupHealthSnapshot | null>(null);
   const [healthLoading, setHealthLoading] = useState(true);
+  const [healthError, setHealthError] = useState<ErrorDetail | null>(null);
   const [healthLiveMessage, setHealthLiveMessage] = useState('Sicherungsstatus wird geladen.');
   const healthRequestRef = useRef(false);
   const mountedRef = useRef(true);
@@ -192,15 +193,14 @@ export function BackupView({
         });
         if (!mountedRef.current) return;
         setHealth(next);
+        setHealthError(null);
         setHealthLiveMessage('Sicherungsstatus wurde aktualisiert.');
-      } catch {
+      } catch (error: unknown) {
         if (!mountedRef.current) return;
+        const detail = describeError(error, 'Prüfe das Sicherungsziel und versuche es erneut.');
+        setHealthError(detail);
         setHealthLiveMessage('Sicherungsstatus konnte nicht aktualisiert werden.');
-        notify(
-          'error',
-          'Sicherungsstatus konnte nicht aktualisiert werden',
-          'Prüfe das Sicherungsziel und versuche es erneut.',
-        );
+        notify('error', 'Sicherungsstatus konnte nicht aktualisiert werden', detail);
       } finally {
         healthRequestRef.current = false;
         if (mountedRef.current) setHealthLoading(false);
@@ -247,8 +247,12 @@ export function BackupView({
         );
         void loadHealth(true);
       }
-    } catch {
-      notify('error', 'Backup fehlgeschlagen', 'Prüfe das Sicherungsziel und versuche es erneut.');
+    } catch (error: unknown) {
+      notify(
+        'error',
+        'Backup fehlgeschlagen',
+        describeError(error, 'Prüfe das Sicherungsziel und versuche es erneut.'),
+      );
     } finally {
       setBusy(false);
     }
@@ -343,10 +347,19 @@ export function BackupView({
         <p className="sr-only" aria-live="polite" aria-atomic="true">
           {healthLiveMessage}
         </p>
+        {healthError !== null && (
+          <InlineNotice
+            kind="error"
+            title="Sicherungsstatus konnte nicht aktualisiert werden"
+            detail={healthError}
+          />
+        )}
         {health !== null ? (
           <BackupHealthDetails health={health} />
         ) : (
-          <InlineNotice kind="info">Sicherungsstatus wird lokal geladen.</InlineNotice>
+          healthError === null && (
+            <InlineNotice kind="info">Sicherungsstatus wird lokal geladen.</InlineNotice>
+          )
         )}
       </section>
       {lastBackup && (

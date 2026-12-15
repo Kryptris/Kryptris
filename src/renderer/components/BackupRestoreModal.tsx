@@ -79,8 +79,13 @@ export function BackupRestoreModal({
           ? 'Abbruch des Backup-Probelaufs wurde angefordert.'
           : 'Der Backup-Probelauf war bereits abgeschlossen oder beendet.',
       );
-    } catch {
-      setError('Der Backup-Probelauf konnte nicht abgebrochen werden. Versuche es erneut.');
+    } catch (caught: unknown) {
+      setError(
+        describeError(
+          caught,
+          'Der Backup-Probelauf konnte nicht abgebrochen werden. Versuche es erneut.',
+        ),
+      );
       setLiveMessage('Der Backup-Probelauf konnte nicht abgebrochen werden.');
       setCancelling(false);
     }
@@ -153,9 +158,12 @@ export function BackupRestoreModal({
       } else {
         setLiveMessage('Die Dateiauswahl für den Backup-Probelauf wurde abgebrochen.');
       }
-    } catch {
+    } catch (caught: unknown) {
       setError(
-        'Der Backup-Probelauf konnte nicht abgeschlossen werden. Der aktuelle Profilstand blieb unverändert.',
+        describeError(
+          caught,
+          'Der Backup-Probelauf konnte nicht abgeschlossen werden. Der aktuelle Profilstand blieb unverändert.',
+        ),
       );
       setLiveMessage('Der Backup-Probelauf konnte nicht abgeschlossen werden.');
     } finally {

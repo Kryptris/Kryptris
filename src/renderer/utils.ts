@@ -117,15 +117,15 @@ const securityKeyFailure = (error: unknown): SecurityKeyFailure | undefined => {
 /**
  * The only way the renderer reads a failure for display. Main's texts are German and shown as they
  * are; a security-key failure gets a German text by its name; any other error (a library or
- * browser text, often English) gets a generic German text.
+ * browser text, often English) gets `fallback`, or else a generic German text.
  */
-export const describeError = (error: unknown): ErrorDetail => {
+export const describeError = (error: unknown, fallback = GENERIC_ERROR): ErrorDetail => {
   if (isIpcErrorObject(error)) {
     return { message: error.message, action: error.action, code: error.code };
   }
   const securityKey = securityKeyFailure(error);
   if (securityKey !== undefined) return { ...securityKey, code: null };
-  return { message: GENERIC_ERROR, action: null, code: null };
+  return { message: fallback, action: null, code: null };
 };
 
 const customField = (order: number): CustomField => ({

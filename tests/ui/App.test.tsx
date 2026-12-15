@@ -5127,4 +5127,76 @@ describe('Fehler sichtbar machen', () => {
       Reflect.deleteProperty(navigator, 'credentials');
     }
   });
+
+  it('zeigt bei einer gescheiterten Sicherung den Grund und den Hinweis von main', async () => {
+    const api = createApi({
+      ...unlockedState,
+      settings: { ...EXISTING_PROFILE_SETTINGS, backupFolder: 'D:\\Backup' },
+    });
+    vi.mocked(api.backup.create).mockRejectedValue(
+      mainError(
+        'Auf dem Datenträger ist kein Speicherplatz mehr frei.',
+        'Gib Speicherplatz frei und versuche es erneut.',
+      ),
+    );
+    window.vaulta = api;
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Backups & Wiederherstellung' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Jetzt sichern' }));
+
+    const toast = (await screen.findByText('Backup fehlgeschlagen')).closest('.toast');
+    expect(toast).toHaveTextContent('Auf dem Datenträger ist kein Speicherplatz mehr frei.');
+    expect(toast).toHaveTextContent(
+      'Was du tun kannst: Gib Speicherplatz frei und versuche es erneut.',
+    );
+  });
+
+  it('zeigt einen nicht ladbaren Sicherungsstatus als Fehler und nicht als ewiges Laden', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.backup.getHealth).mockRejectedValue(
+      mainError('Das Sicherungsziel ist nicht lesbar.', 'Wähle einen anderen Ordner.'),
+    );
+    window.vaulta = api;
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Backups & Wiederherstellung' }));
+    await waitFor(() => expect(api.backup.getHealth).toHaveBeenCalled());
+
+    const card = (await screen.findByRole('heading', { name: 'Sicherungsstatus' })).closest(
+      'section',
+    ) as HTMLElement;
+    await waitFor(() =>
+      expect(within(card).getByRole('alert')).toHaveTextContent(
+        'Das Sicherungsziel ist nicht lesbar.',
+      ),
+    );
+    expect(within(card).getByRole('alert')).toHaveTextContent(
+      'Was du tun kannst: Wähle einen anderen Ordner.',
+    );
+    expect(within(card).queryByText('Sicherungsstatus wird lokal geladen.')).toBeNull();
+  });
+
+  it('zeigt bei einem gescheiterten Probelauf die Meldung von main', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.backup.dryRun).mockRejectedValue(
+      mainError('Das Master-Passwort ist falsch.', null, 'AUTH_FAILED'),
+    );
+    window.vaulta = api;
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Backups & Wiederherstellung' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Probelauf starten' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(
+      within(dialog).getByLabelText('Master-Passwort des Backups für den Probelauf'),
+      {
+        target: { value: 'Backup-Passwort' },
+      },
+    );
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Backup auswählen und probeweise prüfen' }),
+    );
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Das Master-Passwort ist falsch.',
+    );
+  });
 });

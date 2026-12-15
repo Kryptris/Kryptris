@@ -96,11 +96,12 @@
   --ease-accelerate: cubic-bezier(0.3, 0, 1, 1);
 
   /* layout */
-  --topbar-height: 100px;
+  --titlebar-height: 56px;
   --sidebar-width: 220px;
   --list-width: clamp(320px, 28vw, 400px);
 
   /* stacking */
+  --z-titlebar: 40;
   --z-popover: 500;
   --z-modal: 1000;
   --z-toast: 2000;
@@ -444,7 +445,7 @@ svg {
 }
 
 .window-controls .icon-button {
-  width: 60px;
+  width: 46px;
   height: 100%;
   border: 0;
   border-radius: 0;
@@ -1330,10 +1331,6 @@ body:has(.workspace) .toast-region {
   padding: 0 var(--space-3);
 }
 
-.frameless-shell__bar .window-controls .icon-button {
-  width: 46px;
-}
-
 .frameless-shell > main {
   min-height: 0;
   overflow-y: auto;
@@ -1548,7 +1545,7 @@ body:has(.workspace) .toast-region {
 .focus-mode-boundary {
   position: absolute;
   z-index: 45;
-  top: calc(var(--topbar-height) + 8px);
+  top: calc(var(--titlebar-height) + 8px);
   right: 24px;
   left: calc(var(--sidebar-width) + 20px);
   display: flex;
@@ -1588,41 +1585,79 @@ body:has(.workspace) .toast-region {
 
 .topbar {
   position: relative;
-  z-index: 40;
-  display: grid;
-  height: var(--topbar-height);
-  grid-template-columns: 220px 162px minmax(240px, 1fr) auto 48px 48px auto;
+  z-index: var(--z-titlebar);
+  display: flex;
+  height: var(--titlebar-height);
   align-items: center;
-  gap: 26px;
-  border-top: 1px solid var(--color-border-subtle);
-}
-
-.topbar::after {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 1px;
-  background: var(--color-border-subtle);
-  content: '';
+  gap: var(--space-3);
+  padding-left: var(--space-4);
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg);
 }
 
 .topbar__menu {
   display: none;
 }
 
+.topbar .icon-button {
+  width: 32px;
+  height: 32px;
+}
+
+.topbar .icon-button > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.topbar .window-controls {
+  margin-left: 0;
+}
+
+.topbar .window-controls .icon-button {
+  width: 46px;
+  height: 100%;
+}
+
+.topbar .brand {
+  min-width: 0;
+  flex: 0 0 auto;
+  gap: var(--space-2);
+  padding: 0;
+}
+
+.topbar .brand__mark {
+  width: 20px;
+  height: 22px;
+}
+
+.topbar .brand__mark > svg:first-child {
+  width: 17px;
+  height: 17px;
+}
+
+.topbar .brand__mark > svg:last-child {
+  width: 10px;
+  height: 10px;
+}
+
+.topbar .brand__word {
+  font-size: var(--font-size-body);
+}
+
 .vault-picker {
   position: relative;
+  min-width: 0;
+  flex: 0 1 auto;
 }
 
 .vault-picker__trigger {
   display: flex;
-  width: 220px;
-  height: 50px;
+  max-width: 200px;
+  height: 32px;
   align-items: center;
-  gap: 10px;
-  padding: 0 12px 0 7px;
-  border: 1px solid var(--color-border-subtle);
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
   color: var(--color-text-primary);
   background: transparent;
@@ -1631,8 +1666,14 @@ body:has(.workspace) .toast-region {
 
 .vault-picker__trigger:hover,
 .vault-picker__trigger[aria-expanded='true'] {
-  border-color: var(--color-border-strong);
   background: var(--color-fill-hover);
+}
+
+.vault-picker__trigger .vault-picker__icon {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border-radius: var(--radius-sm);
 }
 
 /* Vault and folder colours are swatches only: the inline colour fills a dot, the glyph is hidden. */
@@ -1658,8 +1699,6 @@ body:has(.workspace) .toast-region {
   display: flex;
   min-width: 0;
   flex: 1;
-  flex-direction: column;
-  gap: 1px;
 }
 
 .vault-picker__current strong {
@@ -1667,11 +1706,6 @@ body:has(.workspace) .toast-region {
   font-size: var(--font-size-body);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.vault-picker__current small {
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-caption);
 }
 
 .vault-picker__trigger > svg {
@@ -1791,8 +1825,10 @@ body:has(.workspace) .toast-region {
 .global-search {
   position: relative;
   display: flex;
-  height: 50px;
-  min-width: 160px;
+  height: 32px;
+  min-width: 200px;
+  max-width: 560px;
+  flex: 1 1 560px;
   align-items: center;
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius-md);
@@ -1811,46 +1847,67 @@ body:has(.workspace) .toast-region {
 .global-search > svg {
   position: absolute;
   z-index: 1;
-  left: 16px;
-  width: 23px;
-  height: 23px;
+  left: 12px;
+  width: 16px;
+  height: 16px;
   color: var(--color-text-secondary);
 }
 
 .global-search input {
-  height: 48px;
+  height: 30px;
   min-height: 0;
-  padding: 0 82px 0 54px;
+  padding: 0 64px 0 36px;
   border: 0;
   background: transparent;
   box-shadow: none;
   font-size: var(--font-size-body);
 }
 
+.global-search input:not(:placeholder-shown) {
+  padding-right: 36px;
+}
+
 .global-search .icon-button {
   position: absolute;
-  right: 31px;
-  width: 34px;
-  height: 34px;
+  right: 2px;
+  width: 28px;
+  height: 28px;
+}
+
+/* 28 px to see, 32 px to hit. */
+.global-search .icon-button::after {
+  position: absolute;
+  inset: -2px;
+  content: '';
 }
 
 .global-search kbd {
   position: absolute;
-  right: 11px;
+  right: var(--space-2);
   color: var(--color-text-tertiary);
   font-size: var(--font-size-caption);
+  pointer-events: none;
+}
+
+/* The hint gives way while the field is in use: it never covers the clear button. */
+.global-search:focus-within kbd,
+.global-search input:not(:placeholder-shown) ~ kbd {
+  display: none;
 }
 
 .topbar__new {
-  min-height: 50px;
-  padding: 0 20px;
+  height: 32px;
+  min-height: 32px;
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 0 var(--space-3);
   font-size: var(--font-size-body);
 }
 
 .workspace-grid {
   position: relative;
   display: grid;
-  height: calc(100% - var(--topbar-height));
+  height: calc(100% - var(--titlebar-height));
   grid-template-columns: var(--sidebar-width) var(--list-width) minmax(0, 1fr);
   gap: var(--space-2);
   padding: 0 var(--space-2) var(--space-2) 0;
@@ -5387,38 +5444,12 @@ body:has(.workspace) .toast-region {
   :root {
     --list-width: 320px;
   }
-
-  .topbar {
-    grid-template-columns: 62px 150px minmax(180px, 1fr) auto 44px 44px auto;
-    padding-left: 10px;
-  }
-
-  .topbar .brand {
-    min-width: 0;
-    padding: 0;
-  }
-
-  .topbar .brand__word {
-    display: none;
-  }
-
-  .vault-picker__trigger {
-    width: 150px;
-  }
-
-  .vault-picker__current small {
-    display: none;
-  }
 }
 
 @media (max-width: 1079px) {
   /* The sidebar is off-canvas here. */
   body:has(.workspace) .toast-region {
     left: var(--space-4);
-  }
-
-  .topbar {
-    grid-template-columns: 48px 62px 150px minmax(180px, 1fr) auto 44px 44px auto;
   }
 
   .topbar__menu {
@@ -5438,7 +5469,7 @@ body:has(.workspace) .toast-region {
   .sidebar {
     position: fixed;
     z-index: 300;
-    top: var(--topbar-height);
+    top: var(--titlebar-height);
     bottom: 0;
     left: 0;
     width: 280px;
@@ -5466,7 +5497,7 @@ body:has(.workspace) .toast-region {
   .sidebar-is-open .sidebar-scrim {
     position: fixed;
     z-index: 250;
-    inset: var(--topbar-height) 0 0;
+    inset: var(--titlebar-height) 0 0;
     display: block;
     border: 0;
     background: var(--color-scrim);
@@ -5482,10 +5513,6 @@ body:has(.workspace) .toast-region {
 }
 
 @media (max-height: 720px) {
-  :root {
-    --topbar-height: 82px;
-  }
-
   .auth-shell {
     grid-template-rows: 62px minmax(0, 1fr) auto;
   }

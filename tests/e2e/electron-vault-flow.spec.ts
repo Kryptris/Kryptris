@@ -145,7 +145,7 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
     await expect(onboarding).toBeVisible({ timeout: 45_000 });
     await onboarding.getByRole('button', { name: 'Einführung überspringen' }).click();
     await expect(onboarding).toHaveCount(0);
-    await expect(page.getByPlaceholder('Tresor durchsuchen')).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByLabel('Tresor durchsuchen')).toBeVisible({ timeout: 45_000 });
     await page.getByLabel('Eintragsliste').getByRole('button', { name: 'Neuer Eintrag' }).click();
     const newEntryDialog = page.getByRole('dialog', { name: 'Neuen Eintrag anlegen' });
     await expect(newEntryDialog).toBeVisible();
@@ -265,12 +265,12 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
       timeout: 30_000,
     });
 
-    await page.getByRole('button', { name: 'Kryptris jetzt sperren' }).click();
+    await page.getByRole('button', { name: 'Kryptris sperren' }).click();
     await expect(page.getByRole('heading', { name: 'Willkommen zurück' })).toBeVisible();
     await page.getByLabel('Master-Passwort').fill(masterPassword);
     await page.getByRole('button', { name: 'Kryptris entsperren' }).click();
 
-    await expect(page.getByPlaceholder('Tresor durchsuchen')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByLabel('Tresor durchsuchen')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('heading', { name: updatedTitle })).toBeVisible();
 
     await openSidebarNavigation(page);
@@ -515,7 +515,7 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
     });
     await restoredPage.getByLabel('Master-Passwort').fill(masterPassword);
     await restoredPage.getByRole('button', { name: 'Kryptris entsperren' }).click();
-    await expect(restoredPage.getByPlaceholder('Tresor durchsuchen')).toBeVisible({
+    await expect(restoredPage.getByLabel('Tresor durchsuchen')).toBeVisible({
       timeout: 45_000,
     });
     await openSidebarNavigation(restoredPage);

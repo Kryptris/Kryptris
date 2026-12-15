@@ -768,7 +768,7 @@ describe('Vaulta Renderer', () => {
         masterPassword: 'sehr-langes-master-passwort',
       }),
     );
-    expect(await screen.findByPlaceholderText('Tresor durchsuchen')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Tresor durchsuchen')).toBeInTheDocument();
   });
 
   it('zeigt beim Entsperren den Fortschritt und nach 5 Sekunden einen Hinweis', async () => {
@@ -2484,26 +2484,40 @@ describe('Vaulta Renderer', () => {
       vi.useRealTimers();
     }
   });
+  // Two vaults, so that the title bar has the vault picker, which shows the entry counts.
   const stateWithEntryCount = (entryCount: number): AppState => ({
     ...unlockedState,
-    vaults: [{ ...unlockedState.vaults[0]!, entryCount }],
+    vaults: [
+      { ...unlockedState.vaults[0]!, entryCount },
+      { ...unlockedState.vaults[0]!, id: 'vault-2', name: 'Arbeit', entryCount: 0 },
+    ],
   });
+  /** Waits until the vault picker shows this entry count for the active vault 'Privat'. */
+  const expectEntryCount = async (count: number) => {
+    const trigger = await screen.findByRole('button', { name: 'Aktiven Tresor wählen' });
+    if (trigger.getAttribute('aria-expanded') !== 'true') fireEvent.click(trigger);
+    const options = await screen.findByRole('listbox', { name: 'Verfügbare Tresore' });
+    expect(within(options).getByRole('option', { name: /^Privat/u })).toHaveTextContent(
+      `${String(count)} Einträge · 0 im Papierkorb`,
+    );
+    fireEvent.click(trigger);
+  };
 
   it('zeigt die Eintragszahl eines von Main gemeldeten Zustands an', async () => {
-    const api = createApi(unlockedState);
+    const api = createApi(stateWithEntryCount(1));
     window.vaulta = api;
     render(<App />);
-    expect(await screen.findByText('1 Einträge')).toBeInTheDocument();
+    await expectEntryCount(1);
 
     act(() => {
       main(api).emit('onStateChanged', stateWithEntryCount(301));
     });
 
-    expect(screen.getByText('301 Einträge')).toBeInTheDocument();
+    await expectEntryCount(301);
   });
 
   it('behält nach dem Speichern der Einstellungen den von Main gemeldeten Zustand', async () => {
-    const api = createApi(unlockedState);
+    const api = createApi(stateWithEntryCount(1));
     const reply = deferred<VaultaSettings>();
     vi.mocked(api.settings.update).mockImplementation(() => reply.promise);
     window.vaulta = api;
@@ -2518,18 +2532,18 @@ describe('Vaulta Renderer', () => {
     act(() => {
       main(api).emit('onStateChanged', stateWithEntryCount(301));
     });
-    expect(screen.getByText('301 Einträge')).toBeInTheDocument();
+    await expectEntryCount(301);
     await act(async () => {
       reply.resolve(EXISTING_PROFILE_SETTINGS);
       await Promise.resolve();
     });
 
     expect(await screen.findByText('Einstellungen gespeichert')).toBeInTheDocument();
-    expect(screen.getByText('301 Einträge')).toBeInTheDocument();
+    await expectEntryCount(301);
   });
 
   it('behält nach der Wahl des Backup-Ordners den von Main gemeldeten Zustand', async () => {
-    const api = createApi(unlockedState);
+    const api = createApi(stateWithEntryCount(1));
     const reply = deferred<VaultaSettings>();
     vi.mocked(api.backup.chooseFolder).mockResolvedValue('Sicherungen');
     vi.mocked(api.settings.update).mockImplementation(() => reply.promise);
@@ -2555,7 +2569,7 @@ describe('Vaulta Renderer', () => {
 
     // The health check follows the reply in the same handler.
     await waitFor(() => expect(api.backup.getHealth).toHaveBeenCalledTimes(healthChecks + 1));
-    expect(screen.getByText('301 Einträge')).toBeInTheDocument();
+    await expectEntryCount(301);
   });
 
   it('verwirft einen abgefragten Zustand, den ein gemeldeter Zustand überholt hat', async () => {
@@ -2585,7 +2599,7 @@ describe('Vaulta Renderer', () => {
     act(() => {
       main(api).emit('onStateChanged', stateWithEntryCount(5));
     });
-    expect(await screen.findByText('5 Einträge')).toBeInTheDocument();
+    await expectEntryCount(5);
     await act(async () => {
       pulled.resolve(stateWithEntryCount(7));
       await Promise.resolve();
@@ -2593,7 +2607,7 @@ describe('Vaulta Renderer', () => {
 
     // The unlock flow reports success after its pull was answered.
     expect(await screen.findByText('Tresor entsperrt')).toBeInTheDocument();
-    expect(screen.getByText('5 Einträge')).toBeInTheDocument();
+    await expectEntryCount(5);
   });
 
   it('behält nach der Sperrmeldung keine Tresordaten im Anwendungszustand', async () => {
@@ -3117,7 +3131,7 @@ describe('Vaulta Renderer', () => {
   });
 
   it('fragt nach einem gemeldeten Zustand mit unverändertem aktivem Tresor nichts ab', async () => {
-    const api = createApi(unlockedState);
+    const api = createApi(stateWithEntryCount(1));
     await renderSettledWorkspace(api);
     const calls = countBridgeCalls(api);
 
@@ -3126,7 +3140,7 @@ describe('Vaulta Renderer', () => {
     });
     await settle();
 
-    expect(screen.getByText('301 Einträge')).toBeInTheDocument();
+    await expectEntryCount(301);
     expect(countBridgeCalls(api)).toBe(calls);
   });
 
@@ -6647,7 +6661,7 @@ describe('Fehler sichtbar machen', () => {
         }),
       );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Kryptris jetzt sperren' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kryptris sperren' }));
     await waitFor(() => expect(lockFailures()).toHaveLength(1));
     expect(lockFailures()[0]!.closest('.toast')).toHaveTextContent(
       'Was du tun kannst: Versuche es erneut.',
@@ -6954,7 +6968,7 @@ describe('Anzeigefehler', () => {
 
     await openTool('Aktivitätsprotokoll');
     expect(await screen.findByRole('heading', { name: FALLBACK })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Kryptris jetzt sperren' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Kryptris sperren' })).toBeEnabled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Ansicht neu laden' }));
     expect(await screen.findByText('Keine Ereignisse')).toBeInTheDocument();
@@ -6975,7 +6989,7 @@ describe('Anzeigefehler', () => {
     render(<App />);
 
     expect(await screen.findByRole('heading', { name: FALLBACK })).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Tresor durchsuchen')).toBeInTheDocument();
+    expect(screen.getByLabelText('Tresor durchsuchen')).toBeInTheDocument();
     expect(
       within(screen.getByLabelText('Eintragsliste')).getByRole('option', { name: /GitHub/u }),
     ).toBeInTheDocument();
@@ -7833,5 +7847,67 @@ describe('Rahmenlose Bildschirme: Fenstersteuerung ohne Arbeitsbereich', () => {
     expectWindowBar();
     fireEvent.click(screen.getByRole('button', { name: 'Sperren' }));
     await waitFor(() => expect(api.system.lock).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('Titelleiste', () => {
+  const searchField = () => screen.getByLabelText('Tresor durchsuchen');
+
+  it('leert die Suche mit Escape, behält den Fokus und lässt den Eintrag offen', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    render(<App />);
+    const panel = await screen.findByLabelText('Details für GitHub');
+
+    const search = searchField();
+    expect(search).toHaveAttribute('placeholder', 'Suchen');
+    search.focus();
+    fireEvent.change(search, { target: { value: 'Git' } });
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'Git' })),
+    );
+
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(search).toHaveValue('');
+    expect(search).toHaveFocus();
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(expect.objectContaining({ search: '' })),
+    );
+    expect(screen.getByLabelText('Details für GitHub')).toBe(panel);
+
+    // The second Escape leaves the empty search for the open row of the list; the entry stays open.
+    fireEvent.keyDown(search, { key: 'Escape' });
+    const row = within(screen.getByLabelText('Eintragsliste')).getByRole('option', {
+      name: /GitHub/u,
+    });
+    await waitFor(() => expect(row).toHaveFocus());
+    expect(screen.getByLabelText('Details für GitHub')).toBe(panel);
+  });
+
+  it('leert die Suche mit „Suche leeren“ und lässt den Fokus im Feld', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für GitHub');
+
+    const search = searchField();
+    fireEvent.change(search, { target: { value: 'Bank' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Suche leeren' }));
+    expect(search).toHaveValue('');
+    expect(search).toHaveFocus();
+  });
+
+  it('zeigt die Tresorauswahl erst ab zwei Tresoren und Einstellungen nur in der Navigation', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für GitHub');
+
+    const titleBar = document.querySelector<HTMLElement>('header.topbar')!;
+    expect(within(titleBar).queryByRole('button', { name: 'Aktiven Tresor wählen' })).toBeNull();
+    expect(within(titleBar).queryByRole('button', { name: /Einstellungen/u })).toBeNull();
+    expect(within(titleBar).getByRole('button', { name: 'Kryptris sperren' })).toBeEnabled();
+    await goTo('Einstellungen');
+    expect(await screen.findByRole('heading', { name: 'Einstellungen' })).toBeInTheDocument();
   });
 });

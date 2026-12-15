@@ -81,7 +81,7 @@ export async function openSecurity(
 
 /** Einstellungen, optionally on one tab (its visible name, e.g. 'Zwischenablage'). */
 export async function openSettings(tab?: Name): Promise<void> {
-  await click('Einstellungen öffnen');
+  await goTo('Einstellungen');
   if (tab !== undefined) fireEvent.click(await screen.findByRole('tab', { name: tab }));
 }
 

@@ -79,7 +79,7 @@ test('lädt das Produktionsbundle im dreispaltigen Workspace', async ({ page }, 
   const entryList = page.locator('.entry-list-panel');
   const detailPanel = page.getByRole('region', { name: 'Details für GitHub' });
 
-  await expect(page.getByPlaceholder('Tresor durchsuchen')).toBeVisible();
+  await expect(page.getByLabel('Tresor durchsuchen')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'GitHub' })).toBeVisible();
   await expect(sidebar).toBeVisible();
   await expect(entryList).toBeVisible();
@@ -246,7 +246,7 @@ test('virtualisiert einen synthetischen Tresor mit 10.000 EintrÃ¤gen und behÃ
   await expect(entryList.getByText('Synthetischer Eintrag 10000')).toBeVisible();
   await expect(page.locator('.entry-row:focus')).toContainText('Synthetischer Eintrag 10000');
 
-  await page.getByPlaceholder('Tresor durchsuchen').fill('Eintrag 09999');
+  await page.getByLabel('Tresor durchsuchen').fill('Eintrag 09999');
   await expect(entryList.getByText('Synthetischer Eintrag 09999')).toBeVisible();
   await expect(entryList.getByRole('option')).toHaveCount(1);
 });

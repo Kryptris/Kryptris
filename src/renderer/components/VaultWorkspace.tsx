@@ -1,14 +1,4 @@
-import {
-  Check,
-  ChevronDown,
-  EyeOff,
-  LockKeyhole,
-  Menu,
-  Plus,
-  Search,
-  Settings,
-  X,
-} from 'lucide-react';
+import { Check, ChevronDown, EyeOff, LockKeyhole, Menu, Plus, Search, X } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -794,6 +784,24 @@ export function VaultWorkspace({
     }
   };
 
+  /** Empties the search; the focus stays in the field. */
+  const clearSearch = () => {
+    setReveal(null);
+    updateSearch('', true);
+    setActiveSavedViewId(null);
+    searchRef.current?.focus();
+  };
+
+  /** Leaves the search for the open entry's row, else the first row of the list. */
+  const focusActiveRow = () => {
+    const list = document.querySelector<HTMLElement>('.entry-list[role="listbox"]');
+    const row =
+      list?.querySelector<HTMLElement>('[role="option"][aria-current="true"]') ??
+      list?.querySelector<HTMLElement>('[role="option"][tabindex="0"]') ??
+      list?.querySelector<HTMLElement>('[role="option"]');
+    row?.focus();
+  };
+
   /** "Alle Einträge" of the Ansicht menu: leaves a view, keeps the search and the filters. */
   const showAllEntries = () => {
     setReveal(null);
@@ -1242,127 +1250,128 @@ export function VaultWorkspace({
           {sidebarOpen ? <X /> : <Menu />}
         </IconButton>
         <Brand />
-        <div className="vault-picker no-drag" ref={vaultPickerRef}>
-          <button
-            ref={vaultPickerTriggerRef}
-            type="button"
-            className="vault-picker__trigger"
-            aria-label="Aktiven Tresor wählen"
-            aria-expanded={vaultPickerOpen}
-            aria-haspopup="listbox"
-            aria-controls="vault-picker-options"
-            onClick={() => {
-              if (vaultPickerOpen) closeVaultPicker(false);
-              else openVaultPicker();
-            }}
-            onKeyDown={(event) => {
-              const activeIndex = state.vaults.findIndex((vault) => vault.id === activeVault.id);
-              const focusIndex =
-                event.key === 'ArrowDown'
-                  ? Math.min(state.vaults.length - 1, activeIndex + 1)
-                  : event.key === 'ArrowUp'
-                    ? Math.max(0, activeIndex - 1)
-                    : event.key === 'Home'
-                      ? 0
-                      : event.key === 'End'
-                        ? state.vaults.length - 1
-                        : null;
-              if (focusIndex === null) return;
-              event.preventDefault();
-              openVaultPicker(state.vaults[focusIndex]?.id);
-            }}
-          >
-            <span className="vault-picker__icon" style={{ background: activeVault.color }}>
-              <LockKeyhole />
-            </span>
-            <span className="vault-picker__current">
-              <strong>{activeVault.name}</strong>
-              <small>{String(activeVault.entryCount)} Einträge</small>
-            </span>
-            <ChevronDown className={vaultPickerOpen ? 'is-open' : ''} />
-          </button>
-          {vaultPickerOpen && (
-            <div className="vault-picker__menu" role="dialog" aria-label="Tresor wechseln">
-              <header>
-                <span>Tresor wechseln</span>
-                <small>
-                  {String(state.vaults.filter((vault) => vault.unavailable === undefined).length)}{' '}
-                  verfügbar
-                </small>
-              </header>
-              <div
-                id="vault-picker-options"
-                className="vault-picker__options"
-                role="listbox"
-                aria-label="Verfügbare Tresore"
-              >
-                {state.vaults.map((vault, index) => {
-                  const selected = vault.id === activeVault.id;
-                  return (
-                    <button
-                      ref={(element) => {
-                        if (element) vaultOptionRefs.current.set(vault.id, element);
-                        else vaultOptionRefs.current.delete(vault.id);
-                      }}
-                      type="button"
-                      role="option"
-                      aria-selected={selected}
-                      tabIndex={selected ? 0 : -1}
-                      className={selected ? 'is-active' : ''}
-                      key={vault.id}
-                      disabled={vault.unavailable !== undefined}
-                      onClick={() => void chooseVault(vault.id)}
-                      onKeyDown={(event) => handleVaultPickerOptionKeyDown(event, index)}
-                    >
-                      <span
-                        className="vault-picker__option-icon"
-                        style={{ background: vault.color }}
-                      >
-                        <LockKeyhole />
-                      </span>
-                      <span>
-                        <strong>{vault.name}</strong>
-                        <small>
-                          {vault.unavailable === undefined ? (
-                            <>
-                              {String(vault.entryCount)} Einträge · {String(vault.deletedCount)} im
-                              Papierkorb
-                            </>
-                          ) : (
-                            <>
-                              {vault.unavailable === 'missing'
-                                ? 'Die Datei dieses Tresors fehlt.'
-                                : 'Dieser Tresor ist beschädigt.'}{' '}
-                              {UNAVAILABLE_VAULT_ACTION}
-                            </>
-                          )}
-                        </small>
-                      </span>
-                      {selected && <Check aria-label="Aktiver Tresor" />}
-                    </button>
-                  );
-                })}
-              </div>
-              <footer>
-                <button
-                  type="button"
-                  onClick={() => {
-                    closeVaultPicker(false);
-                    setVaultManagerOpen(true);
-                  }}
+        {state.vaults.length > 1 && (
+          <div className="vault-picker no-drag" ref={vaultPickerRef}>
+            <button
+              ref={vaultPickerTriggerRef}
+              type="button"
+              className="vault-picker__trigger"
+              aria-label="Aktiven Tresor wählen"
+              aria-expanded={vaultPickerOpen}
+              aria-haspopup="listbox"
+              aria-controls="vault-picker-options"
+              onClick={() => {
+                if (vaultPickerOpen) closeVaultPicker(false);
+                else openVaultPicker();
+              }}
+              onKeyDown={(event) => {
+                const activeIndex = state.vaults.findIndex((vault) => vault.id === activeVault.id);
+                const focusIndex =
+                  event.key === 'ArrowDown'
+                    ? Math.min(state.vaults.length - 1, activeIndex + 1)
+                    : event.key === 'ArrowUp'
+                      ? Math.max(0, activeIndex - 1)
+                      : event.key === 'Home'
+                        ? 0
+                        : event.key === 'End'
+                          ? state.vaults.length - 1
+                          : null;
+                if (focusIndex === null) return;
+                event.preventDefault();
+                openVaultPicker(state.vaults[focusIndex]?.id);
+              }}
+            >
+              <span className="vault-picker__icon" style={{ background: activeVault.color }}>
+                <LockKeyhole />
+              </span>
+              <span className="vault-picker__current">
+                <strong>{activeVault.name}</strong>
+              </span>
+              <ChevronDown className={vaultPickerOpen ? 'is-open' : ''} />
+            </button>
+            {vaultPickerOpen && (
+              <div className="vault-picker__menu" role="dialog" aria-label="Tresor wechseln">
+                <header>
+                  <span>Tresor wechseln</span>
+                  <small>
+                    {String(state.vaults.filter((vault) => vault.unavailable === undefined).length)}{' '}
+                    verfügbar
+                  </small>
+                </header>
+                <div
+                  id="vault-picker-options"
+                  className="vault-picker__options"
+                  role="listbox"
+                  aria-label="Verfügbare Tresore"
                 >
-                  Tresore verwalten
-                </button>
-              </footer>
-            </div>
-          )}
-        </div>
+                  {state.vaults.map((vault, index) => {
+                    const selected = vault.id === activeVault.id;
+                    return (
+                      <button
+                        ref={(element) => {
+                          if (element) vaultOptionRefs.current.set(vault.id, element);
+                          else vaultOptionRefs.current.delete(vault.id);
+                        }}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        tabIndex={selected ? 0 : -1}
+                        className={selected ? 'is-active' : ''}
+                        key={vault.id}
+                        disabled={vault.unavailable !== undefined}
+                        onClick={() => void chooseVault(vault.id)}
+                        onKeyDown={(event) => handleVaultPickerOptionKeyDown(event, index)}
+                      >
+                        <span
+                          className="vault-picker__option-icon"
+                          style={{ background: vault.color }}
+                        >
+                          <LockKeyhole />
+                        </span>
+                        <span>
+                          <strong>{vault.name}</strong>
+                          <small>
+                            {vault.unavailable === undefined ? (
+                              <>
+                                {String(vault.entryCount)} Einträge · {String(vault.deletedCount)}{' '}
+                                im Papierkorb
+                              </>
+                            ) : (
+                              <>
+                                {vault.unavailable === 'missing'
+                                  ? 'Die Datei dieses Tresors fehlt.'
+                                  : 'Dieser Tresor ist beschädigt.'}{' '}
+                                {UNAVAILABLE_VAULT_ACTION}
+                              </>
+                            )}
+                          </small>
+                        </span>
+                        {selected && <Check aria-label="Aktiver Tresor" />}
+                      </button>
+                    );
+                  })}
+                </div>
+                <footer>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeVaultPicker(false);
+                      setVaultManagerOpen(true);
+                    }}
+                  >
+                    Tresore verwalten
+                  </button>
+                </footer>
+              </div>
+            )}
+          </div>
+        )}
         <label className="global-search no-drag">
           <Search />
           <input
             ref={searchRef}
             value={search}
-            placeholder="Tresor durchsuchen"
+            placeholder="Suchen"
             aria-label="Tresor durchsuchen"
             onChange={(event) => {
               setReveal(null);
@@ -1370,20 +1379,22 @@ export function VaultWorkspace({
               setActiveSavedViewId(null);
               if (!isEntrySection) setSection('all');
             }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape') return;
+              // Escape here is about the search: it clears it, then leaves for the list. It never
+              // closes the open entry.
+              event.preventDefault();
+              event.stopPropagation();
+              if (search !== '') clearSearch();
+              else focusActiveRow();
+            }}
           />
           {search && (
-            <IconButton
-              label="Suche löschen"
-              onClick={() => {
-                setReveal(null);
-                updateSearch('', true);
-                setActiveSavedViewId(null);
-              }}
-            >
+            <IconButton label="Suche leeren" onClick={clearSearch}>
               <X />
             </IconButton>
           )}
-          <kbd>Strg F</kbd>
+          <kbd aria-hidden="true">Strg F</kbd>
         </label>
         <Button
           className="topbar__new no-drag"
@@ -1393,20 +1404,8 @@ export function VaultWorkspace({
         >
           Neuer Eintrag
         </Button>
-        <IconButton
-          label="Kryptris jetzt sperren"
-          className="no-drag"
-          onClick={() => lockNow(notify)}
-        >
+        <IconButton label="Kryptris sperren" className="no-drag" onClick={() => lockNow(notify)}>
           <LockKeyhole />
-        </IconButton>
-        <IconButton
-          label="Einstellungen öffnen"
-          className="no-drag"
-          active={section === 'settings'}
-          onClick={() => changeSection('settings')}
-        >
-          <Settings />
         </IconButton>
         <WindowControls notify={notify} />
       </header>

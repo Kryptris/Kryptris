@@ -4807,6 +4807,19 @@ describe('Vaulta Renderer', () => {
     expect(listQueries(api).at(-1)).toMatchObject({ search: '', view: 'all' });
   });
 
+  it('erstellt den lokalen Bericht beim Öffnen genau einmal', async () => {
+    const api = createApi(unlockedState);
+    await renderSettledWorkspace(api);
+    vi.mocked(api.reports.generate).mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lokale Berichte' }));
+    await waitFor(() => expect(api.reports.generate).toHaveBeenCalled());
+    await settle();
+    await settle();
+
+    expect(api.reports.generate).toHaveBeenCalledTimes(1);
+  });
+
   it('öffnet einen Berichtseintrag eines anderen Tresors in diesem Tresor', async () => {
     const api = createApi(twoVaults);
     // The first row of the other vault, on screen and in main's order: not the one to open.

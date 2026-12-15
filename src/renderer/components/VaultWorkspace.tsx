@@ -1351,6 +1351,12 @@ export function VaultWorkspace({
           section={section}
           selectedTypes={filters.types}
           savedViews={savedViews}
+          loadFailures={[
+            ...(data.foldersError === null ? [] : ['Ordner']),
+            ...(data.tagsError === null ? [] : ['Tags']),
+            ...(data.savedViewsError === null ? [] : ['Ansichten']),
+          ]}
+          onRetryLoad={data.retryLookups}
           activeSavedViewId={activeSavedViewId}
           activeSmartView={smartView}
           onSectionChange={changeSection}

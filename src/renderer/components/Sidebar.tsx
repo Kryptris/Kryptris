@@ -42,6 +42,9 @@ interface SidebarProps {
   section: WorkspaceSection;
   selectedTypes: EntryType[];
   savedViews: SavedView[];
+  /** What could not be loaded ('Ordner', 'Tags', 'Ansichten'); empty while everything is there. */
+  loadFailures: string[];
+  onRetryLoad: () => void;
   activeSavedViewId: string | null;
   activeSmartView: SmartViewKind | null;
   onSectionChange: (section: WorkspaceSection) => void;
@@ -65,6 +68,8 @@ export function Sidebar({
   section,
   selectedTypes,
   savedViews,
+  loadFailures,
+  onRetryLoad,
   activeSavedViewId,
   activeSmartView,
   onSectionChange,
@@ -177,7 +182,15 @@ export function Sidebar({
           </span>
         </div>
         <div className="nav-group nav-group--compact saved-view-nav">
-          {savedViews.length === 0 ? (
+          {loadFailures.length > 0 && (
+            <p className="sidebar__load-error" role="alert">
+              {joinNames(loadFailures)} konnten nicht geladen werden.{' '}
+              <button type="button" onClick={onRetryLoad}>
+                Erneut versuchen
+              </button>
+            </p>
+          )}
+          {loadFailures.includes('Ansichten') ? null : savedViews.length === 0 ? (
             <p>Noch keine gespeicherte Ansicht</p>
           ) : (
             savedViews.map((view) => (
@@ -405,4 +418,11 @@ function formatCountdown(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
   const remaining = seconds % 60;
   return `${String(minutes).padStart(2, '0')}:${String(remaining).padStart(2, '0')}`;
+}
+
+/** 'Ordner', 'Tags' und 'Ansichten' as one German list. */
+function joinNames(names: readonly string[]): string {
+  return names.length < 2
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} und ${names[names.length - 1] ?? ''}`;
 }

@@ -6304,6 +6304,8 @@ describe('Ohne Hänger bei großen Listen und Takten', () => {
           section="all"
           selectedTypes={[]}
           savedViews={[savedView]}
+          loadFailures={[]}
+          onRetryLoad={vi.fn()}
           activeSavedViewId={null}
           activeSmartView={null}
           onSectionChange={vi.fn()}
@@ -6362,5 +6364,54 @@ describe('Ein Fehler sieht nie wie Daten aus', () => {
       screen.queryByText('Fälligkeiten konnten nicht geprüft werden.'),
     ).not.toBeInTheDocument();
     expect(api.security.scan).toHaveBeenCalledTimes(2);
+  });
+
+  it('meldet nicht ladbare Ordner, Tags und Ansichten einmal und zeigt sie in der Seitenleiste', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.vaults.listFolders).mockRejectedValue(mainError('Ordner nicht lesbar.'));
+    vi.mocked(api.productivity.listTags).mockRejectedValue(mainError('Tags nicht lesbar.'));
+    vi.mocked(api.productivity.listSavedViews).mockRejectedValue(
+      mainError('Ansichten nicht lesbar.'),
+    );
+    window.vaulta = api;
+    render(<App />);
+    const notice = await screen.findByText(
+      /Ordner, Tags und Ansichten konnten nicht geladen werden\./u,
+    );
+    expect(screen.queryByText('Noch keine gespeicherte Ansicht')).not.toBeInTheDocument();
+    const failureToasts = () =>
+      Array.from(document.querySelectorAll('.toast')).filter((toast) =>
+        (toast.textContent ?? '').includes('nicht geladen'),
+      );
+    await waitFor(() => expect(failureToasts()).toHaveLength(3));
+    for (const close of screen.getAllByRole('button', { name: 'Meldung schließen' })) {
+      fireEvent.click(close);
+    }
+
+    // Every later change asks again; the same failure is not toasted a second time.
+    act(() => {
+      main(api).vaultChanged();
+    });
+    await waitFor(() => expect(api.vaults.listFolders).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(failureToasts()).toHaveLength(0);
+    expect(notice).toBeInTheDocument();
+
+    vi.mocked(api.vaults.listFolders).mockResolvedValue([]);
+    vi.mocked(api.productivity.listTags).mockResolvedValue([]);
+    vi.mocked(api.productivity.listSavedViews).mockResolvedValue([]);
+    fireEvent.click(within(notice).getByRole('button', { name: 'Erneut versuchen' }));
+    expect(await screen.findByText('Noch keine gespeicherte Ansicht')).toBeInTheDocument();
+    expect(screen.queryByText(/konnten nicht geladen werden/u)).not.toBeInTheDocument();
+
+    // A new failure after a success is reported again.
+    vi.mocked(api.vaults.listFolders).mockRejectedValue(mainError('Ordner nicht lesbar.'));
+    act(() => {
+      main(api).vaultChanged();
+    });
+    expect(await screen.findByText(/Ordner konnten nicht geladen werden\./u)).toBeInTheDocument();
+    await waitFor(() => expect(failureToasts()).toHaveLength(1));
   });
 });

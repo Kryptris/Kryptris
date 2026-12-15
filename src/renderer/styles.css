@@ -1514,6 +1514,20 @@ input[type='range'] {
   font-size: 11px;
 }
 
+.saved-view-nav > .sidebar__load-error {
+  color: var(--danger);
+}
+
+.sidebar__load-error button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .sidebar__footer {
   padding: 16px 20px 18px;
   border-top: 1px solid var(--border-soft);

@@ -58,6 +58,12 @@ export interface VaultData {
   folders: Folder[];
   tags: TagSummary[];
   savedViews: SavedView[];
+  /** Set while the current answer for folders, tags or saved views is a failure. */
+  foldersError: ErrorDetail | null;
+  tagsError: ErrorDetail | null;
+  savedViewsError: ErrorDetail | null;
+  /** Asks again for folders, tags and saved views. */
+  retryLookups: () => void;
   overview: SecurityReport | null;
   /** No report for the current vault yet. A refresh of the same vault is NOT loading. */
   overviewLoading: boolean;
@@ -122,16 +128,12 @@ function valueFor<Value>(
   return slot !== null && target !== null && slot.key === target.key ? slot.value : undefined;
 }
 
-/** The failure that answers the target's key and token, if its current answer is one. */
+/** The last answer for the target's key, if it was a failure: shown until an answer succeeds. */
 function currentError(
   slot: Slot<unknown>,
   target: ResourceTarget<unknown> | null,
 ): ErrorDetail | null {
-  return slot !== null &&
-    target !== null &&
-    slot.key === target.key &&
-    slot.token === target.token &&
-    slot.error !== null
+  return slot !== null && target !== null && slot.key === target.key && slot.error !== null
     ? describeError(slot.error)
     : null;
 }
@@ -149,6 +151,7 @@ export function useVaultData(input: VaultDataInput): VaultData {
   const [revisions, setRevisions] = useState<ReadonlyMap<string, Revisions>>(() => new Map());
   const [manual, setManual] = useState(0);
   const [overviewRetry, setOverviewRetry] = useState(0);
+  const [lookupRetry, setLookupRetry] = useState(0);
   const [list, setList] = useState<Slot<EntrySummary[]>>(null);
   const [detail, setDetail] = useState<Slot<EntryDetail>>(null);
   const [folders, setFolders] = useState<Slot<Folder[]>>(null);
@@ -193,11 +196,13 @@ export function useVaultData(input: VaultDataInput): VaultData {
     detailEntryId,
     list: listTarget,
     detail: detailTarget,
-    folders: vaultScoped(String(revision.content)),
-    tags: vaultScoped(String(revision.content)),
+    folders: vaultScoped(`${String(revision.content)}|${String(lookupRetry)}`),
+    tags: vaultScoped(`${String(revision.content)}|${String(lookupRetry)}`),
     // Saved views are profile data: their own writes are announced as `views`, and a content
     // change can invalidate the folder or the tags a view refers to.
-    savedViews: vaultScoped(`${String(revision.content)}|${String(revision.views)}`),
+    savedViews: vaultScoped(
+      `${String(revision.content)}|${String(revision.views)}|${String(lookupRetry)}`,
+    ),
     overview: overviewVisible
       ? vaultScoped(`${String(revision.content)}|${String(overviewRetry)}`)
       : null,
@@ -221,13 +226,18 @@ export function useVaultData(input: VaultDataInput): VaultData {
   });
 
   useEffect(() => {
-    // `failureTitle` is null for what the view shows as failed in place.
-    const settle =
-      <Value>(set: Dispatch<SetStateAction<Slot<Value>>>, failureTitle: string | null) =>
-      (next: SettledResource<Value>): void => {
-        if (next.error !== null && failureTitle !== null) {
+    // `failureTitle` is null for what the view shows as failed in place. Otherwise a failure is
+    // toasted when it starts, not again for every refresh that fails the same way after it.
+    const settle = <Value>(
+      set: Dispatch<SetStateAction<Slot<Value>>>,
+      failureTitle: string | null,
+    ): ((next: SettledResource<Value>) => void) => {
+      let failing = false;
+      return (next) => {
+        if (next.error !== null && failureTitle !== null && !failing) {
           notifyRef.current('error', failureTitle, describeError(next.error));
         }
+        failing = next.error !== null;
         // A failed refresh keeps the value it could not replace.
         set((previous) =>
           next.error !== null && previous !== null && previous.key === next.key
@@ -235,6 +245,7 @@ export function useVaultData(input: VaultDataInput): VaultData {
             : next,
         );
       };
+    };
     const detailResource = createLatestResource({
       target: () => targetsRef.current.detail,
       fetch: (args: { vaultId: string; entryId: string }) => window.vaulta.entries.getDetail(args),
@@ -301,6 +312,7 @@ export function useVaultData(input: VaultDataInput): VaultData {
 
   const refresh = useCallback(() => setManual((value) => value + 1), []);
   const retryOverview = useCallback(() => setOverviewRetry((value) => value + 1), []);
+  const retryLookups = useCallback(() => setLookupRetry((value) => value + 1), []);
   const current = (): ReturnType<VaultData['current']> => ({
     vaultId: targetsRef.current.vaultId,
     detailEntryId: targetsRef.current.detailEntryId,
@@ -348,6 +360,10 @@ export function useVaultData(input: VaultDataInput): VaultData {
     folders: valueFor(folders, targets.folders) ?? EMPTY_FOLDERS,
     tags: valueFor(tags, targets.tags) ?? EMPTY_TAGS,
     savedViews: valueFor(savedViews, targets.savedViews) ?? EMPTY_VIEWS,
+    foldersError: currentError(folders, targets.folders),
+    tagsError: currentError(tags, targets.tags),
+    savedViewsError: currentError(savedViews, targets.savedViews),
+    retryLookups,
     overview: overviewValue ?? null,
     overviewLoading: targets.overview !== null && overview?.key !== targets.overview.key,
     overviewError: currentError(overview, targets.overview),

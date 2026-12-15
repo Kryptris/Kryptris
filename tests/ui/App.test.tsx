@@ -5591,6 +5591,24 @@ describe('Fehler sichtbar machen', () => {
     }
   });
 
+  it('verdrängt die älteste Erfolgsmeldung, auch wenn ein Fehler älter ist', () => {
+    window.vaulta = createApi(unlockedState);
+    const { result } = renderHook(() => useToasts());
+    act(() => {
+      result.current.notify('error', 'Fehler 1');
+      result.current.notify('success', 'Erfolg 1');
+      result.current.notify('success', 'Erfolg 2');
+      result.current.notify('error', 'Fehler 2');
+      result.current.notify('info', 'Neu');
+    });
+    expect(result.current.messages.map((message) => message.title)).toEqual([
+      'Fehler 1',
+      'Erfolg 2',
+      'Fehler 2',
+      'Neu',
+    ]);
+  });
+
   it('nimmt Erfolgsmeldungen nach 4,2 s weg und verdrängt zuerst sie, nie still einen Fehler', () => {
     vi.useFakeTimers();
     try {

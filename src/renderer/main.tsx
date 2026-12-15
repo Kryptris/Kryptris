@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { App } from './App';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import './styles.css';
 
 const root = document.getElementById('root');
@@ -10,8 +11,13 @@ if (!root) {
   throw new Error('Renderer-Wurzelelement fehlt.');
 }
 
-createRoot(root).render(
+createRoot(root, {
+  onUncaughtError: (error) => console.error(error),
+  onCaughtError: (error) => console.error(error),
+}).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary variant="window">
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 );

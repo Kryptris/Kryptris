@@ -65,6 +65,7 @@ import { DataQualityViews } from './DataQualityViews';
 import { EntryDetailPanel } from './EntryDetailPanel';
 import { EntryEditor } from './EntryEditor';
 import { EntryList } from './EntryList';
+import { ErrorBoundary } from './ErrorBoundary';
 import {
   BatchToolbar,
   CommandPalette,
@@ -1355,198 +1356,213 @@ export function VaultWorkspace({
               onNew={() => setEditor({ type: filters.types[0] ?? 'credential' })}
               onToggleFavorite={(entry) => void toggleFavorite(entry)}
             />
-            <EntryDetailPanel
-              detail={currentDetail}
-              favorite={detailStar}
-              summary={currentDetail === null ? null : selectedSummary}
-              state={state}
-              loading={data.detailLoading}
-              error={data.detailError}
-              focusMode={focusMode}
-              notify={notify}
-              onEdit={() => {
-                if (currentDetail) void editSelected(currentDetail.id);
-              }}
-              onToggleFavorite={() => {
-                if (currentDetail) void toggleFavorite({ id: currentDetail.id });
-              }}
-              onMoveToTrash={() => {
-                if (currentDetail) void moveToTrash(currentDetail.id);
-              }}
-              onRestore={() => {
-                if (currentDetail) void restore(currentDetail.id);
-              }}
-              onPurge={(password) =>
-                currentDetail ? purge(currentDetail.id, password) : Promise.resolve()
-              }
-              onRefresh={data.refresh}
-              onBack={() => changeSelection([], null)}
-            />
+            <ErrorBoundary variant="panel" notify={notify} resetKey={currentDetail?.id}>
+              <EntryDetailPanel
+                detail={currentDetail}
+                favorite={detailStar}
+                summary={currentDetail === null ? null : selectedSummary}
+                state={state}
+                loading={data.detailLoading}
+                error={data.detailError}
+                focusMode={focusMode}
+                notify={notify}
+                onEdit={() => {
+                  if (currentDetail) void editSelected(currentDetail.id);
+                }}
+                onToggleFavorite={() => {
+                  if (currentDetail) void toggleFavorite({ id: currentDetail.id });
+                }}
+                onMoveToTrash={() => {
+                  if (currentDetail) void moveToTrash(currentDetail.id);
+                }}
+                onRestore={() => {
+                  if (currentDetail) void restore(currentDetail.id);
+                }}
+                onPurge={(password) =>
+                  currentDetail ? purge(currentDetail.id, password) : Promise.resolve()
+                }
+                onRefresh={data.refresh}
+                onBack={() => changeSelection([], null)}
+              />
+            </ErrorBoundary>
           </>
         ) : (
           <div className="tool-host">
-            {section === 'security' && (
-              <SecurityView
-                progressEvents={Object.values(securityProgressEvents)}
-                notify={notify}
-                onScanCenter={(input) => window.vaulta.security.scanCenter(input)}
-                onGetRecoveryReadiness={() => window.vaulta.security.getRecoveryReadiness()}
-                onTestRecoveryReadiness={(input) =>
-                  window.vaulta.security.testRecoveryReadiness(input)
-                }
-                onScanIntegrity={(input) => window.vaulta.security.scanIntegrity(input)}
-                onSaveIntegrityReport={(input) => window.vaulta.security.saveIntegrityReport(input)}
-                onGetBreachListStatus={() => window.vaulta.security.getBreachListStatus()}
-                onImportBreachList={(input) => window.vaulta.security.importBreachList(input)}
-                onScanBreachList={(input) => window.vaulta.security.scanBreachList(input)}
-                onRemoveBreachList={() => window.vaulta.security.removeBreachList()}
-                onCancel={(requestId) => window.vaulta.quality.cancelJob({ requestId })}
-                onNavigate={changeSection}
-                onOpenSettings={(tab) => {
-                  changeSection('settings');
-                  setSettingsInitialTab(tab);
-                }}
-                onOpenEntry={(vaultId, entryId) => void openEntryInVault(vaultId, entryId)}
-              />
-            )}
-            {section === 'quality' && (
-              <DataQualityViews
-                progress={qualityProgress}
-                onScanDuplicates={(request) =>
-                  window.vaulta.quality.scanDuplicates({ ...request, vaultId: null })
-                }
-                onDescribeMerge={(request) => window.vaulta.quality.describeDuplicateMerge(request)}
-                onMerge={async (request) => {
-                  const result = await window.vaulta.quality.mergeDuplicates(request);
-                  notify(
-                    'success',
-                    'Dubletten zusammengeführt',
-                    'Der doppelte Eintrag liegt im Papierkorb.',
-                  );
-                  return result;
-                }}
-                onTrashCandidate={async (reference) => {
-                  await window.vaulta.entries.moveToTrash({
-                    vaultId: reference.vaultId,
-                    entryId: reference.entryId,
-                    updatedAt: reference.updatedAt,
-                  });
-                  notify('success', 'Eintrag in den Papierkorb verschoben');
-                }}
-                onScanDataQuality={(request) =>
-                  window.vaulta.quality.scanDataQuality({
-                    ...request,
-                    vaultId: activeVault.id,
-                  })
-                }
-                onPreviewFix={(findingId) =>
-                  window.vaulta.quality.previewDataQualityFix({
-                    vaultId: activeVault.id,
-                    findingId,
-                  })
-                }
-                onApplyFix={async (token) => {
-                  const result = await window.vaulta.quality.applyDataQualityFix({ token });
-                  notify('success', 'Datenqualitätskorrektur angewendet');
-                  return result;
-                }}
-                onOpenFinding={(reference) => {
-                  const entryId =
-                    reference.kind === 'entry'
-                      ? reference.entryId
-                      : reference.kind === 'attachment'
+            <ErrorBoundary variant="panel" notify={notify} resetKey={section}>
+              {section === 'security' && (
+                <SecurityView
+                  progressEvents={Object.values(securityProgressEvents)}
+                  notify={notify}
+                  onScanCenter={(input) => window.vaulta.security.scanCenter(input)}
+                  onGetRecoveryReadiness={() => window.vaulta.security.getRecoveryReadiness()}
+                  onTestRecoveryReadiness={(input) =>
+                    window.vaulta.security.testRecoveryReadiness(input)
+                  }
+                  onScanIntegrity={(input) => window.vaulta.security.scanIntegrity(input)}
+                  onSaveIntegrityReport={(input) =>
+                    window.vaulta.security.saveIntegrityReport(input)
+                  }
+                  onGetBreachListStatus={() => window.vaulta.security.getBreachListStatus()}
+                  onImportBreachList={(input) => window.vaulta.security.importBreachList(input)}
+                  onScanBreachList={(input) => window.vaulta.security.scanBreachList(input)}
+                  onRemoveBreachList={() => window.vaulta.security.removeBreachList()}
+                  onCancel={(requestId) => window.vaulta.quality.cancelJob({ requestId })}
+                  onNavigate={changeSection}
+                  onOpenSettings={(tab) => {
+                    changeSection('settings');
+                    setSettingsInitialTab(tab);
+                  }}
+                  onOpenEntry={(vaultId, entryId) => void openEntryInVault(vaultId, entryId)}
+                />
+              )}
+              {section === 'quality' && (
+                <DataQualityViews
+                  progress={qualityProgress}
+                  onScanDuplicates={(request) =>
+                    window.vaulta.quality.scanDuplicates({ ...request, vaultId: null })
+                  }
+                  onDescribeMerge={(request) =>
+                    window.vaulta.quality.describeDuplicateMerge(request)
+                  }
+                  onMerge={async (request) => {
+                    const result = await window.vaulta.quality.mergeDuplicates(request);
+                    notify(
+                      'success',
+                      'Dubletten zusammengeführt',
+                      'Der doppelte Eintrag liegt im Papierkorb.',
+                    );
+                    return result;
+                  }}
+                  onTrashCandidate={async (reference) => {
+                    await window.vaulta.entries.moveToTrash({
+                      vaultId: reference.vaultId,
+                      entryId: reference.entryId,
+                      updatedAt: reference.updatedAt,
+                    });
+                    notify('success', 'Eintrag in den Papierkorb verschoben');
+                  }}
+                  onScanDataQuality={(request) =>
+                    window.vaulta.quality.scanDataQuality({
+                      ...request,
+                      vaultId: activeVault.id,
+                    })
+                  }
+                  onPreviewFix={(findingId) =>
+                    window.vaulta.quality.previewDataQualityFix({
+                      vaultId: activeVault.id,
+                      findingId,
+                    })
+                  }
+                  onApplyFix={async (token) => {
+                    const result = await window.vaulta.quality.applyDataQualityFix({ token });
+                    notify('success', 'Datenqualitätskorrektur angewendet');
+                    return result;
+                  }}
+                  onOpenFinding={(reference) => {
+                    const entryId =
+                      reference.kind === 'entry'
                         ? reference.entryId
-                        : null;
-                  if (entryId !== null) void openEntryInVault(reference.vaultId, entryId);
-                }}
-                onCancel={(requestId) => window.vaulta.quality.cancelJob({ requestId })}
-              />
-            )}
-            {section === 'backup' && (
-              <BackupView
-                state={state}
-                notify={notify}
-                onStateChange={onStateChange}
-                onSettingsSaved={onSettingsSaved}
-              />
-            )}
-            {section === 'import' && (
-              <ImportView
-                vaultId={activeVault.id}
-                notify={notify}
-                onImported={(entryIds) => {
-                  importedEntryIdsRef.current = [...entryIds];
-                }}
-                onOpenDuplicates={() => changeSection('quality')}
-                onPackageImported={(vaultId) => {
-                  changeSection('all');
-                  void chooseVault(vaultId);
-                }}
-              />
-            )}
-            {section === 'export' && <ExportView state={state} notify={notify} />}
-            {section === 'audit' && <AuditView notify={notify} />}
-            {section === 'help' && (
-              <HelpView
-                onOpenSettings={() => {
-                  changeSection('settings');
-                  setSettingsInitialTab('windows');
-                }}
-                onOpenRecovery={() => {
-                  changeSection('settings');
-                  setSettingsInitialTab('factors');
-                }}
-                onOpenBackups={() => changeSection('backup')}
-              />
-            )}
-            {section === 'settings' && (
-              <SettingsView
-                state={state}
-                notify={notify}
-                onRefreshState={onRefreshState}
-                onSettingsSaved={onSettingsSaved}
-                initialTab={settingsInitialTab}
-              />
-            )}
-            {section === 'templates' && (
-              <TemplatesView
-                notify={notify}
-                onUseTemplate={(template) =>
-                  setEditor({
-                    type: template.entryType,
-                    input: createEntryFromTemplate(template),
-                  })
-                }
-              />
-            )}
-            {section === 'reports' && (
-              <ReportsView
-                report={localReport}
-                loading={localReportLoading}
-                onEnsureReport={() => void loadLocalReport()}
-                onRefresh={() => void loadLocalReport(true)}
-                onOpenEntry={(vaultId, entryId) => void openEntryInVault(vaultId, entryId)}
-              />
-            )}
+                        : reference.kind === 'attachment'
+                          ? reference.entryId
+                          : null;
+                    if (entryId !== null) void openEntryInVault(reference.vaultId, entryId);
+                  }}
+                  onCancel={(requestId) => window.vaulta.quality.cancelJob({ requestId })}
+                />
+              )}
+              {section === 'backup' && (
+                <BackupView
+                  state={state}
+                  notify={notify}
+                  onStateChange={onStateChange}
+                  onSettingsSaved={onSettingsSaved}
+                />
+              )}
+              {section === 'import' && (
+                <ImportView
+                  vaultId={activeVault.id}
+                  notify={notify}
+                  onImported={(entryIds) => {
+                    importedEntryIdsRef.current = [...entryIds];
+                  }}
+                  onOpenDuplicates={() => changeSection('quality')}
+                  onPackageImported={(vaultId) => {
+                    changeSection('all');
+                    void chooseVault(vaultId);
+                  }}
+                />
+              )}
+              {section === 'export' && <ExportView state={state} notify={notify} />}
+              {section === 'audit' && <AuditView notify={notify} />}
+              {section === 'help' && (
+                <HelpView
+                  onOpenSettings={() => {
+                    changeSection('settings');
+                    setSettingsInitialTab('windows');
+                  }}
+                  onOpenRecovery={() => {
+                    changeSection('settings');
+                    setSettingsInitialTab('factors');
+                  }}
+                  onOpenBackups={() => changeSection('backup')}
+                />
+              )}
+              {section === 'settings' && (
+                <SettingsView
+                  state={state}
+                  notify={notify}
+                  onRefreshState={onRefreshState}
+                  onSettingsSaved={onSettingsSaved}
+                  initialTab={settingsInitialTab}
+                />
+              )}
+              {section === 'templates' && (
+                <TemplatesView
+                  notify={notify}
+                  onUseTemplate={(template) =>
+                    setEditor({
+                      type: template.entryType,
+                      input: createEntryFromTemplate(template),
+                    })
+                  }
+                />
+              )}
+              {section === 'reports' && (
+                <ReportsView
+                  report={localReport}
+                  loading={localReportLoading}
+                  onEnsureReport={() => void loadLocalReport()}
+                  onRefresh={() => void loadLocalReport(true)}
+                  onOpenEntry={(vaultId, entryId) => void openEntryInVault(vaultId, entryId)}
+                />
+              )}
+            </ErrorBoundary>
           </div>
         )}
       </div>
 
-      <EntryEditor
-        open={Boolean(editor)}
-        vaultId={activeVault.id}
-        {...(editor?.entryId ? { entryId: editor.entryId } : {})}
-        {...(editor?.input ? { initial: editor.input } : {})}
-        initialType={editor?.type ?? 'credential'}
-        knownFolders={folders}
+      <ErrorBoundary
+        variant="modal"
         notify={notify}
-        holdRefresh={data.holdRefresh}
+        resetKey={editor}
         onClose={() => setEditor(null)}
-        onSaved={(saved) => {
-          setEditor(null);
-          void revealEntries(saved.vaultId, [saved.id]);
-        }}
-      />
+      >
+        <EntryEditor
+          open={Boolean(editor)}
+          vaultId={activeVault.id}
+          {...(editor?.entryId ? { entryId: editor.entryId } : {})}
+          {...(editor?.input ? { initial: editor.input } : {})}
+          initialType={editor?.type ?? 'credential'}
+          knownFolders={folders}
+          notify={notify}
+          holdRefresh={data.holdRefresh}
+          onClose={() => setEditor(null)}
+          onSaved={(saved) => {
+            setEditor(null);
+            void revealEntries(saved.vaultId, [saved.id]);
+          }}
+        />
+      </ErrorBoundary>
       <VaultManager
         open={vaultManagerOpen}
         state={state}

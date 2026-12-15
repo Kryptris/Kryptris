@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../src/renderer/App';
 import { EntryList } from '../../src/renderer/components/EntryList';
+import { ErrorBoundary } from '../../src/renderer/components/ErrorBoundary';
 import { SavedViewManager, TagManager } from '../../src/renderer/components/ProductivityViews';
 import { TemplatesView } from '../../src/renderer/components/ReportsTemplatesViews';
 import { SecretGenerator } from '../../src/renderer/components/SecretGenerator';
@@ -5683,5 +5684,143 @@ describe('Eingaben, deren Wert ein State-Updater übernimmt', () => {
       () => fireEvent.change(clearAfter, { target: { value: '50' } }),
     );
     expect(screen.getByText('Zwischenablage nach 50 Sekunden leeren')).toBeInTheDocument();
+  });
+});
+
+describe('Anzeigefehler', () => {
+  const FALLBACK = 'Diese Ansicht konnte nicht angezeigt werden.';
+
+  beforeEach(() => {
+    // React reports every caught render error on the console; the tests provoke them on purpose.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  it('zeigt bei einem Fehler in einer Werkzeugansicht nur dort einen Hinweis, der Rest bleibt bedienbar', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.audit.list)
+      .mockResolvedValueOnce([
+        {
+          id: 'audit-1',
+          occurredAt: 'kein-datum',
+          type: 'unlocked',
+          vaultId: null,
+          entryId: null,
+          summary: 'Synthetisches Ereignis',
+        },
+      ])
+      .mockResolvedValue([]);
+    window.vaulta = api;
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Aktivitätsprotokoll' }));
+    expect(await screen.findByRole('heading', { name: FALLBACK })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Kryptris jetzt sperren' })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ansicht neu laden' }));
+    expect(await screen.findByText('Keine Ereignisse')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: FALLBACK })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Alle Einträge$/u }));
+    expect(await screen.findByRole('heading', { name: 'GitHub' })).toBeInTheDocument();
+  });
+
+  it('zeigt bei einem Fehler in der Detailansicht den Hinweis dort, die Liste bleibt sichtbar', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.entries.getDetail).mockResolvedValue({
+      ...entryDetail,
+      createdAt: 'kein-datum',
+      updatedAt: 'kein-datum',
+    });
+    window.vaulta = api;
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: FALLBACK })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Tresor durchsuchen')).toBeInTheDocument();
+    expect(
+      within(screen.getByLabelText('Eintragsliste')).getByRole('option', { name: /GitHub/u }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sperren' }));
+    await waitFor(() => expect(api.system.lock).toHaveBeenCalledTimes(1));
+  });
+
+  it('zeigt bei einem Fehler im Editor einen schließbaren Dialog statt eines leeren Fensters', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.entries.getEditModel).mockResolvedValue({
+      id: entrySummary.id,
+      vaultId: entrySummary.vaultId,
+      title: entrySummary.title,
+      folderId: null,
+      tags: [],
+      favorite: false,
+      note: '',
+      customFields: [],
+      attachments: [],
+      // Not what main sends: the editor cannot render it.
+      data: { type: 'credential', value: null as never },
+      lifecycle: structuredClone(entryDetail.lifecycle),
+      createdAt: entryDetail.createdAt,
+      updatedAt: entryDetail.updatedAt,
+      secretChangedAt: entryDetail.updatedAt,
+      lastUsedAt: null,
+      deletedAt: null,
+    });
+    window.vaulta = api;
+    render(<App />);
+
+    await screen.findByRole('heading', { name: entrySummary.title });
+    fireEvent.click(screen.getByTestId('edit-entry-button'));
+    const dialog = await screen.findByRole('dialog', { name: 'Anzeigefehler' });
+    expect(within(dialog).getByRole('heading', { name: FALLBACK })).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Dialog schließen' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: entrySummary.title })).toBeInTheDocument();
+  });
+
+  it('ersetzt bei einem Fehler außerhalb jeder Ansicht das Fenster mit Fenstersteuerung und Sperren', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    let broken = true;
+    function Broken() {
+      if (broken) throw new Error('synthetischer Anzeigefehler');
+      return <p>Wieder angezeigt</p>;
+    }
+    render(
+      <ErrorBoundary variant="window">
+        <Broken />
+      </ErrorBoundary>,
+    );
+
+    expect(screen.getByRole('heading', { name: FALLBACK })).toBeInTheDocument();
+    expect(screen.queryByText(/synthetischer Anzeigefehler/u)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Minimieren' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Kryptris schließen' })).toBeInTheDocument();
+
+    broken = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Sperren' }));
+    expect(await screen.findByText('Wieder angezeigt')).toBeInTheDocument();
+    expect(api.system.lock).toHaveBeenCalledTimes(1);
+  });
+
+  it('zeigt eine gescheiterte Sperre im Fensterhinweis selbst', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.system.lock).mockRejectedValue(
+      mainError('Kryptris konnte die Aktion nicht abschließen.', 'Versuche es erneut.'),
+    );
+    window.vaulta = api;
+    function Broken(): never {
+      throw new Error('synthetischer Anzeigefehler');
+    }
+    render(
+      <ErrorBoundary variant="window">
+        <Broken />
+      </ErrorBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sperren' }));
+    expect(await screen.findByText('Kryptris konnte nicht gesperrt werden')).toBeInTheDocument();
+    expect(screen.getByText('Kryptris konnte die Aktion nicht abschließen.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: FALLBACK })).toBeInTheDocument();
   });
 });

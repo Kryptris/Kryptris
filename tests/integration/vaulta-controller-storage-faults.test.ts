@@ -71,6 +71,8 @@ afterEach(async () => {
 
 describe('VaultaController: Aufräumfehler nach dem Speichern', () => {
   it('zeigt einen gespeicherten Eintrag, auch wenn der alte Dateistand nicht gelöscht werden konnte', async () => {
+    // Windows retries a transient lock by default; this test needs the lock to stay.
+    setTransientRetryPolicy(null);
     const harness = await createUnlockedProfile();
     const vaultFile = new RegExp(`${harness.vaultId}\\.vaulta\\.previous$`, 'u');
     faults.push({ op: 'rm', match: vaultFile, code: 'EBUSY', skip: 1, times: 1 });

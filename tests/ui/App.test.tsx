@@ -2061,7 +2061,8 @@ describe('Vaulta Renderer', () => {
 
     // Scrolled just far enough: the row is the last one of the 540 px viewport.
     expect(returned.scrollTop).toBe(105 * 90 - 540);
-    expect(currentOption()).toEqual(['Synthetischer Eintrag 105']);
+    // The virtual window follows in the next animation frame, whose timing differs by platform.
+    await waitFor(() => expect(currentOption()).toEqual(['Synthetischer Eintrag 105']));
   });
 
   it('beginnt nach einer geänderten Suche mit einer neuen Liste am Anfang', async () => {

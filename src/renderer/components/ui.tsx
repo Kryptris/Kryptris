@@ -19,6 +19,7 @@ import type { ButtonHTMLAttributes, FormEvent, PropsWithChildren, ReactNode } fr
 import { forwardRef, useEffect, useId, useRef, useState } from 'react';
 
 import type { ToastMessage } from '../types';
+import type { ErrorDetail } from '../utils';
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
@@ -341,11 +342,23 @@ export function PasswordInput({
   );
 }
 
+/** The one place that words what the user can do about a failure, as main gives it. */
+export function ActionHint({ action }: { action: string | null | undefined }) {
+  if (!action) return null;
+  return <p className="action-hint">Was du tun kannst: {action}</p>;
+}
+
 export function InlineNotice({
   kind,
   title,
+  detail,
   children,
-}: PropsWithChildren<{ kind: ToastMessage['kind']; title?: string }>) {
+}: PropsWithChildren<{
+  kind: ToastMessage['kind'];
+  title?: string;
+  /** A failure from describeError (or a plain text): its message, then children, then the action. */
+  detail?: string | ErrorDetail;
+}>) {
   const icons = {
     success: <Check />,
     info: <Info />,
@@ -357,7 +370,11 @@ export function InlineNotice({
       <span className="notice__icon">{icons[kind]}</span>
       <div>
         {title && <strong>{title}</strong>}
-        <div>{children}</div>
+        <div>
+          {typeof detail === 'object' ? detail.message : detail}
+          {children}
+        </div>
+        {typeof detail === 'object' && <ActionHint action={detail.action} />}
       </div>
     </div>
   );
@@ -407,6 +424,7 @@ export function ToastRegion({
           <div>
             <strong>{message.title}</strong>
             {message.message && <p>{message.message}</p>}
+            <ActionHint action={message.action} />
           </div>
           <IconButton label="Meldung schließen" onClick={() => onDismiss(message.id)}>
             <X />

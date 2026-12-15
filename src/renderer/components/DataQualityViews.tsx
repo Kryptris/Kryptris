@@ -30,7 +30,7 @@ import {
   type DuplicateScanDto,
   type LocalJobProgressEvent,
 } from '../../shared/models';
-import { formatDate, getErrorMessage } from '../utils';
+import { type ErrorDetail, describeError, formatDate } from '../utils';
 import { Button, EmptyState, InlineNotice, LoadingState, Modal } from './ui';
 
 type QualityTab = 'duplicates' | 'data-quality';
@@ -221,7 +221,7 @@ export function DataQualityViews({
     kind: ScanKind;
   } | null>(null);
   const [cancelling, setCancelling] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | ErrorDetail | null>(null);
   const [liveMessage, setLiveMessage] = useState('');
   const [mergeDescription, setMergeDescription] = useState<DuplicateMergeDescriptionDto | null>(
     null,
@@ -238,7 +238,7 @@ export function DataQualityViews({
   const [mergeResult, setMergeResult] = useState<DuplicateMergeResultDto | null>(null);
   const [trashCandidate, setTrashCandidate] = useState<DuplicateCandidateDto['left'] | null>(null);
   const [trashBusy, setTrashBusy] = useState(false);
-  const [trashError, setTrashError] = useState<string | null>(null);
+  const [trashError, setTrashError] = useState<string | ErrorDetail | null>(null);
   const [fixPreview, setFixPreview] = useState<DataQualityFixPreviewDto | null>(null);
   const [previewBusyFindingId, setPreviewBusyFindingId] = useState<string | null>(null);
   const [fixBusy, setFixBusy] = useState(false);
@@ -320,7 +320,7 @@ export function DataQualityViews({
           : `${String(result.candidates.length)} mögliche Dublettenpaare wurden gefunden.`,
       );
     } catch (scanError: unknown) {
-      setError(getErrorMessage(scanError));
+      setError(describeError(scanError));
       setLiveMessage('Die Dublettenprüfung konnte nicht abgeschlossen werden.');
     } finally {
       if (activeJobRef.current?.requestId === requestId) {
@@ -353,7 +353,7 @@ export function DataQualityViews({
           : `${String(result.findings.length)} Datenqualitätsbefunde wurden gefunden.`,
       );
     } catch (scanError: unknown) {
-      setError(getErrorMessage(scanError));
+      setError(describeError(scanError));
       setLiveMessage('Die Datenqualitätsprüfung konnte nicht abgeschlossen werden.');
     } finally {
       if (activeJobRef.current?.requestId === requestId) {
@@ -376,7 +376,7 @@ export function DataQualityViews({
           : 'Die Prüfung war bereits abgeschlossen oder wurde schon beendet.',
       );
     } catch (cancelError: unknown) {
-      setError(getErrorMessage(cancelError));
+      setError(describeError(cancelError));
       setLiveMessage('Die Prüfung konnte nicht abgebrochen werden.');
       setCancelling(false);
     }
@@ -403,7 +403,7 @@ export function DataQualityViews({
       setMergeConfirmed(false);
       setLiveMessage('Merge-Vorschau wurde geöffnet.');
     } catch (descriptionError: unknown) {
-      setError(getErrorMessage(descriptionError));
+      setError(describeError(descriptionError));
       setLiveMessage('Die Merge-Vorschau konnte nicht geladen werden.');
     } finally {
       setDescribeBusy(false);
@@ -458,7 +458,7 @@ export function DataQualityViews({
         'Die Einträge wurden zusammengeführt. Der doppelte Eintrag liegt im Papierkorb.',
       );
     } catch (mergeError: unknown) {
-      setError(getErrorMessage(mergeError));
+      setError(describeError(mergeError));
       setLiveMessage('Die Einträge konnten nicht zusammengeführt werden.');
     } finally {
       setMergeBusy(false);
@@ -520,8 +520,7 @@ export function DataQualityViews({
       setLiveMessage('Der ausgewählte Eintrag wurde in den Papierkorb verschoben.');
       window.setTimeout(() => duplicateTabRef.current?.focus(), 0);
     } catch (trashFailure: unknown) {
-      const message = getErrorMessage(trashFailure);
-      setTrashError(message);
+      setTrashError(describeError(trashFailure));
       setLiveMessage('Der Eintrag konnte nicht in den Papierkorb verschoben werden.');
     } finally {
       setTrashBusy(false);
@@ -537,7 +536,7 @@ export function DataQualityViews({
       setFixPreview(preview);
       setLiveMessage('Die Korrekturvorschau wurde geöffnet.');
     } catch (previewError: unknown) {
-      setError(getErrorMessage(previewError));
+      setError(describeError(previewError));
       setLiveMessage('Die Korrekturvorschau konnte nicht geladen werden.');
     } finally {
       setPreviewBusyFindingId(null);
@@ -559,7 +558,7 @@ export function DataQualityViews({
       setQualityReport(null);
       setLiveMessage('Die bestätigte Korrektur wurde angewendet.');
     } catch (fixError: unknown) {
-      setError(getErrorMessage(fixError));
+      setError(describeError(fixError));
       setLiveMessage('Die Korrektur konnte nicht angewendet werden.');
     } finally {
       setFixBusy(false);
@@ -628,11 +627,7 @@ export function DataQualityViews({
         {liveMessage}
       </p>
 
-      {error !== null && (
-        <InlineNotice kind="error" title="Aktion fehlgeschlagen">
-          {error}
-        </InlineNotice>
-      )}
+      {error !== null && <InlineNotice kind="error" title="Aktion fehlgeschlagen" detail={error} />}
 
       {activeJob !== null && (
         <JobProgress
@@ -1316,7 +1311,7 @@ function TrashCandidateDialog({
 }: {
   candidate: DuplicateCandidateDto['left'] | null;
   busy: boolean;
-  error: string | null;
+  error: string | ErrorDetail | null;
   onClose: () => void;
   onConfirm: () => void;
 }) {
@@ -1355,9 +1350,7 @@ function TrashCandidateDialog({
             verschwindet anschließend aus der aktuellen Ergebnisliste.
           </p>
           {error !== null && (
-            <InlineNotice kind="error" title="Verschieben fehlgeschlagen">
-              {error}
-            </InlineNotice>
+            <InlineNotice kind="error" title="Verschieben fehlgeschlagen" detail={error} />
           )}
         </div>
       )}

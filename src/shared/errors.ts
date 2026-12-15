@@ -19,6 +19,14 @@ export interface SerializedVaultaError {
   action: string | null;
 }
 
+/**
+ * What the preload rejects with when main answers !ok. A plain object, not an Error: contextBridge
+ * copies only the message of an Error into the page and drops code and action.
+ */
+export interface IpcErrorObject extends SerializedVaultaError {
+  name: 'KryptrisError';
+}
+
 export class VaultaError extends Error {
   public constructor(
     public readonly code: VaultaErrorCode,

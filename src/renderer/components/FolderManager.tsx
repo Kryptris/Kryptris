@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 
 import type { Folder } from '../../shared/models';
 import type { Notify } from '../types';
-import { getErrorMessage } from '../utils';
+import { describeError } from '../utils';
 import { Button, EmptyState, Field, IconButton, InlineNotice, Modal } from './ui';
 
 const COLORS = ['#25d2c8', '#6f5cf4', '#4f8df7', '#73d86c', '#f2b92f', '#eb7fa7'];
@@ -59,7 +59,7 @@ export function FolderManager({
       }
       setEditing(null);
     } catch (error: unknown) {
-      notify('error', 'Ordner konnte nicht gespeichert werden', getErrorMessage(error));
+      notify('error', 'Ordner konnte nicht gespeichert werden', describeError(error));
     } finally {
       setBusy(false);
     }
@@ -73,7 +73,7 @@ export function FolderManager({
       onDeleted(folder.id);
       notify('success', 'Ordner gelöscht', 'Zugeordnete Einträge bleiben im Tresor erhalten.');
     } catch (error: unknown) {
-      notify('error', 'Ordner konnte nicht gelöscht werden', getErrorMessage(error));
+      notify('error', 'Ordner konnte nicht gelöscht werden', describeError(error));
     } finally {
       release();
       setBusy(false);

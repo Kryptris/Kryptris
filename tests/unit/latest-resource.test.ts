@@ -86,6 +86,23 @@ describe('latest resource', () => {
     expect(h.calls).toHaveLength(1);
   });
 
+  it('settles a synchronous throw with the thrown value as it is', async () => {
+    const thrown = { name: 'KryptrisError', code: 'LOCKED', message: 'Gesperrt.', action: null };
+    const commits: SettledResource<string>[] = [];
+    const resource = createLatestResource<string, string>({
+      target: () => ({ key: 'a', token: '1', args: 'a' }),
+      fetch: () => {
+        // eslint-disable-next-line @typescript-eslint/only-throw-error
+        throw thrown;
+      },
+      commit: (settled) => commits.push(settled),
+    });
+    resource.ensure();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(commits).toHaveLength(1);
+    expect(commits[0]!.error).toBe(thrown);
+  });
+
   it('settles a failure without a retry loop; a new token retries', async () => {
     const h = harness();
     h.want('a', '1');

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { AppState, LocalJobProgressEvent, RestoreDryRunResult } from '../../shared/models';
 import type { Notify } from '../types';
-import { getErrorMessage } from '../utils';
+import { type ErrorDetail, describeError } from '../utils';
 import { Button, Field, InlineNotice, Modal, PasswordInput } from './ui';
 
 interface BackupRestoreModalProps {
@@ -33,7 +33,7 @@ export function BackupRestoreModal({
   const [newMasterPasswordConfirmation, setNewMasterPasswordConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | ErrorDetail | null>(null);
   const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
   const [dryRunProgress, setDryRunProgress] = useState<LocalJobProgressEvent | null>(null);
   const [liveMessage, setLiveMessage] = useState('');
@@ -123,7 +123,7 @@ export function BackupRestoreModal({
         onClose();
       }
     } catch (caught: unknown) {
-      setError(getErrorMessage(caught));
+      setError(describeError(caught));
     } finally {
       setBusy(false);
       setCredential('');
@@ -282,7 +282,7 @@ export function BackupRestoreModal({
             {liveMessage}
           </p>
         )}
-        {error && <InlineNotice kind="error">{error}</InlineNotice>}
+        {error && <InlineNotice kind="error" detail={error} />}
         <div className="modal__inline-actions">
           <Button
             type="button"

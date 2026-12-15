@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 
+import type { IpcErrorObject } from '../shared/errors';
 import { IPC_CHANNELS, type IpcResult, type VaultaApi } from '../shared/ipc';
 import type {
   AppState,
@@ -79,11 +80,15 @@ installDroppedImportCapture();
 async function invoke<T>(channel: string, input?: unknown): Promise<T> {
   const result = (await ipcRenderer.invoke(channel, input)) as IpcResult<T>;
   if (result.ok) return result.value;
-  const error = new Error(result.error.message);
-  Object.defineProperties(error, {
-    code: { value: result.error.code, enumerable: true },
-    action: { value: result.error.action, enumerable: true },
-  });
+  const error: IpcErrorObject = {
+    name: 'KryptrisError',
+    code: result.error.code,
+    message: result.error.message,
+    action: result.error.action,
+  };
+  // A plain object crosses contextBridge with all its properties; an Error would lose code and
+  // action on the way into the page.
+  // eslint-disable-next-line @typescript-eslint/only-throw-error
   throw error;
 }
 

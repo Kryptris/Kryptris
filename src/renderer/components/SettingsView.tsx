@@ -26,7 +26,7 @@ import {
 } from '../../shared/models';
 import { isSecurityWeakeningSettingsChange } from '../../shared/settings-security';
 import type { Notify } from '../types';
-import { formatDate, getErrorMessage } from '../utils';
+import { type ErrorDetail, describeError, formatDate } from '../utils';
 import {
   Button,
   Field,
@@ -116,7 +116,7 @@ export function SettingsView({
         }
       })
       .catch((error: unknown) =>
-        notify('error', 'Einstellungen konnten nicht geladen werden', getErrorMessage(error)),
+        notify('error', 'Einstellungen konnten nicht geladen werden', describeError(error)),
       )
       .finally(() => {
         if (active) setLoading(false);
@@ -147,7 +147,7 @@ export function SettingsView({
       notify('success', 'Einstellungen gespeichert');
       return true;
     } catch (error: unknown) {
-      notify('error', 'Einstellungen konnten nicht gespeichert werden', getErrorMessage(error));
+      notify('error', 'Einstellungen konnten nicht gespeichert werden', describeError(error));
       return false;
     } finally {
       setBusy(false);
@@ -352,7 +352,7 @@ export function SettingsView({
             setTotpSetup(await window.vaulta.factors.beginTotp({ masterPassword }));
             setTotpPasswordOpen(false);
           } catch (error: unknown) {
-            notify('error', 'TOTP-Einrichtung fehlgeschlagen', getErrorMessage(error));
+            notify('error', 'TOTP-Einrichtung fehlgeschlagen', describeError(error));
           }
         }}
       />
@@ -378,7 +378,7 @@ export function SettingsView({
             setTotpCode('');
             notify('success', 'TOTP-Zugangssperre aktiviert');
           } catch (error: unknown) {
-            notify('error', 'Code konnte nicht bestätigt werden', getErrorMessage(error));
+            notify('error', 'Code konnte nicht bestätigt werden', describeError(error));
           } finally {
             setBusy(false);
           }
@@ -398,7 +398,7 @@ export function SettingsView({
             setTotpRemoveOpen(false);
             notify('success', 'TOTP entfernt');
           } catch (error: unknown) {
-            notify('error', 'TOTP konnte nicht entfernt werden', getErrorMessage(error));
+            notify('error', 'TOTP konnte nicht entfernt werden', describeError(error));
           }
         }}
       />
@@ -426,7 +426,7 @@ export function SettingsView({
             setKeyRemoveId(null);
             notify('success', 'Sicherheitsschlüssel entfernt');
           } catch (error: unknown) {
-            notify('error', 'Schlüssel konnte nicht entfernt werden', getErrorMessage(error));
+            notify('error', 'Schlüssel konnte nicht entfernt werden', describeError(error));
           }
         }}
       />
@@ -439,7 +439,7 @@ export function SettingsView({
             setRecovery(await window.vaulta.factors.rotateRecovery({ masterPassword }));
             setRecoveryPasswordOpen(false);
           } catch (error: unknown) {
-            notify('error', 'Schlüssel konnte nicht vorbereitet werden', getErrorMessage(error));
+            notify('error', 'Schlüssel konnte nicht vorbereitet werden', describeError(error));
           }
         }}
       />
@@ -458,7 +458,7 @@ export function SettingsView({
             setRecovery(null);
             notify('success', 'Neuer Wiederherstellungsschlüssel aktiviert');
           } catch (error: unknown) {
-            notify('error', 'Gruppenbestätigung fehlgeschlagen', getErrorMessage(error));
+            notify('error', 'Gruppenbestätigung fehlgeschlagen', describeError(error));
           }
         }}
       />
@@ -772,7 +772,7 @@ function BackupSettings({
       const folder = await window.vaulta.backup.chooseFolder();
       if (folder) setDraft((current) => ({ ...current, backupFolder: folder }));
     } catch (error: unknown) {
-      notify('error', 'Ordner konnte nicht gewählt werden', getErrorMessage(error));
+      notify('error', 'Ordner konnte nicht gewählt werden', describeError(error));
     }
   };
   return (
@@ -1115,7 +1115,7 @@ function ChangeMasterPassword({
   const [newPassword, setNewPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | ErrorDetail | null>(null);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
@@ -1136,7 +1136,7 @@ function ChangeMasterPassword({
       setNewPassword('');
       setConfirmation('');
     } catch (caught: unknown) {
-      setError(getErrorMessage(caught));
+      setError(describeError(caught));
     } finally {
       setBusy(false);
     }
@@ -1170,7 +1170,7 @@ function ChangeMasterPassword({
             onChange={setConfirmation}
           />
         </Field>
-        {error && <InlineNotice kind="error">{error}</InlineNotice>}
+        {error && <InlineNotice kind="error" detail={error} />}
         <div className="modal__inline-actions">
           <Button type="button" variant="ghost" onClick={onClose}>
             Abbrechen
@@ -1280,7 +1280,14 @@ function SecurityKeySetup({
         ? { challengeId: begun.challengeId, response, prfResult }
         : { challengeId: begun.challengeId, response };
       const completed = await window.vaulta.factors.completeSecurityKey(input);
-      if (!completed.verified) throw new Error('Die WebAuthn-Antwort wurde nicht bestätigt.');
+      if (!completed.verified) {
+        notify(
+          'error',
+          'Registrierung fehlgeschlagen',
+          'Die WebAuthn-Antwort wurde nicht bestätigt.',
+        );
+        return;
+      }
       notify(
         completed.mode === 'prf' ? 'success' : 'warning',
         completed.mode === 'prf'
@@ -1291,7 +1298,7 @@ function SecurityKeySetup({
       setPassword('');
       await onComplete();
     } catch (error: unknown) {
-      notify('error', 'Registrierung fehlgeschlagen', getErrorMessage(error));
+      notify('error', 'Registrierung fehlgeschlagen', describeError(error));
     } finally {
       saltBytes?.fill(0);
       resultBytes?.fill(0);

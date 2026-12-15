@@ -18,6 +18,7 @@ import { App } from '../../src/renderer/App';
 import { EntryList } from '../../src/renderer/components/EntryList';
 import { useVaultaState } from '../../src/renderer/hooks/useVaulta';
 import { useVaultData } from '../../src/renderer/hooks/useVaultData';
+import type { IpcErrorObject, VaultaErrorCode } from '../../src/shared/errors';
 import type { VaultaApi } from '../../src/shared/ipc';
 import {
   DEFAULT_SETTINGS,
@@ -141,10 +142,19 @@ function main(api: VaultaApi): MainControl {
   return control;
 }
 
+/** A rejection as the preload hands it over: a plain object with main's code and action. */
+function mainError(
+  message: string,
+  action: string | null = null,
+  code: VaultaErrorCode = 'INTERNAL',
+): IpcErrorObject {
+  return { name: 'KryptrisError', code, message, action };
+}
+
 /** A bridge call that stays pending until the test settles it. */
 function deferred<Value>() {
   let resolve!: (value: Value) => void;
-  let reject!: (error: Error) => void;
+  let reject!: (error: unknown) => void;
   const promise = new Promise<Value>((resolvePromise, rejectPromise) => {
     resolve = resolvePromise;
     reject = rejectPromise;
@@ -2725,16 +2735,16 @@ describe('Vaulta Renderer', () => {
     await waitFor(() => expect(result.current.folders).toEqual([bankFolder]));
     await waitFor(() => expect(result.current.overviewLoading).toBe(false));
 
-    vi.mocked(api.vaults.listFolders).mockRejectedValue(new Error('Lesefehler'));
+    vi.mocked(api.vaults.listFolders).mockRejectedValue(mainError('Lesefehler'));
     act(() => {
       main(api).vaultChanged();
     });
     await waitFor(() =>
-      expect(notify).toHaveBeenCalledWith(
-        'error',
-        'Ordner konnten nicht geladen werden',
-        'Lesefehler',
-      ),
+      expect(notify).toHaveBeenCalledWith('error', 'Ordner konnten nicht geladen werden', {
+        message: 'Lesefehler',
+        action: null,
+        code: 'INTERNAL',
+      }),
     );
     await settle();
 
@@ -2948,7 +2958,9 @@ describe('Vaulta Renderer', () => {
     const api = createApi(unlockedState);
     const listed = deferred<EntrySummary[]>();
     vi.mocked(api.entries.list).mockImplementation(() => listed.promise);
-    vi.mocked(api.entries.getDetail).mockRejectedValue(new Error('Eintrag wurde nicht gefunden.'));
+    vi.mocked(api.entries.getDetail).mockRejectedValue(
+      mainError('Eintrag wurde nicht gefunden.', null, 'NOT_FOUND'),
+    );
     window.vaulta = api;
     const { result } = renderHook(() =>
       useVaultData({
@@ -2970,7 +2982,7 @@ describe('Vaulta Renderer', () => {
       await Promise.resolve();
     });
     await settle();
-    expect(result.current.detailError).toBe('Eintrag wurde nicht gefunden.');
+    expect(result.current.detailError?.message).toBe('Eintrag wurde nicht gefunden.');
   });
 
   // Main lists by title: Alpha, Beta, Gamma. "Zuletzt geändert" shows Beta, Gamma, Alpha.
@@ -3695,7 +3707,7 @@ describe('Vaulta Renderer', () => {
     expect(screen.queryByText('Einträge werden entschlüsselt …')).not.toBeInTheDocument();
   });
 
-  const unreadable = () => new Error('Der Tresor ist gerade nicht lesbar.');
+  const unreadable = () => mainError('Der Tresor ist gerade nicht lesbar.');
 
   it('behält die Zeilen, wenn das Aktualisieren scheitert, und lädt sie auf Wunsch erneut', async () => {
     const api = createApi(unlockedState);
@@ -4939,5 +4951,67 @@ describe('Vaulta Renderer', () => {
     expect(api.entries.list).not.toHaveBeenCalledWith(
       expect.objectContaining({ vaultId: secondVault.id }),
     );
+  });
+});
+
+describe('Fehler sichtbar machen', () => {
+  it('zeigt Meldung und Handlungshinweis von main in der Fehlermeldung', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.entries.moveToTrash).mockRejectedValue(
+      mainError(
+        'Die Datei ist gesperrt.',
+        'Warte einen Moment und versuche es erneut.',
+        'CONFLICT',
+      ),
+    );
+    window.vaulta = api;
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'In Papierkorb verschieben' }));
+
+    const toast = await screen.findByText('Eintrag konnte nicht gelöscht werden');
+    const shown = toast.closest('.toast');
+    expect(shown).toHaveTextContent('Die Datei ist gesperrt.');
+    expect(shown).toHaveTextContent(
+      'Was du tun kannst: Warte einen Moment und versuche es erneut.',
+    );
+  });
+
+  it('zeigt den Handlungshinweis auch in einer Fehlermeldung im Dialog', async () => {
+    const lockedState = { ...unlockedState, locked: true };
+    const api = createApi(lockedState);
+    vi.mocked(api.auth.unlock).mockRejectedValue(
+      mainError(
+        'Die Schlüsselableitung konnte nicht ausgeführt werden.',
+        'Schließe speicherintensive Programme und versuche es erneut.',
+      ),
+    );
+    window.vaulta = api;
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText('Master-Passwort', { exact: true }), {
+      target: { value: 'irgendein langes Passwort' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Kryptris entsperren' }));
+
+    const notice = await screen.findByRole('alert');
+    expect(notice).toHaveTextContent('Die Schlüsselableitung konnte nicht ausgeführt werden.');
+    expect(notice).toHaveTextContent(
+      'Was du tun kannst: Schließe speicherintensive Programme und versuche es erneut.',
+    );
+  });
+
+  it('zeigt den Text einer fremden Fehlermeldung nicht', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.entries.moveToTrash).mockRejectedValue(
+      new TypeError("Cannot read properties of null (reading 'value')"),
+    );
+    window.vaulta = api;
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'In Papierkorb verschieben' }));
+
+    const toast = (await screen.findByText('Eintrag konnte nicht gelöscht werden')).closest(
+      '.toast',
+    );
+    expect(toast).toHaveTextContent('Die Aktion konnte nicht abgeschlossen werden.');
+    expect(toast).not.toHaveTextContent('Cannot read');
   });
 });

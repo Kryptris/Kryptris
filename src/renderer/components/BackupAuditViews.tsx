@@ -23,7 +23,7 @@ import type {
   VaultaSettings,
 } from '../../shared/models';
 import type { Notify } from '../types';
-import { formatBytes, formatDate, getErrorMessage } from '../utils';
+import { describeError, formatBytes, formatDate } from '../utils';
 import { BackupRestoreModal } from './BackupRestoreModal';
 import { Button, EmptyState, InlineNotice } from './ui';
 
@@ -230,7 +230,7 @@ export function BackupView({
         }
       }
     } catch (error: unknown) {
-      notify('error', 'Ordner konnte nicht gewählt werden', getErrorMessage(error));
+      notify('error', 'Ordner konnte nicht gewählt werden', describeError(error));
     }
   };
 
@@ -491,7 +491,7 @@ export function AuditView({ notify }: { notify: Notify }) {
       setEvents((current) => (reset ? values : [...current, ...values]));
       setHasMore(values.length === 100);
     } catch (error: unknown) {
-      notify('error', 'Protokoll konnte nicht geladen werden', getErrorMessage(error));
+      notify('error', 'Protokoll konnte nicht geladen werden', describeError(error));
     } finally {
       setLoading(false);
     }
@@ -507,8 +507,7 @@ export function AuditView({ notify }: { notify: Notify }) {
         setHasMore(values.length === 100);
       })
       .catch((error: unknown) => {
-        if (active)
-          notify('error', 'Protokoll konnte nicht geladen werden', getErrorMessage(error));
+        if (active) notify('error', 'Protokoll konnte nicht geladen werden', describeError(error));
       })
       .finally(() => {
         if (active) setLoading(false);

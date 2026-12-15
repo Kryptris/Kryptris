@@ -613,6 +613,10 @@ input[type='range'] {
   display: block;
 }
 
+.action-hint {
+  margin: 4px 0 0;
+}
+
 .loading-state,
 .empty-state {
   display: flex;

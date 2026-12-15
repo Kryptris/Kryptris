@@ -2,11 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { AppState, VaultaSettings } from '../../shared/models';
 import type { Notify, ToastMessage } from '../types';
-import { getErrorMessage } from '../utils';
+import { describeError, type ErrorDetail } from '../utils';
 
 export function useVaultaState() {
   const [state, setState] = useState<AppState | null>(null);
-  const [fatalError, setFatalError] = useState<string | null>(null);
+  const [fatalError, setFatalError] = useState<ErrorDetail | null>(null);
   // Moves with every state main pushes or returns, with the lock and with every pull. A pulled
   // snapshot is used only if it did not move while the request was on the way.
   const signal = useRef(0);
@@ -41,7 +41,7 @@ export function useVaultaState() {
         if (active && next) setState(next);
       })
       .catch((error: unknown) => {
-        if (active) setFatalError(getErrorMessage(error));
+        if (active) setFatalError(describeError(error));
       });
 
     const removeLocked = window.vaulta.events.onLocked(() => {
@@ -81,9 +81,17 @@ export function useToasts() {
     setMessages((current) => current.filter((message) => message.id !== id));
   }, []);
 
-  const notify: Notify = useCallback((kind, title, message) => {
+  const notify: Notify = useCallback((kind, title, detail) => {
     const id = nextId.current++;
-    const next: ToastMessage = message ? { id, kind, title, message } : { id, kind, title };
+    const message = typeof detail === 'string' ? detail : detail?.message;
+    const action = typeof detail === 'string' ? null : (detail?.action ?? null);
+    const next: ToastMessage = {
+      id,
+      kind,
+      title,
+      ...(message ? { message } : {}),
+      ...(action ? { action } : {}),
+    };
     setMessages((current) => [...current.slice(-3), next]);
     window.setTimeout(() => {
       setMessages((current) => current.filter((item) => item.id !== id));

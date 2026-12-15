@@ -3,10 +3,10 @@ import { useEffect } from 'react';
 
 import { AuthScreen } from './components/AuthScreen';
 import { OnboardingModal } from './components/OnboardingModal';
-import { Button, LoadingState, ToastRegion } from './components/ui';
+import { ActionHint, Button, LoadingState, ToastRegion } from './components/ui';
 import { VaultWorkspace } from './components/VaultWorkspace';
 import { useToasts, useVaultaState } from './hooks/useVaulta';
-import { getErrorMessage } from './utils';
+import { describeError } from './utils';
 
 export function App() {
   const { state, applyState, refreshState, patchSettings, fatalError } = useVaultaState();
@@ -30,7 +30,8 @@ export function App() {
           <AlertTriangle />
         </span>
         <h1>Kryptris konnte nicht gestartet werden</h1>
-        <p>{fatalError}</p>
+        <p>{fatalError.message}</p>
+        <ActionHint action={fatalError.action} />
         <Button icon={<RotateCcw />} variant="primary" onClick={() => window.location.reload()}>
           Erneut versuchen
         </Button>
@@ -50,7 +51,7 @@ export function App() {
       });
       patchSettings(settings);
     } catch (error: unknown) {
-      notify('error', 'Einführung konnte nicht abgeschlossen werden', getErrorMessage(error));
+      notify('error', 'Einführung konnte nicht abgeschlossen werden', describeError(error));
       throw error;
     }
   };

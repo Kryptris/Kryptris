@@ -19,7 +19,7 @@ import {
   type SettledResource,
 } from '../data/latest-resource';
 import type { Notify } from '../types';
-import { getErrorMessage } from '../utils';
+import { describeError, type ErrorDetail } from '../utils';
 import { entryQueryKey } from '../view-policy';
 
 /** What is on screen right now. Derived from view state during render, never stored twice. */
@@ -47,14 +47,14 @@ export interface VaultData {
   /** The last answer for the list is for the current query at the current revision. */
   entriesFresh: boolean;
   /** Set while that current answer is a failure. The view shows it in place; nothing is toasted. */
-  entriesError: string | null;
+  entriesError: ErrorDetail | null;
   /** Identity of the last accepted answer for the list. */
   entriesVersion: object | null;
   detail: EntryDetail | null;
   /** No detail for the open entry (yet). A refresh of the same entry is NOT loading. */
   detailLoading: boolean;
   /** Set while the current answer for the open entry is a failure, as `entriesError`. */
-  detailError: string | null;
+  detailError: ErrorDetail | null;
   folders: Folder[];
   tags: TagSummary[];
   savedViews: SavedView[];
@@ -205,7 +205,7 @@ export function useVaultData(input: VaultDataInput): VaultData {
       <Value>(set: Dispatch<SetStateAction<Slot<Value>>>, failureTitle: string | null) =>
       (next: SettledResource<Value>): void => {
         if (next.error !== null && failureTitle !== null) {
-          notifyRef.current('error', failureTitle, getErrorMessage(next.error));
+          notifyRef.current('error', failureTitle, describeError(next.error));
         }
         // A failed refresh keeps the value it could not replace.
         set((previous) =>
@@ -307,7 +307,7 @@ export function useVaultData(input: VaultDataInput): VaultData {
     entriesFresh: listTarget !== null && listSettled,
     entriesError:
       listTarget !== null && listSettled && list !== null && list.error !== null
-        ? getErrorMessage(list.error)
+        ? describeError(list.error)
         : null,
     entriesVersion: list,
     detail: detailValue ?? null,
@@ -321,7 +321,7 @@ export function useVaultData(input: VaultDataInput): VaultData {
       detail.key === detailTarget.key &&
       detail.token === detailTarget.token &&
       detail.error !== null
-        ? getErrorMessage(detail.error)
+        ? describeError(detail.error)
         : null,
     folders: valueFor(folders, targets.folders) ?? EMPTY_FOLDERS,
     tags: valueFor(tags, targets.tags) ?? EMPTY_TAGS,

@@ -32,7 +32,7 @@ import type {
   TotpCode,
 } from '../../shared/models';
 import type { Notify } from '../types';
-import { formatBytes, formatDate, getErrorMessage } from '../utils';
+import { type ErrorDetail, describeError, formatBytes, formatDate } from '../utils';
 import { EntryIcon } from './EntryIcon';
 import {
   Button,
@@ -55,7 +55,7 @@ interface EntryDetailPanelProps {
   /** No detail for the open entry (yet). False while a shown entry is asked for again. */
   loading: boolean;
   /** The last request for the open entry failed. */
-  error: string | null;
+  error: ErrorDetail | null;
   focusMode: boolean;
   notify: Notify;
   onEdit: () => void;
@@ -166,8 +166,8 @@ export function EntryDetailPanel({
   }, [refreshTotp]);
 
   const failure = error !== null && (
-    <InlineNotice kind="error" title="Eintrag konnte nicht geöffnet werden">
-      {error}{' '}
+    <InlineNotice kind="error" title="Eintrag konnte nicht geöffnet werden" detail={error}>
+      {' '}
       <Button variant="ghost" onClick={onRefresh}>
         Erneut versuchen
       </Button>
@@ -204,7 +204,7 @@ export function EntryDetailPanel({
       );
       setRevealPath(null);
     } catch (error: unknown) {
-      notify('error', 'Wert konnte nicht angezeigt werden', getErrorMessage(error));
+      notify('error', 'Wert konnte nicht angezeigt werden', describeError(error));
     }
   };
 
@@ -217,7 +217,7 @@ export function EntryDetailPanel({
       });
       notify('success', `${label} kopiert`, 'Die Zwischenablage wird automatisch geleert.');
     } catch (error: unknown) {
-      notify('error', 'Kopieren fehlgeschlagen', getErrorMessage(error));
+      notify('error', 'Kopieren fehlgeschlagen', describeError(error));
     }
   };
 
@@ -230,7 +230,7 @@ export function EntryDetailPanel({
       });
       if (added) notify('success', 'Anhang verschlüsselt hinzugefügt', added.name);
     } catch (error: unknown) {
-      notify('error', 'Anhang konnte nicht hinzugefügt werden', getErrorMessage(error));
+      notify('error', 'Anhang konnte nicht hinzugefügt werden', describeError(error));
     } finally {
       setBusyAttachment(null);
     }
@@ -246,7 +246,7 @@ export function EntryDetailPanel({
       });
       notify('success', 'Anhang entfernt', attachment.name);
     } catch (error: unknown) {
-      notify('error', 'Anhang konnte nicht entfernt werden', getErrorMessage(error));
+      notify('error', 'Anhang konnte nicht entfernt werden', describeError(error));
     } finally {
       setBusyAttachment(null);
     }
@@ -263,7 +263,7 @@ export function EntryDetailPanel({
       if (exported)
         notify('success', 'Anhang exportiert', 'Die Zielkopie liegt unverschlüsselt vor.');
     } catch (error: unknown) {
-      notify('error', 'Export fehlgeschlagen', getErrorMessage(error));
+      notify('error', 'Export fehlgeschlagen', describeError(error));
     } finally {
       setBusyAttachment(null);
     }
@@ -279,7 +279,7 @@ export function EntryDetailPanel({
       });
       setPreview({ attachment, content });
     } catch (error: unknown) {
-      notify('error', 'Vorschau nicht verfügbar', getErrorMessage(error));
+      notify('error', 'Vorschau nicht verfügbar', describeError(error));
     } finally {
       setBusyAttachment(null);
     }
@@ -440,7 +440,7 @@ export function EntryDetailPanel({
                       .copy({ vaultId: detail.vaultId, entryId: detail.id })
                       .then(() => notify('success', 'TOTP-Code kopiert'))
                       .catch((error: unknown) =>
-                        notify('error', 'Kopieren fehlgeschlagen', getErrorMessage(error)),
+                        notify('error', 'Kopieren fehlgeschlagen', describeError(error)),
                       );
                   }}
                 >
@@ -560,7 +560,7 @@ export function EntryDetailPanel({
                   .wifiQr({ vaultId: detail.vaultId, entryId: detail.id })
                   .then(setWifiQrData)
                   .catch((error: unknown) =>
-                    notify('error', 'QR-Code konnte nicht erzeugt werden', getErrorMessage(error)),
+                    notify('error', 'QR-Code konnte nicht erzeugt werden', describeError(error)),
                   );
               }}
             >
@@ -777,7 +777,7 @@ export function EntryDetailPanel({
                     setPrivateKeyConfirmation('');
                   })
                   .catch((error: unknown) =>
-                    notify('error', 'Export fehlgeschlagen', getErrorMessage(error)),
+                    notify('error', 'Export fehlgeschlagen', describeError(error)),
                   );
               }}
             >

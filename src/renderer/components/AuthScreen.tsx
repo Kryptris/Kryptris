@@ -16,7 +16,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import type { AppState, RecoverySetup, UnlockResult } from '../../shared/models';
 import type { Notify } from '../types';
-import { getErrorMessage } from '../utils';
+import { type ErrorDetail, describeError } from '../utils';
 import { Brand, Button, Field, InlineNotice, PasswordInput, WindowControls } from './ui';
 import { BackupRestoreModal } from './BackupRestoreModal';
 
@@ -72,7 +72,7 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
   const [pending, setPending] = useState<PendingSetup | null>(null);
   const [groupAnswers, setGroupAnswers] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | ErrorDetail | null>(null);
   const [restoreOpen, setRestoreOpen] = useState(false);
 
   useEffect(
@@ -131,7 +131,7 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
         notify('success', 'Kryptris ist bereit', 'Dein erster Tresor wurde sicher angelegt.');
       }
     } catch (caught: unknown) {
-      setError(getErrorMessage(caught));
+      setError(describeError(caught));
     } finally {
       setBusy(false);
     }
@@ -157,7 +157,7 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
       onStateChange(nextState);
       notify('success', 'Kryptris ist bereit', 'Wiederherstellungsschlüssel bestätigt.');
     } catch (caught: unknown) {
-      setError(getErrorMessage(caught));
+      setError(describeError(caught));
     } finally {
       setBusy(false);
     }
@@ -210,7 +210,7 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
               </Field>
             ))}
           </div>
-          {error && <InlineNotice kind="error">{error}</InlineNotice>}
+          {error && <InlineNotice kind="error" detail={error} />}
           <Button type="submit" variant="primary" busy={busy} icon={<Check />}>
             Schlüssel bestätigen und Kryptris öffnen
           </Button>
@@ -285,7 +285,7 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
           Ohne Master-Passwort oder Wiederherstellungsschlüssel können deine Daten nicht
           wiederhergestellt werden. Es gibt keine Hintertür.
         </InlineNotice>
-        {error && <InlineNotice kind="error">{error}</InlineNotice>}
+        {error && <InlineNotice kind="error" detail={error} />}
         <Button
           type="submit"
           variant="primary"
@@ -327,7 +327,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
   const [newPasswordConfirmation, setNewPasswordConfirmation] = useState('');
   const [securityResult, setSecurityResult] = useState<UnlockResult | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | ErrorDetail | null>(null);
 
   const refreshState = async () => {
     await onRefreshState();
@@ -358,7 +358,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
       const result = await window.vaulta.auth.unlock({ masterPassword: password });
       await handleUnlockResult(result);
     } catch (caught: unknown) {
-      setError(getErrorMessage(caught));
+      setError(describeError(caught));
     } finally {
       setBusy(false);
     }
@@ -375,7 +375,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
       });
       await handleUnlockResult(result);
     } catch (caught: unknown) {
-      setError(getErrorMessage(caught));
+      setError(describeError(caught));
     } finally {
       setBusy(false);
     }
@@ -387,6 +387,15 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
     setError(null);
     let saltBytes: Uint8Array | null = null;
     let resultBytes: Uint8Array | null = null;
+    const challengeId = result.challengeId;
+    const fail = async (detail: ErrorDetail) => {
+      await window.vaulta.auth.cancelSecurityKey({ challengeId }).catch(() => undefined);
+      setSecurityResult(null);
+      setPassword('');
+      setTotpCode('');
+      setStage('password');
+      setError(detail);
+    };
     try {
       const payload = result.securityKeyOptions;
       let options: unknown = payload;
@@ -413,20 +422,17 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
         : { challengeId: result.challengeId, response };
       const verified = await window.vaulta.auth.completeSecurityKey(input);
       if (!verified.verified || !verified.unlocked) {
-        throw new Error('Der Sicherheitsschlüssel konnte nicht bestätigt werden.');
+        await fail({
+          message: 'Der Sicherheitsschlüssel konnte nicht bestätigt werden.',
+          action: null,
+          code: null,
+        });
+        return;
       }
       await refreshState();
       notify('success', 'Sicherheitsschlüssel bestätigt');
     } catch (caught: unknown) {
-      const message = getErrorMessage(caught);
-      await window.vaulta.auth
-        .cancelSecurityKey({ challengeId: result.challengeId })
-        .catch(() => undefined);
-      setSecurityResult(null);
-      setPassword('');
-      setTotpCode('');
-      setStage('password');
-      setError(message);
+      await fail(describeError(caught));
     } finally {
       saltBytes?.fill(0);
       resultBytes?.fill(0);
@@ -470,7 +476,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
         'Richte zusätzliche Faktoren erneut ein.',
       );
     } catch (caught: unknown) {
-      setError(getErrorMessage(caught));
+      setError(describeError(caught));
     } finally {
       setBusy(false);
     }
@@ -507,7 +513,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
               onChange={setPassword}
             />
           </Field>
-          {error && <InlineNotice kind="error">{error}</InlineNotice>}
+          {error && <InlineNotice kind="error" detail={error} />}
           <Button type="submit" variant="primary" busy={busy} disabled={!password}>
             Kryptris entsperren
           </Button>
@@ -537,7 +543,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
             TOTP schützt vor beiläufigem Zugriff, ist bei einer vollständigen Gerätekopie aber kein
             gleichwertiger kryptografischer Faktor.
           </InlineNotice>
-          {error && <InlineNotice kind="error">{error}</InlineNotice>}
+          {error && <InlineNotice kind="error" detail={error} />}
           <Button type="submit" variant="primary" busy={busy} disabled={totpCode.length < 6}>
             Code bestätigen
           </Button>
@@ -554,7 +560,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
             <span />
             <ShieldCheck />
           </div>
-          {error && <InlineNotice kind="error">{error}</InlineNotice>}
+          {error && <InlineNotice kind="error" detail={error} />}
           <Button
             type="button"
             variant="primary"
@@ -599,7 +605,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
               onChange={setNewPasswordConfirmation}
             />
           </Field>
-          {error && <InlineNotice kind="error">{error}</InlineNotice>}
+          {error && <InlineNotice kind="error" detail={error} />}
           <Button
             type="submit"
             variant="primary"

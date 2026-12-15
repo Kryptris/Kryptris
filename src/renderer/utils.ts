@@ -1,3 +1,4 @@
+import type { IpcErrorObject, VaultaErrorCode } from '../shared/errors';
 import {
   createDefaultEntryLifecycleMetadata,
   type CustomField,
@@ -33,9 +34,36 @@ export const formatBytes = (bytes: number): string =>
     maximumFractionDigits: 1,
   }).format(bytes / (bytes >= 1024 * 1024 ? 1024 * 1024 : 1024));
 
-export const getErrorMessage = (error: unknown): string => {
-  if (error instanceof Error && error.message.trim()) return error.message;
-  return 'Die Aktion konnte nicht abgeschlossen werden.';
+/** What the renderer shows of a failure: a German message and, where main gives one, an action. */
+export interface ErrorDetail {
+  message: string;
+  action: string | null;
+  code: VaultaErrorCode | null;
+}
+
+const GENERIC_ERROR = 'Die Aktion konnte nicht abgeschlossen werden.';
+
+const isIpcErrorObject = (error: unknown): error is IpcErrorObject => {
+  if (typeof error !== 'object' || error === null) return false;
+  const candidate = error as Partial<Record<keyof IpcErrorObject, unknown>>;
+  return (
+    candidate.name === 'KryptrisError' &&
+    typeof candidate.code === 'string' &&
+    typeof candidate.message === 'string' &&
+    candidate.message.trim() !== '' &&
+    (candidate.action === null || typeof candidate.action === 'string')
+  );
+};
+
+/**
+ * The only way the renderer reads a failure for display. Main's texts are German and shown as they
+ * are; any other error (a library or browser text, often English) gets a generic German text.
+ */
+export const describeError = (error: unknown): ErrorDetail => {
+  if (isIpcErrorObject(error)) {
+    return { message: error.message, action: error.action, code: error.code };
+  }
+  return { message: GENERIC_ERROR, action: null, code: null };
 };
 
 const customField = (order: number): CustomField => ({

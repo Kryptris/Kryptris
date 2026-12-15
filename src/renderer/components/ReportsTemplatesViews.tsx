@@ -23,7 +23,7 @@ import {
   type LocalReport,
 } from '../../shared/models';
 import type { Notify } from '../types';
-import { ENTRY_ACCENTS, formatBytes, formatDate, getErrorMessage } from '../utils';
+import { ENTRY_ACCENTS, describeError, formatBytes, formatDate } from '../utils';
 import { Button, EmptyState, Field, IconButton, InlineNotice, LoadingState, Modal } from './ui';
 
 export function ReportsView({
@@ -192,7 +192,7 @@ export function TemplatesView({
     try {
       setTemplates(await window.vaulta.templates.list());
     } catch (error: unknown) {
-      notify('error', 'Vorlagen konnten nicht geladen werden', getErrorMessage(error));
+      notify('error', 'Vorlagen konnten nicht geladen werden', describeError(error));
     }
   }, [notify]);
   useEffect(() => {
@@ -212,7 +212,7 @@ export function TemplatesView({
       setEditorOpen(false);
       notify('success', 'Vorlage gespeichert', saved.name);
     } catch (error: unknown) {
-      notify('error', 'Vorlage konnte nicht gespeichert werden', getErrorMessage(error));
+      notify('error', 'Vorlage konnte nicht gespeichert werden', describeError(error));
     } finally {
       setBusy(false);
     }
@@ -224,7 +224,7 @@ export function TemplatesView({
       setTemplates((current) => current.filter((item) => item.id !== template.id));
       notify('success', 'Vorlage gelöscht', template.name);
     } catch (error: unknown) {
-      notify('error', 'Vorlage konnte nicht gelöscht werden', getErrorMessage(error));
+      notify('error', 'Vorlage konnte nicht gelöscht werden', describeError(error));
     }
   };
 

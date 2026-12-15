@@ -78,12 +78,9 @@ export function createLatestResource<Args, Value>(options: {
       }
       ensure();
     };
-    let pending: Promise<Value>;
-    try {
-      pending = options.fetch(target.args);
-    } catch (error: unknown) {
-      pending = Promise.reject(error instanceof Error ? error : new Error(String(error)));
-    }
+    // The executor runs at once, so the request starts now; a synchronous throw becomes the
+    // rejection as it is (main's error object keeps its code and action).
+    const pending = new Promise<Value>((resolve) => resolve(options.fetch(target.args)));
     pending.then(
       (value) => settle(value, null),
       (error: unknown) => settle(undefined, error ?? new Error('unknown')),

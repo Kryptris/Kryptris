@@ -39,7 +39,7 @@ import type {
 } from '../../shared/models';
 import { useVaultData } from '../hooks/useVaultData';
 import type { EntryFilters, Notify, WorkspaceSection } from '../types';
-import { createEntryFromTemplate, getErrorMessage, toEntryInput } from '../utils';
+import { createEntryFromTemplate, describeError, toEntryInput } from '../utils';
 import {
   activeConstraints,
   entryQueryKey,
@@ -287,7 +287,7 @@ export function VaultWorkspace({
       try {
         setLocalReport(await window.vaulta.reports.generate());
       } catch (error: unknown) {
-        notify('error', 'Bericht konnte nicht erzeugt werden', getErrorMessage(error));
+        notify('error', 'Bericht konnte nicht erzeugt werden', describeError(error));
       } finally {
         localReportRequest.current = false;
         setLocalReportLoading(false);
@@ -605,7 +605,7 @@ export function VaultWorkspace({
       await onRefreshState();
       closeVaultPicker(true);
     } catch (error: unknown) {
-      notify('error', 'Tresor konnte nicht gewechselt werden', getErrorMessage(error));
+      notify('error', 'Tresor konnte nicht gewechselt werden', describeError(error));
     }
   };
 
@@ -741,7 +741,7 @@ export function VaultWorkspace({
       ]);
       notify('success', favorite ? 'Zu Favoriten hinzugefügt' : 'Aus Favoriten entfernt');
     } catch (error: unknown) {
-      notify('error', 'Favorit konnte nicht geändert werden', getErrorMessage(error));
+      notify('error', 'Favorit konnte nicht geändert werden', describeError(error));
     }
   };
 
@@ -757,7 +757,7 @@ export function VaultWorkspace({
       if (now.vaultId !== vaultId || now.detailEntryId !== entryId) return;
       setEditor({ entryId, input: toEntryInput(model), type: model.data.type });
     } catch (error: unknown) {
-      notify('error', 'Bearbeitungsansicht konnte nicht geöffnet werden', getErrorMessage(error));
+      notify('error', 'Bearbeitungsansicht konnte nicht geöffnet werden', describeError(error));
     }
   };
 
@@ -767,7 +767,7 @@ export function VaultWorkspace({
       await window.vaulta.entries.moveToTrash({ vaultId: activeVaultId, entryId });
       notify('success', 'Eintrag in den Papierkorb verschoben');
     } catch (error: unknown) {
-      notify('error', 'Eintrag konnte nicht gelöscht werden', getErrorMessage(error));
+      notify('error', 'Eintrag konnte nicht gelöscht werden', describeError(error));
     }
   };
 
@@ -777,7 +777,7 @@ export function VaultWorkspace({
       await window.vaulta.entries.restore({ vaultId: activeVaultId, entryId });
       notify('success', 'Eintrag wiederhergestellt');
     } catch (error: unknown) {
-      notify('error', 'Wiederherstellung fehlgeschlagen', getErrorMessage(error));
+      notify('error', 'Wiederherstellung fehlgeschlagen', describeError(error));
     }
   };
 
@@ -796,7 +796,7 @@ export function VaultWorkspace({
     try {
       await revealEntries(vaultId, [entryId]);
     } catch (error: unknown) {
-      notify('error', 'Eintrag konnte nicht geöffnet werden', getErrorMessage(error));
+      notify('error', 'Eintrag konnte nicht geöffnet werden', describeError(error));
     }
   };
 
@@ -821,7 +821,7 @@ export function VaultWorkspace({
       );
       return true;
     } catch (error: unknown) {
-      notify('error', 'Batch-Aktion fehlgeschlagen', getErrorMessage(error));
+      notify('error', 'Batch-Aktion fehlgeschlagen', describeError(error));
       return false;
     } finally {
       setBatchBusy(false);
@@ -858,7 +858,7 @@ export function VaultWorkspace({
       closeSaveView();
       notify('success', 'Ansicht gespeichert');
     } catch (error: unknown) {
-      notify('error', 'Ansicht konnte nicht gespeichert werden', getErrorMessage(error));
+      notify('error', 'Ansicht konnte nicht gespeichert werden', describeError(error));
     }
   };
 
@@ -905,7 +905,7 @@ export function VaultWorkspace({
       });
       notify('success', 'Ansicht umbenannt');
     } catch (error: unknown) {
-      notify('error', 'Ansicht konnte nicht umbenannt werden', getErrorMessage(error));
+      notify('error', 'Ansicht konnte nicht umbenannt werden', describeError(error));
     }
   };
 
@@ -914,7 +914,7 @@ export function VaultWorkspace({
     try {
       await window.vaulta.productivity.reorderSavedViews({ vaultId: activeVaultId, orderedIds });
     } catch (error: unknown) {
-      notify('error', 'Ansichten konnten nicht sortiert werden', getErrorMessage(error));
+      notify('error', 'Ansichten konnten nicht sortiert werden', describeError(error));
     }
   };
 
@@ -924,7 +924,7 @@ export function VaultWorkspace({
       if (activeSavedViewId === view.id) setActiveSavedViewId(null);
       notify('success', 'Ansicht gelöscht');
     } catch (error: unknown) {
-      notify('error', 'Ansicht konnte nicht gelöscht werden', getErrorMessage(error));
+      notify('error', 'Ansicht konnte nicht gelöscht werden', describeError(error));
     }
   };
 
@@ -944,7 +944,7 @@ export function VaultWorkspace({
       followFilter({ kind: 'tag-renamed', from: tag.name, to: name });
       notify('success', `${String(affected)} Einträge aktualisiert`);
     } catch (error: unknown) {
-      notify('error', 'Tag konnte nicht umbenannt werden', getErrorMessage(error));
+      notify('error', 'Tag konnte nicht umbenannt werden', describeError(error));
     } finally {
       release();
     }
@@ -962,7 +962,7 @@ export function VaultWorkspace({
       followFilter({ kind: 'tags-merged', from: [source.name], to: target.name });
       notify('success', `${String(affected)} Einträge aktualisiert`);
     } catch (error: unknown) {
-      notify('error', 'Tags konnten nicht zusammengeführt werden', getErrorMessage(error));
+      notify('error', 'Tags konnten nicht zusammengeführt werden', describeError(error));
     } finally {
       release();
     }
@@ -979,7 +979,7 @@ export function VaultWorkspace({
       followFilter({ kind: 'tag-deleted', tag: tag.name });
       notify('success', `Tag aus ${String(affected)} Einträgen entfernt`);
     } catch (error: unknown) {
-      notify('error', 'Tag konnte nicht gelöscht werden', getErrorMessage(error));
+      notify('error', 'Tag konnte nicht gelöscht werden', describeError(error));
     } finally {
       release();
     }

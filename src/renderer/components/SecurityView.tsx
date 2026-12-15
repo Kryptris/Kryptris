@@ -34,7 +34,7 @@ import type {
   SecuritySeverity,
 } from '../../shared/models';
 import type { Notify, WorkspaceSection } from '../types';
-import { formatDate, getErrorMessage } from '../utils';
+import { type ErrorDetail, describeError, formatDate } from '../utils';
 import { Button, EmptyState, Field, InlineNotice, LoadingState, Modal, PasswordInput } from './ui';
 
 interface SecurityJob {
@@ -213,12 +213,12 @@ export function SecurityView({
   const [activeJob, setActiveJob] = useState<SecurityJob | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [loadingMetadata, setLoadingMetadata] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | ErrorDetail | null>(null);
   const [liveMessage, setLiveMessage] = useState('');
   const [recoveryDialogOpen, setRecoveryDialogOpen] = useState(false);
   const [recoveryKey, setRecoveryKey] = useState('');
   const [recoveryBusy, setRecoveryBusy] = useState(false);
-  const [recoveryError, setRecoveryError] = useState<string | null>(null);
+  const [recoveryError, setRecoveryError] = useState<string | ErrorDetail | null>(null);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [sourceLabel, setSourceLabel] = useState('');
   const [sourceDate, setSourceDate] = useState('');
@@ -257,7 +257,7 @@ export function SecurityView({
       setLiveMessage(`Lokaler Vorsorgewert: ${String(report.score)} von 100.`);
     } catch (scanError: unknown) {
       if (!mountedRef.current) return;
-      setError(getErrorMessage(scanError));
+      setError(describeError(scanError));
       setLiveMessage('Die lokale Sicherheitsbewertung konnte nicht abgeschlossen werden.');
     } finally {
       const currentJob = activeJobRef.current as SecurityJob | null;
@@ -277,7 +277,7 @@ export function SecurityView({
           setBreachStatus(nextBreach);
         })
         .catch((metadataError: unknown) => {
-          if (mountedRef.current) setError(getErrorMessage(metadataError));
+          if (mountedRef.current) setError(describeError(metadataError));
         })
         .finally(() => {
           if (mountedRef.current) setLoadingMetadata(false);
@@ -323,7 +323,7 @@ export function SecurityView({
       );
     } catch (scanError: unknown) {
       if (!mountedRef.current) return;
-      setError(getErrorMessage(scanError));
+      setError(describeError(scanError));
       setLiveMessage('Die Integritätsprüfung konnte nicht abgeschlossen werden.');
     } finally {
       if (mountedRef.current) {
@@ -353,7 +353,7 @@ export function SecurityView({
       refreshCenterAfterAction();
     } catch (testError: unknown) {
       if (mountedRef.current) {
-        setRecoveryError(getErrorMessage(testError));
+        setRecoveryError(describeError(testError));
         void onGetRecoveryReadiness()
           .then((status) => {
             if (mountedRef.current) {
@@ -409,7 +409,7 @@ export function SecurityView({
       notify('success', 'Lokale Datenleckliste importiert', 'Es wurde kein Netzwerk verwendet.');
     } catch (importError: unknown) {
       if (!mountedRef.current) return;
-      setError(getErrorMessage(importError));
+      setError(describeError(importError));
       setLiveMessage('Die lokale Datenleckliste konnte nicht importiert werden.');
     } finally {
       if (mountedRef.current) {
@@ -436,7 +436,7 @@ export function SecurityView({
       );
     } catch (scanError: unknown) {
       if (!mountedRef.current) return;
-      setError(getErrorMessage(scanError));
+      setError(describeError(scanError));
       setLiveMessage('Der lokale Datenleckabgleich konnte nicht abgeschlossen werden.');
       void onGetBreachListStatus()
         .then((status) => {
@@ -464,7 +464,7 @@ export function SecurityView({
       notify('success', 'Lokale Datenleckliste entfernt');
       refreshCenterAfterAction();
     } catch (removeError: unknown) {
-      if (mountedRef.current) setError(getErrorMessage(removeError));
+      if (mountedRef.current) setError(describeError(removeError));
     } finally {
       if (mountedRef.current) setRemoveBusy(false);
     }
@@ -482,7 +482,7 @@ export function SecurityView({
           : 'Die lokale Prüfung war bereits abgeschlossen.',
       );
     } catch (cancelError: unknown) {
-      setError(getErrorMessage(cancelError));
+      setError(describeError(cancelError));
     } finally {
       if (mountedRef.current) setCancelling(false);
     }
@@ -495,7 +495,7 @@ export function SecurityView({
       const saved = await onSaveIntegrityReport({ reportId: integrity.reportId });
       if (saved) notify('success', 'Technischer Integritätsbericht gespeichert');
     } catch (saveError: unknown) {
-      setError(getErrorMessage(saveError));
+      setError(describeError(saveError));
     } finally {
       setSaveBusy(false);
     }
@@ -568,9 +568,7 @@ export function SecurityView({
       </InlineNotice>
 
       {error !== null && (
-        <InlineNotice kind="error" title="Aktion nicht abgeschlossen">
-          {error}
-        </InlineNotice>
+        <InlineNotice kind="error" title="Aktion nicht abgeschlossen" detail={error} />
       )}
 
       {activeJob !== null && (
@@ -724,9 +722,7 @@ export function SecurityView({
             />
           </Field>
           {recoveryError !== null && (
-            <InlineNotice kind="error" title="Prüfung fehlgeschlagen">
-              {recoveryError}
-            </InlineNotice>
+            <InlineNotice kind="error" title="Prüfung fehlgeschlagen" detail={recoveryError} />
           )}
           <div className="security-center__dialog-actions">
             <Button

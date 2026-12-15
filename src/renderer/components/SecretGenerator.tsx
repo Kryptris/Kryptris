@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import type { GeneratedSecret, PasswordGeneratorOptions } from '../../shared/models';
 import type { Notify } from '../types';
-import { getErrorMessage } from '../utils';
+import { describeError } from '../utils';
 import { Button, Field, InlineNotice, Modal } from './ui';
 
 const DEFAULT_GENERATOR_OPTIONS: PasswordGeneratorOptions = {
@@ -43,7 +43,7 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
     try {
       setResult(await window.vaulta.generator.generate(options));
     } catch (error: unknown) {
-      notify('error', 'Generierung fehlgeschlagen', getErrorMessage(error));
+      notify('error', 'Generierung fehlgeschlagen', describeError(error));
     } finally {
       setBusy(false);
     }

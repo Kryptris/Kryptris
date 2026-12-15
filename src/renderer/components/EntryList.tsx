@@ -21,6 +21,7 @@ import {
   type SecuritySeverity,
 } from '../../shared/models';
 import type { EntryFilters, WorkspaceSection } from '../types';
+import type { ErrorDetail } from '../utils';
 import type { SortMode } from '../view-policy';
 import { EntryIcon } from './EntryIcon';
 import { Button, EmptyState, IconButton, InlineNotice, LoadingState } from './ui';
@@ -38,7 +39,7 @@ interface EntryListProps {
   /** The rows on screen are being asked for again. They stay, and so does the scroll position. */
   refreshing: boolean;
   /** The last request for this list failed. Rows that were loaded before stay on screen. */
-  error: string | null;
+  error: ErrorDetail | null;
   /** Scrolls this row into view once per token, as soon as it is listed. */
   reveal: { entryId: string; token: number } | null;
   /** The row of this token has been scrolled into view. */
@@ -347,8 +348,8 @@ export function EntryList({
       {toolbar}
 
       {error !== null && (
-        <InlineNotice kind="error" title="Einträge konnten nicht geladen werden">
-          {error}{' '}
+        <InlineNotice kind="error" title="Einträge konnten nicht geladen werden" detail={error}>
+          {' '}
           <Button variant="ghost" onClick={onRetry}>
             Erneut versuchen
           </Button>

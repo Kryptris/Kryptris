@@ -25,7 +25,7 @@ import {
   type IdentityAddress,
 } from '../../shared/models';
 import type { Notify } from '../types';
-import { createEmptyEntry, getErrorMessage, newCustomField } from '../utils';
+import { type ErrorDetail, createEmptyEntry, describeError, newCustomField } from '../utils';
 import { EntryIcon } from './EntryIcon';
 import { SecretGenerator } from './SecretGenerator';
 import { Button, Field, IconButton, InlineNotice, Modal, PasswordInput } from './ui';
@@ -62,7 +62,7 @@ export function EntryEditor({
     initial ? structuredClone(initial) : createEmptyEntry(initialType),
   );
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | ErrorDetail | null>(null);
   const [generatorOpen, setGeneratorOpen] = useState(false);
 
   useEffect(() => {
@@ -99,7 +99,7 @@ export function EntryEditor({
       );
       onSaved(saved);
     } catch (caught: unknown) {
-      setError(getErrorMessage(caught));
+      setError(describeError(caught));
     } finally {
       release();
       setBusy(false);
@@ -310,7 +310,7 @@ export function EntryEditor({
             </Field>
           </section>
 
-          {error && <InlineNotice kind="error">{error}</InlineNotice>}
+          {error && <InlineNotice kind="error" detail={error} />}
           <div className="entry-editor__actions">
             <Button type="button" variant="ghost" onClick={onClose}>
               Abbrechen
@@ -469,7 +469,7 @@ function TypeFields({
           });
           notify('success', 'TOTP-Konfiguration lokal importiert');
         } catch (error: unknown) {
-          notify('error', 'QR-Code konnte nicht importiert werden', getErrorMessage(error));
+          notify('error', 'QR-Code konnte nicht importiert werden', describeError(error));
         }
       };
       return (

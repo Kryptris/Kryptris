@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 
 import type { AppState, VaultSummary } from '../../shared/models';
 import type { Notify } from '../types';
-import { formatDate, getErrorMessage } from '../utils';
+import { describeError, formatDate } from '../utils';
 import { Button, Field, IconButton, InlineNotice, Modal, PasswordConfirm } from './ui';
 
 const COLORS = ['#25d2c8', '#6f5cf4', '#4f8df7', '#73d86c', '#f2b92f', '#eb7fa7', '#a780f2'];
@@ -54,7 +54,7 @@ export function VaultManager({
       await onRefreshState();
       setEditing(null);
     } catch (error: unknown) {
-      notify('error', 'Tresor konnte nicht gespeichert werden', getErrorMessage(error));
+      notify('error', 'Tresor konnte nicht gespeichert werden', describeError(error));
     } finally {
       setBusy(false);
     }
@@ -174,7 +174,7 @@ export function VaultManager({
             setDeleteVault(null);
             await onRefreshState();
           } catch (error: unknown) {
-            notify('error', 'Tresor konnte nicht gelöscht werden', getErrorMessage(error));
+            notify('error', 'Tresor konnte nicht gelöscht werden', describeError(error));
           } finally {
             setBusy(false);
           }

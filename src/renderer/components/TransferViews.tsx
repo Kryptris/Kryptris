@@ -25,7 +25,7 @@ import type {
   VaultPackagePreviewDto,
 } from '../../shared/models';
 import type { Notify } from '../types';
-import { formatDate, getErrorMessage } from '../utils';
+import { describeError, formatDate } from '../utils';
 import { Button, EmptyState, Field, InlineNotice, PasswordInput } from './ui';
 
 const IMPORT_FORMATS: Array<{ value: ImportFormat; label: string; description: string }> = [
@@ -92,7 +92,7 @@ export function ImportView({
       })
       .catch((error: unknown) => {
         if (active)
-          notify('error', 'Feldzuordnungen konnten nicht geladen werden', getErrorMessage(error));
+          notify('error', 'Feldzuordnungen konnten nicht geladen werden', describeError(error));
       });
     return () => {
       active = false;
@@ -120,7 +120,7 @@ export function ImportView({
           if (result) applyImportPreview(result);
         })
         .catch((error: unknown) => {
-          notify('error', 'Importdatei konnte nicht gelesen werden', getErrorMessage(error));
+          notify('error', 'Importdatei konnte nicht gelesen werden', describeError(error));
         })
         .finally(() => setBusy(false));
     });
@@ -134,7 +134,7 @@ export function ImportView({
         applyImportPreview(result);
       }
     } catch (error: unknown) {
-      notify('error', 'Importdatei konnte nicht gelesen werden', getErrorMessage(error));
+      notify('error', 'Importdatei konnte nicht gelesen werden', describeError(error));
     } finally {
       setBusy(false);
     }
@@ -153,7 +153,7 @@ export function ImportView({
       );
       notify('success', 'Felder neu zugeordnet');
     } catch (error: unknown) {
-      notify('error', 'Zuordnung fehlgeschlagen', getErrorMessage(error));
+      notify('error', 'Zuordnung fehlgeschlagen', describeError(error));
     } finally {
       setBusy(false);
     }
@@ -177,7 +177,7 @@ export function ImportView({
       setCompletedSummary(result.summary);
       onImported(result.entryIds, result.summary);
     } catch (error: unknown) {
-      notify('error', 'Import fehlgeschlagen', getErrorMessage(error));
+      notify('error', 'Import fehlgeschlagen', describeError(error));
     } finally {
       setBusy(false);
     }
@@ -217,7 +217,7 @@ export function ImportView({
       setMappingProfileName(saved.name);
       notify('success', 'Feldzuordnung gespeichert');
     } catch (error: unknown) {
-      notify('error', 'Feldzuordnung konnte nicht gespeichert werden', getErrorMessage(error));
+      notify('error', 'Feldzuordnung konnte nicht gespeichert werden', describeError(error));
     } finally {
       setBusy(false);
     }
@@ -239,7 +239,7 @@ export function ImportView({
         notify('success', 'Gespeicherte Feldzuordnung entfernt');
       }
     } catch (error: unknown) {
-      notify('error', 'Feldzuordnung konnte nicht entfernt werden', getErrorMessage(error));
+      notify('error', 'Feldzuordnung konnte nicht entfernt werden', describeError(error));
     } finally {
       setBusy(false);
     }
@@ -258,7 +258,7 @@ export function ImportView({
       }
     } catch (error: unknown) {
       setPackagePreview(null);
-      notify('error', 'Tresor-Paket konnte nicht geprueft werden', getErrorMessage(error));
+      notify('error', 'Tresor-Paket konnte nicht geprueft werden', describeError(error));
     } finally {
       setPackageBusy(false);
     }
@@ -284,7 +284,7 @@ export function ImportView({
       );
       onPackageImported(result.vaultId);
     } catch (error: unknown) {
-      notify('error', 'Tresor-Paket konnte nicht importiert werden', getErrorMessage(error));
+      notify('error', 'Tresor-Paket konnte nicht importiert werden', describeError(error));
     } finally {
       setPackageBusy(false);
     }
@@ -786,7 +786,7 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
       setPassword('');
       setConfirmation('');
     } catch (error: unknown) {
-      notify('error', 'Export fehlgeschlagen', getErrorMessage(error));
+      notify('error', 'Export fehlgeschlagen', describeError(error));
     } finally {
       setBusy(false);
     }
@@ -986,7 +986,7 @@ function VaultPackageExportPanel({ state, notify }: { state: AppState; notify: N
       setPassword('');
       setConfirmation('');
     } catch (error: unknown) {
-      notify('error', 'Tresor-Paket konnte nicht exportiert werden', getErrorMessage(error));
+      notify('error', 'Tresor-Paket konnte nicht exportiert werden', describeError(error));
     } finally {
       setBusy(false);
     }

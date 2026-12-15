@@ -3598,6 +3598,55 @@ describe('Vaulta Renderer', () => {
     ).toBeInTheDocument();
   });
 
+  it('zeigt aktive Filter als Chips, die einzeln oder alle zusammen entfernt werden', async () => {
+    const api = createApi(unlockedState);
+    fakeVault(
+      api,
+      [alpha, beta, gamma].map((entry) => ({ ...entry, tags: ['Privat'] })),
+    );
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für Beta');
+    await settle();
+    expect(screen.queryByRole('group', { name: 'Aktive Filter' })).toBeNull();
+
+    await setTypes('Zugangsdaten', 'WLAN');
+    const popover = await openFilters();
+    fireEvent.click(within(popover).getByRole('button', { name: 'Privat' }));
+    fireEvent.click(within(popover).getByRole('button', { name: 'Kritisch' }));
+    fireEvent.keyDown(document.activeElement ?? document, { key: 'Escape' });
+    const chips = screen.getByRole('group', { name: 'Aktive Filter' });
+    expect(
+      within(chips)
+        .getAllByRole('button')
+        .map((chip) => chip.getAttribute('aria-label') ?? chip.textContent),
+    ).toEqual([
+      'Filter Zugangsdaten entfernen',
+      'Filter WLAN entfernen',
+      'Filter Kritisch entfernen',
+      'Filter #Privat entfernen',
+      'Alle zurücksetzen',
+    ]);
+
+    fireEvent.click(within(chips).getByRole('button', { name: 'Filter WLAN entfernen' }));
+    fireEvent.click(within(chips).getByRole('button', { name: 'Filter #Privat entfernen' }));
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ types: ['credential'], security: ['critical'], tags: [] }),
+      ),
+    );
+    expect(screen.getByRole('button', { name: 'Typ: Zugangsdaten' })).toBeInTheDocument();
+
+    fireEvent.click(within(chips).getByRole('button', { name: 'Alle zurücksetzen' }));
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ types: [], security: [], tags: [], folderId: null }),
+      ),
+    );
+    expect(screen.queryByRole('group', { name: 'Aktive Filter' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Typ: Alle Typen' })).toBeInTheDocument();
+  });
+
   it('hält das Filter-Popover bei 1080 × 680 im Fenster', async () => {
     const api = createApi(unlockedState);
     fakeVault(api, [alpha, beta, gamma]);

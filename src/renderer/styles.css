@@ -2213,6 +2213,60 @@ body:has(.workspace) .toast-region {
   text-overflow: ellipsis;
 }
 
+/* The active constraints of the list, each removable. */
+.filter-chips {
+  display: flex;
+  min-height: 28px;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-4);
+  overflow-x: auto;
+  border-bottom: 1px solid var(--color-border-subtle);
+  scrollbar-width: none;
+}
+
+.filter-chips__chip {
+  display: inline-flex;
+  height: 24px;
+  max-width: 160px;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-1) 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-primary);
+  background: var(--color-surface-2);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-regular);
+  white-space: nowrap;
+}
+
+.filter-chips__chip:hover {
+  background: var(--color-surface-3);
+}
+
+.filter-chips__chip > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.filter-chips__chip > svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+.filter-chips .link-button {
+  flex: none;
+  margin-left: var(--space-1);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+}
+
 /* A text action that reads as a link (e.g. "Tags verwalten"). */
 .link-button {
   padding: 0;

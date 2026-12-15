@@ -1,4 +1,4 @@
-import { ArrowUpDown, ChevronDown, ListFilter, Plus, Shapes, Star } from 'lucide-react';
+import { ArrowUpDown, ChevronDown, ListFilter, Plus, Shapes, Star, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 
@@ -393,6 +393,10 @@ export function EntryList({
         </div>
       </header>
 
+      {filterCount > 0 && (
+        <FilterChips filters={filters} knownFolders={knownFolders} onChange={onFiltersChange} />
+      )}
+
       {toolbar}
 
       {error !== null && (
@@ -651,5 +655,70 @@ function FilterPopover({
         </button>
       </fieldset>
     </Popover>
+  );
+}
+
+/** One removable chip per active constraint of the list, then "Alle zurücksetzen". */
+function FilterChips({
+  filters,
+  knownFolders,
+  onChange,
+}: {
+  filters: EntryFilters;
+  knownFolders: Folder[];
+  onChange: (filters: EntryFilters) => void;
+}) {
+  const chips: Array<{ key: string; label: string; remove: () => EntryFilters }> = [
+    ...filters.types.map((type) => ({
+      key: `type:${type}`,
+      label: ENTRY_TYPE_LABELS[type],
+      remove: () => ({ ...filters, types: filters.types.filter((value) => value !== type) }),
+    })),
+    ...filters.security.map((security) => ({
+      key: `security:${security}`,
+      label: SECURITY_STATE_LABELS[security],
+      remove: () => ({
+        ...filters,
+        security: filters.security.filter((value) => value !== security),
+      }),
+    })),
+    ...(filters.folderId === null
+      ? []
+      : [
+          {
+            key: 'folder',
+            label: knownFolders.find((folder) => folder.id === filters.folderId)?.name ?? 'Ordner',
+            remove: () => ({ ...filters, folderId: null }),
+          },
+        ]),
+    ...filters.tags.map((tag) => ({
+      key: `tag:${tag}`,
+      label: `#${tag}`,
+      remove: () => ({ ...filters, tags: filters.tags.filter((value) => value !== tag) }),
+    })),
+  ];
+  return (
+    <div className="filter-chips" role="group" aria-label="Aktive Filter">
+      {chips.map((chip) => (
+        <button
+          type="button"
+          className="filter-chips__chip"
+          key={chip.key}
+          aria-label={`Filter ${chip.label} entfernen`}
+          title={`Filter ${chip.label} entfernen`}
+          onClick={() => onChange(chip.remove())}
+        >
+          <span>{chip.label}</span>
+          <X aria-hidden="true" />
+        </button>
+      ))}
+      <button
+        type="button"
+        className="link-button"
+        onClick={() => onChange({ types: [], tags: [], folderId: null, security: [] })}
+      >
+        Alle zurücksetzen
+      </button>
+    </div>
   );
 }

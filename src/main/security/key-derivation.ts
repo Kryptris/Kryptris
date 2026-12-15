@@ -63,6 +63,30 @@ function derivationFailed(cause: unknown): VaultaError {
   );
 }
 
+function componentMissing(cause: unknown): VaultaError {
+  return new VaultaError(
+    'INTERNAL',
+    'Eine Programmkomponente von Kryptris konnte nicht geladen werden.',
+    'Installiere Kryptris neu; die Installation ist unvollständig oder wurde verändert.',
+    { cause },
+  );
+}
+
+/**
+ * A worker file or module that cannot be found or parsed is a damaged installation, which closing
+ * programs does not fix. Node reports both after the worker went online, so the code decides.
+ */
+function isLoadFailure(error: unknown, beforeOnline: boolean): boolean {
+  if (beforeOnline) return true;
+  const { code, name } = (error ?? {}) as { code?: unknown; name?: unknown };
+  return (
+    code === 'MODULE_NOT_FOUND' ||
+    code === 'ERR_MODULE_NOT_FOUND' ||
+    code === 'ERR_WORKER_PATH' ||
+    name === 'SyntaxError'
+  );
+}
+
 function derivationTimedOut(): VaultaError {
   return new VaultaError(
     'INTERNAL',
@@ -122,13 +146,15 @@ function deriveInWorker(
       // A thread that fails to start has already taken the buffers over: the view is then
       // detached, and filling it would throw instead of reporting the failure.
       if (passwordBytes.byteLength > 0) passwordBytes.fill(0);
-      reject(derivationFailed(error));
+      reject(isLoadFailure(error, false) ? componentMissing(error) : derivationFailed(error));
       return;
     }
 
     let result: TimedDerivation | null = null;
     let failure: unknown = null;
     let timedOut = false;
+    let online = false;
+    let loadFailed = false;
     const watchdog = setTimeout(() => {
       timedOut = true;
       void worker.terminate();
@@ -139,7 +165,11 @@ function deriveInWorker(
       if (result === null) failure = new Error('Unexpected Argon2id worker reply');
       void worker.terminate();
     });
+    worker.once('online', () => {
+      online = true;
+    });
     worker.on('error', (error) => {
+      if (failure === null) loadFailed = isLoadFailure(error, !online);
       failure ??= error;
     });
     worker.once('exit', (code) => {
@@ -151,6 +181,8 @@ function deriveInWorker(
       }
       if (result !== null) {
         resolve(result);
+      } else if (loadFailed) {
+        reject(componentMissing(failure));
       } else {
         reject(derivationFailed(failure ?? new Error(`Argon2id worker exited with code ${code}`)));
       }

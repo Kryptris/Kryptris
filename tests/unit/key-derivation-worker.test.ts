@@ -1,4 +1,6 @@
 import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import type * as WorkerThreads from 'node:worker_threads';
@@ -470,6 +472,26 @@ describe('Argon2id-Ableitung im Worker-Thread', () => {
     await expect(next).resolves.toEqual(Buffer.from(await direct('ein langes Testpasswort', salt)));
     expect(control.spawned).toHaveLength(2);
     expect(control.spawned[1]?.file.endsWith('argon2-worker.cjs')).toBe(true);
+  });
+
+  it.each([
+    [
+      'die Worker-Datei fehlt',
+      `require(${JSON.stringify(path.join(os.tmpdir(), 'fehlt', 'argon2-worker.cjs'))});`,
+    ],
+    ['hash-wasm fehlt', "require('hash-wasm-fehlt');"],
+    ['die Worker-Datei beschädigt ist', 'const = ;'],
+  ])('rät zur Neuinstallation, wenn %s', async (_label, script) => {
+    control.script = script;
+    const derivation = testDerivation();
+    const salt = Buffer.alloc(16, 5);
+    await expect(derivation.derive('ein langes Testpasswort', salt)).rejects.toMatchObject({
+      code: 'INTERNAL',
+      message: 'Eine Programmkomponente von Kryptris konnte nicht geladen werden.',
+      action: 'Installiere Kryptris neu; die Installation ist unvollständig oder wurde verändert.',
+    });
+    control.script = null;
+    await expect(derivation.derive('ein langes Testpasswort', salt)).resolves.toHaveLength(32);
   });
 
   it('prüft Eingaben weiterhin vor dem Start eines Workers', async () => {

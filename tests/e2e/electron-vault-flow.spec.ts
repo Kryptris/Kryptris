@@ -272,6 +272,63 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
     await page.getByRole('button', { name: 'Alle Einträge', exact: true }).first().click();
     await expect(page.getByRole('heading', { name: 'E2E Importierter Dienst' })).toBeVisible();
 
+    // A favourite is not a change of the entry: its change date stays.
+    const stampsBeforeFavorite = await readEntryStamps(page);
+    const importedDetail = page.getByLabel('Details für E2E Importierter Dienst');
+    await importedDetail.getByRole('button', { name: 'Zu Favoriten hinzufügen' }).click();
+    await expect(
+      importedDetail.getByRole('button', { name: 'Aus Favoriten entfernen' }),
+    ).toBeVisible({ timeout: 30_000 });
+    const stampsAfterFavorite = await readEntryStamps(page);
+    expect(stampsAfterFavorite['E2E Importierter Dienst']).toEqual({
+      ...stampsBeforeFavorite['E2E Importierter Dienst'],
+      favorite: true,
+    });
+
+    // "Zuletzt verwendet" is ordered by the last copy, not by the last change: the imported entry
+    // is the newer one by change but was used first.
+    await importedDetail.getByRole('button', { name: 'Passwort kopieren' }).click();
+    await expect
+      .poll(async () => (await readEntryStamps(page))['E2E Importierter Dienst']?.lastUsedAt, {
+        timeout: 30_000,
+      })
+      .toEqual(expect.any(String));
+    const updatedOption = page.getByRole('option', { name: new RegExp(updatedTitle, 'u') });
+    await updatedOption.click();
+    const updatedDetail = page.getByLabel(`Details für ${updatedTitle}`);
+    await expect(updatedDetail).toBeVisible({ timeout: 30_000 });
+    await updatedDetail.getByRole('button', { name: 'Passwort kopieren' }).click();
+    await expect
+      .poll(
+        async () => {
+          const stamps = await readEntryStamps(page);
+          return (
+            (stamps[updatedTitle]?.lastUsedAt ?? '') >
+            (stamps['E2E Importierter Dienst']?.lastUsedAt ?? '')
+          );
+        },
+        { timeout: 30_000 },
+      )
+      .toBe(true);
+    await openSidebarNavigation(page);
+    await page.getByRole('button', { name: 'Zuletzt verwendet', exact: true }).first().click();
+    await expect
+      .poll(
+        async () =>
+          page.getByRole('listbox', { name: 'Tresoreinträge' }).getByRole('option').allInnerTexts(),
+        { timeout: 30_000 },
+      )
+      .toEqual([
+        expect.stringContaining(updatedTitle),
+        expect.stringContaining('E2E Importierter Dienst'),
+      ]);
+    await page.getByRole('button', { name: 'Sortierung ändern' }).click();
+    await expect(page.getByRole('menuitemradio', { name: 'Zuletzt verwendet' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await page.getByRole('button', { name: 'Sortierung ändern' }).click();
+
     await openSidebarNavigation(page);
     await page.getByRole('button', { name: 'Export', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Daten exportieren' })).toBeVisible();
@@ -341,10 +398,19 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
     const purgeDialog = page.getByRole('dialog', { name: 'Eintrag endgültig löschen?' });
     await purgeDialog.getByLabel('Master-Passwort').fill(masterPassword);
     await purgeDialog.getByRole('button', { name: 'Endgültig löschen', exact: true }).click();
-    await expect(page.getByText('Eintrag endgültig gelöscht')).toBeVisible();
+    await expect(
+      page.locator('.toast[role="status"]', { hasText: 'Eintrag endgültig gelöscht' }),
+    ).toBeVisible();
     await expect(page.getByRole('option', { name: new RegExp(updatedTitle, 'u') })).toHaveCount(0, {
       timeout: 30_000,
     });
+
+    // Error toasts stay (role="alert") until closed; this flow must not show one. The cleartext
+    // export's warning toast stays as well, by design.
+    expect(await page.locator('.toast--error[role="alert"]').allInnerTexts()).toEqual([]);
+    await expect(
+      page.locator('.toast--warning[role="alert"]', { hasText: 'Klartextexport erstellt' }),
+    ).toHaveCount(1);
 
     const sourceUrl = page.url();
     const windowCount = sourceApp.windows().length;
@@ -444,6 +510,29 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
   }
 });
 
+async function readEntryStamps(
+  page: Page,
+): Promise<Record<string, { favorite: boolean; updatedAt: string; lastUsedAt: string | null }>> {
+  return page.evaluate(async () => {
+    const state = await window.vaulta.system.getState();
+    const entries = await window.vaulta.entries.list({
+      vaultId: state.activeVaultId ?? '',
+      search: '',
+      view: 'all',
+      types: [],
+      tags: [],
+      folderId: null,
+      security: [],
+    });
+    return Object.fromEntries(
+      entries.map((entry) => [
+        entry.title,
+        { favorite: entry.favorite, updatedAt: entry.updatedAt, lastUsedAt: entry.lastUsedAt },
+      ]),
+    );
+  });
+}
+
 async function openSidebarNavigation(page: Page): Promise<void> {
   const openButton = page.getByRole('button', { name: 'Navigation öffnen' });
   if (await openButton.isVisible()) await openButton.click();
@@ -463,7 +552,7 @@ async function waitForSetupScreen(page: Page): Promise<void> {
     });
     const setupHeading = page.getByRole('heading', { name: 'Dein sicherer, lokaler Tresor' });
     const fatalHeading = page.getByRole('heading', {
-      name: 'Vaulta konnte nicht gestartet werden',
+      name: 'Kryptris konnte nicht gestartet werden',
     });
     await expect(setupHeading.or(fatalHeading)).toBeVisible({ timeout: 30_000 });
     if (await fatalHeading.isVisible()) {

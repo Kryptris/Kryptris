@@ -701,7 +701,7 @@ describe('Master-Passwort ändern: Sperre während der Schlüsselableitung', () 
     });
     const outcome = expect(changing).rejects.toMatchObject({
       code: 'LOCKED',
-      message: 'Vaulta wurde während des Vorgangs gesperrt.',
+      message: 'Kryptris wurde während des Vorgangs gesperrt.',
     });
     await currentPassword.started;
     const newPassword = holdNextDerivation();

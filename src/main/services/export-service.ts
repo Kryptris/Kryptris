@@ -38,7 +38,7 @@ export class ExportService {
     }
     throw new VaultaError(
       'UNSUPPORTED_FORMAT',
-      'Dieses Klartext-Exportformat wird nicht unterstuetzt.',
+      'Dieses Klartext-Exportformat wird nicht unterstützt.',
     );
   }
 

@@ -93,7 +93,7 @@ export function readAuditDocumentFormatVersion(value: unknown): number {
   return requireCurrentFormatVersion(
     'formatVersion' in value ? value.formatVersion : undefined,
     AUDIT_DOCUMENT_FORMAT_VERSION,
-    'Vaulta-Aktivitätsprotokoll',
+    'Kryptris-Aktivitätsprotokoll',
   );
 }
 

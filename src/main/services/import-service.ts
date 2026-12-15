@@ -223,7 +223,7 @@ export class ImportService {
         const matcherEntry = importMatcherEntry(entry, row.sourceIndex);
         const matches = matcher.add(matcherEntry);
         const duplicateOf = selectDuplicateSource(matches, matcherEntry, knownReferences);
-        if (duplicateOf !== null) row.result.warnings.push('Moegliche Dublette erkannt.');
+        if (duplicateOf !== null) row.result.warnings.push('Mögliche Dublette erkannt.');
 
         const credential = entry.data.type === 'credential' ? entry.data.value : null;
         candidates.push({
@@ -304,7 +304,7 @@ export class ImportService {
     ]);
     if (totpValue.length > 0) {
       const totp = this.parseTotp(totpValue, title, username);
-      if (totp === null) warnings.push('Der TOTP-Wert war ungueltig und wurde ausgelassen.');
+      if (totp === null) warnings.push('Der TOTP-Wert war ungültig und wurde ausgelassen.');
       else entry.data.value.totp = totp;
     }
     if (format === 'firefox-csv' && website.length === 0) {
@@ -349,7 +349,7 @@ export class ImportService {
       const totpValue = stringValue(login.totp);
       if (totpValue.length > 0) {
         const totp = this.parseTotp(totpValue, title, username);
-        if (totp === null) warnings.push('Der TOTP-Wert war ungueltig und wurde ausgelassen.');
+        if (totp === null) warnings.push('Der TOTP-Wert war ungültig und wurde ausgelassen.');
         else entry.data.value.totp = totp;
       }
     } else if (entry.data.type === 'secure-note') {
@@ -390,7 +390,7 @@ export class ImportService {
     }
 
     if (arrayValue(record.attachments).length > 0) {
-      warnings.push('Anhaenge muessen ueber den geschuetzten Anhangsimport uebernommen werden.');
+      warnings.push('Anhänge müssen über den geschützten Anhangsimport übernommen werden.');
     }
     return { prepared: { sourceIndex, folderName, entry }, warnings };
   }
@@ -434,7 +434,7 @@ export class ImportService {
     const totpValue = readFirst(content, ['totpUri', 'totp', 'otp']);
     if (totpValue.length > 0) {
       const totp = this.parseTotp(totpValue, title, username);
-      if (totp === null) warnings.push('Der TOTP-Wert war ungueltig und wurde ausgelassen.');
+      if (totp === null) warnings.push('Der TOTP-Wert war ungültig und wurde ausgelassen.');
       else entry.data.value.totp = totp;
     }
     return { prepared: { sourceIndex, folderName, entry }, warnings };
@@ -573,7 +573,7 @@ function parseCsv(content: string): {
     transformHeader: (header) => header.trim(),
   });
   if (parsed.data.length > MAX_IMPORT_ROWS)
-    throw invalid('Die Importdatei enthaelt zu viele Datensaetze.');
+    throw invalid('Die Importdatei enthält zu viele Datensätze.');
   const columns = parsed.meta.fields?.filter((field) => field.length > 0) ?? [];
   return {
     records: parsed.data.map((record) => ({ ...record })),
@@ -597,7 +597,7 @@ function parseJson(
   try {
     root = JSON.parse(content.replace(/^\uFEFF/u, ''));
   } catch {
-    throw new VaultaError('CORRUPT_DATA', 'Die JSON-Importdatei ist ungueltig.');
+    throw new VaultaError('CORRUPT_DATA', 'Die JSON-Importdatei ist ungültig.');
   }
 
   let records: RawRecord[];
@@ -606,7 +606,7 @@ function parseJson(
   else records = genericJsonRecords(root);
 
   if (records.length > MAX_IMPORT_ROWS)
-    throw invalid('Die Importdatei enthaelt zu viele Datensaetze.');
+    throw invalid('Die Importdatei enthält zu viele Datensätze.');
   return { records, detectedColumns: collectColumns(records), errors: [] };
 }
 
@@ -615,13 +615,13 @@ function bitwardenRecords(root: unknown): RawRecord[] {
   if (source === null || !Array.isArray(source.items)) {
     throw new VaultaError(
       'UNSUPPORTED_FORMAT',
-      'Die Datei ist kein unterstuetzter Bitwarden-Export.',
+      'Die Datei ist kein unterstützter Bitwarden-Export.',
     );
   }
   if (source.encrypted === true) {
     throw new VaultaError(
       'UNSUPPORTED_FORMAT',
-      'Verschluesselte Bitwarden-Exporte muessen vor dem Import in Bitwarden entsperrt werden.',
+      'Verschlüsselte Bitwarden-Exporte müssen vor dem Import in Bitwarden entsperrt werden.',
     );
   }
   const folders = new Map<string, string>();
@@ -661,7 +661,7 @@ function protonRecords(root: unknown): RawRecord[] {
     }
   }
   if (result.length === 0) {
-    throw new VaultaError('UNSUPPORTED_FORMAT', 'Der Proton-Pass-Export enthaelt keine Eintraege.');
+    throw new VaultaError('UNSUPPORTED_FORMAT', 'Der Proton-Pass-Export enthält keine Einträge.');
   }
   return result;
 }
@@ -676,7 +676,7 @@ function genericJsonRecords(root: unknown): RawRecord[] {
         ? source.entries
         : [];
   if (values.length === 0) {
-    throw new VaultaError('UNSUPPORTED_FORMAT', 'Die JSON-Datei enthaelt keine Eintragsliste.');
+    throw new VaultaError('UNSUPPORTED_FORMAT', 'Die JSON-Datei enthält keine Eintragsliste.');
   }
   return values.flatMap((value) => {
     const record = asRecord(value);
@@ -922,7 +922,7 @@ function sanitizeSourceName(value: string): string {
 
 function ensureSafeSize(content: string): void {
   if (Buffer.byteLength(content, 'utf8') > MAX_IMPORT_BYTES) {
-    throw new VaultaError('FILE_TOO_LARGE', 'Die Importdatei ist groesser als 50 MB.');
+    throw new VaultaError('FILE_TOO_LARGE', 'Die Importdatei ist größer als 50 MB.');
   }
 }
 

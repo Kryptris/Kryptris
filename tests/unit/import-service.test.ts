@@ -98,7 +98,7 @@ describe('ImportService', () => {
       duplicateOf: 'existing-entry',
       selected: false,
     });
-    expect(preview.candidates[0]?.warnings).toContain('Moegliche Dublette erkannt.');
+    expect(preview.candidates[0]?.warnings).toContain('Mögliche Dublette erkannt.');
   });
 
   it('erkennt Dubletten innerhalb derselben Importdatei über denselben Matcher', () => {
@@ -119,7 +119,7 @@ describe('ImportService', () => {
       duplicateOf: 'import:0',
       selected: false,
     });
-    expect(preview.candidates[1]?.warnings).toContain('Moegliche Dublette erkannt.');
+    expect(preview.candidates[1]?.warnings).toContain('Mögliche Dublette erkannt.');
   });
 
   it('vergleicht Geheimnisse nur im kurzlebigen Matcher und redigiert die Vorschau', () => {

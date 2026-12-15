@@ -22,7 +22,7 @@ export class AuthenticationSession {
       throw new VaultaError(
         'CONFLICT',
         this.state === 'authenticated'
-          ? 'Vaulta ist bereits entsperrt.'
+          ? 'Kryptris ist bereits entsperrt.'
           : 'Eine Entsperrung wird bereits ausgeführt.',
       );
     }
@@ -72,14 +72,14 @@ export class AuthenticationSession {
 
   public requireAuthenticated(profileUnlocked: boolean): number {
     if (!this.isAuthenticated(profileUnlocked)) {
-      throw new VaultaError('LOCKED', 'Vaulta ist gesperrt.');
+      throw new VaultaError('LOCKED', 'Kryptris ist gesperrt.');
     }
     return this.epoch;
   }
 
   public assertAuthenticated(epoch: number, profileUnlocked: boolean): void {
     if (this.epoch !== epoch || !this.isAuthenticated(profileUnlocked)) {
-      throw new VaultaError('LOCKED', 'Vaulta wurde während des Vorgangs gesperrt.');
+      throw new VaultaError('LOCKED', 'Kryptris wurde während des Vorgangs gesperrt.');
     }
   }
 

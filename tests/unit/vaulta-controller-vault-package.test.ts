@@ -318,7 +318,7 @@ describe('VaultaController Tresor-Pakete', () => {
     expect(cleanup).toHaveBeenCalledTimes(1);
     expect(
       Reflect.get(harness.controller, 'onBackgroundWarning') as ReturnType<typeof vi.fn>,
-    ).toHaveBeenCalledWith(expect.stringContaining('Verschluesselte temporaere Paketdaten'));
+    ).toHaveBeenCalledWith(expect.stringContaining('Verschlüsselte temporäre Paketdaten'));
   });
 
   it('liefert den committen Paketimport bei einem Lock direkt danach erfolgreich zurueck und publiziert keine neuen Geheim-Caches', async () => {

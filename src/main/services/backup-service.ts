@@ -356,7 +356,7 @@ function parseBackupProfileHeader(value: unknown): BackupProfileHeader {
     !isEnvelope(value.access.wrappedMasterGateKey) ||
     (value.recovery !== null && !isRecord(value.recovery))
   ) {
-    throw new VaultaError('CORRUPT_DATA', 'Der technische Backup-Zugangsheader ist ungueltig.');
+    throw new VaultaError('CORRUPT_DATA', 'Der technische Backup-Zugangsheader ist ungültig.');
   }
   const parameters = value.access.kdf.parameters;
   if (
@@ -369,12 +369,12 @@ function parseBackupProfileHeader(value: unknown): BackupProfileHeader {
     !Number.isSafeInteger(parameters.parallelism) ||
     parameters.hashLength !== 32
   ) {
-    throw new VaultaError('CORRUPT_DATA', 'Die Argon2id-Parameter im Backup sind ungueltig.');
+    throw new VaultaError('CORRUPT_DATA', 'Die Argon2id-Parameter im Backup sind ungültig.');
   }
   let recovery: StoredProfileHeader['recovery'] = null;
   if (value.recovery !== null) {
     if (typeof value.recovery.salt !== 'string' || !isEnvelope(value.recovery.wrappedProfileKey)) {
-      throw new VaultaError('CORRUPT_DATA', 'Der Recovery-Zugang im Backup ist ungueltig.');
+      throw new VaultaError('CORRUPT_DATA', 'Der Recovery-Zugang im Backup ist ungültig.');
     }
     recovery = {
       salt: value.recovery.salt,
@@ -550,7 +550,7 @@ async function resolveProjectedCanonicalPath(candidate: string): Promise<string>
     if (parent === existingAncestor) {
       throw new VaultaError(
         'UNSAFE_PATH',
-        'Der Arbeitsbereich fuer den Restore-Probelauf ist nicht aufloesbar.',
+        'Der Arbeitsbereich für den Restore-Probelauf ist nicht auflösbar.',
       );
     }
     existingAncestor = parent;
@@ -736,7 +736,7 @@ export class BackupService {
                   if (!opened.isFile() || !sameSourceIdentity(source, opened)) {
                     throw new VaultaError(
                       'CONFLICT',
-                      'Eine Vaulta-Datei wurde vor dem Backup-Lesen ausgetauscht.',
+                      'Eine Kryptris-Datei wurde vor dem Backup-Lesen ausgetauscht.',
                     );
                   }
                   while (true) {
@@ -771,7 +771,7 @@ export class BackupService {
               if (sourcePosition !== source.size) {
                 throw new VaultaError(
                   'CONFLICT',
-                  'Eine Vaulta-Datei wurde während der Sicherung verändert. Bitte wiederhole die Sicherung.',
+                  'Eine Kryptris-Datei wurde während der Sicherung verändert. Bitte wiederhole die Sicherung.',
                 );
               }
               if (source.snapshot === null) {
@@ -779,7 +779,7 @@ export class BackupService {
                 if (after.isSymbolicLink() || !after.isFile() || !sameFileIdentity(source, after)) {
                   throw new VaultaError(
                     'CONFLICT',
-                    'Eine Vaulta-Datei wurde während der Sicherung verändert. Bitte wiederhole die Sicherung.',
+                    'Eine Kryptris-Datei wurde während der Sicherung verändert. Bitte wiederhole die Sicherung.',
                   );
                 }
               }
@@ -860,7 +860,7 @@ export class BackupService {
             if (verifiedManifest === null) {
               throw new VaultaError(
                 'INTERNAL',
-                'Das Backup wurde vor dem Commit nicht vollstaendig verifiziert.',
+                'Das Backup wurde vor dem Commit nicht vollständig verifiziert.',
               );
             }
             await this.assertLiveSourcesMatchManifest(
@@ -944,7 +944,7 @@ export class BackupService {
     if (this.dryRunRunning) {
       throw new VaultaError(
         'CONFLICT',
-        'Ein Restore-Probelauf laeuft bereits. Warte auf dessen Abschluss oder brich ihn ab.',
+        'Ein Restore-Probelauf läuft bereits. Warte auf dessen Abschluss oder brich ihn ab.',
       );
     }
     this.dryRunRunning = true;
@@ -992,7 +992,7 @@ export class BackupService {
       assertActive();
       const verifiedAt = this.now().toISOString();
       if (Number.isNaN(Date.parse(verifiedAt))) {
-        throw new VaultaError('INTERNAL', 'Der Zeitpunkt der Backup-Pruefung ist ungueltig.');
+        throw new VaultaError('INTERNAL', 'Der Zeitpunkt der Backup-Prüfung ist ungültig.');
       }
       const inspection = this.toInspection(result);
       input.onProgress?.({ phase: 'abgeschlossen', completed: 2, total: 2 });
@@ -1183,10 +1183,7 @@ export class BackupService {
       (!rollbackStillExists && !discardStillExists) ||
       (rollbackStillExists && !markerStillValid)
     ) {
-      throw new VaultaError(
-        'CONFLICT',
-        'Der Restore-Zustand wurde waehrend der Pruefung veraendert.',
-      );
+      throw new VaultaError('CONFLICT', 'Der Restore-Zustand wurde während der Prüfung verändert.');
     }
     if (rollbackStillExists && discardStillExists) {
       throw new VaultaError('CONFLICT', 'Ein Restore-Cleanup ist noch nicht abgeschlossen.');
@@ -1349,7 +1346,7 @@ export class BackupService {
       if (!report.success) {
         throw new VaultaError(
           'CORRUPT_DATA',
-          'Die Sicherung hat die semantische Pruefung nicht bestanden.',
+          'Die Sicherung hat die semantische Prüfung nicht bestanden.',
         );
       }
     } finally {
@@ -1366,7 +1363,7 @@ export class BackupService {
     if (isInsideOrEqual(canonicalProfileRoot, projectedTemporaryRoot)) {
       throw new VaultaError(
         'UNSAFE_PATH',
-        'Der Arbeitsbereich fuer den Restore-Probelauf darf nicht im aktiven Profil liegen.',
+        'Der Arbeitsbereich für den Restore-Probelauf darf nicht im aktiven Profil liegen.',
       );
     }
     await mkdir(configuredRoot, { recursive: true, mode: 0o700 });
@@ -1374,14 +1371,14 @@ export class BackupService {
     if (rootInfo.isSymbolicLink() || !rootInfo.isDirectory()) {
       throw new VaultaError(
         'UNSAFE_PATH',
-        'Der Arbeitsbereich fuer den Restore-Probelauf ist nicht sicher verfuegbar.',
+        'Der Arbeitsbereich für den Restore-Probelauf ist nicht sicher verfügbar.',
       );
     }
     const canonicalTemporaryRoot = await realpath(configuredRoot);
     if (isInsideOrEqual(canonicalProfileRoot, canonicalTemporaryRoot)) {
       throw new VaultaError(
         'UNSAFE_PATH',
-        'Der Arbeitsbereich fuer den Restore-Probelauf darf nicht im aktiven Profil liegen.',
+        'Der Arbeitsbereich für den Restore-Probelauf darf nicht im aktiven Profil liegen.',
       );
     }
     const stageRoot = await mkdtemp(path.join(canonicalTemporaryRoot, 'kryptris-restore-dry-run-'));
@@ -1663,7 +1660,7 @@ export class BackupService {
       path.dirname(resolvedStage) !== resolvedTemporaryRoot ||
       !path.basename(relativeStage).startsWith('kryptris-restore-dry-run-')
     ) {
-      throw new VaultaError('UNSAFE_PATH', 'Der temporäre Restore-Arbeitsbereich ist ungueltig.');
+      throw new VaultaError('UNSAFE_PATH', 'Der temporäre Restore-Arbeitsbereich ist ungültig.');
     }
     const info = await lstat(resolvedStage).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return null;
@@ -1673,7 +1670,7 @@ export class BackupService {
     if (info.isSymbolicLink() || !info.isDirectory()) {
       throw new VaultaError(
         'UNSAFE_PATH',
-        'Der temporäre Restore-Arbeitsbereich wurde waehrend der Pruefung veraendert.',
+        'Der temporäre Restore-Arbeitsbereich wurde während der Prüfung verändert.',
       );
     }
     await rm(resolvedStage, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
@@ -1984,7 +1981,7 @@ export class BackupService {
       if (JSON.stringify(observed) !== JSON.stringify(manifest.files)) {
         throw new VaultaError(
           'CONFLICT',
-          'Die Vaulta-Daten wurden waehrend der Sicherung veraendert. Das Backup wurde nicht ersetzt.',
+          'Die Kryptris-Daten wurden während der Sicherung verändert. Das Backup wurde nicht ersetzt.',
         );
       }
     } finally {
@@ -2011,7 +2008,7 @@ export class BackupService {
       if (!before.isFile() || !sameSourceIdentity(source, before)) {
         throw new VaultaError(
           'CONFLICT',
-          'Eine Vaulta-Datei wurde vor der Sicherungspruefung ausgetauscht.',
+          'Eine Kryptris-Datei wurde vor der Sicherungsprüfung ausgetauscht.',
         );
       }
       while (true) {
@@ -2037,7 +2034,7 @@ export class BackupService {
       ) {
         throw new VaultaError(
           'CONFLICT',
-          'Eine Vaulta-Datei wurde waehrend der Sicherungspruefung veraendert.',
+          'Eine Kryptris-Datei wurde während der Sicherungsprüfung verändert.',
         );
       }
       return { size: position, sha256: hash.digest('hex') };
@@ -2074,7 +2071,7 @@ export class BackupService {
       if (!directory.isDirectory() || !/^[A-Za-z0-9_-]+$/u.test(directory.name)) {
         throw new VaultaError(
           'CONFLICT',
-          'Der Anhangsspeicher enthaelt einen nicht bestaetigten Dateistand.',
+          'Der Anhangsspeicher enthält einen nicht bestätigten Dateistand.',
         );
       }
       await this.collectFlatDirectory(files, `attachments/${directory.name}`, '.vatt');
@@ -2100,7 +2097,7 @@ export class BackupService {
       ) {
         throw new VaultaError(
           'CONFLICT',
-          'Ein verwalteter Vaulta-Datenordner enthaelt einen nicht bestaetigten Dateistand.',
+          'Ein verwalteter Kryptris-Datenordner enthält einen nicht bestätigten Dateistand.',
         );
       }
       await this.addSourceFile(files, `${relativeDirectory}/${entry.name}`, true);
@@ -2123,7 +2120,7 @@ export class BackupService {
     if (info.isSymbolicLink() || !info.isFile()) {
       throw new VaultaError(
         'UNSAFE_PATH',
-        'Eine zu sichernde Vaulta-Datei ist kein regulärer Dateityp.',
+        'Eine zu sichernde Kryptris-Datei ist kein regulärer Dateityp.',
       );
     }
     const snapshotBytes = snapshot ? await readFile(absolutePath) : null;
@@ -2138,7 +2135,7 @@ export class BackupService {
         this.crypto.erase(snapshotBytes);
         throw new VaultaError(
           'CONFLICT',
-          'Eine Vaulta-Datei wurde waehrend der Sicherung veraendert. Bitte wiederhole die Sicherung.',
+          'Eine Kryptris-Datei wurde während der Sicherung verändert. Bitte wiederhole die Sicherung.',
         );
       }
     }

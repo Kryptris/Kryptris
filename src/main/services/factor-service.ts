@@ -624,7 +624,7 @@ export class FactorService {
   }
 
   private requireUnlocked(): void {
-    if (!this.profile.isUnlocked()) throw new VaultaError('LOCKED', 'Vaulta ist gesperrt.');
+    if (!this.profile.isUnlocked()) throw new VaultaError('LOCKED', 'Kryptris ist gesperrt.');
   }
 
   private pruneExpired(): void {

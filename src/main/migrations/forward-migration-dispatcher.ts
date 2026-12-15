@@ -65,7 +65,7 @@ export class ForwardMigrationDispatcher<T> {
       throw new VaultaError(
         'UNSUPPORTED_FORMAT',
         `${this.formatName} verwendet die neuere Formatversion ${version}; unterstützt wird Version ${this.currentVersion}.`,
-        'Öffne diese Daten mit einer neueren Vaulta-Version. Die Datei wurde nicht verändert.',
+        'Öffne diese Daten mit einer neueren Kryptris-Version. Die Datei wurde nicht verändert.',
       );
     }
 
@@ -76,7 +76,7 @@ export class ForwardMigrationDispatcher<T> {
         throw new VaultaError(
           'UNSUPPORTED_FORMAT',
           `${this.formatName} verwendet Formatversion ${version}; dafür ist kein verlustfreier Migrationspfad registriert.`,
-          'Die Datei wurde nicht verändert. Stelle eine kompatible Vaulta-Version oder ein gültiges Backup bereit.',
+          'Die Datei wurde nicht verändert. Stelle eine kompatible Kryptris-Version oder ein gültiges Backup bereit.',
         );
       }
       plan.push(step);

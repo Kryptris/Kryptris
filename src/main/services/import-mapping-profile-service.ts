@@ -50,7 +50,7 @@ export class ImportMappingProfileService {
     if (existing === undefined && this.profiles.size >= MAX_PROFILES) {
       throw new VaultaError(
         'INVALID_INPUT',
-        'Es koennen hoechstens 100 Importprofile gespeichert werden.',
+        'Es können höchstens 100 Importprofile gespeichert werden.',
       );
     }
     const profile: ImportMappingProfile = {
@@ -96,7 +96,7 @@ function parseSnapshot(snapshot: unknown): ImportMappingProfile[] {
     throw new VaultaError('CORRUPT_DATA', 'Das Importprofil-Snapshot hat ein unbekanntes Format.');
   }
   if (snapshot.profiles.length > MAX_PROFILES) {
-    throw new VaultaError('CORRUPT_DATA', 'Das Importprofil-Snapshot enthaelt zu viele Profile.');
+    throw new VaultaError('CORRUPT_DATA', 'Das Importprofil-Snapshot enthält zu viele Profile.');
   }
 
   const seen = new Set<string>();
@@ -107,11 +107,11 @@ function parseSnapshot(snapshot: unknown): ImportMappingProfile[] {
       typeof value.name !== 'string' ||
       typeof value.updatedAt !== 'string'
     ) {
-      throw new VaultaError('CORRUPT_DATA', 'Ein Importprofil ist ungueltig.');
+      throw new VaultaError('CORRUPT_DATA', 'Ein Importprofil ist ungültig.');
     }
     const id = assertProfileId(value.id);
     if (seen.has(id) || !Number.isFinite(Date.parse(value.updatedAt))) {
-      throw new VaultaError('CORRUPT_DATA', 'Ein Importprofil ist ungueltig.');
+      throw new VaultaError('CORRUPT_DATA', 'Ein Importprofil ist ungültig.');
     }
     seen.add(id);
     return {
@@ -125,7 +125,7 @@ function parseSnapshot(snapshot: unknown): ImportMappingProfile[] {
 
 function assertProfileId(value: unknown): string {
   if (typeof value !== 'string' || !UUID_PATTERN.test(value)) {
-    throw new VaultaError('INVALID_INPUT', 'Die Importprofil-ID ist ungueltig.');
+    throw new VaultaError('INVALID_INPUT', 'Die Importprofil-ID ist ungültig.');
   }
   return value.toLowerCase();
 }
@@ -137,7 +137,7 @@ function normalizeProfileName(value: string): string {
     normalized.length > MAX_PROFILE_NAME_LENGTH ||
     /[\0\r\n]/u.test(normalized)
   ) {
-    throw new VaultaError('INVALID_INPUT', 'Der Name des Importprofils ist ungueltig.');
+    throw new VaultaError('INVALID_INPUT', 'Der Name des Importprofils ist ungültig.');
   }
   return normalized;
 }

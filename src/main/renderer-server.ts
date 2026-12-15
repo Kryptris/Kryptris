@@ -126,7 +126,7 @@ export class RendererServer {
       await closeServer(ipv4Server);
       throw new VaultaError(
         'INTERNAL',
-        'Die lokale Vaulta-Oberfläche konnte nicht gestartet werden.',
+        'Die lokale Kryptris-Oberfläche konnte nicht gestartet werden.',
       );
     }
 

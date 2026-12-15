@@ -308,7 +308,7 @@ export class DataQualityService {
     if (!current.plan) {
       throw new DataQualityError(
         'FINDING_NOT_FIXABLE',
-        'Fuer diesen Befund ist keine sichere automatische Korrektur erlaubt.',
+        'Für diesen Befund ist keine sichere automatische Korrektur erlaubt.',
       );
     }
 
@@ -322,12 +322,12 @@ function validateScanContext(
   options: DataQualityScanOptions,
 ): { now: Date; batchSize: number } {
   if (!input.document || typeof input.document.id !== 'string') {
-    throw new DataQualityError('INVALID_INPUT', 'Das Vault-Dokument ist ungueltig.');
+    throw new DataQualityError('INVALID_INPUT', 'Das Vault-Dokument ist ungültig.');
   }
   const now = validateNow(options.now);
   const batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;
   if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 10_000) {
-    throw new DataQualityError('INVALID_INPUT', 'Die Batch-Groesse ist ungueltig.');
+    throw new DataQualityError('INVALID_INPUT', 'Die Batch-Größe ist ungültig.');
   }
   return { now, batchSize };
 }
@@ -335,7 +335,7 @@ function validateScanContext(
 function validateNow(value: Date | undefined): Date {
   const now = value ?? new Date();
   if (Number.isNaN(now.getTime())) {
-    throw new DataQualityError('INVALID_INPUT', 'Der Pruefzeitpunkt ist ungueltig.');
+    throw new DataQualityError('INVALID_INPUT', 'Der Prüfzeitpunkt ist ungültig.');
   }
   return new Date(now.getTime());
 }
@@ -860,7 +860,7 @@ function validateAuthenticatedMetadata(metadata: AuthenticatedAttachmentMetadata
   ) {
     throw new DataQualityError(
       'INVALID_INPUT',
-      'Das authentifizierte Attachment-Pruefergebnis ist ungueltig.',
+      'Das authentifizierte Attachment-Prüfergebnis ist ungültig.',
     );
   }
 }
@@ -948,7 +948,7 @@ function staleReference(): DataQualityError {
 function staleTechnicalResult(): DataQualityError {
   return new DataQualityError(
     'STALE_REFERENCE',
-    'Ein technisches Attachment-Pruefergebnis ist nicht mehr aktuell.',
+    'Ein technisches Attachment-Prüfergebnis ist nicht mehr aktuell.',
   );
 }
 

@@ -150,31 +150,31 @@ export class OfflineBreachService {
       options.maxSourceBytes ?? DEFAULT_MAX_SOURCE_BYTES,
       1,
       Number.MAX_SAFE_INTEGER,
-      'Das Groessenlimit der Offline-Hashliste ist ungueltig.',
+      'Das Größenlimit der Offline-Hashliste ist ungültig.',
     );
     this.maxRecords = requireSafeInteger(
       options.maxRecords ?? DEFAULT_MAX_RECORDS,
       1,
       DEFAULT_MAX_RECORDS,
-      'Das Datensatzlimit der Offline-Hashliste ist ungueltig.',
+      'Das Datensatzlimit der Offline-Hashliste ist ungültig.',
     );
     this.maxLineBytes = requireSafeInteger(
       options.maxLineBytes ?? DEFAULT_MAX_LINE_BYTES,
       1,
       DEFAULT_MAX_LINE_BYTES,
-      'Das Zeilenlimit der Offline-Hashliste ist ungueltig.',
+      'Das Zeilenlimit der Offline-Hashliste ist ungültig.',
     );
     this.readChunkBytes = requireSafeInteger(
       options.readChunkBytes ?? DEFAULT_READ_CHUNK_BYTES,
       1,
       16 * 1024 * 1024,
-      'Die Chunkgroesse der Offline-Hashliste ist ungueltig.',
+      'Die Chunkgröße der Offline-Hashliste ist ungültig.',
     );
     this.candidateYieldInterval = requireSafeInteger(
       options.candidateYieldInterval ?? DEFAULT_CANDIDATE_YIELD_INTERVAL,
       1,
       1_000_000,
-      'Das Freigabeintervall des Offline-Abgleichs ist ungueltig.',
+      'Das Freigabeintervall des Offline-Abgleichs ist ungültig.',
     );
   }
 
@@ -198,7 +198,7 @@ export class OfflineBreachService {
       requireAbsolutePath(input.sourcePath);
       requireAbsolutePath(input.stagingPath);
       if (samePlatformPath(input.sourcePath, input.stagingPath)) {
-        throw invalid('Quell- und Stagingdatei muessen verschieden sein.');
+        throw invalid('Quell- und Stagingdatei müssen verschieden sein.');
       }
       await assertActive(context);
       source = await openRegularFile(input.sourcePath, 'source');
@@ -206,12 +206,12 @@ export class OfflineBreachService {
         !Number.isSafeInteger(source.initialHandleState.size) ||
         source.initialHandleState.size < 1
       ) {
-        throw invalid('Die Offline-Hashliste ist leer oder ungueltig.');
+        throw invalid('Die Offline-Hashliste ist leer oder ungültig.');
       }
       if (source.initialHandleState.size > this.maxSourceBytes) {
         throw new VaultaError(
           'FILE_TOO_LARGE',
-          'Die Offline-Hashliste ueberschreitet das dokumentierte Groessenlimit.',
+          'Die Offline-Hashliste überschreitet das dokumentierte Größenlimit.',
         );
       }
 
@@ -223,7 +223,7 @@ export class OfflineBreachService {
       ) {
         throw new VaultaError(
           'UNSAFE_PATH',
-          'Das interne Stagingverzeichnis ist nicht sicher verfuegbar.',
+          'Das interne Stagingverzeichnis ist nicht sicher verfügbar.',
         );
       }
       const existingStage = await safeLstat(input.stagingPath);
@@ -245,7 +245,7 @@ export class OfflineBreachService {
       stagingCreated = true;
       const stagingState = await stagingHandle.stat();
       if (!stagingState.isFile()) {
-        throw new VaultaError('UNSAFE_PATH', 'Die interne Stagingdatei ist keine regulaere Datei.');
+        throw new VaultaError('UNSAFE_PATH', 'Die interne Stagingdatei ist keine reguläre Datei.');
       }
 
       prefixTable = Buffer.alloc(INDEX_PREFIX_BYTES);
@@ -283,7 +283,7 @@ export class OfflineBreachService {
         if (bytesRead === 0) {
           throw new VaultaError(
             'CONFLICT',
-            'Die Offline-Hashliste wurde waehrend des Imports veraendert.',
+            'Die Offline-Hashliste wurde während des Imports verändert.',
           );
         }
         const chunk = sourceChunk.subarray(0, bytesRead);
@@ -308,7 +308,7 @@ export class OfflineBreachService {
               : Buffer.concat([pendingLine, fragment], pendingLine.length + fragment.length);
           if (line.length > this.maximumRawLineBytes(state.firstLine)) {
             if (line !== fragment) line.fill(0);
-            throw invalid('Die Offline-Hashliste enthaelt eine zu lange Zeile.');
+            throw invalid('Die Offline-Hashliste enthält eine zu lange Zeile.');
           }
           const batchFull = this.consumeSourceLine(line, state, prefixTable, recordBatch);
           if (line !== fragment) line.fill(0);
@@ -336,7 +336,7 @@ export class OfflineBreachService {
         if (batchFull) await this.flushRecordBatch(stagingHandle, state, recordBatch);
       }
       if (state.recordCount === 0) {
-        throw invalid('Die Offline-Hashliste enthaelt keinen Datensatz.');
+        throw invalid('Die Offline-Hashliste enthält keinen Datensatz.');
       }
       await this.flushRecordBatch(stagingHandle, state, recordBatch);
       while (state.nextPrefix < INDEX_PREFIX_COUNT) {
@@ -412,7 +412,7 @@ export class OfflineBreachService {
       prefixTable = validated.prefixTable;
       return validated.metadata;
     } catch (error) {
-      throw safeOperationError(error, 'Der Offline-Index konnte nicht sicher geprueft werden.');
+      throw safeOperationError(error, 'Der Offline-Index konnte nicht sicher geprüft werden.');
     } finally {
       prefixTable?.fill(0);
       await opened?.handle.close().catch(() => undefined);
@@ -518,7 +518,7 @@ export class OfflineBreachService {
     state.firstLine = false;
     if (line.at(-1) === 0x0d) line = line.subarray(0, -1);
     if (line.length === 0 || line.length > this.maxLineBytes) {
-      throw invalid('Die Offline-Hashliste enthaelt eine ungueltige Zeile.');
+      throw invalid('Die Offline-Hashliste enthält eine ungültige Zeile.');
     }
     const match = SOURCE_RECORD.exec(line.toString('latin1'));
     if (match === null) {
@@ -526,13 +526,10 @@ export class OfflineBreachService {
     }
     const count = Number(match[2]);
     if (!Number.isSafeInteger(count) || count < 1 || count > UINT32_MAX) {
-      throw invalid('Die Offline-Hashliste enthaelt einen ungueltigen Vorkommenswert.');
+      throw invalid('Die Offline-Hashliste enthält einen ungültigen Vorkommenswert.');
     }
     if (state.recordCount >= this.maxRecords) {
-      throw new VaultaError(
-        'FILE_TOO_LARGE',
-        'Die Offline-Hashliste enthaelt zu viele Datensaetze.',
-      );
+      throw new VaultaError('FILE_TOO_LARGE', 'Die Offline-Hashliste enthält zu viele Datensätze.');
     }
 
     const digest = Buffer.from(match[1]!, 'hex');
@@ -587,7 +584,7 @@ export class OfflineBreachService {
     context: OfflineBreachOperationContext,
   ): Promise<ValidatedOpenIndex> {
     if (expectedIndexSha256 !== undefined && !SHA256_HEX.test(expectedIndexSha256.toLowerCase())) {
-      throw invalid('Die erwartete Indexpruefsumme ist ungueltig.');
+      throw invalid('Die erwartete Indexprüfsumme ist ungültig.');
     }
     const indexSize = opened.initialHandleState.size;
     if (!Number.isSafeInteger(indexSize) || indexSize < INDEX_RECORDS_OFFSET) {
@@ -614,18 +611,18 @@ export class OfflineBreachService {
       if (!header.subarray(0, INDEX_MAGIC.length).equals(INDEX_MAGIC)) {
         throw new VaultaError(
           'UNSUPPORTED_FORMAT',
-          'Die Datei ist kein unterstuetzter Offline-Index.',
+          'Die Datei ist kein unterstützter Offline-Index.',
         );
       }
       const version = header.readUInt16LE(8);
       if (version > OFFLINE_BREACH_INDEX_VERSION) {
         throw new VaultaError(
           'UNSUPPORTED_FORMAT',
-          'Der Offline-Index verwendet eine neuere, nicht unterstuetzte Formatversion.',
+          'Der Offline-Index verwendet eine neuere, nicht unterstützte Formatversion.',
         );
       }
       if (version !== OFFLINE_BREACH_INDEX_VERSION) {
-        throw corrupt('Die Formatversion des Offline-Indexes ist ungueltig.');
+        throw corrupt('Die Formatversion des Offline-Indexes ist ungültig.');
       }
       if (
         header.readUInt8(10) !== INDEX_ALGORITHM_SHA1 ||
@@ -633,7 +630,7 @@ export class OfflineBreachService {
         header.readUInt32LE(20) !== INDEX_PREFIX_COUNT ||
         header.subarray(INDEX_RESERVED_OFFSET).some((value) => value !== 0)
       ) {
-        throw corrupt('Der technische Header des Offline-Indexes ist ungueltig.');
+        throw corrupt('Der technische Header des Offline-Indexes ist ungültig.');
       }
 
       const recordCountBig = header.readBigUInt64LE(12);
@@ -642,12 +639,12 @@ export class OfflineBreachService {
         recordCountBig > BigInt(this.maxRecords) ||
         recordCountBig > BigInt(Number.MAX_SAFE_INTEGER)
       ) {
-        throw corrupt('Die Datensatzanzahl des Offline-Indexes ist ungueltig.');
+        throw corrupt('Die Datensatzanzahl des Offline-Indexes ist ungültig.');
       }
       const recordCount = Number(recordCountBig);
       const expectedSize = INDEX_RECORDS_OFFSET + recordCount * INDEX_RECORD_BYTES;
       if (expectedSize !== indexSize) {
-        throw corrupt('Der Offline-Index besitzt eine ungueltige Dateilaenge.');
+        throw corrupt('Der Offline-Index besitzt eine ungültige Dateilänge.');
       }
 
       await readExact(opened.handle, prefixTable, INDEX_HEADER_BYTES);
@@ -661,7 +658,7 @@ export class OfflineBreachService {
           (prefix === 0 && offset !== 0) ||
           (prefix === INDEX_PREFIX_COUNT - 1 && offset !== recordCount)
         ) {
-          throw corrupt('Die Praefixtabelle des Offline-Indexes ist ungueltig.');
+          throw corrupt('Die Präfixtabelle des Offline-Indexes ist ungültig.');
         }
         previousPrefixOffset = offset;
       }
@@ -694,7 +691,7 @@ export class OfflineBreachService {
           const digest = target.subarray(offset, offset + 20);
           const count = target.readUInt32LE(offset + 20);
           if (count < 1) {
-            throw corrupt('Der Offline-Index enthaelt einen ungueltigen Datensatz.');
+            throw corrupt('Der Offline-Index enthält einen ungültigen Datensatz.');
           }
           if (previousDigest !== null && Buffer.compare(previousDigest, digest) >= 0) {
             throw corrupt('Der Offline-Index ist nicht streng sortiert und eindeutig.');
@@ -702,7 +699,7 @@ export class OfflineBreachService {
           const prefix = digest.readUInt16BE(0);
           while (nextExpectedPrefix <= prefix) {
             if (readPrefixOffset(prefixTable, nextExpectedPrefix) !== recordIndex + localIndex) {
-              throw corrupt('Die Praefixtabelle des Offline-Indexes passt nicht zu den Daten.');
+              throw corrupt('Die Präfixtabelle des Offline-Indexes passt nicht zu den Daten.');
             }
             nextExpectedPrefix += 1;
           }
@@ -721,14 +718,14 @@ export class OfflineBreachService {
       }
       while (nextExpectedPrefix < INDEX_PREFIX_COUNT) {
         if (readPrefixOffset(prefixTable, nextExpectedPrefix) !== recordCount) {
-          throw corrupt('Die Praefixtabelle des Offline-Indexes passt nicht zu den Daten.');
+          throw corrupt('Die Präfixtabelle des Offline-Indexes passt nicht zu den Daten.');
         }
         nextExpectedPrefix += 1;
       }
 
       const indexSha256 = indexHash.digest('hex');
       if (expectedIndexSha256 !== undefined && indexSha256 !== expectedIndexSha256.toLowerCase()) {
-        throw corrupt('Die Pruefsumme des Offline-Indexes stimmt nicht.');
+        throw corrupt('Die Prüfsumme des Offline-Indexes stimmt nicht.');
       }
       await assertActive(context);
       await assertFileUnchanged(indexPath, opened);
@@ -798,7 +795,7 @@ export class OfflineBreachService {
         candidate.deletedAt !== null &&
         typeof candidate.deletedAt !== 'string')
     ) {
-      throw invalid('Ein technischer Passwortverweis ist ungueltig.');
+      throw invalid('Ein technischer Passwortverweis ist ungültig.');
     }
   }
 
@@ -810,7 +807,7 @@ export class OfflineBreachService {
 function appendLineFragment(pending: Buffer, fragment: Buffer, maximumBytes: number): Buffer {
   if (fragment.length === 0) return pending;
   if (pending.length + fragment.length > maximumBytes) {
-    throw invalid('Die Offline-Hashliste enthaelt eine zu lange Zeile.');
+    throw invalid('Die Offline-Hashliste enthält eine zu lange Zeile.');
   }
   const combined = Buffer.concat([pending, fragment], pending.length + fragment.length);
   pending.fill(0);
@@ -840,7 +837,7 @@ async function openRegularFile(
     throw new VaultaError(
       'NOT_FOUND',
       purpose === 'source'
-        ? 'Die ausgewaehlte Offline-Hashliste wurde nicht gefunden.'
+        ? 'Die ausgewählte Offline-Hashliste wurde nicht gefunden.'
         : 'Der lokale Offline-Index wurde nicht gefunden.',
     );
   }
@@ -848,15 +845,15 @@ async function openRegularFile(
     throw new VaultaError(
       'UNSAFE_PATH',
       purpose === 'source'
-        ? 'Die ausgewaehlte Offline-Hashliste ist keine regulaere Datei.'
-        : 'Der lokale Offline-Index ist keine regulaere Datei.',
+        ? 'Die ausgewählte Offline-Hashliste ist keine reguläre Datei.'
+        : 'Der lokale Offline-Index ist keine reguläre Datei.',
     );
   }
   let handle: FileHandle;
   try {
     handle = await open(filePath, constants.O_RDONLY);
   } catch (error) {
-    throw internal('Die lokale Datei konnte nicht sicher geoeffnet werden.', error);
+    throw internal('Die lokale Datei konnte nicht sicher geöffnet werden.', error);
   }
   try {
     const initialHandleState = await handle.stat();
@@ -881,7 +878,7 @@ async function assertFileUnchanged(filePath: string, opened: OpenedRegularFile):
     !sameFileIdentity(opened.initialPathState, finalPathState) ||
     !sameFileIdentity(finalHandleState, finalPathState)
   ) {
-    throw new VaultaError('CONFLICT', 'Die lokale Datei wurde waehrend des Einlesens veraendert.');
+    throw new VaultaError('CONFLICT', 'Die lokale Datei wurde während des Einlesens verändert.');
   }
 }
 
@@ -930,7 +927,7 @@ async function writeAll(handle: FileHandle, contents: Buffer, position: number):
     if (bytesWritten === 0) {
       throw new VaultaError(
         'INTERNAL',
-        'Die interne Indexdatei konnte nicht vollstaendig geschrieben werden.',
+        'Die interne Indexdatei konnte nicht vollständig geschrieben werden.',
       );
     }
     offset += bytesWritten;
@@ -974,7 +971,7 @@ function requireAbsolutePath(value: string): void {
   ) {
     throw new VaultaError(
       'UNSAFE_PATH',
-      'Die lokale Datei benoetigt einen absoluten Main-Prozess-Pfad.',
+      'Die lokale Datei benötigt einen absoluten Main-Prozess-Pfad.',
     );
   }
   if (process.platform === 'win32' && !/^[A-Za-z]:[\\/]$/u.test(path.win32.parse(value).root)) {
@@ -1018,7 +1015,7 @@ function corrupt(message: string): VaultaError {
 }
 
 function cancelled(): VaultaError {
-  return new VaultaError('CANCELLED', 'Die lokale Offline-Pruefung wurde abgebrochen.');
+  return new VaultaError('CANCELLED', 'Die lokale Offline-Prüfung wurde abgebrochen.');
 }
 
 function internal(message: string, cause: unknown): VaultaError {

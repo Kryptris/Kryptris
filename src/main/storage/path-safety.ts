@@ -16,7 +16,10 @@ export function resolveInside(root: string, ...segments: string[]): string {
   const relative = path.relative(resolvedRoot, resolvedPath);
 
   if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
-    throw new VaultaError('UNSAFE_PATH', 'Der Dateipfad liegt außerhalb des Vaulta-Datenordners.');
+    throw new VaultaError(
+      'UNSAFE_PATH',
+      'Der Dateipfad liegt außerhalb des Kryptris-Datenordners.',
+    );
   }
   return resolvedPath;
 }

@@ -808,7 +808,7 @@ export class VaultaController {
         createVaultDocumentEmbeddedMigrationAdapter(this.vaults),
         {
           id: 'audit-document',
-          formatName: 'Vaulta-Aktivitätsprotokoll',
+          formatName: 'Kryptris-Aktivitätsprotokoll',
           currentVersion: AUDIT_DOCUMENT_FORMAT_VERSION,
           matches: (relativePath) => relativePath === 'audit.vaulta',
           readVersion: () => this.audit.inspectStoredDocumentFormatVersion(),
@@ -2419,9 +2419,9 @@ export class VaultaController {
     const confirmation = await dialog.showMessageBox(this.requireWindow(), {
       type: 'warning',
       title: 'Lokale Daten ersetzen?',
-      message: 'Die geprüfte Sicherung ersetzt das aktuelle lokale Vaulta-Profil vollständig.',
+      message: 'Die geprüfte Sicherung ersetzt das aktuelle lokale Kryptris-Profil vollständig.',
       detail:
-        'Dieser Vorgang kann nicht rückgängig gemacht werden. Vaulta prüft Integrität und Zugangsschlüssel vor dem Austausch.',
+        'Dieser Vorgang kann nicht rückgängig gemacht werden. Kryptris prüft Integrität und Zugangsschlüssel vor dem Austausch.',
       buttons: ['Abbrechen', 'Wiederherstellen'],
       defaultId: 0,
       cancelId: 0,
@@ -2716,7 +2716,7 @@ export class VaultaController {
     const epoch = this.requireUnlocked();
     return this.vaultPackageOperations.run(async () => {
       const result = await dialog.showSaveDialog(this.requireWindow(), {
-        title: 'Verschluesseltes Tresor-Paket exportieren',
+        title: 'Verschlüsseltes Tresor-Paket exportieren',
         defaultPath: `Kryptris-Tresor-${new Date().toISOString().slice(0, 10)}.kryptris-vault`,
         filters: [{ name: 'Kryptris-Tresor-Paket', extensions: ['kryptris-vault'] }],
       });
@@ -2747,7 +2747,7 @@ export class VaultaController {
     const epoch = this.requireUnlocked();
     return this.vaultPackageOperations.run(async () => {
       const result = await dialog.showOpenDialog(this.requireWindow(), {
-        title: 'Kryptris-Tresor-Paket auswaehlen',
+        title: 'Kryptris-Tresor-Paket auswählen',
         properties: ['openFile'],
         filters: [{ name: 'Kryptris-Tresor-Paket', extensions: ['kryptris-vault'] }],
       });
@@ -2835,7 +2835,7 @@ export class VaultaController {
                     if (currentNames.includes(targetName)) {
                       throw new VaultaError(
                         'CONFLICT',
-                        'Ein Tresor mit diesem Namen existiert bereits. Bitte waehle einen anderen Namen.',
+                        'Ein Tresor mit diesem Namen existiert bereits. Bitte wähle einen anderen Namen.',
                       );
                     }
                   }
@@ -2960,7 +2960,7 @@ export class VaultaController {
         } catch (cleanupError) {
           if (committed || importFailure !== null) {
             this.reportNonFatalVaultPackageImportPostCommitIssue(
-              'Verschluesselte temporaere Paketdaten konnten nicht vollstaendig bereinigt werden. Bitte starte Kryptris neu.',
+              'Verschlüsselte temporäre Paketdaten konnten nicht vollständig bereinigt werden. Bitte starte Kryptris neu.',
             );
           } else if (cleanupFailure === null) {
             cleanupFailure = cleanupError;
@@ -2975,7 +2975,7 @@ export class VaultaController {
               // only newly encrypted attachment bytes at this point; a hostile
               // path must not turn a completed import into a retryable failure.
               this.reportNonFatalVaultPackageImportPostCommitIssue(
-                'Verschluesselte temporaere Paketdaten konnten nicht vollstaendig bereinigt werden. Bitte starte Kryptris neu.',
+                'Verschlüsselte temporäre Paketdaten konnten nicht vollständig bereinigt werden. Bitte starte Kryptris neu.',
               );
             } else {
               cleanupFailure = cleanupError;
@@ -2987,7 +2987,7 @@ export class VaultaController {
         if (cleanupFailure instanceof Error) throw cleanupFailure;
         throw new VaultaError(
           'INTERNAL',
-          'Das Paket-Staging konnte nicht vollstaendig bereinigt werden.',
+          'Das Paket-Staging konnte nicht vollständig bereinigt werden.',
         );
       }
       if (imported === null) {
@@ -3925,7 +3925,7 @@ export class VaultaController {
   private requireWindow(): BrowserWindow {
     const window = this.getWindow();
     if (window === null || window.isDestroyed())
-      throw new VaultaError('INTERNAL', 'Das Vaulta-Hauptfenster ist nicht verfügbar.');
+      throw new VaultaError('INTERNAL', 'Das Kryptris-Hauptfenster ist nicht verfügbar.');
     return window;
   }
 
@@ -3939,7 +3939,7 @@ export class VaultaController {
   }
 
   private async loadUnlockedData(epoch: number): Promise<void> {
-    if (!this.profile.isUnlocked()) throw new VaultaError('LOCKED', 'Vaulta ist gesperrt.');
+    if (!this.profile.isUnlocked()) throw new VaultaError('LOCKED', 'Kryptris ist gesperrt.');
     await this.migrations.migrate(() => this.authentication.assertEpoch(epoch));
     this.authentication.assertEpoch(epoch);
     const rawSettings =
@@ -4903,7 +4903,7 @@ export class VaultaController {
       if (!VAULT_PACKAGE_IMPORT_STAGING_ENTRY.test(entry.name)) {
         throw new VaultaError(
           'UNSAFE_PATH',
-          'Das interne Tresor-Paket-Stagingverzeichnis enthaelt einen unsicheren Eintrag.',
+          'Das interne Tresor-Paket-Stagingverzeichnis enthält einen unsicheren Eintrag.',
         );
       }
       const directory = path.resolve(stagingRoot, entry.name);
@@ -4998,7 +4998,7 @@ export class VaultaController {
       if (!/^[0-9a-f-]{36}\.vatt$/iu.test(entry.name)) {
         throw new VaultaError(
           'UNSAFE_PATH',
-          'Das Paket-Stagingziel enthaelt einen unsicheren Eintrag.',
+          'Das Paket-Stagingziel enthält einen unsicheren Eintrag.',
         );
       }
       await this.removeVaultPackageAttachmentStagingFile(
@@ -5011,7 +5011,7 @@ export class VaultaController {
     if (remaining.length > 0) {
       throw new VaultaError(
         'UNSAFE_PATH',
-        'Das Paket-Stagingziel wurde waehrend der Bereinigung geaendert.',
+        'Das Paket-Stagingziel wurde während der Bereinigung geändert.',
       );
     }
     await rmdir(staging.directory).catch((error: NodeJS.ErrnoException) => {
@@ -5025,11 +5025,11 @@ export class VaultaController {
     attachmentId: string,
   ): string {
     if (!VAULT_PACKAGE_IMPORT_STAGING_ENTRY.test(attachmentId)) {
-      throw new VaultaError('UNSAFE_PATH', 'Die Paket-Anhangs-ID ist ungueltig.');
+      throw new VaultaError('UNSAFE_PATH', 'Die Paket-Anhangs-ID ist ungültig.');
     }
     const sourcePath = path.resolve(staging.directory, `${attachmentId}.vatt`);
     if (path.dirname(sourcePath) !== staging.directory) {
-      throw new VaultaError('UNSAFE_PATH', 'Der Paket-Anhangspfad ist ungueltig.');
+      throw new VaultaError('UNSAFE_PATH', 'Der Paket-Anhangspfad ist ungültig.');
     }
     return sourcePath;
   }
@@ -5040,12 +5040,12 @@ export class VaultaController {
   ): Promise<void> {
     const current = await this.requireDirectVaultPackageDirectory(
       securityDirectory,
-      'Das interne Stagingverzeichnis wurde waehrend der Paketverarbeitung geaendert.',
+      'Das interne Stagingverzeichnis wurde während der Paketverarbeitung geändert.',
     );
     if (!sameDirectoryIdentity(current, securityIdentity)) {
       throw new VaultaError(
         'UNSAFE_PATH',
-        'Das interne Stagingverzeichnis wurde waehrend der Paketverarbeitung geaendert.',
+        'Das interne Stagingverzeichnis wurde während der Paketverarbeitung geändert.',
       );
     }
   }
@@ -5062,7 +5062,7 @@ export class VaultaController {
     ) {
       throw new VaultaError(
         'UNSAFE_PATH',
-        'Das interne Tresor-Paket-Stagingverzeichnis ist ungueltig.',
+        'Das interne Tresor-Paket-Stagingverzeichnis ist ungültig.',
       );
     }
     await this.assertVaultPackageImportStagingSecurityDirectory(
@@ -5071,12 +5071,12 @@ export class VaultaController {
     );
     const current = await this.requireDirectVaultPackageDirectory(
       stagingRoot,
-      'Das interne Tresor-Paket-Stagingverzeichnis wurde waehrend der Paketverarbeitung geaendert.',
+      'Das interne Tresor-Paket-Stagingverzeichnis wurde während der Paketverarbeitung geändert.',
     );
     if (!sameDirectoryIdentity(current, stagingRootIdentity)) {
       throw new VaultaError(
         'UNSAFE_PATH',
-        'Das interne Tresor-Paket-Stagingverzeichnis wurde waehrend der Paketverarbeitung geaendert.',
+        'Das interne Tresor-Paket-Stagingverzeichnis wurde während der Paketverarbeitung geändert.',
       );
     }
     await this.assertVaultPackageImportStagingSecurityDirectory(
@@ -5092,7 +5092,7 @@ export class VaultaController {
       path.dirname(staging.directory) !== staging.stagingRoot ||
       !VAULT_PACKAGE_IMPORT_STAGING_ENTRY.test(path.basename(staging.directory))
     ) {
-      throw new VaultaError('UNSAFE_PATH', 'Das Paket-Stagingziel ist ungueltig.');
+      throw new VaultaError('UNSAFE_PATH', 'Das Paket-Stagingziel ist ungültig.');
     }
     await this.assertVaultPackageImportStagingRoot(
       staging.securityDirectory,
@@ -5102,12 +5102,12 @@ export class VaultaController {
     );
     const current = await this.requireDirectVaultPackageDirectory(
       staging.directory,
-      'Das Paket-Stagingziel wurde waehrend der Paketverarbeitung geaendert.',
+      'Das Paket-Stagingziel wurde während der Paketverarbeitung geändert.',
     );
     if (!sameDirectoryIdentity(current, staging.directoryIdentity)) {
       throw new VaultaError(
         'UNSAFE_PATH',
-        'Das Paket-Stagingziel wurde waehrend der Paketverarbeitung geaendert.',
+        'Das Paket-Stagingziel wurde während der Paketverarbeitung geändert.',
       );
     }
     await this.assertVaultPackageImportStagingRoot(
@@ -5128,24 +5128,24 @@ export class VaultaController {
       path.dirname(resolved) !== staging.directory ||
       !/^[0-9a-f-]{36}\.vatt$/iu.test(path.basename(resolved))
     ) {
-      throw new VaultaError('UNSAFE_PATH', 'Der Paket-Anhangspfad ist ungueltig.');
+      throw new VaultaError('UNSAFE_PATH', 'Der Paket-Anhangspfad ist ungültig.');
     }
     const initial = await lstat(resolved).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') {
         throw new VaultaError(
           'UNSAFE_PATH',
-          'Der verschluesselte Paket-Anhang wurde nicht angelegt.',
+          'Der verschlüsselte Paket-Anhang wurde nicht angelegt.',
         );
       }
       throw error;
     });
     if (initial.isSymbolicLink() || !initial.isFile()) {
-      throw new VaultaError('UNSAFE_PATH', 'Der verschluesselte Paket-Anhang ist nicht sicher.');
+      throw new VaultaError('UNSAFE_PATH', 'Der verschlüsselte Paket-Anhang ist nicht sicher.');
     }
     const canonical = await realpath(resolved).catch((error) => {
       throw new VaultaError(
         'UNSAFE_PATH',
-        'Der verschluesselte Paket-Anhang ist nicht sicher.',
+        'Der verschlüsselte Paket-Anhang ist nicht sicher.',
         null,
         {
           cause: error,
@@ -5155,7 +5155,7 @@ export class VaultaController {
     const canonicalInfo = await lstat(canonical).catch((error) => {
       throw new VaultaError(
         'UNSAFE_PATH',
-        'Der verschluesselte Paket-Anhang ist nicht sicher.',
+        'Der verschlüsselte Paket-Anhang ist nicht sicher.',
         null,
         {
           cause: error,
@@ -5171,7 +5171,7 @@ export class VaultaController {
       !samePackageFileIdentity(initial, current) ||
       !samePackageFileIdentity(initial, canonicalInfo)
     ) {
-      throw new VaultaError('UNSAFE_PATH', 'Der verschluesselte Paket-Anhang wurde ausgetauscht.');
+      throw new VaultaError('UNSAFE_PATH', 'Der verschlüsselte Paket-Anhang wurde ausgetauscht.');
     }
     await this.assertVaultPackageImportStagingDirectory(staging);
     return {
@@ -5192,7 +5192,7 @@ export class VaultaController {
     if (!samePackageFileIdentity(current, expected)) {
       throw new VaultaError(
         'CONFLICT',
-        'Der verschluesselte Paket-Anhang wurde vor dem Import ausgetauscht.',
+        'Der verschlüsselte Paket-Anhang wurde vor dem Import ausgetauscht.',
       );
     }
   }
@@ -5206,7 +5206,7 @@ export class VaultaController {
       (error) => {
         throw new VaultaError(
           'UNSAFE_PATH',
-          'Der verschluesselte Paket-Anhang ist nicht sicher.',
+          'Der verschlüsselte Paket-Anhang ist nicht sicher.',
           null,
           {
             cause: error,
@@ -5223,7 +5223,7 @@ export class VaultaController {
       ) {
         throw new VaultaError(
           'UNSAFE_PATH',
-          'Der verschluesselte Paket-Anhang wurde waehrend der Bereinigung ausgetauscht.',
+          'Der verschlüsselte Paket-Anhang wurde während der Bereinigung ausgetauscht.',
         );
       }
     } finally {
@@ -5255,7 +5255,7 @@ export class VaultaController {
       if (error.code === 'ENOTEMPTY') {
         throw new VaultaError(
           'UNSAFE_PATH',
-          'Das interne Tresor-Paket-Stagingverzeichnis wurde waehrend der Bereinigung geaendert.',
+          'Das interne Tresor-Paket-Stagingverzeichnis wurde während der Bereinigung geändert.',
         );
       }
       throw error;
@@ -5322,7 +5322,7 @@ export class VaultaController {
     if (pending === undefined || pending.epoch !== epoch) {
       throw new VaultaError(
         'CONFLICT',
-        'Die Tresor-Paket-Vorschau ist abgelaufen. Bitte waehle das Paket erneut aus.',
+        'Die Tresor-Paket-Vorschau ist abgelaufen. Bitte wähle das Paket erneut aus.',
       );
     }
     return pending;
@@ -5336,7 +5336,7 @@ export class VaultaController {
       throw error;
     });
     if (info.isSymbolicLink() || !info.isFile()) {
-      throw new VaultaError('UNSAFE_PATH', 'Das Tresor-Paket ist keine regulaere Datei.');
+      throw new VaultaError('UNSAFE_PATH', 'Das Tresor-Paket ist keine reguläre Datei.');
     }
     return {
       dev: info.dev,
@@ -5361,7 +5361,7 @@ export class VaultaController {
     ) {
       throw new VaultaError(
         'CONFLICT',
-        'Das Tresor-Paket wurde seit der Vorschau geaendert. Bitte pruefe es erneut.',
+        'Das Tresor-Paket wurde seit der Vorschau geändert. Bitte prüfe es erneut.',
       );
     }
   }
@@ -5389,7 +5389,7 @@ export class VaultaController {
     ) {
       throw new VaultaError(
         'CORRUPT_DATA',
-        'Ein Paket-Anhang konnte nicht mit den geprueften Metadaten verschluesselt werden.',
+        'Ein Paket-Anhang konnte nicht mit den geprüften Metadaten verschlüsselt werden.',
       );
     }
   }

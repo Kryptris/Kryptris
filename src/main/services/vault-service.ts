@@ -96,13 +96,13 @@ export function readVaultDocumentFormatVersion(value: unknown): number {
   }
   const version = 'formatVersion' in value ? value.formatVersion : undefined;
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 0) {
-    throw new VaultaError('CORRUPT_DATA', 'Die Vaulta-Tresorinhalt-Formatversion ist ungültig.');
+    throw new VaultaError('CORRUPT_DATA', 'Die Kryptris-Tresorinhalt-Formatversion ist ungültig.');
   }
   if (version > VAULT_DOCUMENT_FORMAT_VERSION) {
     throw new VaultaError(
       'UNSUPPORTED_FORMAT',
-      `Vaulta-Tresorinhalt verwendet die neuere Formatversion ${version}; unterstützt wird Version ${VAULT_DOCUMENT_FORMAT_VERSION}.`,
-      'Öffne diese Daten mit einer neueren Vaulta-Version. Die Datei wurde nicht verändert.',
+      `Kryptris-Tresorinhalt verwendet die neuere Formatversion ${version}; unterstützt wird Version ${VAULT_DOCUMENT_FORMAT_VERSION}.`,
+      'Öffne diese Daten mit einer neueren Kryptris-Version. Die Datei wurde nicht verändert.',
     );
   }
   return version;
@@ -348,7 +348,7 @@ export class VaultService {
         if (!entry.isFile() || !entry.name.endsWith(VAULT_EXTENSION)) {
           throw new VaultaError(
             'CONFLICT',
-            'Der Tresorspeicher enthaelt einen nicht bestaetigten Dateistand.',
+            'Der Tresorspeicher enthält einen nicht bestätigten Dateistand.',
           );
         }
         const id = entry.name.slice(0, -VAULT_EXTENSION.length);
@@ -362,7 +362,7 @@ export class VaultService {
     if (JSON.stringify(fileIds) !== JSON.stringify(registryIds)) {
       throw new VaultaError(
         'CONFLICT',
-        'Tresordateien und Schluesselverzeichnis bilden keinen bestaetigten gemeinsamen Stand.',
+        'Tresordateien und Schlüsselverzeichnis bilden keinen bestätigten gemeinsamen Stand.',
       );
     }
     const documents: VaultDocument[] = [];

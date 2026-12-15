@@ -158,7 +158,7 @@ function validateEnvelope(input: DataQualityFixSnapshot, plan: DataQualityFixPla
     !Array.isArray(input.document.entries) ||
     !Array.isArray(input.savedViews)
   ) {
-    throw invalidInput('Die Datenqualitaets-Snapshots sind ungueltig.');
+    throw invalidInput('Die Datenqualitäts-Snapshots sind ungültig.');
   }
   if (
     !isRecord(plan) ||
@@ -364,7 +364,7 @@ function requireEntryById(
   if (indexes.length !== 1) throw invalidInput('Eintrags-IDs sind nicht eindeutig.');
   const entry = input.document.entries[indexes[0]!]!;
   if (entry.vaultId !== vaultId || entry.vaultId !== input.document.id) {
-    throw invalidInput('Der Eintrag gehoert nicht zum Vault-Dokument.');
+    throw invalidInput('Der Eintrag gehört nicht zum Vault-Dokument.');
   }
   if (entry.updatedAt !== updatedAt) throw staleReference();
   return indexes[0]!;
@@ -481,7 +481,7 @@ function cloneSnapshot(input: DataQualityFixSnapshot): {
 function validateNow(value: Date | undefined): Date {
   const now = value ?? new Date();
   if (Number.isNaN(now.getTime())) {
-    throw invalidInput('Der Aenderungszeitpunkt ist ungueltig.');
+    throw invalidInput('Der Änderungszeitpunkt ist ungültig.');
   }
   return new Date(now.getTime());
 }
@@ -505,13 +505,13 @@ function invalidInput(message: string): DataQualityError {
 }
 
 function inconsistentPlan(): DataQualityError {
-  return invalidInput('Der Datenqualitaets-Fixplan ist inkonsistent.');
+  return invalidInput('Der Datenqualitäts-Fixplan ist inkonsistent.');
 }
 
 function staleReference(): DataQualityError {
   return new DataQualityError(
     'STALE_REFERENCE',
-    'Der Datenqualitaets-Fixplan ist nicht mehr aktuell.',
+    'Der Datenqualitäts-Fixplan ist nicht mehr aktuell.',
   );
 }
 

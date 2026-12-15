@@ -37,7 +37,7 @@ export function registerSafeHandler<TInput, TOutput>(
       if (!isTrustedSender(event, context.getWindow, context.getAllowedOrigin)) {
         throw new VaultaError(
           'INVALID_INPUT',
-          'Die Anfrage stammt nicht aus dem Vaulta-Hauptfenster.',
+          'Die Anfrage stammt nicht aus dem Kryptris-Hauptfenster.',
         );
       }
       const parsed = schema.safeParse(rawInput);

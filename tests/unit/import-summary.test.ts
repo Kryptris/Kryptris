@@ -24,7 +24,7 @@ describe('summarizeImportPreview', () => {
           website: 'https://example.test',
           type: 'credential' as const,
           duplicateOf: 'import:0',
-          warnings: ['Moegliche Dublette erkannt.', 'Benutzername fehlt.'],
+          warnings: ['Mögliche Dublette erkannt.', 'Benutzername fehlt.'],
           selected: false,
         },
       ],

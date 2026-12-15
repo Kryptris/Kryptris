@@ -77,7 +77,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function parseDate(value: unknown, label: string): string | null {
   if (value === null) return null;
   if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) {
-    throw new VaultaError('CORRUPT_DATA', `${label} ist ungueltig.`);
+    throw new VaultaError('CORRUPT_DATA', `${label} ist ungültig.`);
   }
   return value;
 }
@@ -85,10 +85,10 @@ function parseDate(value: unknown, label: string): string | null {
 function parseFailure(value: unknown): BackupHealthFailure | null {
   if (value === null) return null;
   if (!isRecord(value) || typeof value.occurredAt !== 'string' || typeof value.code !== 'string') {
-    throw new VaultaError('CORRUPT_DATA', 'Der letzte Sicherungsfehler ist ungueltig.');
+    throw new VaultaError('CORRUPT_DATA', 'Der letzte Sicherungsfehler ist ungültig.');
   }
   if (!Number.isFinite(Date.parse(value.occurredAt)) || !isVaultaErrorCode(value.code)) {
-    throw new VaultaError('CORRUPT_DATA', 'Der letzte Sicherungsfehler ist ungueltig.');
+    throw new VaultaError('CORRUPT_DATA', 'Der letzte Sicherungsfehler ist ungültig.');
   }
   return { occurredAt: value.occurredAt, code: value.code };
 }
@@ -123,7 +123,7 @@ function emptyStoredHealth(): StoredBackupHealth {
 function parseStoredHealth(value: unknown): StoredBackupHealth {
   if (value === null) return emptyStoredHealth();
   if (!isRecord(value) || value.version !== BACKUP_HEALTH_VERSION) {
-    throw new VaultaError('CORRUPT_DATA', 'Die Sicherungsstatusdaten sind ungueltig.');
+    throw new VaultaError('CORRUPT_DATA', 'Die Sicherungsstatusdaten sind ungültig.');
   }
   return {
     version: BACKUP_HEALTH_VERSION,
@@ -134,7 +134,7 @@ function parseStoredHealth(value: unknown): StoredBackupHealth {
     lastFailure: parseFailure(value.lastFailure),
     lastSemanticVerificationAt: parseDate(
       value.lastSemanticVerificationAt,
-      'Der letzte Pruefzeitpunkt',
+      'Der letzte Prüfzeitpunkt',
     ),
   };
 }
@@ -341,7 +341,7 @@ export class BackupHealthService {
   public async recordSemanticVerification(
     verifiedAt: string = this.now().toISOString(),
   ): Promise<void> {
-    this.assertTimestamp(verifiedAt, 'Der Pruefzeitpunkt');
+    this.assertTimestamp(verifiedAt, 'Der Prüfzeitpunkt');
     await this.writes.run(async () => {
       const current = await this.readStored();
       await this.writeStored({
@@ -391,7 +391,7 @@ export class BackupHealthService {
 
   private assertTimestamp(value: string, label: string): void {
     if (!Number.isFinite(Date.parse(value))) {
-      throw new VaultaError('INVALID_INPUT', `${label} ist ungueltig.`);
+      throw new VaultaError('INVALID_INPUT', `${label} ist ungültig.`);
     }
   }
 }

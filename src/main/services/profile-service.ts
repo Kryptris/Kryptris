@@ -342,7 +342,7 @@ export class ProfileService {
     enableRecovery: boolean,
   ): Promise<BeginProfileSetupResult> {
     if (await this.hasProfile()) {
-      throw new VaultaError('CONFLICT', 'Es existiert bereits ein lokales Vaulta-Profil.');
+      throw new VaultaError('CONFLICT', 'Es existiert bereits ein lokales Kryptris-Profil.');
     }
 
     this.clearPendingSetups();
@@ -430,7 +430,7 @@ export class ProfileService {
 
     await this.writes.run(async () => {
       if (await this.hasProfile()) {
-        throw new VaultaError('CONFLICT', 'Es existiert bereits ein lokales Vaulta-Profil.');
+        throw new VaultaError('CONFLICT', 'Es existiert bereits ein lokales Kryptris-Profil.');
       }
       await this.writeHeader(pending.header);
     });
@@ -602,7 +602,7 @@ export class ProfileService {
     if (!this.readOnly) {
       throw new VaultaError(
         'INTERNAL',
-        'Eine Recovery-Verifikationssitzung ist nur im schreibgeschuetzten Modus erlaubt.',
+        'Eine Recovery-Verifikationssitzung ist nur im schreibgeschützten Modus erlaubt.',
       );
     }
     const header = await this.readPublicHeader();
@@ -1209,7 +1209,7 @@ export class ProfileService {
       bytes = await readFile(this.profilePath);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-        throw new VaultaError('NOT_FOUND', 'Es wurde noch kein Vaulta-Profil eingerichtet.');
+        throw new VaultaError('NOT_FOUND', 'Es wurde noch kein Kryptris-Profil eingerichtet.');
       }
       throw error;
     }
@@ -1503,7 +1503,7 @@ export class ProfileService {
     if (this.readOnly) {
       throw new VaultaError(
         'UNSAFE_PATH',
-        'Das schreibgeschuetzte Profil darf nicht veraendert werden.',
+        'Das schreibgeschützte Profil darf nicht verändert werden.',
       );
     }
     const bytes = Buffer.from(JSON.stringify(header, null, 2), 'utf8');
@@ -1535,7 +1535,7 @@ export class ProfileService {
 
   private copyActiveKey(key: Buffer | null): Buffer {
     if (key === null) {
-      throw new VaultaError('LOCKED', 'Vaulta ist gesperrt.');
+      throw new VaultaError('LOCKED', 'Kryptris ist gesperrt.');
     }
     return Buffer.from(key);
   }

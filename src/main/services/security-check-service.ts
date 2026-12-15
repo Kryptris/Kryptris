@@ -88,9 +88,9 @@ export class SecurityCheckService {
   ): SecurityScanState {
     const now = options.now ?? new Date();
     const oldAfterDays = options.oldAfterDays ?? 365;
-    if (Number.isNaN(now.getTime())) throw invalid('Der Pruefzeitpunkt ist ungueltig.');
+    if (Number.isNaN(now.getTime())) throw invalid('Der Prüfzeitpunkt ist ungültig.');
     if (!Number.isInteger(oldAfterDays) || oldAfterDays < 30 || oldAfterDays > 3_650) {
-      throw invalid('Der Zeitraum fuer alte Passwoerter ist ungueltig.');
+      throw invalid('Der Zeitraum für alte Passwörter ist ungültig.');
     }
     return {
       now,

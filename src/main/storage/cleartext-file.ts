@@ -23,7 +23,7 @@ export async function writeExclusiveCleartextFile(
   options: CleartextFileWriteOptions = {},
 ): Promise<void> {
   if (!path.isAbsolute(destinationPath) || path.basename(destinationPath).length === 0) {
-    throw new VaultaError('UNSAFE_PATH', 'Das Exportziel ist ungueltig.');
+    throw new VaultaError('UNSAFE_PATH', 'Das Exportziel ist ungültig.');
   }
 
   const resolvedDestination = path.resolve(destinationPath);
@@ -37,7 +37,7 @@ export async function writeExclusiveCleartextFile(
 
   if (existing !== null) {
     if (existing.isSymbolicLink() || !existing.isFile()) {
-      throw new VaultaError('UNSAFE_PATH', 'Das Exportziel ist keine regulaere Datei.');
+      throw new VaultaError('UNSAFE_PATH', 'Das Exportziel ist keine reguläre Datei.');
     }
     if (options.replaceExisting !== true) {
       throw new VaultaError('CONFLICT', 'Am Exportziel existiert bereits eine Datei.');
@@ -66,7 +66,7 @@ export async function writeExclusiveCleartextFile(
   try {
     const openedFile = await handle.stat();
     if (!openedFile.isFile()) {
-      throw new VaultaError('UNSAFE_PATH', 'Das geoeffnete Exportziel ist keine regulaere Datei.');
+      throw new VaultaError('UNSAFE_PATH', 'Das geöffnete Exportziel ist keine reguläre Datei.');
     }
     await writer(handle);
     await handle.sync();
@@ -86,7 +86,7 @@ async function assertOutsideForbiddenRoots(
   const canonicalDestination = await resolveProjectedCanonicalPath(destinationPath);
   for (const forbiddenRoot of forbiddenRoots) {
     if (!path.isAbsolute(forbiddenRoot)) {
-      throw new VaultaError('UNSAFE_PATH', 'Die geschuetzte Verzeichniswurzel ist ungueltig.');
+      throw new VaultaError('UNSAFE_PATH', 'Die geschützte Verzeichniswurzel ist ungültig.');
     }
 
     const resolvedRoot = path.resolve(forbiddenRoot);
@@ -101,7 +101,7 @@ async function assertOutsideForbiddenRoots(
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
         throw new VaultaError(
           'UNSAFE_PATH',
-          'Die geschuetzte Verzeichniswurzel ist nicht sicher verfuegbar.',
+          'Die geschützte Verzeichniswurzel ist nicht sicher verfügbar.',
         );
       }
       throw error;
@@ -127,7 +127,7 @@ async function resolveProjectedCanonicalPath(destinationPath: string): Promise<s
 
     const parent = path.dirname(existingAncestor);
     if (parent === existingAncestor) {
-      throw new VaultaError('UNSAFE_PATH', 'Das Exportziel ist nicht sicher aufloesbar.');
+      throw new VaultaError('UNSAFE_PATH', 'Das Exportziel ist nicht sicher auflösbar.');
     }
     existingAncestor = parent;
   }
@@ -148,6 +148,6 @@ function isInsideOrEqual(root: string, candidate: string): boolean {
 function forbiddenDestination(): VaultaError {
   return new VaultaError(
     'UNSAFE_PATH',
-    'Das Exportziel liegt in einem geschuetzten Kryptris-Datenordner.',
+    'Das Exportziel liegt in einem geschützten Kryptris-Datenordner.',
   );
 }

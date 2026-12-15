@@ -53,9 +53,9 @@ export class ReportService {
   private createState(vaults: readonly VaultDocument[], options: LocalReportOptions): ReportState {
     const now = options.now ?? new Date();
     const oldestLimit = options.oldestLimit ?? 10;
-    if (Number.isNaN(now.getTime())) throw invalid('Der Berichtszeitpunkt ist ungueltig.');
+    if (Number.isNaN(now.getTime())) throw invalid('Der Berichtszeitpunkt ist ungültig.');
     if (!Number.isInteger(oldestLimit) || oldestLimit < 0 || oldestLimit > 100) {
-      throw invalid('Die Anzahl der aeltesten Eintraege ist ungueltig.');
+      throw invalid('Die Anzahl der ältesten Einträge ist ungültig.');
     }
     const allEntries = vaults.flatMap((vault) => vault.entries);
     return {

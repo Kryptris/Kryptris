@@ -32,7 +32,7 @@ export class PasswordGeneratorService {
 
   private generatePassword(options: PasswordGeneratorOptions): string {
     if (!Number.isInteger(options.length) || options.length < 4 || options.length > 256) {
-      throw invalid('Die Passwortlaenge muss zwischen 4 und 256 Zeichen liegen.');
+      throw invalid('Die Passwortlänge muss zwischen 4 und 256 Zeichen liegen.');
     }
 
     const excluded = new Set(Array.from(options.excludedCharacters));
@@ -75,13 +75,13 @@ export class PasswordGeneratorService {
 
     for (const characterClass of classes) {
       if (!Number.isInteger(characterClass.minimum) || characterClass.minimum < 0) {
-        throw invalid(`Die Mindestanzahl fuer ${characterClass.name} ist ungueltig.`);
+        throw invalid(`Die Mindestanzahl für ${characterClass.name} ist ungültig.`);
       }
       if (!characterClass.enabled && characterClass.minimum > 0) {
         throw invalid(`${characterClass.name} sind deaktiviert, haben aber eine Mindestanzahl.`);
       }
       if (characterClass.enabled && characterClass.characters.length === 0) {
-        throw invalid(`Alle verfuegbaren ${characterClass.name} wurden ausgeschlossen.`);
+        throw invalid(`Alle verfügbaren ${characterClass.name} wurden ausgeschlossen.`);
       }
     }
 
@@ -103,7 +103,7 @@ export class PasswordGeneratorService {
     }
 
     if (result.length > options.length) {
-      throw invalid('Laenge, Mindestanzahlen und zwingende Zeichen passen nicht zusammen.');
+      throw invalid('Länge, Mindestanzahlen und zwingende Zeichen passen nicht zusammen.');
     }
     while (result.length < options.length) result.push(randomCharacter(fillPool));
 
@@ -112,10 +112,10 @@ export class PasswordGeneratorService {
 
   private generatePassphrase(options: PasswordGeneratorOptions): string {
     if (!Number.isInteger(options.wordCount) || options.wordCount < 3 || options.wordCount > 20) {
-      throw invalid('Eine Passphrase muss aus 3 bis 20 Woertern bestehen.');
+      throw invalid('Eine Passphrase muss aus 3 bis 20 Wörtern bestehen.');
     }
     if (options.separator.length > 16 || /[\r\n\0]/u.test(options.separator)) {
-      throw invalid('Das Trennzeichen ist zu lang oder enthaelt Steuerzeichen.');
+      throw invalid('Das Trennzeichen ist zu lang oder enthält Steuerzeichen.');
     }
 
     const available = Array.from(GERMAN_PASSPHRASE_WORDS);
@@ -123,7 +123,7 @@ export class PasswordGeneratorService {
     for (let index = 0; index < options.wordCount; index += 1) {
       const selectedIndex = randomInt(available.length);
       const selected = available.splice(selectedIndex, 1)[0];
-      if (selected === undefined) throw new Error('Die lokale Wortliste ist unvollstaendig.');
+      if (selected === undefined) throw new Error('Die lokale Wortliste ist unvollständig.');
       words.push(options.capitalizeWords ? capitalize(selected) : selected);
     }
 

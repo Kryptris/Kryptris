@@ -625,7 +625,7 @@ function yieldToEventLoop(): Promise<void> {
 
 function validateEntryCount(value: number): asserts value is PerformanceBenchmarkSize {
   if (!PERFORMANCE_BENCHMARK_SIZES.includes(value as PerformanceBenchmarkSize)) {
-    throw new VaultaError('INVALID_INPUT', 'Die Benchmark-Datensatzgroesse ist nicht zugelassen.');
+    throw new VaultaError('INVALID_INPUT', 'Die Benchmark-Datensatzgröße ist nicht zugelassen.');
   }
 }
 
@@ -634,7 +634,7 @@ function validateBenchmarkSizes(values: readonly number[] | undefined): Performa
   if (requested.length === 0) {
     throw new VaultaError(
       'INVALID_INPUT',
-      'Mindestens eine Benchmark-Datensatzgroesse ist erforderlich.',
+      'Mindestens eine Benchmark-Datensatzgröße ist erforderlich.',
     );
   }
   for (const value of requested) validateEntryCount(value);
@@ -659,7 +659,7 @@ function validateRealisticSizes(values: readonly number[] | undefined): Realisti
 function validateNow(value: Date | undefined): Date {
   const now = value === undefined ? new Date(DEFAULT_NOW) : new Date(value);
   if (Number.isNaN(now.getTime())) {
-    throw new VaultaError('INVALID_INPUT', 'Der Benchmark-Zeitpunkt ist ungueltig.');
+    throw new VaultaError('INVALID_INPUT', 'Der Benchmark-Zeitpunkt ist ungültig.');
   }
   return now;
 }

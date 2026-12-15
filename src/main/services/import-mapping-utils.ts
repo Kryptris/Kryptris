@@ -21,7 +21,7 @@ export function validateImportMapping(mapping: ImportMapping): ImportMapping {
   for (const key of IMPORT_MAPPING_FIELDS) {
     const value = mapping[key];
     if (typeof value !== 'string' || value.length > 200 || /[\r\n\0]/u.test(value)) {
-      throw new VaultaError('INVALID_INPUT', 'Die Importzuordnung ist ungueltig.');
+      throw new VaultaError('INVALID_INPUT', 'Die Importzuordnung ist ungültig.');
     }
     result[key] = value;
   }

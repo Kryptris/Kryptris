@@ -101,29 +101,28 @@ function validateTemplate(input: EntryTemplateInput): void {
     throw invalid('Der Vorlagenname muss zwischen 1 und 80 Zeichen lang sein.');
   }
   if (!ENTRY_TYPES.includes(input.entryType))
-    throw invalid('Der Eintragstyp der Vorlage ist ungueltig.');
-  if (input.fields.length > 100)
-    throw invalid('Eine Vorlage darf hoechstens 100 Felder enthalten.');
+    throw invalid('Der Eintragstyp der Vorlage ist ungültig.');
+  if (input.fields.length > 100) throw invalid('Eine Vorlage darf höchstens 100 Felder enthalten.');
 
   const labels = new Set<string>();
   for (const field of input.fields) {
     const label = field.label.trim();
-    if (label.length < 1 || label.length > 80) throw invalid('Eine Feldbezeichnung ist ungueltig.');
+    if (label.length < 1 || label.length > 80) throw invalid('Eine Feldbezeichnung ist ungültig.');
     const normalized = label.toLocaleLowerCase('de');
-    if (labels.has(normalized)) throw invalid('Feldbezeichnungen muessen eindeutig sein.');
+    if (labels.has(normalized)) throw invalid('Feldbezeichnungen müssen eindeutig sein.');
     labels.add(normalized);
     if (field.type === 'boolean' && typeof field.defaultValue !== 'boolean') {
-      throw invalid(`Das Feld „${label}“ benoetigt einen Ein/Aus-Standardwert.`);
+      throw invalid(`Das Feld „${label}“ benötigt einen Ein/Aus-Standardwert.`);
     }
     if (field.type === 'number' && typeof field.defaultValue !== 'number') {
-      throw invalid(`Das Feld „${label}“ benoetigt einen numerischen Standardwert.`);
+      throw invalid(`Das Feld „${label}“ benötigt einen numerischen Standardwert.`);
     }
     if (
       field.type !== 'boolean' &&
       field.type !== 'number' &&
       typeof field.defaultValue !== 'string'
     ) {
-      throw invalid(`Der Standardwert fuer „${label}“ ist ungueltig.`);
+      throw invalid(`Der Standardwert für „${label}“ ist ungültig.`);
     }
   }
 }

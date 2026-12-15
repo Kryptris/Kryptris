@@ -32,7 +32,7 @@ export class TotpService {
 
     const window = options.window ?? 1;
     if (!Number.isInteger(window) || window < 0 || window > 10) {
-      throw invalid('Das TOTP-Prueffenster ist ungueltig.');
+      throw invalid('Das TOTP-Prüffenster ist ungültig.');
     }
 
     const seconds = Math.floor(toEpochMilliseconds(options.at ?? Date.now()) / 1_000);
@@ -52,10 +52,10 @@ export class TotpService {
     try {
       parsed = new URL(uri);
     } catch {
-      throw invalid('Der TOTP-Link ist ungueltig.');
+      throw invalid('Der TOTP-Link ist ungültig.');
     }
     if (parsed.protocol !== 'otpauth:' || parsed.hostname.toLowerCase() !== 'totp') {
-      throw invalid('Nur TOTP-Links im otpauth-Format werden unterstuetzt.');
+      throw invalid('Nur TOTP-Links im otpauth-Format werden unterstützt.');
     }
 
     const label = decodeURIComponent(parsed.pathname.replace(/^\//u, ''));
@@ -69,10 +69,10 @@ export class TotpService {
     const period = Number.parseInt(parsed.searchParams.get('period') ?? '30', 10);
 
     if (algorithm !== 'SHA1' && algorithm !== 'SHA256' && algorithm !== 'SHA512') {
-      throw invalid('Der TOTP-Algorithmus wird nicht unterstuetzt.');
+      throw invalid('Der TOTP-Algorithmus wird nicht unterstützt.');
     }
     if (digits !== 6 && digits !== 8) {
-      throw invalid('TOTP-Codes muessen 6 oder 8 Stellen haben.');
+      throw invalid('TOTP-Codes müssen 6 oder 8 Stellen haben.');
     }
 
     const config: TotpConfiguration = {
@@ -123,7 +123,7 @@ function decodeBase32(input: string): Buffer {
 
   for (const character of secret) {
     const value = alphabet.indexOf(character);
-    if (value < 0) throw invalid('Das TOTP-Geheimnis ist kein gueltiges Base32.');
+    if (value < 0) throw invalid('Das TOTP-Geheimnis ist kein gültiges Base32.');
     bits = (bits << 5) | value;
     bitCount += 5;
     if (bitCount >= 8) {
@@ -138,7 +138,7 @@ function decodeBase32(input: string): Buffer {
 function normalizeSecret(secret: string): string {
   const normalized = secret.toUpperCase().replace(/[\s=-]/gu, '');
   if (!/^[A-Z2-7]+$/u.test(normalized)) {
-    throw invalid('Das TOTP-Geheimnis ist kein gueltiges Base32.');
+    throw invalid('Das TOTP-Geheimnis ist kein gültiges Base32.');
   }
   return normalized;
 }
@@ -146,10 +146,10 @@ function normalizeSecret(secret: string): string {
 function validateConfiguration(config: TotpConfiguration): void {
   normalizeSecret(config.secret);
   if (!['SHA1', 'SHA256', 'SHA512'].includes(config.algorithm)) {
-    throw invalid('Der TOTP-Algorithmus wird nicht unterstuetzt.');
+    throw invalid('Der TOTP-Algorithmus wird nicht unterstützt.');
   }
   if (config.digits !== 6 && config.digits !== 8) {
-    throw invalid('TOTP-Codes muessen 6 oder 8 Stellen haben.');
+    throw invalid('TOTP-Codes müssen 6 oder 8 Stellen haben.');
   }
   if (!Number.isInteger(config.period) || config.period < 5 || config.period > 300) {
     throw invalid('Die TOTP-Periode muss zwischen 5 und 300 Sekunden liegen.');
@@ -160,7 +160,7 @@ function validateConfiguration(config: TotpConfiguration): void {
 function toEpochMilliseconds(value: Date | number): number {
   const milliseconds = value instanceof Date ? value.getTime() : value;
   if (!Number.isFinite(milliseconds) || milliseconds < 0) {
-    throw invalid('Der TOTP-Zeitpunkt ist ungueltig.');
+    throw invalid('Der TOTP-Zeitpunkt ist ungültig.');
   }
   return milliseconds;
 }

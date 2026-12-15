@@ -273,7 +273,7 @@ describe('ProfileService.changeMasterPassword', () => {
     const changing = profile.changeMasterPassword(MASTER_PASSWORD, NEW_MASTER_PASSWORD);
     const outcome = expect(changing).rejects.toMatchObject({
       code: 'LOCKED',
-      message: 'Vaulta ist gesperrt.',
+      message: 'Kryptris ist gesperrt.',
     });
     await derivation.started;
     profile.lock();
@@ -305,7 +305,7 @@ describe('ProfileService.changeMasterPassword', () => {
     const changing = profile.changeMasterPassword(MASTER_PASSWORD, NEW_MASTER_PASSWORD);
     const outcome = expect(changing).rejects.toMatchObject({
       code: 'LOCKED',
-      message: 'Vaulta ist gesperrt.',
+      message: 'Kryptris ist gesperrt.',
     });
     await currentPassword.started;
     const newPassword = keyDerivation.holdNext();

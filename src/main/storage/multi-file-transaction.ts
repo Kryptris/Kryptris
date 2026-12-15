@@ -236,8 +236,8 @@ export class MultiFileTransactionService {
         } catch (rollbackError) {
           throw new VaultaError(
             'CORRUPT_DATA',
-            'Die Dateitransaktion ist fehlgeschlagen und konnte nicht vollstaendig zurueckgesetzt werden.',
-            'Kryptris neu starten, damit die technische Recovery erneut ausgefuehrt wird.',
+            'Die Dateitransaktion ist fehlgeschlagen und konnte nicht vollständig zurückgesetzt werden.',
+            'Kryptris neu starten, damit die technische Recovery erneut ausgeführt wird.',
             { cause: new AggregateError([error, rollbackError]) },
           );
         }
@@ -259,7 +259,7 @@ export class MultiFileTransactionService {
     if (changes.length === 0 || changes.length > MAX_TRANSACTION_ENTRIES) {
       throw new VaultaError(
         'INVALID_INPUT',
-        `Eine Dateitransaktion benoetigt 1 bis ${MAX_TRANSACTION_ENTRIES} Aenderungen.`,
+        `Eine Dateitransaktion benötigt 1 bis ${MAX_TRANSACTION_ENTRIES} Änderungen.`,
       );
     }
 
@@ -271,7 +271,7 @@ export class MultiFileTransactionService {
       if (relativePaths.has(relativePath)) {
         throw new VaultaError(
           'INVALID_INPUT',
-          `Die Dateitransaktion enthaelt den Pfad ${relativePath} mehrfach.`,
+          `Die Dateitransaktion enthält den Pfad ${relativePath} mehrfach.`,
         );
       }
       relativePaths.add(relativePath);
@@ -327,7 +327,7 @@ export class MultiFileTransactionService {
       } else {
         throw new VaultaError(
           'INVALID_INPUT',
-          'Die Dateitransaktion enthaelt eine unbekannte Aktion.',
+          'Die Dateitransaktion enthält eine unbekannte Aktion.',
         );
       }
     }
@@ -343,7 +343,7 @@ export class MultiFileTransactionService {
       if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
         throw new VaultaError(
           'CONFLICT',
-          'Es existiert bereits eine unvollstaendige Dateitransaktion.',
+          'Es existiert bereits eine unvollständige Dateitransaktion.',
         );
       }
       throw error;
@@ -368,7 +368,7 @@ export class MultiFileTransactionService {
           this.assertStateEquals(
             rollbackState,
             change.source,
-            `Die Rollbackdatei fuer ${change.relativePath} wurde nicht bytegenau erstellt.`,
+            `Die Rollbackdatei für ${change.relativePath} wurde nicht bytegenau erstellt.`,
           );
         }
         entries.push({
@@ -427,7 +427,7 @@ export class MultiFileTransactionService {
           this.assertStateEquals(
             temporaryState,
             change.target,
-            `Der neue Dateistand fuer ${change.relativePath} ist unvollstaendig.`,
+            `Der neue Dateistand für ${change.relativePath} ist unvollständig.`,
           );
         },
         async () => this.assertSourceState(change),
@@ -443,7 +443,7 @@ export class MultiFileTransactionService {
           this.assertStateEquals(
             temporaryState,
             change.target,
-            `Der neue Dateistand fuer ${change.relativePath} ist unvollstaendig.`,
+            `Der neue Dateistand für ${change.relativePath} ist unvollständig.`,
           );
         },
         async () => this.assertSourceState(change),
@@ -467,7 +467,7 @@ export class MultiFileTransactionService {
     if (transactionInfo.isSymbolicLink() || !transactionInfo.isDirectory()) {
       throw new VaultaError(
         'UNSAFE_PATH',
-        'Das technische Transaktionsverzeichnis ist kein regulaeres Verzeichnis.',
+        'Das technische Transaktionsverzeichnis ist kein reguläres Verzeichnis.',
       );
     }
 
@@ -508,7 +508,7 @@ export class MultiFileTransactionService {
       this.assertStateEquals(
         rollbackState,
         this.sourceState(entry),
-        `Die Rollbackdatei fuer ${entry.relativePath} ist unvollstaendig oder veraendert.`,
+        `Die Rollbackdatei für ${entry.relativePath} ist unvollständig oder verändert.`,
       );
     }
 
@@ -534,7 +534,7 @@ export class MultiFileTransactionService {
           this.assertStateEquals(
             temporaryState,
             expected,
-            `Die Recovery fuer ${entry.relativePath} ist nicht bytegenau.`,
+            `Die Recovery für ${entry.relativePath} ist nicht bytegenau.`,
           );
         },
       );
@@ -558,7 +558,7 @@ export class MultiFileTransactionService {
       this.assertStateEquals(
         actual,
         expected,
-        `Der ${outcome === 'committed' ? 'Commit' : 'Rollback'} fuer ${entry.relativePath} ist unvollstaendig.`,
+        `Der ${outcome === 'committed' ? 'Commit' : 'Rollback'} für ${entry.relativePath} ist unvollständig.`,
       );
     }
   }
@@ -583,7 +583,7 @@ export class MultiFileTransactionService {
   }
 
   private parseJournal(bytes: Buffer): TransactionJournal {
-    const value = this.parseRecord(bytes, 'Das technische Transaktionsjournal ist beschaedigt.');
+    const value = this.parseRecord(bytes, 'Das technische Transaktionsjournal ist beschädigt.');
     if (
       value.format !== JOURNAL_FORMAT ||
       value.version !== FORMAT_VERSION ||
@@ -595,7 +595,7 @@ export class MultiFileTransactionService {
       value.entries.length === 0 ||
       value.entries.length > MAX_TRANSACTION_ENTRIES
     ) {
-      throw new VaultaError('CORRUPT_DATA', 'Das technische Transaktionsjournal ist ungueltig.');
+      throw new VaultaError('CORRUPT_DATA', 'Das technische Transaktionsjournal ist ungültig.');
     }
 
     const paths = new Set<string>();
@@ -617,7 +617,7 @@ export class MultiFileTransactionService {
         (candidate.targetSha256 !== null &&
           (typeof candidate.targetSha256 !== 'string' || !SHA256.test(candidate.targetSha256)))
       ) {
-        throw new VaultaError('CORRUPT_DATA', 'Ein technischer Journaleintrag ist ungueltig.');
+        throw new VaultaError('CORRUPT_DATA', 'Ein technischer Journaleintrag ist ungültig.');
       }
       const relativePath = this.normalizeRelativePath(candidate.relativePath, 'CORRUPT_DATA');
       const action: TransactionEntry['action'] = candidate.action;
@@ -660,7 +660,7 @@ export class MultiFileTransactionService {
       .map((entry) => entry.relativePath);
     const createdDirectories = value.createdDirectories.map((candidate) => {
       if (typeof candidate !== 'string') {
-        throw new VaultaError('CORRUPT_DATA', 'Das Journal enthaelt ein ungueltiges Verzeichnis.');
+        throw new VaultaError('CORRUPT_DATA', 'Das Journal enthält ein ungültiges Verzeichnis.');
       }
       const directory = this.normalizeRelativePath(candidate, 'CORRUPT_DATA');
       if (
@@ -669,7 +669,7 @@ export class MultiFileTransactionService {
       ) {
         throw new VaultaError(
           'CORRUPT_DATA',
-          'Das Journal enthaelt ein unerwartetes Recovery-Verzeichnis.',
+          'Das Journal enthält ein unerwartetes Recovery-Verzeichnis.',
         );
       }
       directories.add(directory);
@@ -686,7 +686,7 @@ export class MultiFileTransactionService {
   }
 
   private parseTerminalMarker(bytes: Buffer): TerminalMarker {
-    const value = this.parseRecord(bytes, 'Der technische Commit-Marker ist beschaedigt.');
+    const value = this.parseRecord(bytes, 'Der technische Commit-Marker ist beschädigt.');
     if (
       value.format !== TERMINAL_FORMAT ||
       value.version !== FORMAT_VERSION ||
@@ -696,7 +696,7 @@ export class MultiFileTransactionService {
       !SHA256.test(value.journalSha256) ||
       (value.outcome !== 'committed' && value.outcome !== 'rolled-back')
     ) {
-      throw new VaultaError('CORRUPT_DATA', 'Der technische Commit-Marker ist ungueltig.');
+      throw new VaultaError('CORRUPT_DATA', 'Der technische Commit-Marker ist ungültig.');
     }
     return {
       format: TERMINAL_FORMAT,
@@ -729,7 +729,7 @@ export class MultiFileTransactionService {
     ) {
       throw new VaultaError(
         'CORRUPT_DATA',
-        'Der technische Commit-Marker gehoert nicht zum vorhandenen Journal.',
+        'Der technische Commit-Marker gehört nicht zum vorhandenen Journal.',
       );
     }
   }
@@ -764,7 +764,7 @@ export class MultiFileTransactionService {
       value === MULTI_FILE_TRANSACTION_DIRECTORY ||
       value.startsWith(`${MULTI_FILE_TRANSACTION_DIRECTORY}/`)
     ) {
-      throw new VaultaError(errorCode, 'Die Dateitransaktion enthaelt einen unsicheren Pfad.');
+      throw new VaultaError(errorCode, 'Die Dateitransaktion enthält einen unsicheren Pfad.');
     }
     this.resolveTransactionTarget(value);
     return value;
@@ -794,7 +794,7 @@ export class MultiFileTransactionService {
     if (value === undefined || value === null) return value;
     const normalized = value.toLowerCase();
     if (!SHA256.test(normalized)) {
-      throw new VaultaError('INVALID_INPUT', 'Die erwartete Dateiversion ist ungueltig.');
+      throw new VaultaError('INVALID_INPUT', 'Die erwartete Dateiversion ist ungültig.');
     }
     return normalized;
   }
@@ -818,7 +818,7 @@ export class MultiFileTransactionService {
     this.assertStateEquals(
       actual,
       change.source,
-      `Die Datei ${change.relativePath} wurde waehrend der Transaktion veraendert.`,
+      `Die Datei ${change.relativePath} wurde während der Transaktion verändert.`,
       'CONFLICT',
     );
   }
@@ -857,12 +857,12 @@ export class MultiFileTransactionService {
   private async assertRootSafe(): Promise<void> {
     const info = await lstat(this.rootDir).catch((error) => {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-        throw new VaultaError('NOT_FOUND', 'Der Datenordner fuer die Dateitransaktion fehlt.');
+        throw new VaultaError('NOT_FOUND', 'Der Datenordner für die Dateitransaktion fehlt.');
       }
       throw error;
     });
     if (info.isSymbolicLink() || !info.isDirectory()) {
-      throw new VaultaError('UNSAFE_PATH', 'Der Datenordner ist kein regulaeres Verzeichnis.');
+      throw new VaultaError('UNSAFE_PATH', 'Der Datenordner ist kein reguläres Verzeichnis.');
     }
   }
 
@@ -885,13 +885,13 @@ export class MultiFileTransactionService {
         continue;
       }
       if (info.isSymbolicLink()) {
-        throw new VaultaError('UNSAFE_PATH', `Der Pfad ${relativePath} enthaelt einen Link.`);
+        throw new VaultaError('UNSAFE_PATH', `Der Pfad ${relativePath} enthält einen Link.`);
       }
       const isTarget = index === segments.length - 1;
       if ((isTarget && !info.isFile()) || (!isTarget && !info.isDirectory())) {
         throw new VaultaError(
           'UNSAFE_PATH',
-          `Der Pfad ${relativePath} enthaelt keinen regulaeren Datei-Pfad.`,
+          `Der Pfad ${relativePath} enthält keinen regulären Datei-Pfad.`,
         );
       }
     }
@@ -906,7 +906,7 @@ export class MultiFileTransactionService {
     if (previousInfo !== null) {
       throw new VaultaError(
         'CONFLICT',
-        `Fuer ${relativePath} existiert bereits ein unvollstaendiger atomarer Schreibvorgang.`,
+        `Für ${relativePath} existiert bereits ein unvollständiger atomarer Schreibvorgang.`,
       );
     }
     const directory = path.dirname(targetPath);
@@ -919,7 +919,7 @@ export class MultiFileTransactionService {
     if (entries.some((entry) => entry.name.startsWith(prefix))) {
       throw new VaultaError(
         'CONFLICT',
-        `Fuer ${relativePath} existiert bereits eine atomare Temporaerdatei.`,
+        `Für ${relativePath} existiert bereits eine atomare Temporärdatei.`,
       );
     }
   }
@@ -996,7 +996,7 @@ export class MultiFileTransactionService {
       if (!isKnown || entry.isSymbolicLink() || !entry.isFile()) {
         throw new VaultaError(
           'UNSAFE_PATH',
-          'Das technische Transaktionsverzeichnis enthaelt unerwartete Dateien.',
+          'Das technische Transaktionsverzeichnis enthält unerwartete Dateien.',
         );
       }
     }
@@ -1056,7 +1056,7 @@ export class MultiFileTransactionService {
     });
     if (info === null) return null;
     if (info.isSymbolicLink() || !info.isFile() || info.size > MAX_RECORD_BYTES) {
-      throw new VaultaError('UNSAFE_PATH', 'Ein technischer Transaktionsdatensatz ist ungueltig.');
+      throw new VaultaError('UNSAFE_PATH', 'Ein technischer Transaktionsdatensatz ist ungültig.');
     }
     return readFile(filePath);
   }
@@ -1068,7 +1068,7 @@ export class MultiFileTransactionService {
     });
     if (pathInfo === null) return { exists: false, size: 0, sha256: null };
     if (pathInfo.isSymbolicLink() || !pathInfo.isFile()) {
-      throw new VaultaError('UNSAFE_PATH', 'Die Transaktionsquelle ist keine regulaere Datei.');
+      throw new VaultaError('UNSAFE_PATH', 'Die Transaktionsquelle ist keine reguläre Datei.');
     }
     let handle: FileHandle | null = null;
     try {
@@ -1082,7 +1082,7 @@ export class MultiFileTransactionService {
     try {
       const info = await handle.stat();
       if (!info.isFile()) {
-        throw new VaultaError('UNSAFE_PATH', 'Die Transaktionsquelle ist keine regulaere Datei.');
+        throw new VaultaError('UNSAFE_PATH', 'Die Transaktionsquelle ist keine reguläre Datei.');
       }
       const hash = createHash('sha256');
       const chunk = Buffer.allocUnsafe(HASH_CHUNK_BYTES);
@@ -1097,7 +1097,7 @@ export class MultiFileTransactionService {
       if (after.size !== info.size || size !== info.size) {
         throw new VaultaError(
           'CONFLICT',
-          'Eine Transaktionsdatei wurde waehrend des Lesens veraendert.',
+          'Eine Transaktionsdatei wurde während des Lesens verändert.',
         );
       }
       return { exists: true, size, sha256: hash.digest('hex') };
@@ -1116,7 +1116,7 @@ export class MultiFileTransactionService {
     if (pathInfo.isSymbolicLink() || !pathInfo.isFile()) {
       throw new VaultaError(
         'UNSAFE_PATH',
-        'Die vorbereitete Transaktionsquelle ist keine regulaere Datei.',
+        'Die vorbereitete Transaktionsquelle ist keine reguläre Datei.',
       );
     }
 
@@ -1150,7 +1150,7 @@ export class MultiFileTransactionService {
       ) {
         throw new VaultaError(
           'CONFLICT',
-          'Die vorbereitete Transaktionsquelle wurde waehrend des Einlesens veraendert.',
+          'Die vorbereitete Transaktionsquelle wurde während des Einlesens verändert.',
         );
       }
       await assertAuthorized?.();
@@ -1181,7 +1181,7 @@ export class MultiFileTransactionService {
     ) {
       throw new VaultaError(
         'CONFLICT',
-        'Die vorbereitete Transaktionsquelle entspricht nicht mehr der geprueften Generation.',
+        'Die vorbereitete Transaktionsquelle entspricht nicht mehr der geprüften Generation.',
       );
     }
   }
@@ -1198,7 +1198,7 @@ export class MultiFileTransactionService {
     if (pathInfo.isSymbolicLink() || !pathInfo.isFile()) {
       throw new VaultaError(
         'UNSAFE_PATH',
-        'Die vorbereitete Transaktionsquelle ist keine regulaere Datei.',
+        'Die vorbereitete Transaktionsquelle ist keine reguläre Datei.',
       );
     }
     if (!sameFileIdentity(pathInfo, change.preparedFile.identity)) {
@@ -1244,7 +1244,7 @@ export class MultiFileTransactionService {
       ) {
         throw new VaultaError(
           'CONFLICT',
-          'Die vorbereitete Transaktionsquelle wurde waehrend des Kopierens veraendert.',
+          'Die vorbereitete Transaktionsquelle wurde während des Kopierens verändert.',
         );
       }
       await assertAuthorized?.();
@@ -1258,7 +1258,7 @@ export class MultiFileTransactionService {
     const parsed = path.parse(sourcePath);
     const relative = path.relative(parsed.root, sourcePath);
     if (relative.length === 0 || relative === '..' || relative.startsWith(`..${path.sep}`)) {
-      throw new VaultaError('UNSAFE_PATH', 'Der vorbereitete Transaktionspfad ist ungueltig.');
+      throw new VaultaError('UNSAFE_PATH', 'Der vorbereitete Transaktionspfad ist ungültig.');
     }
     const segments = relative.split(path.sep).filter((segment) => segment.length > 0);
     let current = parsed.root;
@@ -1276,14 +1276,14 @@ export class MultiFileTransactionService {
       if (info.isSymbolicLink()) {
         throw new VaultaError(
           'UNSAFE_PATH',
-          'Der vorbereitete Transaktionspfad enthaelt einen symbolischen Link.',
+          'Der vorbereitete Transaktionspfad enthält einen symbolischen Link.',
         );
       }
       const isSource = index === segments.length - 1;
       if ((isSource && !info.isFile()) || (!isSource && !info.isDirectory())) {
         throw new VaultaError(
           'UNSAFE_PATH',
-          'Der vorbereitete Transaktionspfad ist kein regulaerer Dateipfad.',
+          'Der vorbereitete Transaktionspfad ist kein regulärer Dateipfad.',
         );
       }
     }
@@ -1296,7 +1296,7 @@ export class MultiFileTransactionService {
       if (bytesWritten === 0) {
         throw new VaultaError(
           'INTERNAL',
-          'Die vorbereitete Transaktionsdatei konnte nicht vollstaendig geschrieben werden.',
+          'Die vorbereitete Transaktionsdatei konnte nicht vollständig geschrieben werden.',
         );
       }
       offset += bytesWritten;
@@ -1308,7 +1308,7 @@ export class MultiFileTransactionService {
     try {
       const info = await source.stat();
       if (!info.isFile()) {
-        throw new VaultaError('UNSAFE_PATH', 'Die Rollbackdatei ist keine regulaere Datei.');
+        throw new VaultaError('UNSAFE_PATH', 'Die Rollbackdatei ist keine reguläre Datei.');
       }
       const chunk = Buffer.allocUnsafe(HASH_CHUNK_BYTES);
       for (;;) {

@@ -33,7 +33,12 @@ export interface KeyDerivationServiceOptions {
   /** Deterministic calibration hook for automated tests. */
   calibrationProbe?: (parameters: Argon2idParameters) => Promise<number>;
   targetDurationMs?: number;
+  /** How long one derivation may take before its worker is stopped; shorter only in tests. */
+  derivationTimeoutMs?: number;
 }
+
+/** A derivation takes about a second; one that has not answered after a minute is stuck. */
+export const DERIVATION_TIMEOUT_MS = 60_000;
 
 const ARGON2_WORKER_PATH = path.join(__dirname, 'argon2-worker.cjs');
 
@@ -58,6 +63,14 @@ function derivationFailed(cause: unknown): VaultaError {
   );
 }
 
+function derivationTimedOut(): VaultaError {
+  return new VaultaError(
+    'INTERNAL',
+    'Die Schlüsselableitung hat nicht rechtzeitig geantwortet.',
+    'Versuche es erneut. Falls das wiederholt passiert, starte Kryptris neu.',
+  );
+}
+
 /** Accepts only the reply of argon2-worker.cjs; anything else is never used as a key. */
 function readWorkerReply(message: unknown, hashLength: number): TimedDerivation | null {
   if (typeof message !== 'object' || message === null) return null;
@@ -77,12 +90,14 @@ function readWorkerReply(message: unknown, hashLength: number): TimedDerivation 
 /**
  * Runs exactly one Argon2id derivation in its own worker thread, so that the main process stays
  * responsive meanwhile. The result is delivered only once the worker has exited: by then its
- * WebAssembly memory and its copy of the password are released.
+ * WebAssembly memory and its copy of the password are released. A worker that has not answered
+ * within `timeoutMs` is stopped and the derivation rejected, so that the queue moves on.
  */
 function deriveInWorker(
   password: string,
   salt: Buffer,
   parameters: Argon2idParameters,
+  timeoutMs: number,
 ): Promise<TimedDerivation> {
   return new Promise<TimedDerivation>((resolve, reject) => {
     // Dedicated, unpooled buffers: they are moved into the worker, not copied.
@@ -113,6 +128,12 @@ function deriveInWorker(
 
     let result: TimedDerivation | null = null;
     let failure: unknown = null;
+    let timedOut = false;
+    const watchdog = setTimeout(() => {
+      timedOut = true;
+      void worker.terminate();
+      reject(derivationTimedOut());
+    }, timeoutMs);
     worker.once('message', (message: unknown) => {
       result = readWorkerReply(message, parameters.hashLength);
       if (result === null) failure = new Error('Unexpected Argon2id worker reply');
@@ -122,6 +143,12 @@ function deriveInWorker(
       failure ??= error;
     });
     worker.once('exit', (code) => {
+      clearTimeout(watchdog);
+      if (timedOut) {
+        // A key that arrives after the timeout is never used.
+        result?.derived.fill(0);
+        return;
+      }
       if (result !== null) {
         resolve(result);
       } else {
@@ -142,6 +169,7 @@ export class KeyDerivationService {
   private readonly allowUnsafeParametersForTests: boolean;
   private readonly calibrationProbe: (parameters: Argon2idParameters) => Promise<number>;
   private readonly targetDurationMs: number;
+  private readonly derivationTimeoutMs: number;
   private readonly calibrateOnDemand: boolean;
   private calibration: Promise<Argon2idParameters> | null = null;
 
@@ -150,6 +178,7 @@ export class KeyDerivationService {
     this.allowUnsafeParametersForTests = options.allowUnsafeParametersForTests === true;
     this.calibrateOnDemand = options.parameters === undefined;
     this.targetDurationMs = options.targetDurationMs ?? PRODUCT_ARGON2_TARGET_MS;
+    this.derivationTimeoutMs = options.derivationTimeoutMs ?? DERIVATION_TIMEOUT_MS;
     this.calibrationProbe =
       options.calibrationProbe ?? ((parameters) => this.measureSingleIteration(parameters));
     this.validateParameters(this.parameters);
@@ -255,7 +284,9 @@ export class KeyDerivationService {
     }
     this.validateParameters(parameters);
 
-    const run = derivationQueue.then(() => deriveInWorker(password, salt, parameters));
+    const run = derivationQueue.then(() =>
+      deriveInWorker(password, salt, parameters, this.derivationTimeoutMs),
+    );
     derivationQueue = run.then(
       () => undefined,
       () => undefined,

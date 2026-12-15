@@ -79,7 +79,7 @@ vi.mock('node:worker_threads', async (importOriginal) => {
   return { ...original, default: { ...original, Worker: ObservedWorker }, Worker: ObservedWorker };
 });
 
-const { KeyDerivationService, PRODUCT_ARGON2ID_PARAMETERS } =
+const { DERIVATION_TIMEOUT_MS, KeyDerivationService, PRODUCT_ARGON2ID_PARAMETERS } =
   await import('../../src/main/security/key-derivation');
 
 const TEST_PARAMETERS = {
@@ -182,7 +182,16 @@ function slowLoadingWorker(delayMs: number): string {
   `;
 }
 
+/** A worker that starts and then never answers, like one stuck in Argon2id. */
+const NEVER_ANSWERING_WORKER = 'setInterval(() => undefined, 1_000);';
+
+/** Waits on the real event loop; vi.waitFor would advance a fake clock. */
+async function until(condition: () => boolean): Promise<void> {
+  while (!condition()) await new Promise((resolve) => setImmediate(resolve));
+}
+
 afterEach(() => {
+  vi.useRealTimers();
   control.spawned.length = 0;
   control.script = null;
   control.refuseThread = null;
@@ -413,6 +422,55 @@ describe('Argon2id-Ableitung im Worker-Thread', () => {
       expect(Buffer.from(received?.derived ?? []).toString('hex')).toBe('00'.repeat(length));
     },
   );
+
+  it('stoppt einen Worker, der nach 60 Sekunden nicht geantwortet hat, und meldet das', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    control.script = NEVER_ANSWERING_WORKER;
+    const derivation = testDerivation();
+    let settled = false;
+    const failure = derivation.derive('ein langes Testpasswort', Buffer.alloc(16, 5)).then(
+      () => 'resolved',
+      (error: unknown) => error,
+    );
+    void failure.finally(() => {
+      settled = true;
+    });
+    await until(() => control.spawned.length === 1);
+    expect(DERIVATION_TIMEOUT_MS).toBe(60_000);
+    await vi.advanceTimersByTimeAsync(DERIVATION_TIMEOUT_MS - 1);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    const error = await failure;
+    expect(error).toBeInstanceOf(VaultaError);
+    expect(error).toMatchObject({
+      code: 'INTERNAL',
+      message: 'Die Schlüsselableitung hat nicht rechtzeitig geantwortet.',
+      action: 'Versuche es erneut. Falls das wiederholt passiert, starte Kryptris neu.',
+    });
+    // The stuck thread is stopped, not left running beside the next derivation.
+    await until(() => control.alive === 0);
+  });
+
+  it('setzt die Warteschlange nach einer Zeitüberschreitung mit einem neuen Worker fort', async () => {
+    control.script = NEVER_ANSWERING_WORKER;
+    const derivation = new KeyDerivationService({
+      parameters: TEST_PARAMETERS,
+      allowUnsafeParametersForTests: true,
+      derivationTimeoutMs: 300,
+    });
+    const salt = Buffer.alloc(16, 5);
+    const stuck = derivation
+      .derive('ein langes Testpasswort', salt)
+      .catch((error: unknown) => error);
+    await until(() => control.spawned.length === 1);
+    control.script = null;
+    // Queued behind the stuck derivation: it runs once that one is given up.
+    const next = derivation.derive('ein langes Testpasswort', salt);
+    await expect(stuck).resolves.toMatchObject({ code: 'INTERNAL' });
+    await expect(next).resolves.toEqual(Buffer.from(await direct('ein langes Testpasswort', salt)));
+    expect(control.spawned).toHaveLength(2);
+    expect(control.spawned[1]?.file.endsWith('argon2-worker.cjs')).toBe(true);
+  });
 
   it('prüft Eingaben weiterhin vor dem Start eines Workers', async () => {
     const derivation = testDerivation();

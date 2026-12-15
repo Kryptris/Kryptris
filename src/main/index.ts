@@ -353,6 +353,9 @@ async function createWindow(): Promise<void> {
   const recovery = new RendererRecovery({
     lock: () => controller?.lock() ?? Promise.resolve(),
     reload: () => reloadRenderer(window, renderer.url),
+    crashRenderer: () => {
+      if (!window.isDestroyed()) window.webContents.forcefullyCrashRenderer();
+    },
     askAfterRepeatedCrashes: () => askAfterRepeatedCrashes(window),
     quit: () => void quitApplication(),
   });
@@ -360,6 +363,10 @@ async function createWindow(): Promise<void> {
     console.error(`Kryptris: renderer gone (${details.reason}, exit code ${details.exitCode})`);
     void recovery.onRenderProcessGone(details.reason);
   });
+  window.webContents.on('unresponsive', () => recovery.onUnresponsive());
+  window.on('unresponsive', () => recovery.onUnresponsive());
+  window.webContents.on('responsive', () => recovery.onResponsive());
+  window.on('responsive', () => recovery.onResponsive());
   registerIpcHandlers({
     ipcMain,
     controller,

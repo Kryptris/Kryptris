@@ -11,6 +11,7 @@ function setup(overrides: Partial<RendererRecoveryOptions> = {}) {
       return Promise.resolve();
     }),
     reload: vi.fn(() => steps.push('reload')),
+    crashRenderer: vi.fn(() => steps.push('crash')),
     askAfterRepeatedCrashes: vi.fn(() => {
       steps.push('ask');
       return Promise.resolve('reload' as const);
@@ -97,5 +98,42 @@ describe('RendererRecovery nach einem Absturz der Anzeige', () => {
     recovery.dispose();
     await handled;
     expect(options.reload).not.toHaveBeenCalled();
+  });
+});
+
+describe('RendererRecovery bei einer Anzeige, die nicht mehr reagiert', () => {
+  it('sperrt sofort und startet die Anzeige neu, wenn sie nach 5 Sekunden nicht reagiert', () => {
+    vi.useFakeTimers();
+    try {
+      const crashRenderer = vi.fn();
+      const { recovery, options } = setup({ crashRenderer });
+      recovery.onUnresponsive();
+      // The window event of the same hang does not start a second timer.
+      recovery.onUnresponsive();
+      expect(options.lock).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(4_999);
+      expect(crashRenderer).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      // The crash leads to render-process-gone, which reloads and counts it.
+      expect(crashRenderer).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('lässt eine Anzeige laufen, die rechtzeitig wieder reagiert; gesperrt bleibt es', () => {
+    vi.useFakeTimers();
+    try {
+      const crashRenderer = vi.fn();
+      const { recovery, options } = setup({ crashRenderer });
+      recovery.onUnresponsive();
+      vi.advanceTimersByTime(3_000);
+      recovery.onResponsive();
+      vi.advanceTimersByTime(10_000);
+      expect(crashRenderer).not.toHaveBeenCalled();
+      expect(options.lock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

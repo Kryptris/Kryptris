@@ -348,7 +348,7 @@ export function ImportView({
                   </div>
                 </div>
                 {completedSummary.duplicates > 0 && (
-                  <Button onClick={onOpenDuplicates}>Dubletten-Zentrale öffnen</Button>
+                  <Button onClick={onOpenDuplicates}>Dubletten prüfen</Button>
                 )}
               </header>
               <div className="backup-facts" aria-label="Importzusammenfassung">

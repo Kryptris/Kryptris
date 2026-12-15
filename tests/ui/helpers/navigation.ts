@@ -70,13 +70,11 @@ export async function openTool(card: string, subLink?: string): Promise<void> {
 export async function openSecurity(
   tab: 'Übersicht' | 'Dubletten' | 'Datenqualität' | 'Bericht' = 'Übersicht',
 ): Promise<void> {
-  const navigation = await sidebar();
-  if (tab === 'Bericht') return click('Lokale Berichte', navigation);
-  if (tab === 'Übersicht') return click(/^Sicherheitszentrale/u, navigation);
-  await click('Datenpflege', navigation);
-  if (tab === 'Datenqualität') {
-    fireEvent.click(await screen.findByRole('tab', { name: /Datenqualität/u }));
+  if (screen.queryByRole('tablist', { name: 'Sicherheit' }) === null) {
+    await click(/^Sicherheitszentrale/u, await sidebar());
   }
+  const tablist = await screen.findByRole('tablist', { name: 'Sicherheit' });
+  fireEvent.click(within(tablist).getByRole('tab', { name: new RegExp(`^${tab}(,|$)`, 'u') }));
 }
 
 /** Einstellungen, optionally on one tab (its visible name, e.g. 'Zwischenablage'). */

@@ -9,7 +9,6 @@ import {
   KeyRound,
   RefreshCw,
   Save,
-  ShieldCheck,
   Trash2,
   WifiOff,
   X,
@@ -132,7 +131,7 @@ const FINDING_COPY: Record<SecurityCenterFindingCode, string> = {
 
 const ACTION_COPY: Record<SecurityCenterAction, string> = {
   'review-credentials': 'Zugangsdaten prüfen',
-  'review-data-quality': 'Datenpflege öffnen',
+  'review-data-quality': 'Datenqualität öffnen',
   'open-factor-settings': 'Faktoren verwalten',
   'open-backups': 'Backups öffnen',
   'test-recovery': 'Schlüssel testen',
@@ -544,21 +543,12 @@ export function SecurityView({
   });
 
   return (
-    <section className="tool-view security-center" aria-labelledby="security-center-title">
+    <section className="tool-view security-center">
       <p className="sr-only" aria-live="polite">
         {liveMessage}
       </p>
       <header className="tool-view__header">
-        <div>
-          <span className="tool-view__icon" aria-hidden="true">
-            <ShieldCheck />
-          </span>
-          <div>
-            <p className="eyebrow">Vollständig offline</p>
-            <h1 id="security-center-title">Sicherheitszentrale</h1>
-            <p>Lokale Vorsorge, Wiederherstellung und technische Datenintegrität im Überblick.</p>
-          </div>
-        </div>
+        <p>Lokale Vorsorge, Wiederherstellung und technische Datenintegrität im Überblick.</p>
         <Button
           icon={<RefreshCw aria-hidden="true" />}
           busy={activeJob?.kind === 'security-center'}

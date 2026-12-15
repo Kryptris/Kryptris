@@ -15,6 +15,7 @@ import {
   EmptyState,
   Modal,
   SkeletonRows,
+  TabbedPage,
   ToastRegion,
   ToolPage,
   ToolSection,
@@ -505,10 +506,71 @@ describe('Meldungen', () => {
 });
 
 describe('Vorlagen', () => {
+  it('zeigt Tabs einer Seite, wechselt per Pfeiltaste und behält besuchte Bereiche', () => {
+    const Page = () => {
+      const [tab, setTab] = useState<'a' | 'b' | 'c'>('a');
+      return (
+        <TabbedPage
+          title="Sicherheit"
+          tabs={[
+            { id: 'a', label: 'Übersicht' },
+            { id: 'b', label: 'Dubletten', badge: { text: '2', label: '2 Treffer' } },
+            { id: 'c', label: 'Datenqualität' },
+          ]}
+          active={tab}
+          onSelect={setTab}
+          panels={[
+            { id: 'one', tabs: ['a'], content: <input aria-label="Eingabe" /> },
+            { id: 'two', tabs: ['b', 'c'], content: <p>Gemeinsam</p> },
+          ]}
+        />
+      );
+    };
+    render(<Page />);
+
+    const tablist = screen.getByRole('tablist', { name: 'Sicherheit' });
+    const first = within(tablist).getByRole('tab', { name: 'Übersicht' });
+    expect(first).toHaveAttribute('aria-selected', 'true');
+    expect(within(tablist).getByRole('tab', { name: 'Dubletten, 2 Treffer' })).toHaveAttribute(
+      'tabindex',
+      '-1',
+    );
+    // Only the visited panel is mounted.
+    expect(screen.queryByText('Gemeinsam')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Eingabe'), { target: { value: 'bleibt' } });
+
+    first.focus();
+    fireEvent.keyDown(first, { key: 'ArrowRight' });
+    const second = within(tablist).getByRole('tab', { name: /^Dubletten/u });
+    expect(second).toHaveFocus();
+    expect(second).toHaveAttribute('aria-selected', 'true');
+    const shared = screen.getByRole('tabpanel');
+    expect(shared).toHaveTextContent('Gemeinsam');
+    expect(second).toHaveAttribute('aria-controls', shared.id);
+    expect(shared).toHaveAttribute('aria-labelledby', second.id);
+
+    // Datenqualität shows the same panel, labelled by its own tab.
+    fireEvent.keyDown(second, { key: 'End' });
+    const third = within(tablist).getByRole('tab', { name: 'Datenqualität' });
+    expect(third).toHaveFocus();
+    expect(screen.getByRole('tabpanel')).toBe(shared);
+    expect(shared).toHaveAttribute('aria-labelledby', third.id);
+
+    // Wrapping round to Übersicht: what was typed there is still there.
+    fireEvent.keyDown(third, { key: 'ArrowRight' });
+    expect(first).toHaveFocus();
+    expect(screen.getByLabelText('Eingabe')).toHaveValue('bleibt');
+    expect(shared).not.toBeVisible();
+    fireEvent.keyDown(first, { key: 'ArrowLeft' });
+    expect(third).toHaveFocus();
+    fireEvent.keyDown(third, { key: 'Home' });
+    expect(first).toHaveFocus();
+  });
+
   it('zeigt eine Werkzeugseite mit Titel, einem Satz, Hauptaktion und Abschnitten', () => {
     render(
       <ToolPage
-        title="Sicherheitszentrale"
+        title="Sicherheit"
         description="Prüfe deine Zugangsdaten lokal."
         actions={<button type="button">Jetzt prüfen</button>}
       >
@@ -517,11 +579,9 @@ describe('Vorlagen', () => {
         </ToolSection>
       </ToolPage>,
     );
-    const page = screen.getByRole('region', { name: 'Sicherheitszentrale' });
+    const page = screen.getByRole('region', { name: 'Sicherheit' });
     const header = page.querySelector('.tool-page__header') as HTMLElement;
-    expect(within(header).getByRole('heading', { level: 1 })).toHaveTextContent(
-      'Sicherheitszentrale',
-    );
+    expect(within(header).getByRole('heading', { level: 1 })).toHaveTextContent('Sicherheit');
     expect(within(header).getByText('Prüfe deine Zugangsdaten lokal.')).toBeInTheDocument();
     expect(within(header).getByRole('button', { name: 'Jetzt prüfen' })).toBeInTheDocument();
     const section = within(page).getByRole('region', { name: 'Befunde' });

@@ -126,6 +126,7 @@ const FIX_RESULT: DataQualityFixResultDto = {
 };
 
 const createProps = (overrides: Partial<DataQualityViewsProps> = {}): DataQualityViewsProps => ({
+  tab: 'duplicates',
   progress: null,
   onScanDuplicates: vi.fn((): Promise<DuplicateScanDto> => Promise.resolve(DUPLICATE_SCAN)),
   onDescribeMerge: vi.fn((): Promise<DuplicateMergeDescriptionDto> =>
@@ -145,7 +146,7 @@ afterEach(() => {
 });
 
 describe('DataQualityViews', () => {
-  it('wechselt Tabs per Tastatur und zeigt redigierte deutsche Befunde mit Fix-Vorschau', async () => {
+  it('zeigt die Prüfung des gewählten Tabs, behält Ergebnisse und zeigt redigierte Befunde', async () => {
     const captured: { qualityScanRequest?: RefreshableQualityScanRequest } = {};
     const onScanDataQuality = vi.fn(
       (request: RefreshableQualityScanRequest): Promise<DataQualityReportDto> => {
@@ -153,16 +154,18 @@ describe('DataQualityViews', () => {
         return Promise.resolve(QUALITY_REPORT);
       },
     );
-    const props = createProps({ onScanDataQuality });
-    render(<DataQualityViews {...props} />);
+    const onCountsChange = vi.fn();
+    const props = createProps({ onScanDataQuality, onCountsChange });
+    const { rerender } = render(<DataQualityViews {...props} />);
+    expect(screen.queryByRole('button', { name: 'Datenqualität prüfen' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Dubletten prüfen' }));
+    expect(await screen.findByText('Portal links')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(onCountsChange).toHaveBeenLastCalledWith({ duplicates: 1, findings: null }),
+    );
 
-    const duplicateTab = screen.getByRole('tab', { name: 'Dubletten' });
-    const qualityTab = screen.getByRole('tab', { name: 'Datenqualität' });
-    duplicateTab.focus();
-    fireEvent.keyDown(duplicateTab, { key: 'ArrowRight' });
-
-    expect(qualityTab).toHaveFocus();
-    expect(qualityTab).toHaveAttribute('aria-selected', 'true');
+    rerender(<DataQualityViews {...props} tab="data-quality" />);
+    expect(screen.queryByText('Portal links')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Datenqualität prüfen' }));
 
     expect(
@@ -183,6 +186,12 @@ describe('DataQualityViews', () => {
 
     await waitFor(() => expect(props.onApplyFix).toHaveBeenCalledWith(FIX_PREVIEW.token));
     expect(await screen.findByText('Korrektur angewendet')).toBeInTheDocument();
+    expect(onCountsChange).toHaveBeenCalledWith({ duplicates: 1, findings: 1 });
+
+    // Back on Dubletten, the earlier check is still there and nothing was asked again.
+    rerender(<DataQualityViews {...props} tab="duplicates" />);
+    expect(screen.getByText('Portal links')).toBeInTheDocument();
+    expect(props.onScanDuplicates).toHaveBeenCalledTimes(1);
   });
 
   it('übermittelt die gewählten Skalar- und Collection-Quellen erst nach Merge-Bestätigung', async () => {
@@ -231,7 +240,7 @@ describe('DataQualityViews', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'In Papierkorb verschieben' }));
 
     await waitFor(() => expect(props.onTrashCandidate).toHaveBeenCalledWith(LEFT_REFERENCE));
-    await waitFor(() => expect(screen.getByRole('tab', { name: /Dubletten/ })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Dubletten' })).toHaveFocus());
     expect(
       screen.queryByRole('heading', { name: 'Eintrag in den Papierkorb verschieben' }),
     ).not.toBeInTheDocument();

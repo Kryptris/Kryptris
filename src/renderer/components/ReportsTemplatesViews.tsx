@@ -1,7 +1,6 @@
 import {
   BarChart3,
   Blocks,
-  FileBarChart,
   FilePlus2,
   HardDrive,
   Heart,
@@ -50,21 +49,11 @@ export function ReportsView({
   }, [onEnsureReport]);
 
   return (
-    <section className="tool-view" aria-labelledby="reports-title">
+    <section className="tool-view">
       <header className="tool-view__header">
-        <div>
-          <span className="tool-view__icon">
-            <FileBarChart />
-          </span>
-          <div>
-            <p className="eyebrow">Erweiterte lokale Berichte</p>
-            <h1 id="reports-title">Tresorübersicht</h1>
-            <p>
-              Aggregierte Kennzahlen werden bei Bedarf im Arbeitsspeicher berechnet und nie
-              übertragen.
-            </p>
-          </div>
-        </div>
+        <p>
+          Aggregierte Kennzahlen werden bei Bedarf im Arbeitsspeicher berechnet und nie übertragen.
+        </p>
         <Button icon={<RefreshCw />} busy={loading} onClick={onRefresh}>
           Neu berechnen
         </Button>

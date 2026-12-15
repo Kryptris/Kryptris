@@ -124,12 +124,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('Sicherheitszentrale', () => {
+describe('Sicherheit › Übersicht', () => {
   it('erklärt den lokalen Vorsorgewert und öffnet Befunde im richtigen Tresor', async () => {
     const props = createProps();
     render(<SecurityView {...props} />);
 
-    expect(await screen.findByRole('heading', { name: 'Sicherheitszentrale' })).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        /^Lokale Vorsorge, Wiederherstellung und technische Datenintegrität/u,
+      ),
+    ).toBeInTheDocument();
     expect(await screen.findByLabelText('Lokaler Vorsorgewert 73 von 100')).toBeInTheDocument();
     expect(screen.getByText(/keine Aussage über Malware/u)).toBeInTheDocument();
     expect(screen.getByText(/kompromittiertes Windows-System/u)).toBeInTheDocument();

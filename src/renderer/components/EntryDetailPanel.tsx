@@ -65,6 +65,8 @@ interface EntryDetailPanelProps {
   /** The user's own "Aktualisieren" and "Erneut versuchen". Changes made here arrive without it. */
   onRefresh: () => void;
   onBack: () => void;
+  /** Opens the Sicherheit page. */
+  onOpenSecurity: () => void;
 }
 
 export function EntryDetailPanel({
@@ -83,6 +85,7 @@ export function EntryDetailPanel({
   onPurge,
   onRefresh,
   onBack,
+  onOpenSecurity,
 }: EntryDetailPanelProps) {
   // Revealed values belong to the version of the entry they were revealed for (`entry`). A reveal
   // that resolves after another entry was opened is dropped, and a saved change hides them again.
@@ -658,15 +661,9 @@ export function EntryDetailPanel({
             <p>
               {summary?.securityState === 'good'
                 ? 'Keine unmittelbaren lokalen Risiken für diesen Eintrag erkannt.'
-                : 'Öffne den Sicherheitscheck für konkrete lokale Empfehlungen.'}
+                : 'Unter „Sicherheit“ findest du konkrete lokale Empfehlungen.'}
             </p>
-            <Button
-              variant="ghost"
-              icon={<Gauge />}
-              onClick={() =>
-                notify('info', 'Sicherheitscheck', 'Wähle „Sicherheitscheck“ in der Navigation.')
-              }
-            >
+            <Button variant="ghost" icon={<Gauge />} onClick={onOpenSecurity}>
               Details anzeigen
             </Button>
           </section>

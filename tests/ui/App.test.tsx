@@ -50,6 +50,8 @@ import {
   type Folder,
   type ImportPreview,
   type SavedView,
+  type DuplicateScanDto,
+  type SecurityCenterAction,
   type SecurityCenterCardId,
   type SecurityReport,
   type UnlockResult,
@@ -7909,5 +7911,176 @@ describe('Titelleiste', () => {
     expect(within(titleBar).getByRole('button', { name: 'Kryptris sperren' })).toBeEnabled();
     await goTo('Einstellungen');
     expect(await screen.findByRole('heading', { name: 'Einstellungen' })).toBeInTheDocument();
+  });
+});
+
+describe('Sicherheit: eine Seite mit Tabs', () => {
+  const DUPLICATES: DuplicateScanDto = {
+    activeEntryCount: 2,
+    truncated: false,
+    candidates: [
+      {
+        left: {
+          vaultId: 'vault-1',
+          entryId: 'entry-1',
+          updatedAt: '2026-07-14T02:00:00.000Z',
+          title: 'Portal links',
+          subtitle: 'person@example.invalid',
+        },
+        right: {
+          vaultId: 'vault-1',
+          entryId: 'entry-2',
+          updatedAt: '2026-07-14T02:00:00.000Z',
+          title: 'Portal rechts',
+          subtitle: 'person@example.invalid',
+        },
+        type: 'credential',
+        confidence: 'likely',
+        reasons: ['title'],
+      },
+    ],
+  };
+  const tab = (name: string) =>
+    within(screen.getByRole('tablist', { name: 'Sicherheit' })).getByRole('tab', {
+      name: new RegExp(`^${name}(,|$)`, 'u'),
+    });
+
+  it('behält Prüfergebnisse beim Wechsel zwischen den Tabs', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.quality.scanDuplicates).mockResolvedValue(DUPLICATES);
+    window.vaulta = api;
+    render(<App />);
+
+    await openSecurity();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Sicherheit' }),
+    ).toBeInTheDocument();
+    expect(tab('Übersicht')).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(api.security.scanCenter).toHaveBeenCalledTimes(1));
+
+    await openSecurity('Dubletten');
+    fireEvent.click(await screen.findByRole('button', { name: 'Dubletten prüfen' }));
+    expect(await screen.findByText('Portal links')).toBeInTheDocument();
+    // The count reaches the tab after the panel has shown the answer.
+    await waitFor(() => expect(tab('Dubletten')).toHaveAccessibleName('Dubletten, 1 Treffer'));
+
+    await openSecurity('Bericht');
+    expect(tab('Bericht')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Portal links')).not.toBeVisible();
+    await openSecurity('Übersicht');
+    await openSecurity('Dubletten');
+
+    // The check and the overview were each asked once; their answers are still on screen.
+    expect(screen.getByText('Portal links')).toBeVisible();
+    expect(api.quality.scanDuplicates).toHaveBeenCalledTimes(1);
+    expect(api.security.scanCenter).toHaveBeenCalledTimes(1);
+  });
+
+  it('führt die Kartenaktionen zu Datenqualität, Backup und Einstellungen', async () => {
+    const api = createApi(unlockedState);
+    const actions: Partial<Record<SecurityCenterCardId, SecurityCenterAction>> = {
+      'data-quality': 'review-data-quality',
+      backup: 'open-backups',
+      factors: 'open-factor-settings',
+      kdf: 'change-master-password',
+    };
+    vi.mocked(api.security.scanCenter).mockResolvedValue({
+      generatedAt: '2026-07-14T02:00:00.000Z',
+      score: 60,
+      cards: SECURITY_CENTER_CARD_IDS.map((id) => ({
+        id,
+        severity: actions[id] === undefined ? ('good' as const) : ('warning' as const),
+        findingCodes: [],
+        count: actions[id] === undefined ? 0 : 1,
+        calculatedAt: '2026-07-14T02:00:00.000Z',
+        action: actions[id] ?? ('none' as const),
+      })),
+      entryFindings: [],
+      networkUsed: false,
+    });
+    window.vaulta = api;
+    render(<App />);
+
+    await openSecurity();
+    fireEvent.click(await screen.findByRole('button', { name: 'Datenqualität öffnen' }));
+    expect(tab('Datenqualität')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: 'Datenqualität prüfen' })).toBeVisible();
+
+    await openSecurity();
+    fireEvent.click(await screen.findByRole('button', { name: 'Backups öffnen' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Backups & Wiederherstellung' }),
+    ).toBeInTheDocument();
+
+    await openSecurity();
+    fireEvent.click(await screen.findByRole('button', { name: 'Faktoren verwalten' }));
+    expect(await screen.findByRole('tab', { name: 'Zugang & Faktoren' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+
+    await openSecurity();
+    fireEvent.click(await screen.findByRole('button', { name: 'Master-Passwort ändern' }));
+    expect(await screen.findByRole('tab', { name: 'Sicherheit' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+  });
+
+  it('öffnet die Sicherheit aus „Details anzeigen“ eines Eintrags', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    render(<App />);
+    const panel = await screen.findByLabelText('Details für GitHub');
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Details anzeigen' }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Sicherheit' }),
+    ).toBeInTheDocument();
+    expect(tab('Übersicht')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('öffnet nach einem Import mit Dubletten den Tab Dubletten', async () => {
+    const api = createApi(unlockedState);
+    const preview: ImportPreview = {
+      token: '00000000-0000-4000-8000-000000000715',
+      format: 'chrome-csv',
+      sourceName: 'synthetischer-chrome-export.csv',
+      candidates: [
+        {
+          sourceIndex: 0,
+          title: 'GitHub',
+          username: 'octo',
+          website: 'https://github.com',
+          type: 'credential',
+          duplicateOf: 'entry-1',
+          warnings: [],
+          selected: true,
+        },
+      ],
+      errors: [],
+      detectedColumns: [],
+      mapping: null,
+    };
+    vi.mocked(api.transfer.previewImport).mockResolvedValue(preview);
+    vi.mocked(api.transfer.executeImport).mockResolvedValue({
+      imported: 1,
+      skipped: 0,
+      summary: { newEntries: 1, skippedEntries: 0, duplicates: 1, warnings: 0, invalidRows: 0 },
+      entryIds: ['entry-imported'],
+    });
+    window.vaulta = api;
+    render(<App />);
+
+    await openTool('Importieren');
+    fireEvent.click(screen.getByRole('button', { name: 'Datei auswählen und lokal prüfen' }));
+    await screen.findByRole('heading', { name: preview.sourceName });
+    fireEvent.click(screen.getByRole('button', { name: 'Auswahl verschlüsselt importieren' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Dubletten prüfen' }));
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Sicherheit' }),
+    ).toBeInTheDocument();
+    expect(tab('Dubletten')).toHaveAttribute('aria-selected', 'true');
   });
 });

@@ -1,7 +1,6 @@
 import {
   AlertTriangle,
   Check,
-  Database,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -9,8 +8,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import type { KeyboardEvent } from 'react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   ENTRY_TYPE_LABELS,
@@ -33,7 +31,7 @@ import {
 import { type ErrorDetail, describeError, formatDate } from '../utils';
 import { Button, EmptyState, InlineNotice, LoadingState, Modal } from './ui';
 
-type QualityTab = 'duplicates' | 'data-quality';
+export type QualityTab = 'duplicates' | 'data-quality';
 type ScanKind = 'duplicates' | 'data-quality';
 
 export interface RefreshableQualityScanRequest {
@@ -51,7 +49,15 @@ export interface DuplicateMergeExecutionRequest extends DuplicateMergeDescriptio
   collectionChoices: DuplicateMergeCollectionChoiceDto[];
 }
 
+/** The hits of the last checks on screen, null before a check. */
+export interface QualityCounts {
+  duplicates: number | null;
+  findings: number | null;
+}
+
 export interface DataQualityViewsProps {
+  /** Which check is shown; the Sicherheit page's tabs choose it. */
+  tab: QualityTab;
   progress: LocalJobProgressEvent | null;
   onScanDuplicates: (request: RefreshableQualityScanRequest) => Promise<DuplicateScanDto>;
   onDescribeMerge: (
@@ -64,6 +70,8 @@ export interface DataQualityViewsProps {
   onApplyFix: (token: string) => Promise<DataQualityFixResultDto>;
   onCancel: (requestId: string) => Promise<boolean>;
   onOpenFinding?: (reference: DataQualityReferenceDto) => void;
+  /** Told the hit counts whenever a check is answered, for the page's tab badges. */
+  onCountsChange?: (counts: QualityCounts) => void;
 }
 
 const DUPLICATE_REASON_LABELS: Record<DuplicateReasonCode, string> = {
@@ -202,6 +210,7 @@ const findingReferenceLabel = (finding: DataQualityFindingDto): string => {
 };
 
 export function DataQualityViews({
+  tab: activeTab,
   progress,
   onScanDuplicates,
   onDescribeMerge,
@@ -212,8 +221,8 @@ export function DataQualityViews({
   onApplyFix,
   onCancel,
   onOpenFinding,
+  onCountsChange,
 }: DataQualityViewsProps) {
-  const [activeTab, setActiveTab] = useState<QualityTab>('duplicates');
   const [duplicateScan, setDuplicateScan] = useState<DuplicateScanDto | null>(null);
   const [qualityReport, setQualityReport] = useState<DataQualityReportDto | null>(null);
   const [activeJob, setActiveJob] = useState<{
@@ -244,12 +253,7 @@ export function DataQualityViews({
   const [fixBusy, setFixBusy] = useState(false);
   const [fixResult, setFixResult] = useState<DataQualityFixResultDto | null>(null);
 
-  const duplicateTabId = useId();
-  const duplicatePanelId = useId();
-  const qualityTabId = useId();
-  const qualityPanelId = useId();
-  const duplicateTabRef = useRef<HTMLButtonElement>(null);
-  const qualityTabRef = useRef<HTMLButtonElement>(null);
+  const duplicatePanelRef = useRef<HTMLElement>(null);
   const activeJobRef = useRef(activeJob);
   const cancelRef = useRef(onCancel);
 
@@ -260,6 +264,12 @@ export function DataQualityViews({
   useEffect(() => {
     cancelRef.current = onCancel;
   }, [onCancel]);
+
+  const duplicateCount = duplicateScan?.candidates.length ?? null;
+  const findingCount = qualityReport?.findings.length ?? null;
+  useEffect(() => {
+    onCountsChange?.({ duplicates: duplicateCount, findings: findingCount });
+  }, [duplicateCount, findingCount, onCountsChange]);
 
   useEffect(
     () => () => {
@@ -275,30 +285,6 @@ export function DataQualityViews({
     progress.job === activeJob.kind
       ? progress
       : null;
-
-  const selectTab = (tab: QualityTab, focus = false) => {
-    setActiveTab(tab);
-    if (focus) {
-      const target = tab === 'duplicates' ? duplicateTabRef.current : qualityTabRef.current;
-      target?.focus();
-    }
-  };
-
-  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    let next: QualityTab | null = null;
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
-      next = activeTab === 'duplicates' ? 'data-quality' : 'duplicates';
-    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
-      next = activeTab === 'duplicates' ? 'data-quality' : 'duplicates';
-    } else if (event.key === 'Home') {
-      next = 'duplicates';
-    } else if (event.key === 'End') {
-      next = 'data-quality';
-    }
-    if (next === null) return;
-    event.preventDefault();
-    selectTab(next, true);
-  };
 
   const runDuplicateScan = async (refresh: boolean) => {
     if (activeJobRef.current !== null) return;
@@ -518,7 +504,7 @@ export function DataQualityViews({
       );
       setTrashCandidate(null);
       setLiveMessage('Der ausgewählte Eintrag wurde in den Papierkorb verschoben.');
-      window.setTimeout(() => duplicateTabRef.current?.focus(), 0);
+      window.setTimeout(() => duplicatePanelRef.current?.focus(), 0);
     } catch (trashFailure: unknown) {
       setTrashError(describeError(trashFailure));
       setLiveMessage('Der Eintrag konnte nicht in den Papierkorb verschoben werden.');
@@ -566,63 +552,7 @@ export function DataQualityViews({
   };
 
   return (
-    <section className="tool-view data-quality-view" aria-labelledby="data-quality-title">
-      <header className="tool-view__header">
-        <div>
-          <span className="tool-view__icon" aria-hidden="true">
-            <Database />
-          </span>
-          <div>
-            <p className="eyebrow">Lokale Datenpflege</p>
-            <h1 id="data-quality-title">Dubletten und Datenqualität</h1>
-            <p>Finde mögliche Mehrfacheinträge und Pflegefehler, ohne Inhalte zu übertragen.</p>
-          </div>
-        </div>
-      </header>
-
-      <div className="quality-tabs" role="tablist" aria-label="Bereich auswählen">
-        <button
-          ref={duplicateTabRef}
-          type="button"
-          role="tab"
-          id={duplicateTabId}
-          aria-controls={duplicatePanelId}
-          aria-selected={activeTab === 'duplicates'}
-          tabIndex={activeTab === 'duplicates' ? 0 : -1}
-          className={activeTab === 'duplicates' ? 'is-active' : ''}
-          onClick={() => selectTab('duplicates')}
-          onKeyDown={handleTabKeyDown}
-        >
-          <Search aria-hidden="true" />
-          <span>Dubletten</span>
-          {duplicateScan !== null && (
-            <strong aria-label={`${String(duplicateScan.candidates.length)} Treffer`}>
-              {String(duplicateScan.candidates.length)}
-            </strong>
-          )}
-        </button>
-        <button
-          ref={qualityTabRef}
-          type="button"
-          role="tab"
-          id={qualityTabId}
-          aria-controls={qualityPanelId}
-          aria-selected={activeTab === 'data-quality'}
-          tabIndex={activeTab === 'data-quality' ? 0 : -1}
-          className={activeTab === 'data-quality' ? 'is-active' : ''}
-          onClick={() => selectTab('data-quality')}
-          onKeyDown={handleTabKeyDown}
-        >
-          <ShieldCheck aria-hidden="true" />
-          <span>Datenqualität</span>
-          {qualityReport !== null && (
-            <strong aria-label={`${String(qualityReport.findings.length)} Befunde`}>
-              {String(qualityReport.findings.length)}
-            </strong>
-          )}
-        </button>
-      </div>
-
+    <section className="tool-view data-quality-view">
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {liveMessage}
       </p>
@@ -640,11 +570,10 @@ export function DataQualityViews({
 
       {activeTab === 'duplicates' ? (
         <section
-          role="tabpanel"
-          id={duplicatePanelId}
-          aria-labelledby={duplicateTabId}
+          ref={duplicatePanelRef}
+          aria-label="Dubletten"
           aria-busy={activeJob?.kind === 'duplicates'}
-          tabIndex={0}
+          tabIndex={-1}
         >
           <DuplicatePanel
             scan={duplicateScan}
@@ -657,13 +586,7 @@ export function DataQualityViews({
           />
         </section>
       ) : (
-        <section
-          role="tabpanel"
-          id={qualityPanelId}
-          aria-labelledby={qualityTabId}
-          aria-busy={activeJob?.kind === 'data-quality'}
-          tabIndex={0}
-        >
+        <section aria-label="Datenqualität" aria-busy={activeJob?.kind === 'data-quality'}>
           <QualityPanel
             report={qualityReport}
             busy={activeJob !== null}

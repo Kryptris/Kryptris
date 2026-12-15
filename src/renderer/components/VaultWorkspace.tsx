@@ -54,7 +54,7 @@ import {
   withoutConstraints,
 } from '../view-policy';
 import { AuditView, BackupView } from './BackupAuditViews';
-import { DataQualityViews } from './DataQualityViews';
+import { DataQualityViews, type QualityCounts, type QualityTab } from './DataQualityViews';
 import { EntryDetailPanel } from './EntryDetailPanel';
 import { EntryEditor } from './EntryEditor';
 import { EntryList } from './EntryList';
@@ -81,6 +81,7 @@ import {
   FramelessShell,
   IconButton,
   Modal,
+  TabbedPage,
   WindowControls,
 } from './ui';
 import { VaultManager } from './VaultManager';
@@ -129,6 +130,21 @@ interface ConfirmedStar {
 
 const EMPTY_FILTERS: EntryFilters = { types: [], tags: [], folderId: null, security: [] };
 const ENTRY_SECTIONS: WorkspaceSection[] = ['all', 'favorites', 'recent', 'trash'];
+
+/** The tabs of the Sicherheit page; Dubletten and Datenqualität are both section 'quality'. */
+type SecurityTab = 'overview' | QualityTab | 'report';
+const NO_QUALITY_COUNTS: QualityCounts = { duplicates: null, findings: null };
+
+/** The page a section belongs to: the tabs of one page share it, so a tab switch keeps it. */
+const pageOf = (section: WorkspaceSection): string =>
+  section === 'security' || section === 'quality' || section === 'reports'
+    ? 'security-page'
+    : section;
+
+const countBadge = (count: number | null, one: string, many: string) =>
+  count === null
+    ? null
+    : { text: String(count), label: `${String(count)} ${count === 1 ? one : many}` };
 const ENTRY_SEARCH_DEBOUNCE_MS = 200;
 
 function sameEntryIds(left: readonly string[], right: readonly string[]): boolean {
@@ -192,6 +208,8 @@ export function VaultWorkspace({
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('security');
+  const [qualityTab, setQualityTab] = useState<QualityTab>('duplicates');
+  const [qualityCounts, setQualityCounts] = useState<QualityCounts>(NO_QUALITY_COUNTS);
   const [qualityProgress, setQualityProgress] = useState<LocalJobProgressEvent | null>(null);
   const [securityProgressEvents, setSecurityProgressEvents] = useState<
     Record<string, LocalJobProgressEvent>
@@ -228,6 +246,14 @@ export function VaultWorkspace({
     setReconciled({ version: null, queryKey: null, rows: [] });
   }
   const isEntrySection = ENTRY_SECTIONS.includes(section);
+  const securityTab: SecurityTab | null =
+    section === 'security'
+      ? 'overview'
+      : section === 'quality'
+        ? qualityTab
+        : section === 'reports'
+          ? 'report'
+          : null;
   const sort = section === 'recent' ? recentSort : listSort;
   // A reveal shows the entry list once its vault is the active one. Leaving for another section
   // cancels the reveal, so this never overrides what the user chose meanwhile.
@@ -781,6 +807,16 @@ export function VaultWorkspace({
     }
     if (importedEntryIds !== null && activeVaultId !== null) {
       void revealEntries(activeVaultId, importedEntryIds);
+    }
+  };
+
+  /** A tab of the Sicherheit page. */
+  const openSecurityTab = (tab: SecurityTab) => {
+    if (tab === 'duplicates' || tab === 'data-quality') {
+      setQualityTab(tab);
+      changeSection('quality');
+    } else {
+      changeSection(tab === 'overview' ? 'security' : 'reports');
     }
   };
 
@@ -1557,91 +1593,153 @@ export function VaultWorkspace({
                 }
                 onRefresh={data.refresh}
                 onBack={() => changeSelection([], null)}
+                onOpenSecurity={() => changeSection('security')}
               />
             </ErrorBoundary>
           </>
         ) : (
           <div className="tool-host">
-            <ErrorBoundary variant="panel" notify={notify} resetKey={section}>
-              {section === 'security' && (
-                <SecurityView
-                  progressEvents={Object.values(securityProgressEvents)}
-                  notify={notify}
-                  onScanCenter={(input) => window.vaulta.security.scanCenter(input)}
-                  onGetRecoveryReadiness={() => window.vaulta.security.getRecoveryReadiness()}
-                  onTestRecoveryReadiness={(input) =>
-                    window.vaulta.security.testRecoveryReadiness(input)
-                  }
-                  onScanIntegrity={(input) => window.vaulta.security.scanIntegrity(input)}
-                  onSaveIntegrityReport={(input) =>
-                    window.vaulta.security.saveIntegrityReport(input)
-                  }
-                  onGetBreachListStatus={() => window.vaulta.security.getBreachListStatus()}
-                  onImportBreachList={(input) => window.vaulta.security.importBreachList(input)}
-                  onScanBreachList={(input) => window.vaulta.security.scanBreachList(input)}
-                  onRemoveBreachList={() => window.vaulta.security.removeBreachList()}
-                  onCancel={(requestId) => window.vaulta.quality.cancelJob({ requestId })}
-                  onNavigate={changeSection}
-                  onOpenSettings={(tab) => {
-                    changeSection('settings');
-                    setSettingsInitialTab(tab);
-                  }}
-                  onOpenEntry={(vaultId, entryId) => void openEntryInVault(vaultId, entryId)}
-                />
-              )}
-              {section === 'quality' && (
-                <DataQualityViews
-                  progress={qualityProgress}
-                  onScanDuplicates={(request) =>
-                    window.vaulta.quality.scanDuplicates({ ...request, vaultId: null })
-                  }
-                  onDescribeMerge={(request) =>
-                    window.vaulta.quality.describeDuplicateMerge(request)
-                  }
-                  onMerge={async (request) => {
-                    const result = await window.vaulta.quality.mergeDuplicates(request);
-                    notify(
-                      'success',
-                      'Dubletten zusammengeführt',
-                      'Der doppelte Eintrag liegt im Papierkorb.',
-                    );
-                    return result;
-                  }}
-                  onTrashCandidate={async (reference) => {
-                    await window.vaulta.entries.moveToTrash({
-                      vaultId: reference.vaultId,
-                      entryId: reference.entryId,
-                      updatedAt: reference.updatedAt,
-                    });
-                    notify('success', 'Eintrag in den Papierkorb verschoben');
-                  }}
-                  onScanDataQuality={(request) =>
-                    window.vaulta.quality.scanDataQuality({
-                      ...request,
-                      vaultId: activeVault.id,
-                    })
-                  }
-                  onPreviewFix={(findingId) =>
-                    window.vaulta.quality.previewDataQualityFix({
-                      vaultId: activeVault.id,
-                      findingId,
-                    })
-                  }
-                  onApplyFix={async (token) => {
-                    const result = await window.vaulta.quality.applyDataQualityFix({ token });
-                    notify('success', 'Datenqualitätskorrektur angewendet');
-                    return result;
-                  }}
-                  onOpenFinding={(reference) => {
-                    const entryId =
-                      reference.kind === 'entry'
-                        ? reference.entryId
-                        : reference.kind === 'attachment'
-                          ? reference.entryId
-                          : null;
-                    if (entryId !== null) void openEntryInVault(reference.vaultId, entryId);
-                  }}
-                  onCancel={(requestId) => window.vaulta.quality.cancelJob({ requestId })}
+            <ErrorBoundary variant="panel" notify={notify} resetKey={pageOf(section)}>
+              {securityTab !== null && (
+                <TabbedPage
+                  title="Sicherheit"
+                  description="Vorsorge, Dubletten, Datenqualität und Kennzahlen, lokal geprüft."
+                  tabs={[
+                    { id: 'overview', label: 'Übersicht' },
+                    {
+                      id: 'duplicates',
+                      label: 'Dubletten',
+                      badge: countBadge(qualityCounts.duplicates, 'Treffer', 'Treffer'),
+                    },
+                    {
+                      id: 'data-quality',
+                      label: 'Datenqualität',
+                      badge: countBadge(qualityCounts.findings, 'Befund', 'Befunde'),
+                    },
+                    { id: 'report', label: 'Bericht' },
+                  ]}
+                  active={securityTab}
+                  onSelect={openSecurityTab}
+                  panels={[
+                    {
+                      id: 'overview',
+                      tabs: ['overview'],
+                      content: (
+                        <SecurityView
+                          progressEvents={Object.values(securityProgressEvents)}
+                          notify={notify}
+                          onScanCenter={(input) => window.vaulta.security.scanCenter(input)}
+                          onGetRecoveryReadiness={() =>
+                            window.vaulta.security.getRecoveryReadiness()
+                          }
+                          onTestRecoveryReadiness={(input) =>
+                            window.vaulta.security.testRecoveryReadiness(input)
+                          }
+                          onScanIntegrity={(input) => window.vaulta.security.scanIntegrity(input)}
+                          onSaveIntegrityReport={(input) =>
+                            window.vaulta.security.saveIntegrityReport(input)
+                          }
+                          onGetBreachListStatus={() => window.vaulta.security.getBreachListStatus()}
+                          onImportBreachList={(input) =>
+                            window.vaulta.security.importBreachList(input)
+                          }
+                          onScanBreachList={(input) => window.vaulta.security.scanBreachList(input)}
+                          onRemoveBreachList={() => window.vaulta.security.removeBreachList()}
+                          onCancel={(requestId) => window.vaulta.quality.cancelJob({ requestId })}
+                          onNavigate={(next) =>
+                            next === 'quality'
+                              ? openSecurityTab('data-quality')
+                              : changeSection(next)
+                          }
+                          onOpenSettings={(tab) => {
+                            changeSection('settings');
+                            setSettingsInitialTab(tab);
+                          }}
+                          onOpenEntry={(vaultId, entryId) =>
+                            void openEntryInVault(vaultId, entryId)
+                          }
+                        />
+                      ),
+                    },
+                    {
+                      id: 'quality',
+                      tabs: ['duplicates', 'data-quality'],
+                      content: (
+                        <DataQualityViews
+                          tab={qualityTab}
+                          onCountsChange={setQualityCounts}
+                          progress={qualityProgress}
+                          onScanDuplicates={(request) =>
+                            window.vaulta.quality.scanDuplicates({ ...request, vaultId: null })
+                          }
+                          onDescribeMerge={(request) =>
+                            window.vaulta.quality.describeDuplicateMerge(request)
+                          }
+                          onMerge={async (request) => {
+                            const result = await window.vaulta.quality.mergeDuplicates(request);
+                            notify(
+                              'success',
+                              'Dubletten zusammengeführt',
+                              'Der doppelte Eintrag liegt im Papierkorb.',
+                            );
+                            return result;
+                          }}
+                          onTrashCandidate={async (reference) => {
+                            await window.vaulta.entries.moveToTrash({
+                              vaultId: reference.vaultId,
+                              entryId: reference.entryId,
+                              updatedAt: reference.updatedAt,
+                            });
+                            notify('success', 'Eintrag in den Papierkorb verschoben');
+                          }}
+                          onScanDataQuality={(request) =>
+                            window.vaulta.quality.scanDataQuality({
+                              ...request,
+                              vaultId: activeVault.id,
+                            })
+                          }
+                          onPreviewFix={(findingId) =>
+                            window.vaulta.quality.previewDataQualityFix({
+                              vaultId: activeVault.id,
+                              findingId,
+                            })
+                          }
+                          onApplyFix={async (token) => {
+                            const result = await window.vaulta.quality.applyDataQualityFix({
+                              token,
+                            });
+                            notify('success', 'Datenqualitätskorrektur angewendet');
+                            return result;
+                          }}
+                          onOpenFinding={(reference) => {
+                            const entryId =
+                              reference.kind === 'entry'
+                                ? reference.entryId
+                                : reference.kind === 'attachment'
+                                  ? reference.entryId
+                                  : null;
+                            if (entryId !== null) void openEntryInVault(reference.vaultId, entryId);
+                          }}
+                          onCancel={(requestId) => window.vaulta.quality.cancelJob({ requestId })}
+                        />
+                      ),
+                    },
+                    {
+                      id: 'report',
+                      tabs: ['report'],
+                      content: (
+                        <ReportsView
+                          report={localReport}
+                          loading={localReportLoading}
+                          onEnsureReport={() => void loadLocalReport()}
+                          onRefresh={() => void loadLocalReport(true)}
+                          onOpenEntry={(vaultId, entryId) =>
+                            void openEntryInVault(vaultId, entryId)
+                          }
+                        />
+                      ),
+                    },
+                  ]}
                 />
               )}
               {section === 'backup' && (
@@ -1659,7 +1757,7 @@ export function VaultWorkspace({
                   onImported={(entryIds) => {
                     importedEntryIdsRef.current = [...entryIds];
                   }}
-                  onOpenDuplicates={() => changeSection('quality')}
+                  onOpenDuplicates={() => openSecurityTab('duplicates')}
                   onPackageImported={(vaultId) => {
                     changeSection('all');
                     void chooseVault(vaultId);
@@ -1699,15 +1797,6 @@ export function VaultWorkspace({
                       input: createEntryFromTemplate(template),
                     })
                   }
-                />
-              )}
-              {section === 'reports' && (
-                <ReportsView
-                  report={localReport}
-                  loading={localReportLoading}
-                  onEnsureReport={() => void loadLocalReport()}
-                  onRefresh={() => void loadLocalReport(true)}
-                  onOpenEntry={(vaultId, entryId) => void openEntryInVault(vaultId, entryId)}
                 />
               )}
             </ErrorBoundary>

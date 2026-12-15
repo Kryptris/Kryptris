@@ -15,7 +15,13 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import type { ButtonHTMLAttributes, FormEvent, PropsWithChildren, ReactNode } from 'react';
+import type {
+  ButtonHTMLAttributes,
+  FormEvent,
+  KeyboardEvent,
+  PropsWithChildren,
+  ReactNode,
+} from 'react';
 import {
   forwardRef,
   useCallback,
@@ -571,6 +577,138 @@ export function ToolPage({
       </header>
       {children}
     </section>
+  );
+}
+
+export interface PageTab<T extends string> {
+  id: T;
+  label: string;
+  /** A short count after the label, e.g. the hits of the last check, with its spoken form. */
+  badge?: { text: string; label: string } | null;
+}
+
+export interface PagePanel<T extends string> {
+  id: string;
+  /** The tabs that show this panel; several tabs may share one (each sets the panel's mode). */
+  tabs: readonly T[];
+  content: ReactNode;
+}
+
+/**
+ * A tool page with tabs. A panel is mounted on its first visit and then kept while the page is
+ * open, hidden when another tab is chosen, so that what it found or typed survives a tab switch.
+ */
+export function TabbedPage<T extends string>({
+  title,
+  description,
+  tabs,
+  active,
+  onSelect,
+  panels,
+  className = '',
+}: {
+  title: string;
+  /** One sentence. */
+  description?: string;
+  tabs: readonly PageTab<T>[];
+  active: T;
+  onSelect: (tab: T) => void;
+  panels: readonly PagePanel<T>[];
+  className?: string;
+}) {
+  const baseId = useId();
+  const tabId = (tab: T) => `${baseId}-tab-${tab}`;
+  const panelId = (panel: string) => `${baseId}-panel-${panel}`;
+  const panelOf = (tab: T) => panels.find((panel) => panel.tabs.includes(tab));
+  const activePanel = panelOf(active);
+  const [visited, setVisited] = useState<readonly string[]>(() =>
+    activePanel === undefined ? [] : [activePanel.id],
+  );
+  // Derived from the props during render (React's pattern for state that follows a prop).
+  if (activePanel !== undefined && !visited.includes(activePanel.id)) {
+    setVisited([...visited, activePanel.id]);
+  }
+
+  const select = (tab: T, focus: boolean) => {
+    onSelect(tab);
+    if (focus) document.getElementById(tabId(tab))?.focus();
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const index = tabs.findIndex((tab) => tab.id === active);
+    const last = tabs.length - 1;
+    const next =
+      event.key === 'ArrowRight'
+        ? index === last
+          ? 0
+          : index + 1
+        : event.key === 'ArrowLeft'
+          ? index <= 0
+            ? last
+            : index - 1
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? last
+              : null;
+    const tab = next === null ? undefined : tabs[next];
+    if (tab === undefined) return;
+    event.preventDefault();
+    select(tab.id, true);
+  };
+
+  return (
+    <ToolPage
+      title={title}
+      {...(description === undefined ? {} : { description })}
+      className={`tool-page--tabbed ${className}`}
+    >
+      <div className="page-tabs" role="tablist" aria-label={title}>
+        {tabs.map((tab) => {
+          const selected = tab.id === active;
+          const panel = panelOf(tab.id);
+          return (
+            <button
+              key={tab.id}
+              id={tabId(tab.id)}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              {...(panel === undefined ? {} : { 'aria-controls': panelId(panel.id) })}
+              {...(tab.badge ? { 'aria-label': `${tab.label}, ${tab.badge.label}` } : {})}
+              tabIndex={selected ? 0 : -1}
+              className={selected ? 'is-active' : ''}
+              onClick={() => select(tab.id, false)}
+              onKeyDown={onKeyDown}
+            >
+              <span>{tab.label}</span>
+              {tab.badge && (
+                <span className="page-tabs__badge" aria-hidden="true">
+                  {tab.badge.text}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      {panels
+        .filter((panel) => visited.includes(panel.id))
+        .map((panel) => {
+          const shown = panel === activePanel;
+          return (
+            <div
+              key={panel.id}
+              id={panelId(panel.id)}
+              className="page-tabs__panel"
+              role="tabpanel"
+              aria-labelledby={tabId(shown ? active : (panel.tabs[0] ?? active))}
+              hidden={!shown}
+            >
+              {panel.content}
+            </div>
+          );
+        })}
+    </ToolPage>
   );
 }
 

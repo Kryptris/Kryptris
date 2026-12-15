@@ -932,6 +932,74 @@ input[type='range'] {
   gap: var(--space-2);
 }
 
+/* TabbedPage: the tabs under the page header, one underlined tab per section. */
+.page-tabs {
+  display: flex;
+  gap: var(--space-1);
+  margin: calc(-1 * var(--space-2)) 0 var(--space-6);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.page-tabs > button {
+  position: relative;
+  display: inline-flex;
+  height: 36px;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  color: var(--color-text-secondary);
+  background: transparent;
+  font-size: var(--font-size-body);
+  white-space: nowrap;
+}
+
+.page-tabs > button:hover {
+  color: var(--color-text-primary);
+  background: var(--color-fill-hover);
+}
+
+.page-tabs > button.is-active {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.page-tabs > button.is-active::after {
+  position: absolute;
+  right: var(--space-3);
+  bottom: -1px;
+  left: var(--space-3);
+  height: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent);
+  content: '';
+}
+
+.page-tabs__badge {
+  display: grid;
+  min-width: 20px;
+  height: 20px;
+  place-items: center;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-round);
+  color: var(--color-text-primary);
+  background: var(--color-surface-3);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* A tool view inside a page tab: the page gives the width, padding and title. */
+.page-tabs__panel > .tool-view {
+  width: auto;
+  min-height: 0;
+  padding: 0;
+}
+
+.page-tabs__panel .tool-view__header {
+  margin-bottom: var(--space-5);
+}
+
 .tool-section + .tool-section {
   margin-top: var(--space-8);
 }
@@ -4819,60 +4887,6 @@ body:has(.workspace) .toast-region {
 }
 
 /* Welle 8: lokale Dubletten- und Datenqualitätsansicht */
-.quality-tabs {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 18px;
-  padding: 5px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--color-bg);
-}
-
-.quality-tabs > button {
-  display: inline-flex;
-  min-height: 46px;
-  flex: 1 1 0;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 8px 16px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  color: var(--color-text-secondary);
-  background: transparent;
-  font-weight: var(--font-weight-semibold);
-}
-
-.quality-tabs > button:hover,
-.quality-tabs > button.is-active {
-  border-color: var(--color-border-subtle);
-  color: var(--color-text-primary);
-  background: var(--color-selected);
-}
-
-.quality-tabs > button.is-active {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
-  background: var(--color-selected);
-}
-
-.quality-tabs > button > svg {
-  flex: 0 0 auto;
-}
-
-.quality-tabs > button > strong {
-  display: inline-grid;
-  min-width: 25px;
-  min-height: 25px;
-  place-items: center;
-  padding: 1px 7px;
-  border-radius: var(--radius-round);
-  color: var(--color-text-primary);
-  background: var(--color-surface-3);
-  font-size: var(--font-size-caption);
-}
-
 .data-quality-view > .notice,
 .quality-panel > .notice {
   margin-bottom: 18px;

@@ -154,7 +154,7 @@ test('hält die Sicherheitszentrale bei 200-Prozent-äquivalenter Breite bedienb
   await page.getByRole('button', { name: 'Navigation öffnen' }).click();
   await page.getByRole('button', { name: 'Sicherheitszentrale' }).click();
 
-  await expect(page.getByRole('heading', { name: 'Sicherheitszentrale' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Sicherheit' })).toBeVisible();
   await expect(page.getByText(/keine Aussage über Malware/u)).toBeVisible();
   await expect(page.getByLabel(/Lokaler Vorsorgewert 78 von 100/u)).toBeVisible();
 
@@ -194,7 +194,11 @@ test('durchläuft die lokale Dubletten- und Datenqualitätsprüfung', async ({ p
   expect(response?.ok()).toBe(true);
 
   await page.getByRole('button', { name: 'Datenpflege' }).click();
-  await expect(page.getByRole('heading', { name: 'Dubletten und Datenqualität' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Sicherheit' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: /^Dubletten/u })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
   await page.getByRole('button', { name: 'Dubletten prüfen', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Keine möglichen Dubletten' })).toBeVisible();
 

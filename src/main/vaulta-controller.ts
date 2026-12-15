@@ -4818,6 +4818,8 @@ export class VaultaController {
               this.vaults.installCommittedDocuments([applied.document]);
               if (savedViewsChanged > 0) {
                 this.productivity = new ProductivityService(nextSavedViews);
+                // The document's commit says only that entries may have changed.
+                this.announceVaultChange(pending.vaultId, 'views');
               }
               return { affectedEntryIds, savedViewsChanged };
             } finally {

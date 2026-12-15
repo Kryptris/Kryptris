@@ -1053,6 +1053,50 @@ describe('VaultaController: Frist der automatischen Sperre', () => {
   });
 });
 
+describe('VaultaController: Datenqualitäts-Korrektur einer gespeicherten Ansicht', () => {
+  afterEach(cleanUp);
+
+  it('meldet die bereinigte Ansicht, damit die Ansichten neu geladen werden', async () => {
+    const harness = await createHarness();
+    await createEntry(harness, 'Bestand');
+    const saved = await harness.controller.saveSavedView({
+      vaultId: harness.vaultId,
+      name: 'Verwaiste Ansicht',
+      filters: {
+        search: '',
+        view: 'all',
+        types: [],
+        tags: ['Verwaist'],
+        folderId: null,
+        security: [],
+        smartView: null,
+      },
+    });
+    const report = await harness.controller.scanDataQuality({
+      requestId: randomUUID(),
+      vaultId: harness.vaultId,
+      refresh: true,
+    });
+    const finding = report.findings.find(
+      (candidate) => candidate.code === 'saved-view-orphan-reference',
+    );
+    if (finding === undefined) throw new Error('Es gibt keinen Befund zur Ansicht.');
+    const preview = await harness.controller.previewDataQualityFix({
+      vaultId: harness.vaultId,
+      findingId: finding.id,
+    });
+    await harness.statePushesSettled();
+    harness.events.length = 0;
+
+    await harness.controller.applyDataQualityFix({ token: preview.token });
+
+    const views = await harness.controller.listSavedViews(harness.vaultId);
+    expect(views.find((view) => view.id === saved.id)?.filters.tags).toEqual([]);
+    // The renderer loads saved views again only for 'content' or 'views'.
+    expect(harness.events.map((event) => event.kind)).toContain('views');
+  });
+});
+
 describe('VaultaController: ein Favorit ist keine Änderung des Eintrags', () => {
   afterEach(cleanUp);
 

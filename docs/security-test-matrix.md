@@ -49,6 +49,18 @@ Windows-11-Benutzerprofilen wiederholt.
 | Artefakte      | Canary-Suche in `dist`/Installer/ZIP/Installationsbaum | keine Treffer                                                    | `security:scan-artifacts`; NSIS-Gate     |
 | Packaging      | x64/ARM64-Fuses und NSIS-Deinstallation                | gehärtete Bits; App entfernt, Nutzerdaten bleiben erhalten       | Fuse-Check; Sentinel-Smoke-Test          |
 | Offline        | keine externe Datenverbindung                          | Setup, CRUD, TOTP, Backup, Import/Export funktionieren           | Packaged-E2E in Windows Actions          |
+| KDF            | Worker antwortet nicht oder lädt nicht                 | nach 60 s beendet, `INTERNAL`; Warteschlange läuft weiter        | Unit `key-derivation-worker`             |
+| KDF            | Ableitung scheitert bei einer Passwortprüfung          | `INTERNAL` mit Rat statt „falsch“; kein Fehlversuch/Rate-Limit   | Integration Controller-Robustheit        |
+| Sperren        | Aufräumschritt beim Sperren scheitert                  | Schlüssel und Anmeldung zuerst gelöscht; Sperrmeldung immer      | Integration Controller-Robustheit        |
+| Sperren        | Antwort trifft nach der Sperre ein                     | keine Meldung mit Eintrags- oder Anhangsnamen                    | UI `App` (Sperre)                        |
+| Renderer       | Absturz der Anzeige                                    | erst Sperre, dann Neuladen auf den Sperrbildschirm               | Unit `renderer-recovery`; E2E            |
+| Renderer       | Hänger; keine Antwort 3 s nach einer Sperre            | sofortige Sperre; Neustart der Anzeige nach 5 s bzw. 3 s         | Unit `renderer-recovery`                 |
+| Renderer       | Anzeigefehler in einer Ansicht                         | Ersatzansicht ohne Daten der Ansicht; „Sperren“ möglich          | UI `App` (Anzeigefehler)                 |
+| Main           | nicht abgefangene Ausnahme/Ablehnung                   | Sperre und Warnung; Log ohne Fehlermeldungstext                  | Unit `process-failures`                  |
+| IPC            | Fehler über `contextBridge`                            | nur `name`/`code`/`message`/`action`; kein Stack, kein Pfad      | Unit `preload-invoke`                    |
+| Fehlertexte    | errno ENOSPC/EBUSY/EPERM/EACCES/EROFS/ENAMETOOLONG     | feste deutsche Meldung mit Rat; kein Pfad, keine Systemmeldung   | Unit `to-vaulta-error`                   |
+| Tresor         | eine Tresordatei beschädigt oder fehlend               | andere Tresore nutzbar; Datei unverändert; kein neuer Tresor     | Integration Controller-Dateischäden      |
+| Speicher       | Zurücksetzen einer Mehrdatei-Änderung scheitert        | Sitzung gesperrt; jedes Schreiben abgewiesen bis zur Recovery    | Integration `storage-write-faults`       |
 
 ## Automatisierter Abschlussstand
 

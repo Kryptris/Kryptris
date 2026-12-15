@@ -43,6 +43,22 @@ describe('ImportService', () => {
     });
   });
 
+  it('rät bei einer CSV-Datei unter einem JSON-Format, das Format zu wählen', async () => {
+    await expect(
+      new ImportService().preview({
+        format: 'bitwarden-json',
+        content: 'name,url,username,password\nBeispiel,https://example.de,user,secret',
+        sourceName: 'export.csv',
+        existingEntries: [],
+      }),
+    ).rejects.toMatchObject({
+      code: 'CORRUPT_DATA',
+      message: 'Die JSON-Importdatei ist ungültig.',
+      action:
+        'Wähle das Format, in dem die Datei exportiert wurde (z. B. CSV), und versuche es erneut.',
+    });
+  });
+
   it('importiert Bitwarden-Typen und erkennt vorhandene Dubletten', async () => {
     const service = new ImportService();
     const content = JSON.stringify({

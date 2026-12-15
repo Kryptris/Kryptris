@@ -632,7 +632,11 @@ function parseJson(
   try {
     root = JSON.parse(content.replace(/^\uFEFF/u, ''));
   } catch {
-    throw new VaultaError('CORRUPT_DATA', 'Die JSON-Importdatei ist ungültig.');
+    throw new VaultaError(
+      'CORRUPT_DATA',
+      'Die JSON-Importdatei ist ungültig.',
+      'Wähle das Format, in dem die Datei exportiert wurde (z. B. CSV), und versuche es erneut.',
+    );
   }
 
   let records: RawRecord[];

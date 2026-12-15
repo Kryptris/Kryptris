@@ -4790,7 +4790,7 @@ describe('Vaulta Renderer', () => {
     await createEntry('Ganz alter Eintrag');
     expect(await screen.findByLabelText('Details für Ganz alter Eintrag')).toBeInTheDocument();
     await waitFor(() => expect(entryList.scrollTop).toBe(121 * 90 - 540));
-    expect(within(entryList).getByText('Ganz alter Eintrag')).toBeInTheDocument();
+    expect(await within(entryList).findByText('Ganz alter Eintrag')).toBeInTheDocument();
 
     // The user goes back to the top and opens the first row, then visits a tool view.
     act(() => {

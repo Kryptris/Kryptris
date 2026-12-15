@@ -370,6 +370,40 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
     );
     expect(searchInputPresent).toBe(true);
 
+    // A crashed renderer comes back on the lock screen and main has locked the session. Playwright
+    // keeps reporting the crashed page as crashed, so main reads the reloaded page; this is the
+    // last step with this app.
+    const crashedApp = sourceApp;
+    const recoveredAfterMs = await crashedApp.evaluate(({ BrowserWindow }) => {
+      const contents = BrowserWindow.getAllWindows()[0]?.webContents;
+      if (contents === undefined) throw new Error('Kein Fenster');
+      const crashedAt = Date.now();
+      const reloaded = new Promise<number | null>((resolve) => {
+        const timer = setTimeout(() => resolve(null), 10_000);
+        contents.once('did-finish-load', () => {
+          clearTimeout(timer);
+          resolve(Date.now() - crashedAt);
+        });
+      });
+      contents.forcefullyCrashRenderer();
+      return reloaded;
+    });
+    expect(recoveredAfterMs).not.toBeNull();
+    expect(recoveredAfterMs).toBeLessThan(3_000);
+    await expect
+      .poll(
+        () =>
+          crashedApp.evaluate(({ BrowserWindow }) => {
+            const contents = BrowserWindow.getAllWindows()[0]?.webContents;
+            if (contents === undefined) return null;
+            return contents.executeJavaScript(
+              "window.vaulta.system.getState().then((state) => ({ locked: state.locked, lockScreen: document.body.innerText.includes('Willkommen zurück') }))",
+            ) as Promise<{ locked: boolean; lockScreen: boolean }>;
+          }),
+        { timeout: 15_000 },
+      )
+      .toEqual({ locked: true, lockScreen: true });
+
     await closeVaulta(sourceApp);
     sourceApp = undefined;
 

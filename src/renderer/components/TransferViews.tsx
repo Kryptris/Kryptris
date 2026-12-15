@@ -26,7 +26,7 @@ import type {
   VaultPackagePreviewDto,
 } from '../../shared/models';
 import type { Notify } from '../types';
-import { describeError, formatDate } from '../utils';
+import { describeError, type ErrorDetail, formatDate } from '../utils';
 import { Button, EmptyState, Field, InlineNotice, PasswordInput } from './ui';
 
 const IMPORT_FORMATS: Array<{ value: ImportFormat; label: string; description: string }> = [
@@ -79,6 +79,9 @@ export function ImportView({
   const [visibleRows, setVisibleRows] = useState(IMPORT_PREVIEW_STEP);
   const [busy, setBusy] = useState(false);
   const [mappingProfiles, setMappingProfiles] = useState<ImportMappingProfile[]>([]);
+  // Saved mappings that cannot be read are shown as such, not as "none saved".
+  const [mappingProfilesError, setMappingProfilesError] = useState<ErrorDetail | null>(null);
+  const [mappingProfilesRetry, setMappingProfilesRetry] = useState(0);
   const [mappingProfileName, setMappingProfileName] = useState('');
   const [selectedMappingProfileId, setSelectedMappingProfileId] = useState('');
   const [completedSummary, setCompletedSummary] = useState<ImportSummary | null>(null);
@@ -94,16 +97,17 @@ export function ImportView({
     void window.vaulta.transfer
       .listMappingProfiles()
       .then((profiles) => {
-        if (active) setMappingProfiles(profiles);
+        if (!active) return;
+        setMappingProfiles(profiles);
+        setMappingProfilesError(null);
       })
       .catch((error: unknown) => {
-        if (active)
-          notify('error', 'Feldzuordnungen konnten nicht geladen werden', describeError(error));
+        if (active) setMappingProfilesError(describeError(error));
       });
     return () => {
       active = false;
     };
-  }, [notify]);
+  }, [mappingProfilesRetry]);
 
   const applyImportPreview = useCallback((result: ImportPreview) => {
     setPreview(result);
@@ -621,6 +625,21 @@ export function ImportView({
                   </Field>
                 ))}
               </div>
+              {mappingProfilesError !== null && (
+                <InlineNotice
+                  kind="error"
+                  title="Gespeicherte Zuordnungen konnten nicht geladen werden"
+                  detail={mappingProfilesError}
+                >
+                  {' '}
+                  <Button
+                    variant="ghost"
+                    onClick={() => setMappingProfilesRetry((value) => value + 1)}
+                  >
+                    Erneut versuchen
+                  </Button>
+                </InlineNotice>
+              )}
               <div className="mapping-profile-controls">
                 <Field label="Gespeicherte Zuordnung">
                   <select

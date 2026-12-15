@@ -352,7 +352,12 @@ export function BackupView({
             kind="error"
             title="Sicherungsstatus konnte nicht aktualisiert werden"
             detail={healthError}
-          />
+          >
+            {' '}
+            <Button variant="ghost" busy={healthLoading} onClick={() => void loadHealth(true)}>
+              Erneut versuchen
+            </Button>
+          </InlineNotice>
         )}
         {health !== null ? (
           <BackupHealthDetails health={health} />
@@ -583,7 +588,12 @@ export function AuditView({ notify }: { notify: Notify }) {
             kind="error"
             title="Protokoll konnte nicht geladen werden"
             detail={loadError}
-          />
+          >
+            {' '}
+            <Button variant="ghost" busy={loading} onClick={() => void load(true)}>
+              Erneut versuchen
+            </Button>
+          </InlineNotice>
         ) : shown.length === 0 && !loading ? (
           <EmptyState
             title="Keine Ereignisse"

@@ -6414,4 +6414,97 @@ describe('Ein Fehler sieht nie wie Daten aus', () => {
     expect(await screen.findByText(/Ordner konnten nicht geladen werden\./u)).toBeInTheDocument();
     await waitFor(() => expect(failureToasts()).toHaveLength(1));
   });
+
+  it('zeigt nicht ladbare Vorlagen als Fehler mit erneutem Versuch statt „Noch keine Vorlagen“', async () => {
+    const api = createApi(unlockedState);
+    const list = deferred<never>();
+    vi.mocked(api.templates.list).mockImplementationOnce(() => list.promise);
+    window.vaulta = api;
+    render(<TemplatesView notify={vi.fn()} onUseTemplate={vi.fn()} />);
+    // Nothing has been read yet: that is not an empty list either.
+    expect(screen.queryByText('Noch keine Vorlagen')).not.toBeInTheDocument();
+
+    await act(async () => {
+      list.reject(mainError('Die gespeicherten Vorlagen sind beschädigt.'));
+      await Promise.resolve();
+    });
+    const notice = await screen.findByRole('alert');
+    expect(notice).toHaveTextContent('Vorlagen konnten nicht geladen werden');
+    expect(notice).toHaveTextContent('Die gespeicherten Vorlagen sind beschädigt.');
+    expect(screen.queryByText('Noch keine Vorlagen')).not.toBeInTheDocument();
+
+    fireEvent.click(within(notice).getByRole('button', { name: 'Erneut versuchen' }));
+    expect(await screen.findByText('Noch keine Vorlagen')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('bietet beim nicht ladbaren Protokoll und Sicherungsstatus einen erneuten Versuch an', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.audit.list).mockRejectedValueOnce(mainError('Das Protokoll ist gesperrt.'));
+    vi.mocked(api.backup.getHealth).mockRejectedValueOnce(mainError('Das Ziel ist gesperrt.'));
+    window.vaulta = api;
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Aktivitätsprotokoll' }));
+    const auditNotice = (await screen.findByText('Das Protokoll ist gesperrt.')).closest('.notice');
+    fireEvent.click(
+      within(auditNotice as HTMLElement).getByRole('button', { name: 'Erneut versuchen' }),
+    );
+    expect(await screen.findByText('Keine Ereignisse')).toBeInTheDocument();
+    expect(screen.queryByText('Das Protokoll ist gesperrt.')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Backups & Wiederherstellung' }));
+    const healthNotice = (await screen.findAllByText('Das Ziel ist gesperrt.'))
+      .map((element) => element.closest('.notice'))
+      .find((element) => element !== null);
+    fireEvent.click(
+      within(healthNotice as HTMLElement).getByRole('button', { name: 'Erneut versuchen' }),
+    );
+    await waitFor(() => expect(api.backup.getHealth).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(healthNotice).not.toBeInTheDocument());
+  });
+
+  it('zeigt nicht ladbare gespeicherte Feldzuordnungen als Fehler bei der Zuordnung', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.transfer.listMappingProfiles).mockRejectedValueOnce(
+      mainError('Die Zuordnungen sind beschädigt.'),
+    );
+    vi.mocked(api.transfer.previewImport).mockResolvedValue({
+      token: '00000000-0000-4000-8000-000000000717',
+      format: 'generic-csv',
+      sourceName: 'synthetischer-export.csv',
+      candidates: [],
+      errors: [],
+      detectedColumns: ['name', 'login'],
+      mapping: {
+        title: 'name',
+        username: 'login',
+        password: '',
+        url: '',
+        note: '',
+        folder: '',
+        tags: '',
+      },
+    });
+    window.vaulta = api;
+    const notify = vi.fn();
+    render(
+      <ImportView
+        vaultId="vault-1"
+        notify={notify}
+        onImported={vi.fn()}
+        onOpenDuplicates={vi.fn()}
+        onPackageImported={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Datei auswählen und lokal prüfen' }));
+    const notice = (await screen.findByText('Die Zuordnungen sind beschädigt.')).closest('.notice');
+    expect(notice).toHaveTextContent('Gespeicherte Zuordnungen konnten nicht geladen werden');
+
+    fireEvent.click(
+      within(notice as HTMLElement).getByRole('button', { name: 'Erneut versuchen' }),
+    );
+    await waitFor(() => expect(notice).not.toBeInTheDocument());
+    expect(api.transfer.listMappingProfiles).toHaveBeenCalledTimes(2);
+  });
 });

@@ -23,7 +23,7 @@ import {
   type LocalReport,
 } from '../../shared/models';
 import type { Notify } from '../types';
-import { ENTRY_ACCENTS, describeError, formatBytes, formatDate } from '../utils';
+import { ENTRY_ACCENTS, describeError, type ErrorDetail, formatBytes, formatDate } from '../utils';
 import { Button, EmptyState, Field, IconButton, InlineNotice, LoadingState, Modal } from './ui';
 
 export function ReportsView({
@@ -187,14 +187,21 @@ export function TemplatesView({
   const [editorOpen, setEditorOpen] = useState(false);
   const [draft, setDraft] = useState<TemplateDraft>(EMPTY_TEMPLATE);
   const [busy, setBusy] = useState(false);
+  // Until the list has arrived, and while it cannot be read, there is no "Noch keine Vorlagen".
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<ErrorDetail | null>(null);
 
   const load = useCallback(async () => {
+    setLoading(true);
     try {
       setTemplates(await window.vaulta.templates.list());
+      setLoadError(null);
     } catch (error: unknown) {
-      notify('error', 'Vorlagen konnten nicht geladen werden', describeError(error));
+      setLoadError(describeError(error));
+    } finally {
+      setLoading(false);
     }
-  }, [notify]);
+  }, []);
   useEffect(() => {
     void load();
   }, [load]);
@@ -252,7 +259,16 @@ export function TemplatesView({
           Neue Vorlage
         </Button>
       </header>
-      {templates.length === 0 ? (
+      {loadError !== null ? (
+        <InlineNotice kind="error" title="Vorlagen konnten nicht geladen werden" detail={loadError}>
+          {' '}
+          <Button variant="ghost" busy={loading} onClick={() => void load()}>
+            Erneut versuchen
+          </Button>
+        </InlineNotice>
+      ) : loading && templates.length === 0 ? (
+        <LoadingState label="Vorlagen werden geladen …" />
+      ) : templates.length === 0 ? (
         <EmptyState
           title="Noch keine Vorlagen"
           description="Lege eine wiederverwendbare Struktur mit eigenen Feldern an."

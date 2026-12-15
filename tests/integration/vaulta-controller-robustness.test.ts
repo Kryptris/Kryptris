@@ -170,6 +170,29 @@ describe('VaultaController: Hintergrundwarnungen der automatischen Sicherung', (
   });
 });
 
+describe('VaultaController: Hintergrundwarnungen je Sitzung', () => {
+  it('meldet einen Fehler, der schon in der letzten Sitzung gemeldet wurde, nach dem Entsperren erneut', async () => {
+    const harness = await createUnlockedProfile();
+    const backups = Reflect.get(harness.controller, 'backups') as BackupService;
+    const backupFolder = path.join(harness.root, 'sicherungen');
+    const createBackup = vi
+      .spyOn(backups, 'createBackup')
+      .mockImplementation(() =>
+        Promise.reject(Object.assign(new Error('ENOSPC: simuliert'), { code: 'ENOSPC' })),
+      );
+    startAutomaticBackups(harness.controller, backupFolder);
+    await vi.waitFor(() => expect(harness.events.onBackgroundWarning).toHaveBeenCalledTimes(1));
+
+    await harness.controller.lock();
+    await harness.controller.unlock({ masterPassword: MASTER_PASSWORD });
+    startAutomaticBackups(harness.controller, backupFolder);
+    await vi.waitFor(() => expect(createBackup).toHaveBeenCalledTimes(2));
+    await settle();
+
+    expect(harness.events.onBackgroundWarning).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('VaultaController: Zustandsmeldung nach einer Änderung', () => {
   it('versucht eine fehlgeschlagene Zustandsmeldung einmal erneut', async () => {
     const harness = await createUnlockedProfile();

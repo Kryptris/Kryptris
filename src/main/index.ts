@@ -304,7 +304,7 @@ async function createWindow(): Promise<void> {
     minHeight: 680,
     show: false,
     frame: false,
-    backgroundColor: '#080d18',
+    backgroundColor: '#111418',
     title: 'Kryptris',
     autoHideMenuBar: true,
     webPreferences: {

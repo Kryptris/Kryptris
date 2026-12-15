@@ -16,6 +16,7 @@ describe('Dialoge', () => {
     for (const selector of ['.modal-backdrop', '.entry-editor__actions']) {
       expect(ruleBody(css, selector)).not.toMatch(/backdrop-filter/u);
     }
-    expect(ruleBody(css, '.modal-backdrop')).toMatch(/background: rgb\(2 8 15 \/ 76%\);/u);
+    expect(ruleBody(css, '.modal-backdrop')).toMatch(/background: var\(--color-scrim\);/u);
+    expect(ruleBody(css, ':root')).toMatch(/--color-scrim: rgb\(0 0 0 \/ 55%\);/u);
   });
 });

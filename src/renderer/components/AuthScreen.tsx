@@ -45,8 +45,6 @@ export function AuthScreen({ state, onStateChange, onRefreshState, notify }: Aut
         <Brand />
         <WindowControls notify={notify} />
       </header>
-      <div className="auth-glow auth-glow--teal" />
-      <div className="auth-glow auth-glow--violet" />
       <div className="auth-content">
         {state.profileDamaged !== undefined ? (
           <DamagedDataFlow

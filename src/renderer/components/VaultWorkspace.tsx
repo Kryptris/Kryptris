@@ -179,6 +179,13 @@ export function VaultWorkspace({
   const [saveViewName, setSaveViewName] = useState('');
   const [savedViewManagerOpen, setSavedViewManagerOpen] = useState(false);
   const [tagManagerOpen, setTagManagerOpen] = useState(false);
+  // Main answers a reorder with the views in their new order. They are shown until the views
+  // they were reordered from are replaced, so that a second move starts from the first one.
+  const [reorderedViews, setReorderedViews] = useState<{
+    vaultId: string;
+    base: SavedView[];
+    views: SavedView[];
+  } | null>(null);
   const [batchBusy, setBatchBusy] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
@@ -339,7 +346,13 @@ export function VaultWorkspace({
     overviewVisible: section === 'all',
     notify,
   });
-  const { entries, folders, tags, savedViews, overview, overviewLoading } = data;
+  const { entries, folders, tags, overview, overviewLoading } = data;
+  const savedViews =
+    reorderedViews !== null &&
+    reorderedViews.vaultId === activeVaultId &&
+    reorderedViews.base === data.savedViews
+      ? reorderedViews.views
+      : data.savedViews;
   // What the list on screen answers, as the reveal rules see it.
   const shownView: ListView = { section: listView, search: debouncedSearch, filters, smartView };
   // What a star confirmed now is shown on top of; read after the await in toggleFavorite.
@@ -982,8 +995,11 @@ export function VaultWorkspace({
 
   const reorderSavedViews = async (orderedIds: string[]) => {
     if (!activeVaultId) return;
+    const vaultId = activeVaultId;
+    const base = data.savedViews;
     try {
-      await window.vaulta.productivity.reorderSavedViews({ vaultId: activeVaultId, orderedIds });
+      const views = await window.vaulta.productivity.reorderSavedViews({ vaultId, orderedIds });
+      setReorderedViews({ vaultId, base, views });
     } catch (error: unknown) {
       notify('error', 'Ansichten konnten nicht sortiert werden', describeError(error));
     }

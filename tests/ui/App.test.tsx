@@ -2669,6 +2669,51 @@ describe('Vaulta Renderer', () => {
     expect(vaultDataCalls(api)).toEqual({ ...before, savedViews: before.savedViews + 1 });
   });
 
+  it('verliert beim zweimaligen Verschieben einer Ansicht die erste Verschiebung nicht, solange die Ansichten nachgeladen werden', async () => {
+    const api = createApi(unlockedState);
+    const named = (name: string, order: number): SavedView => ({
+      ...bankView,
+      id: `saved-view-${name}`,
+      name,
+      order,
+    });
+    let stored = [named('A', 0), named('B', 1), named('C', 2)];
+    vi.mocked(api.productivity.listSavedViews).mockResolvedValue(stored);
+    vi.mocked(api.productivity.reorderSavedViews).mockImplementation(async ({ orderedIds }) => {
+      stored = orderedIds.map((id, order) => ({
+        ...stored.find((view) => view.id === id)!,
+        order,
+      }));
+      return stored;
+    });
+    await renderSettledWorkspace(api);
+    // The views asked for after each move have not arrived yet.
+    vi.mocked(api.productivity.listSavedViews).mockImplementation(
+      () => deferred<SavedView[]>().promise,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Gespeicherte Ansichten verwalten' }));
+    const manager = await screen.findByRole('dialog', { name: 'Gespeicherte Ansichten verwalten' });
+    const moveDown = (name: string) =>
+      within(manager)
+        .getByLabelText(`Name von ${name}`)
+        .closest('.saved-view-manager__row')!
+        .querySelector<HTMLButtonElement>('button[aria-label="Nach unten"]')!;
+    fireEvent.click(moveDown('A'));
+    await waitFor(() => expect(api.productivity.reorderSavedViews).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(moveDown('A')).toBeEnabled());
+    fireEvent.click(moveDown('A'));
+    await waitFor(() => expect(api.productivity.reorderSavedViews).toHaveBeenCalledTimes(2));
+    await settle();
+
+    expect(stored.map((view) => view.name)).toEqual(['B', 'C', 'A']);
+    expect(
+      within(manager)
+        .getAllByLabelText(/^Name von /u)
+        .map((input) => (input as HTMLInputElement).value),
+    ).toEqual(['B', 'C', 'A']);
+  });
+
   it('lädt nach einer Meldung nur über Einträge Liste, Eintrag und Übersicht, aber nicht Ordner, Tags und Ansichten neu', async () => {
     const api = createApi(unlockedState);
     await renderSettledWorkspace(api);

@@ -6552,4 +6552,34 @@ describe('Ein Fehler sieht nie wie Daten aus', () => {
     expect(await screen.findByText('TOTP-Code')).toBeInTheDocument();
     expect(screen.queryByText('TOTP-Code konnte nicht erzeugt werden')).not.toBeInTheDocument();
   });
+
+  it('zeigt nach dem Sperren keinen Anhangsnamen aus einer späten Antwort', async () => {
+    const api = createApi(unlockedState);
+    const added = deferred<AttachmentMetadata | null>();
+    vi.mocked(api.attachments.add).mockImplementation(() => added.promise);
+    window.vaulta = api;
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Anhang hinzufügen' }));
+    await waitFor(() => expect(api.attachments.add).toHaveBeenCalled());
+
+    act(() => {
+      main(api).emit('onLocked');
+    });
+    await act(async () => {
+      added.resolve({
+        id: 'attachment-1',
+        name: 'kontoauszug-geheim.pdf',
+        mediaType: 'application/pdf',
+        size: 1,
+        sha256: '00',
+        createdAt: '2026-07-14T02:00:00.000Z',
+        previewable: false,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(await screen.findByLabelText('Master-Passwort')).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('kontoauszug-geheim.pdf');
+    expect(document.querySelectorAll('.toast')).toHaveLength(0);
+  });
 });

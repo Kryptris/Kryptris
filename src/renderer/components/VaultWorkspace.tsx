@@ -139,8 +139,9 @@ export function VaultWorkspace({
   onStateChange,
   onRefreshState,
   onSettingsSaved,
-  notify,
+  notify: notifyApp,
 }: VaultWorkspaceProps) {
+  const notify = useSessionNotify(notifyApp);
   const [section, setSection] = useState<WorkspaceSection>('all');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -1769,6 +1770,30 @@ function LifecycleOverview({
         </Button>
       </div>
     </section>
+  );
+}
+
+/**
+ * The workspace's notify: a reply that arrives after the lock, or after the workspace is gone,
+ * belongs to the session that ended and is not shown (an attachment or vault name, ADR-0004).
+ */
+function useSessionNotify(notify: Notify): Notify {
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    const removeLocked = window.vaulta.events.onLocked(() => {
+      active.current = false;
+    });
+    return () => {
+      active.current = false;
+      removeLocked();
+    };
+  }, []);
+  return useCallback<Notify>(
+    (...message) => {
+      if (active.current) notify(...message);
+    },
+    [notify],
   );
 }
 

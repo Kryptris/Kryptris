@@ -44,7 +44,7 @@ export default tseslint.config(
         {
           // React may run a state updater after the event, when currentTarget is already null.
           selector:
-            'CallExpression[callee.name=/^set[A-Z]/] > ArrowFunctionExpression MemberExpression[property.name="currentTarget"]',
+            'CallExpression[callee.name=/^set[A-Z]/] > :matches(ArrowFunctionExpression, FunctionExpression) MemberExpression[property.name="currentTarget"]',
           message:
             'Read event.currentTarget into a constant before the call; a state updater can run after the event.',
         },

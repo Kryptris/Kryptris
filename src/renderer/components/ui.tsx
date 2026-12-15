@@ -19,7 +19,7 @@ import type { ButtonHTMLAttributes, FormEvent, PropsWithChildren, ReactNode } fr
 import { forwardRef, useEffect, useId, useRef, useState } from 'react';
 
 import type { ToastMessage } from '../types';
-import type { ErrorDetail } from '../utils';
+import { describeError, type ErrorDetail } from '../utils';
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
@@ -223,14 +223,26 @@ export function PasswordConfirm({
   onConfirm,
 }: PasswordConfirmProps) {
   const [password, setPassword] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<ErrorDetail | null>(null);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    void onConfirm(password).finally(() => setPassword(''));
+    if (pending) return;
+    setPending(true);
+    setError(null);
+    // A rejection (a wrong password, a full disk) stays visible here; the dialog stays open.
+    void onConfirm(password)
+      .catch((caught: unknown) => setError(describeError(caught)))
+      .finally(() => {
+        setPassword('');
+        setPending(false);
+      });
   };
 
   const close = () => {
     setPassword('');
+    setError(null);
     onClose();
   };
 
@@ -245,6 +257,7 @@ export function PasswordConfirm({
             autoComplete="current-password"
           />
         </Field>
+        {error && <InlineNotice kind="error" detail={error} />}
         <div className="modal__inline-actions">
           <Button type="button" variant="ghost" onClick={close}>
             Abbrechen
@@ -253,7 +266,7 @@ export function PasswordConfirm({
             type="submit"
             variant={danger ? 'danger' : 'primary'}
             disabled={!password}
-            busy={busy}
+            busy={busy || pending}
           >
             {confirmationLabel}
           </Button>

@@ -4955,6 +4955,12 @@ describe('Vaulta Renderer', () => {
 });
 
 describe('Fehler sichtbar machen', () => {
+  /** Lets answers that are on their way arrive and React finish the commits they cause. */
+  const settle = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
   it('zeigt Meldung und Handlungshinweis von main in der Fehlermeldung', async () => {
     const api = createApi(unlockedState);
     vi.mocked(api.entries.moveToTrash).mockRejectedValue(
@@ -5198,5 +5204,47 @@ describe('Fehler sichtbar machen', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
       'Das Master-Passwort ist falsch.',
     );
+  });
+
+  it('zeigt ein falsches Passwort beim endgültigen Löschen im Dialog', async () => {
+    const api = createApi(unlockedState);
+    const gone = { ...entrySummary, deletedAt: '2026-07-13T00:00:00.000Z' };
+    vi.mocked(api.entries.list).mockImplementation(async (query) =>
+      query.view === 'trash' ? [gone] : [],
+    );
+    vi.mocked(api.entries.getDetail).mockResolvedValue({
+      ...entryDetail,
+      deletedAt: gone.deletedAt,
+    });
+    const purged = deferred<void>();
+    vi.mocked(api.entries.purge).mockImplementation(() => purged.promise);
+    window.vaulta = api;
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Papierkorb' }));
+    fireEvent.click(await screen.findByRole('option', { name: /GitHub/u }));
+    const panel = await screen.findByLabelText('Details für GitHub');
+    await settle();
+    fireEvent.click(within(panel).getByTestId('purge-entry-button'));
+    const dialog = screen.getByRole('dialog', { name: 'Eintrag endgültig löschen?' });
+    fireEvent.change(within(dialog).getByLabelText('Master-Passwort'), {
+      target: { value: 'falsches Passwort' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Endgültig löschen' }));
+    await waitFor(() => expect(api.entries.purge).toHaveBeenCalledTimes(1));
+    // Busy while main checks: a second submit is not possible.
+    expect(within(dialog).getByRole('button', { name: 'Endgültig löschen' })).toBeDisabled();
+
+    await act(async () => {
+      purged.reject(mainError('Das Master-Passwort ist falsch.', null, 'AUTH_FAILED'));
+      await Promise.resolve();
+    });
+    await settle();
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Das Master-Passwort ist falsch.',
+    );
+    expect(screen.getByRole('dialog', { name: 'Eintrag endgültig löschen?' })).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Master-Passwort')).toHaveValue('');
+    expect(api.entries.purge).toHaveBeenCalledTimes(1);
   });
 });

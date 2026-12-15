@@ -85,10 +85,10 @@ function parseDate(value: unknown, label: string): string | null {
 function parseFailure(value: unknown): BackupHealthFailure | null {
   if (value === null) return null;
   if (!isRecord(value) || typeof value.occurredAt !== 'string' || typeof value.code !== 'string') {
-    throw new VaultaError('CORRUPT_DATA', 'Der letzte Sicherungsfehler ist ungültig.');
+    throw new VaultaError('CORRUPT_DATA', 'Der letzte Backup-Fehler ist ungültig.');
   }
   if (!Number.isFinite(Date.parse(value.occurredAt)) || !isVaultaErrorCode(value.code)) {
-    throw new VaultaError('CORRUPT_DATA', 'Der letzte Sicherungsfehler ist ungültig.');
+    throw new VaultaError('CORRUPT_DATA', 'Der letzte Backup-Fehler ist ungültig.');
   }
   return { occurredAt: value.occurredAt, code: value.code };
 }
@@ -123,14 +123,11 @@ function emptyStoredHealth(): StoredBackupHealth {
 function parseStoredHealth(value: unknown): StoredBackupHealth {
   if (value === null) return emptyStoredHealth();
   if (!isRecord(value) || value.version !== BACKUP_HEALTH_VERSION) {
-    throw new VaultaError('CORRUPT_DATA', 'Die Sicherungsstatusdaten sind ungültig.');
+    throw new VaultaError('CORRUPT_DATA', 'Die Backup-Statusdaten sind ungültig.');
   }
   return {
     version: BACKUP_HEALTH_VERSION,
-    lastSuccessfulBackupAt: parseDate(
-      value.lastSuccessfulBackupAt,
-      'Der letzte Sicherungszeitpunkt',
-    ),
+    lastSuccessfulBackupAt: parseDate(value.lastSuccessfulBackupAt, 'Der letzte Backup-Zeitpunkt'),
     lastFailure: parseFailure(value.lastFailure),
     lastSemanticVerificationAt: parseDate(
       value.lastSemanticVerificationAt,
@@ -312,7 +309,7 @@ export class BackupHealthService {
   }
 
   public async recordSuccessfulBackup(createdAt: string = this.now().toISOString()): Promise<void> {
-    this.assertTimestamp(createdAt, 'Der Sicherungszeitpunkt');
+    this.assertTimestamp(createdAt, 'Der Backup-Zeitpunkt');
     await this.writes.run(async () => {
       const current = await this.readStored();
       await this.writeStored({

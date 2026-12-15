@@ -23,7 +23,14 @@ import {
   type LocalReport,
 } from '../../shared/models';
 import type { Notify } from '../types';
-import { ENTRY_ACCENTS, describeError, type ErrorDetail, formatBytes, formatDate } from '../utils';
+import {
+  CUSTOM_FIELD_TYPE_LABELS,
+  ENTRY_ACCENTS,
+  describeError,
+  type ErrorDetail,
+  formatBytes,
+  formatDate,
+} from '../utils';
 import { Button, EmptyState, Field, IconButton, InlineNotice, LoadingState, Modal } from './ui';
 
 export function ReportsView({
@@ -298,7 +305,7 @@ export function TemplatesView({
                 {template.fields.slice(0, 5).map((field, index) => (
                   <li key={`${field.label}-${String(index)}`}>
                     <span>{field.label}</span>
-                    <small>{field.secret ? 'Geheimnis' : field.type}</small>
+                    <small>{CUSTOM_FIELD_TYPE_LABELS[field.secret ? 'secret' : field.type]}</small>
                   </li>
                 ))}
               </ul>
@@ -426,10 +433,10 @@ export function TemplatesView({
                       }));
                     }}
                   >
-                    {(
-                      ['text', 'secret', 'url', 'number', 'date', 'boolean'] as CustomFieldType[]
-                    ).map((type) => (
-                      <option key={type}>{type}</option>
+                    {(Object.keys(CUSTOM_FIELD_TYPE_LABELS) as CustomFieldType[]).map((type) => (
+                      <option key={type} value={type}>
+                        {CUSTOM_FIELD_TYPE_LABELS[type]}
+                      </option>
                     ))}
                   </select>
                 </Field>

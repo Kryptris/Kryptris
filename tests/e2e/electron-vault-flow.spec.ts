@@ -667,7 +667,7 @@ async function installControlledDialogs(
         return Promise.resolve({ canceled: false, filePaths: [controlledTargets.importPath] });
       }
       if (
-        options?.title?.includes('Vaulta-Backup wiederherstellen') === true &&
+        options?.title?.includes('Kryptris-Backup wiederherstellen') === true &&
         controlledTargets.backupPath !== undefined
       ) {
         return Promise.resolve({ canceled: false, filePaths: [controlledTargets.backupPath] });
@@ -677,7 +677,7 @@ async function installControlledDialogs(
     controlledDialog.showSaveDialog = (...args: unknown[]) => {
       const options = args.at(-1) as { title?: string } | undefined;
       if (
-        options?.title?.includes('Vaulta-Backup') === true &&
+        options?.title?.includes('Kryptris-Backup') === true &&
         controlledTargets.backupPath !== undefined
       ) {
         return Promise.resolve({ canceled: false, filePath: controlledTargets.backupPath });

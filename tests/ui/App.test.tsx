@@ -1037,6 +1037,73 @@ describe('Vaulta Renderer', () => {
     expect(screen.getByDisplayValue('4711')).toHaveAttribute('type', 'password');
   });
 
+  it('nennt den Sicherheitszustand jeder Zeile mit dem deutschen Glossarbegriff', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.entries.list).mockResolvedValue(
+      (['critical', 'warning', 'info', 'good'] as const).map((securityState, index) => ({
+        ...entrySummary,
+        id: `entry-state-${String(index)}`,
+        title: `Zustand ${securityState}`,
+        securityState,
+      })),
+    );
+    window.vaulta = api;
+    render(<App />);
+
+    for (const [title, label] of [
+      ['Zustand critical', 'Kritisch'],
+      ['Zustand warning', 'Warnung'],
+      ['Zustand info', 'Hinweis'],
+      ['Zustand good', 'Sicher'],
+    ] as const) {
+      const row = await screen.findByRole('option', { name: new RegExp(`^${title}`, 'u') });
+      expect(
+        within(row).getByRole('img', { name: `Sicherheitszustand: ${label}` }),
+      ).toBeInTheDocument();
+    }
+    expect(screen.queryByRole('img', { name: /Sicherheitszustand: (good|critical)/u })).toBeNull();
+  });
+
+  it('zeigt Feldtypen in Vorlagen mit deutschen Bezeichnungen', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.templates.list).mockResolvedValue([
+      {
+        id: 'template-types',
+        name: 'Typenvorlage',
+        entryType: 'custom',
+        fields: [
+          { label: 'Adresse', type: 'url', secret: false, defaultValue: '' },
+          { label: 'Anzahl', type: 'number', secret: false, defaultValue: '' },
+          { label: 'Ablauf', type: 'date', secret: false, defaultValue: '' },
+          { label: 'Aktiv', type: 'boolean', secret: false, defaultValue: false },
+          { label: 'PIN', type: 'secret', secret: true, defaultValue: '' },
+        ],
+        createdAt: '2026-07-14T02:00:00.000Z',
+        updatedAt: '2026-07-14T02:00:00.000Z',
+      },
+    ]);
+    window.vaulta = api;
+    render(<TemplatesView notify={vi.fn()} onUseTemplate={vi.fn()} />);
+
+    const card = (await screen.findByRole('heading', { name: 'Typenvorlage' })).closest('article');
+    expect(card).not.toBeNull();
+    const typeLabels = within(card as HTMLElement)
+      .getAllByRole('listitem')
+      .map((item) => item.querySelector('small')?.textContent);
+    expect(typeLabels).toEqual(['URL', 'Zahl', 'Datum', 'Ein/Aus', 'Geheimnis']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neue Vorlage' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Feld hinzufügen' }));
+    const typeSelect = screen.getByLabelText('Typ');
+    expect(
+      within(typeSelect)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Text', 'Geheimnis', 'URL', 'Zahl', 'Datum', 'Ein/Aus']);
+    fireEvent.change(typeSelect, { target: { value: 'number' } });
+    expect(typeSelect).toHaveValue('number');
+  });
+
   it('rendert boolesche Felder und sicheres Markdown korrekt', async () => {
     const api = createApi(unlockedState);
     vi.mocked(api.entries.getDetail).mockResolvedValue({
@@ -1475,7 +1542,7 @@ describe('Vaulta Renderer', () => {
     fireEvent.change(packagePassword, {
       target: { value: 'Synthetisches-Paketpasswort-715' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Paket auswaehlen und pruefen' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Paket auswählen und prüfen' }));
 
     await waitFor(() =>
       expect(api.transfer.previewVaultPackage).toHaveBeenCalledWith({
@@ -5555,7 +5622,7 @@ describe('Fehler sichtbar machen', () => {
 
       act(() => {
         main(api).emit('onBackgroundWarning', {
-          message: 'Die automatische Sicherung ist fehlgeschlagen.',
+          message: 'Das automatische Backup ist fehlgeschlagen.',
           action: 'Prüfe Zielordner und freien Speicherplatz.',
         });
       });
@@ -5565,7 +5632,7 @@ describe('Fehler sichtbar machen', () => {
 
       const shown = screen.getByText('Hintergrundaktion fehlgeschlagen').closest('.toast');
       expect(shown).toHaveAttribute('role', 'alert');
-      expect(shown).toHaveTextContent('Die automatische Sicherung ist fehlgeschlagen.');
+      expect(shown).toHaveTextContent('Das automatische Backup ist fehlgeschlagen.');
       expect(shown).toHaveTextContent(
         'Was du tun kannst: Prüfe Zielordner und freien Speicherplatz.',
       );
@@ -5788,28 +5855,28 @@ describe('Fehler sichtbar machen', () => {
     );
   });
 
-  it('zeigt einen nicht ladbaren Sicherungsstatus als Fehler und nicht als ewiges Laden', async () => {
+  it('zeigt einen nicht ladbaren Backup-Status als Fehler und nicht als ewiges Laden', async () => {
     const api = createApi(unlockedState);
     vi.mocked(api.backup.getHealth).mockRejectedValue(
-      mainError('Das Sicherungsziel ist nicht lesbar.', 'Wähle einen anderen Ordner.'),
+      mainError('Das Backup-Ziel ist nicht lesbar.', 'Wähle einen anderen Ordner.'),
     );
     window.vaulta = api;
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: 'Backups & Wiederherstellung' }));
     await waitFor(() => expect(api.backup.getHealth).toHaveBeenCalled());
 
-    const card = (await screen.findByRole('heading', { name: 'Sicherungsstatus' })).closest(
+    const card = (await screen.findByRole('heading', { name: 'Backup-Status' })).closest(
       'section',
     ) as HTMLElement;
     await waitFor(() =>
       expect(within(card).getByRole('alert')).toHaveTextContent(
-        'Das Sicherungsziel ist nicht lesbar.',
+        'Das Backup-Ziel ist nicht lesbar.',
       ),
     );
     expect(within(card).getByRole('alert')).toHaveTextContent(
       'Was du tun kannst: Wähle einen anderen Ordner.',
     );
-    expect(within(card).queryByText('Sicherungsstatus wird lokal geladen.')).toBeNull();
+    expect(within(card).queryByText('Backup-Status wird lokal geladen.')).toBeNull();
   });
 
   it('zeigt bei einem gescheiterten Probelauf die Meldung von main', async () => {
@@ -6314,7 +6381,7 @@ describe('Beschädigte oder fehlende Dateien', () => {
     unavailable: 'damaged',
   };
   const restoreAction =
-    'Stelle den Tresor aus einer geprüften Sicherung wieder her oder öffne die Integritätsprüfung in der Sicherheitszentrale.';
+    'Stelle den Tresor aus einem geprüften Backup wieder her oder öffne die Integritätsprüfung in der Sicherheitszentrale.';
 
   it('zeigt einen nicht lesbaren Tresor im Tresorwähler gesperrt mit dem Ausweg', async () => {
     const api = createApi({ ...unlockedState, vaults: [...unlockedState.vaults, damagedVault] });
@@ -6357,7 +6424,7 @@ describe('Beschädigte oder fehlende Dateien', () => {
     window.vaulta = api;
     render(<App />);
 
-    const restore = await screen.findByRole('button', { name: 'Sicherung wiederherstellen' });
+    const restore = await screen.findByRole('button', { name: 'Backup wiederherstellen' });
     expect(restore).toHaveClass('button--ghost');
     fireEvent.change(screen.getByLabelText('Master-Passwort', { exact: true }), {
       target: { value: 'irgendein langes Passwort' },
@@ -6406,9 +6473,9 @@ describe('Beschädigte oder fehlende Dateien', () => {
       within(card)
         .getAllByRole('button')
         .map((button) => button.textContent),
-    ).toEqual(['Sicherung wiederherstellen']);
+    ).toEqual(['Backup wiederherstellen']);
 
-    fireEvent.click(within(card).getByRole('button', { name: 'Sicherung wiederherstellen' }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Backup wiederherstellen' }));
     const dialog = await screen.findByRole('dialog', {
       name: 'Verschlüsseltes Backup wiederherstellen',
     });
@@ -6439,12 +6506,12 @@ describe('Beschädigte oder fehlende Dateien', () => {
         name: 'Eine unterbrochene Dateiänderung lässt sich nicht abschließen.',
       }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sicherung wiederherstellen' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Backup wiederherstellen' })).toBeInTheDocument();
   });
 
   it('zeigt ein beschädigtes Aktivitätsprotokoll als Hinweis in der Ansicht', async () => {
     const api = createApi(unlockedState);
-    const auditAction = 'Stelle das Aktivitätsprotokoll aus einer geprüften Sicherung wieder her.';
+    const auditAction = 'Stelle das Aktivitätsprotokoll aus einem geprüften Backup wieder her.';
     vi.mocked(api.audit.list).mockRejectedValue(
       mainError('Das Aktivitätsprotokoll ist beschädigt.', auditAction, 'CORRUPT_DATA'),
     );
@@ -6688,7 +6755,7 @@ describe('Ein Fehler sieht nie wie Daten aus', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('bietet beim nicht ladbaren Protokoll und Sicherungsstatus einen erneuten Versuch an', async () => {
+  it('bietet beim nicht ladbaren Protokoll und Backup-Status einen erneuten Versuch an', async () => {
     const api = createApi(unlockedState);
     vi.mocked(api.audit.list).mockRejectedValueOnce(mainError('Das Protokoll ist gesperrt.'));
     vi.mocked(api.backup.getHealth).mockRejectedValueOnce(mainError('Das Ziel ist gesperrt.'));

@@ -154,7 +154,7 @@ export class CryptoService {
       throw new VaultaError(
         'CORRUPT_DATA',
         'Die verschlüsselten Daten wurden verändert oder sind beschädigt.',
-        'Verwende eine geprüfte Sicherung, falls der Fehler bestehen bleibt.',
+        'Verwende ein geprüftes Backup, falls der Fehler bestehen bleibt.',
         { cause: error },
       );
     }

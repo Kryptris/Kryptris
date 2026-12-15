@@ -168,8 +168,8 @@ export class SecurityCheckService {
             entry,
             'old',
             'info',
-            'Lange nicht geaendert',
-            `Pruefe, ob dieses Geheimnis nach mehr als ${state.oldAfterDays} Tagen erneuert werden sollte.`,
+            'Lange nicht geändert',
+            `Prüfe, ob dieses Geheimnis nach mehr als ${state.oldAfterDays} Tagen erneuert werden sollte.`,
           ),
         );
       }
@@ -181,8 +181,8 @@ export class SecurityCheckService {
           entry,
           'incomplete',
           'warning',
-          'Unvollstaendiger Eintrag',
-          'Ergaenze die fuer die Anmeldung erforderlichen Angaben.',
+          'Unvollständiger Eintrag',
+          'Ergänze die für die Anmeldung erforderlichen Angaben.',
         ),
       );
     }
@@ -197,8 +197,8 @@ export class SecurityCheckService {
           entry,
           'unprotected-key',
           'critical',
-          'Privater Schluessel ohne Passphrase',
-          'Schuetze den privaten Schluessel mit einer starken, separaten Passphrase.',
+          'Privater Schlüssel ohne Passphrase',
+          'Schütze den privaten Schlüssel mit einer starken, separaten Passphrase.',
         ),
       );
     }
@@ -229,7 +229,7 @@ export class SecurityCheckService {
             'reused',
             'critical',
             'Mehrfach verwendetes Passwort',
-            'Vergib fuer jeden Zugang ein eigenes zufaelliges Passwort.',
+            'Vergib für jeden Zugang ein eigenes zufälliges Passwort.',
           ),
         );
       }

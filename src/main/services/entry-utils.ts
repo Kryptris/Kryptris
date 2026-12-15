@@ -117,14 +117,14 @@ export function entrySubtitle(entry: VaultEntry): string {
     case 'identity':
       return (
         [entry.data.value.firstName, entry.data.value.lastName].filter(Boolean).join(' ') ||
-        'Identitaet'
+        'Identität'
       );
     case 'wifi':
       return entry.data.value.ssid || 'WLAN';
     case 'software-license':
       return entry.data.value.manufacturer || entry.data.value.product || 'Softwarelizenz';
     case 'ssh-key':
-      return entry.data.value.host || 'SSH-Schluessel';
+      return entry.data.value.host || 'SSH-Schlüssel';
     case 'file':
       return 'Datei';
     case 'custom':

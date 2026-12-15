@@ -349,7 +349,7 @@ function DamagedDataFlow({
           : 'Eine unterbrochene Dateiänderung lässt sich nicht abschließen.'}
       </h1>
       <p className="auth-card__lead">
-        Kryptris kann deine Daten so nicht öffnen. Eine geprüfte Sicherung ersetzt die lokalen Daten
+        Kryptris kann deine Daten so nicht öffnen. Ein geprüftes Backup ersetzt die lokalen Daten
         vollständig.
       </p>
       <div className="stack">
@@ -359,10 +359,10 @@ function DamagedDataFlow({
           icon={<ArchiveRestore />}
           onClick={() => setRestoreOpen(true)}
         >
-          Sicherung wiederherstellen
+          Backup wiederherstellen
         </Button>
         <InlineNotice kind="info">
-          Kryptris hat nichts gelöscht oder überschrieben. Ohne Sicherung: Kopiere den
+          Kryptris hat nichts gelöscht oder überschrieben. Ohne Backup: Kopiere den
           Kryptris-Datenordner an einen sicheren Ort, bevor du etwas daran änderst.
         </InlineNotice>
       </div>
@@ -610,7 +610,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
             icon={<ArchiveRestore />}
             onClick={() => setRestoreOpen(true)}
           >
-            Sicherung wiederherstellen
+            Backup wiederherstellen
           </Button>
         </form>
       )}

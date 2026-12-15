@@ -25,7 +25,13 @@ import {
   type IdentityAddress,
 } from '../../shared/models';
 import type { Notify } from '../types';
-import { type ErrorDetail, createEmptyEntry, describeError, newCustomField } from '../utils';
+import {
+  CUSTOM_FIELD_TYPE_LABELS,
+  type ErrorDetail,
+  createEmptyEntry,
+  describeError,
+  newCustomField,
+} from '../utils';
 import { EntryIcon } from './EntryIcon';
 import { SecretGenerator } from './SecretGenerator';
 import { Button, Field, IconButton, InlineNotice, Modal, PasswordInput } from './ui';
@@ -1442,18 +1448,9 @@ function CustomFieldEditor({
             });
           }}
         >
-          {(
-            [
-              ['text', 'Text'],
-              ['secret', 'Geheimnis'],
-              ['url', 'URL'],
-              ['number', 'Zahl'],
-              ['date', 'Datum'],
-              ['boolean', 'Ein/Aus'],
-            ] as Array<[CustomFieldType, string]>
-          ).map(([value, label]) => (
+          {(Object.keys(CUSTOM_FIELD_TYPE_LABELS) as CustomFieldType[]).map((value) => (
             <option key={value} value={value}>
-              {label}
+              {CUSTOM_FIELD_TYPE_LABELS[value]}
             </option>
           ))}
         </select>

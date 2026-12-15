@@ -31,16 +31,16 @@ const BACKUP_FAILURE_COPY: Record<BackupHealthFailureCode, string> = {
   AUTH_FAILED: 'Zugang konnte nicht bestätigt werden',
   AUTH_FACTOR_REQUIRED: 'Ein zusätzlicher Entsperrfaktor fehlt',
   AUTH_RATE_LIMITED: 'Der Zugang ist vorübergehend begrenzt',
-  CORRUPT_DATA: 'Die Sicherung konnte nicht vollständig geprüft werden',
-  INVALID_INPUT: 'Die Sicherungsanfrage war ungültig',
+  CORRUPT_DATA: 'Das Backup konnte nicht vollständig geprüft werden',
+  INVALID_INPUT: 'Die Backup-Anfrage war ungültig',
   LOCKED: 'Kryptris war gesperrt',
-  NOT_FOUND: 'Eine benötigte Sicherung fehlt',
+  NOT_FOUND: 'Ein benötigtes Backup fehlt',
   CANCELLED: 'Der Vorgang wurde abgebrochen',
-  CONFLICT: 'Der Sicherungsstand hat sich während des Vorgangs geändert',
-  FILE_TOO_LARGE: 'Die Sicherung überschreitet eine Sicherheitsgrenze',
-  UNSUPPORTED_FORMAT: 'Das Sicherungsformat wird nicht unterstützt',
-  UNSAFE_PATH: 'Das Sicherungsziel wurde aus Sicherheitsgründen abgelehnt',
-  INTERNAL: 'Der Sicherungsvorgang konnte nicht abgeschlossen werden',
+  CONFLICT: 'Der Backup-Stand hat sich während des Vorgangs geändert',
+  FILE_TOO_LARGE: 'Das Backup überschreitet eine Sicherheitsgrenze',
+  UNSUPPORTED_FORMAT: 'Das Backup-Format wird nicht unterstützt',
+  UNSAFE_PATH: 'Das Backup-Ziel wurde aus Sicherheitsgründen abgelehnt',
+  INTERNAL: 'Der Backup-Vorgang konnte nicht abgeschlossen werden',
 };
 
 function backupDate(value: string | null): string {
@@ -57,30 +57,28 @@ function BackupHealthDetails({ health }: { health: BackupHealthSnapshot }) {
     <>
       <InlineNotice
         kind={health.targetReachable ? 'success' : 'warning'}
-        title={
-          health.targetReachable ? 'Sicherungsziel erreichbar' : 'Sicherungsziel nicht erreichbar'
-        }
+        title={health.targetReachable ? 'Backup-Ziel erreichbar' : 'Backup-Ziel nicht erreichbar'}
       >
         {health.targetReachable
-          ? 'Die zuletzt geprüfte lokale Sicherungsablage ist erreichbar.'
-          : 'Richte ein Sicherungsziel ein oder verbinde den gewählten Datenträger erneut.'}
+          ? 'Die zuletzt geprüfte lokale Backup-Ablage ist erreichbar.'
+          : 'Richte ein Backup-Ziel ein oder verbinde den gewählten Datenträger erneut.'}
       </InlineNotice>
       {health.sameDriveWarning && (
         <InlineNotice kind="warning" title="Getrennten Speicherort verwenden">
-          Das Sicherungsziel liegt auf demselben Laufwerk wie das Profil. Ein separater Datenträger
+          Das Backup-Ziel liegt auf demselben Laufwerk wie das Profil. Ein separater Datenträger
           schützt besser vor Geräteausfällen.
         </InlineNotice>
       )}
       {health.unreadableBackupCount > 0 && (
-        <InlineNotice kind="warning" title="Nicht alle Sicherungen lesbar">
+        <InlineNotice kind="warning" title="Nicht alle Backups lesbar">
           {health.unreadableBackupCount === 1
-            ? 'Eine vorhandene Sicherung konnte nicht als gültiges Kryptris-Backup geprüft werden.'
-            : `${String(health.unreadableBackupCount)} vorhandene Sicherungen konnten nicht als gültige Kryptris-Backups geprüft werden.`}
+            ? 'Ein vorhandenes Backup konnte nicht als gültiges Kryptris-Backup geprüft werden.'
+            : `${String(health.unreadableBackupCount)} vorhandene Backups konnten nicht als gültige Kryptris-Backups geprüft werden.`}
         </InlineNotice>
       )}
-      <dl className="security-center__metadata" aria-label="Zusammenfassung der Sicherungen">
+      <dl className="security-center__metadata" aria-label="Zusammenfassung der Backups">
         <div>
-          <dt>Geprüfte Sicherungen</dt>
+          <dt>Geprüfte Backups</dt>
           <dd>{String(health.backupCount)}</dd>
         </div>
         <div>
@@ -100,7 +98,7 @@ function BackupHealthDetails({ health }: { health: BackupHealthSnapshot }) {
           <dd>{String(health.generations.monthly)}</dd>
         </div>
         <div>
-          <dt>Letzte erfolgreiche Sicherung</dt>
+          <dt>Letztes erfolgreiches Backup</dt>
           <dd>{backupDate(health.lastSuccessfulBackupAt)}</dd>
         </div>
         <div>
@@ -109,13 +107,13 @@ function BackupHealthDetails({ health }: { health: BackupHealthSnapshot }) {
         </div>
       </dl>
       {latest === null ? (
-        <InlineNotice kind="info" title="Noch keine Sicherung geprüft">
-          Erstelle eine verschlüsselte Sicherung, damit Kryptris den Sicherungsstand bewerten kann.
+        <InlineNotice kind="info" title="Noch kein Backup geprüft">
+          Erstelle ein verschlüsseltes Backup, damit Kryptris den Backup-Stand bewerten kann.
         </InlineNotice>
       ) : (
-        <dl className="security-center__metadata" aria-label="Letzte geprüfte Sicherung">
+        <dl className="security-center__metadata" aria-label="Letztes geprüftes Backup">
           <div>
-            <dt>Letzte geprüfte Sicherung</dt>
+            <dt>Letztes geprüftes Backup</dt>
             <dd>{formatDate(latest.createdAt)}</dd>
           </div>
           <div>
@@ -137,7 +135,7 @@ function BackupHealthDetails({ health }: { health: BackupHealthSnapshot }) {
         </dl>
       )}
       {health.lastFailure !== null && (
-        <InlineNotice kind="warning" title="Letzter fehlgeschlagener Sicherungsvorgang">
+        <InlineNotice kind="warning" title="Letzter fehlgeschlagener Backup-Vorgang">
           {formatDate(health.lastFailure.occurredAt)} ·{' '}
           {BACKUP_FAILURE_COPY[health.lastFailure.code]}
         </InlineNotice>
@@ -165,7 +163,7 @@ export function BackupView({
   const [health, setHealth] = useState<BackupHealthSnapshot | null>(null);
   const [healthLoading, setHealthLoading] = useState(true);
   const [healthError, setHealthError] = useState<ErrorDetail | null>(null);
-  const [healthLiveMessage, setHealthLiveMessage] = useState('Sicherungsstatus wird geladen.');
+  const [healthLiveMessage, setHealthLiveMessage] = useState('Backup-Status wird geladen.');
   const healthRequestRef = useRef(false);
   const mountedRef = useRef(true);
 
@@ -183,7 +181,7 @@ export function BackupView({
       if (mountedRef.current) {
         setHealthLoading(true);
         setHealthLiveMessage(
-          refresh ? 'Sicherungsstatus wird aktualisiert.' : 'Sicherungsstatus wird geladen.',
+          refresh ? 'Backup-Status wird aktualisiert.' : 'Backup-Status wird geladen.',
         );
       }
       try {
@@ -194,13 +192,13 @@ export function BackupView({
         if (!mountedRef.current) return;
         setHealth(next);
         setHealthError(null);
-        setHealthLiveMessage('Sicherungsstatus wurde aktualisiert.');
+        setHealthLiveMessage('Backup-Status wurde aktualisiert.');
       } catch (error: unknown) {
         if (!mountedRef.current) return;
-        const detail = describeError(error, 'Prüfe das Sicherungsziel und versuche es erneut.');
+        const detail = describeError(error, 'Prüfe das Backup-Ziel und versuche es erneut.');
         setHealthError(detail);
-        setHealthLiveMessage('Sicherungsstatus konnte nicht aktualisiert werden.');
-        notify('error', 'Sicherungsstatus konnte nicht aktualisiert werden', detail);
+        setHealthLiveMessage('Backup-Status konnte nicht aktualisiert werden.');
+        notify('error', 'Backup-Status konnte nicht aktualisiert werden', detail);
       } finally {
         healthRequestRef.current = false;
         if (mountedRef.current) setHealthLoading(false);
@@ -243,7 +241,7 @@ export function BackupView({
         notify(
           'success',
           'Verschlüsseltes Backup erstellt',
-          'Der Sicherungsstatus wird aktualisiert.',
+          'Der Backup-Status wird aktualisiert.',
         );
         void loadHealth(true);
       }
@@ -251,7 +249,7 @@ export function BackupView({
       notify(
         'error',
         'Backup fehlgeschlagen',
-        describeError(error, 'Prüfe das Sicherungsziel und versuche es erneut.'),
+        describeError(error, 'Prüfe das Backup-Ziel und versuche es erneut.'),
       );
     } finally {
       setBusy(false);
@@ -287,12 +285,12 @@ export function BackupView({
           <header>
             <div>
               <FolderOpen />
-              <h2>Sicherungsziel</h2>
+              <h2>Backup-Ziel</h2>
             </div>
           </header>
           <div className="path-display">
             <FolderOpen />
-            <span>{folder ?? 'Bei jeder Sicherung auswählen'}</span>
+            <span>{folder ?? 'Bei jedem Backup auswählen'}</span>
           </div>
           <Button onClick={() => void chooseFolder()}>Ordner wählen</Button>
           <InlineNotice kind="info">
@@ -322,7 +320,7 @@ export function BackupView({
             </div>
           </div>
           <p className="muted-copy">
-            Automatische Sicherungen: {state.settings?.automaticBackups ? 'Aktiv' : 'Inaktiv'}.
+            Automatische Backups: {state.settings?.automaticBackups ? 'Aktiv' : 'Inaktiv'}.
             Änderungen sind in den Einstellungen möglich.
           </p>
         </section>
@@ -336,8 +334,8 @@ export function BackupView({
           <div>
             <ShieldCheck />
             <div>
-              <h2 id="backup-health-title">Sicherungsstatus</h2>
-              <p>Lokale, pfadfreie Übersicht über Sicherungen und Probeläufe.</p>
+              <h2 id="backup-health-title">Backup-Status</h2>
+              <p>Lokale, pfadfreie Übersicht über Backups und Probeläufe.</p>
             </div>
           </div>
           <Button icon={<RefreshCw />} busy={healthLoading} onClick={() => void loadHealth(true)}>
@@ -350,7 +348,7 @@ export function BackupView({
         {healthError !== null && (
           <InlineNotice
             kind="error"
-            title="Sicherungsstatus konnte nicht aktualisiert werden"
+            title="Backup-Status konnte nicht aktualisiert werden"
             detail={healthError}
           >
             {' '}
@@ -363,7 +361,7 @@ export function BackupView({
           <BackupHealthDetails health={health} />
         ) : (
           healthError === null && (
-            <InlineNotice kind="info">Sicherungsstatus wird lokal geladen.</InlineNotice>
+            <InlineNotice kind="info">Backup-Status wird lokal geladen.</InlineNotice>
           )
         )}
       </section>
@@ -372,7 +370,7 @@ export function BackupView({
           <header>
             <div>
               <Check />
-              <h2>Letzte Sicherung dieser Sitzung</h2>
+              <h2>Letztes Backup dieser Sitzung</h2>
             </div>
           </header>
           <div className="backup-facts">
@@ -423,7 +421,7 @@ export function BackupView({
           </Button>
         </header>
         <InlineNotice kind="warning">
-          Erstelle vor dem Wiederherstellen bei Bedarf selbst eine Sicherung des aktuellen Stands.
+          Erstelle vor dem Wiederherstellen bei Bedarf selbst ein Backup des aktuellen Stands.
           Kryptris übernimmt niemals ein Backup mit ungültiger Version oder Integritätsprüfung.
         </InlineNotice>
       </section>

@@ -53,7 +53,7 @@ import { VaultaError } from '../../src/shared/errors';
 
 const MASTER_PASSWORD = 'Synthetisches-Schaden-Masterpasswort!123';
 const UNAVAILABLE_ACTION =
-  'Stelle den Tresor aus einer geprüften Sicherung wieder her oder öffne die Integritätsprüfung in der Sicherheitszentrale.';
+  'Stelle den Tresor aus einem geprüften Backup wieder her oder öffne die Integritätsprüfung in der Sicherheitszentrale.';
 const roots: string[] = [];
 const controllers: VaultaController[] = [];
 
@@ -197,7 +197,7 @@ describe('VaultaController: ein beschädigtes Aktivitätsprotokoll', () => {
 
     const damaged = {
       message: 'Das Aktivitätsprotokoll ist beschädigt; neue Ereignisse werden nicht eingetragen.',
-      action: 'Stelle das Aktivitätsprotokoll aus einer geprüften Sicherung wieder her.',
+      action: 'Stelle das Aktivitätsprotokoll aus einem geprüften Backup wieder her.',
     };
     expect(harness.events.onBackgroundWarning.mock.calls).toEqual([[damaged]]);
     await expect(harness.controller.listAudit()).rejects.toMatchObject({
@@ -252,7 +252,7 @@ describe('VaultaController: eine Sicherung über beschädigte oder fehlende Date
       code: 'CONFLICT',
       message: 'Die Datei eines Tresors fehlt.',
       action:
-        'Der Tresor erscheint in der Tresorliste als „Tresor nicht lesbar“. Stelle ihn aus einer geprüften Sicherung wieder her.',
+        'Der Tresor erscheint in der Tresorliste als „Tresor nicht lesbar“. Stelle ihn aus einem geprüften Backup wieder her.',
     });
     expect(await readdir(path.dirname(target))).not.toContain(path.basename(target));
   });
@@ -267,7 +267,7 @@ describe('VaultaController: eine Sicherung über beschädigte oder fehlende Date
       code: 'CONFLICT',
       message: 'Die Datei eines Anhangs fehlt.',
       action:
-        'Entferne den Anhang von „Dienstlich“ im Tresor „Arbeit“ oder stelle ihn aus einer Sicherung wieder her.',
+        'Entferne den Anhang von „Dienstlich“ im Tresor „Arbeit“ oder stelle ihn aus einem Backup wieder her.',
     });
   });
 
@@ -285,7 +285,7 @@ describe('VaultaController: eine Sicherung über beschädigte oder fehlende Date
       code: 'CONFLICT',
       message: 'Die Datei eines Anhangs fehlt.',
       action:
-        'Öffne den Tresor „Arbeit“ und starte die Sicherung erneut, dann nennt Kryptris den Eintrag. Oder stelle den Anhang aus einer Sicherung wieder her.',
+        'Öffne den Tresor „Arbeit“ und starte das Backup erneut, dann nennt Kryptris den Eintrag. Oder stelle den Anhang aus einem Backup wieder her.',
     });
     expect(JSON.stringify(error)).not.toContain('Dienstlich');
   });
@@ -302,14 +302,14 @@ describe('VaultaController: eine Sicherung über beschädigte oder fehlende Date
       code: 'CORRUPT_DATA',
       message: 'Ein Anhang ist beschädigt.',
       action:
-        'Entferne den Anhang von „Dienstlich“ im Tresor „Arbeit“ oder stelle ihn aus einer Sicherung wieder her.',
+        'Entferne den Anhang von „Dienstlich“ im Tresor „Arbeit“ oder stelle ihn aus einem Backup wieder her.',
     });
   });
 });
 
 describe('VaultaController: ein beschädigtes Profil oder eine nicht abschließbare Dateiänderung', () => {
   const startupAction =
-    'Stelle eine geprüfte Sicherung wieder her. Kryptris hat die vorhandenen Dateien nicht verändert.';
+    'Stelle ein geprüftes Backup wieder her. Kryptris hat die vorhandenen Dateien nicht verändert.';
 
   it('startet mit einem abgeschnittenen Profil in die Wiederherstellung und kommt über eine Sicherung zurück', async () => {
     const harness = await createProfileWithTwoVaults();
@@ -410,7 +410,7 @@ describe('VaultaController: Tresordaten ohne Profil', () => {
       code: 'CONFLICT',
       message: 'Im Datenordner liegen noch Tresordaten, aber das Profil dazu fehlt.',
       action:
-        'Stelle das Profil aus einer geprüften Sicherung wieder her. Ein neues Profil könnte diese Daten nicht öffnen.',
+        'Stelle das Profil aus einem geprüften Backup wieder her. Ein neues Profil könnte diese Daten nicht öffnen.',
     });
     expect(await listTree(harness.root)).toEqual(before);
   });

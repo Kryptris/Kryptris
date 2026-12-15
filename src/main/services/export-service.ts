@@ -49,7 +49,7 @@ export class ExportService {
       format: 'vaulta-cleartext-json',
       formatVersion: 1,
       exportedAt: new Date().toISOString(),
-      warning: 'Diese Datei enthaelt unverschluesselte Geheimnisse.',
+      warning: 'Diese Datei enthält unverschlüsselte Geheimnisse.',
       vaults: vaults.map((vault) => ({
         id: vault.id,
         name: vault.name,

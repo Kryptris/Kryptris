@@ -184,7 +184,7 @@ describe('Gestreamte Anhänge und native Sicherungen', () => {
       code: 'CONFLICT',
       message: 'Die Datei eines Anhangs fehlt.',
       action:
-        'Entferne den Anhang von „Vertrag“ im Tresor „Konsistenz“ oder stelle ihn aus einer Sicherung wieder her.',
+        'Entferne den Anhang von „Vertrag“ im Tresor „Konsistenz“ oder stelle ihn aus einem Backup wieder her.',
     });
   });
 

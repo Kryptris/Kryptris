@@ -201,7 +201,7 @@ describe('VaultaController: Anhänge beim Entsperren', () => {
       [
         {
           message:
-            'Die automatische Sicherung ist fehlgeschlagen, weil beschädigte Daten gefunden wurden.',
+            'Das automatische Backup ist fehlgeschlagen, weil beschädigte Daten gefunden wurden.',
           action: 'Starte die Integritätsprüfung in der Sicherheitszentrale.',
         },
       ],
@@ -224,7 +224,7 @@ describe('VaultaController: Anhänge beim Entsperren', () => {
     expect(backgroundWarning.mock.calls).toEqual([
       [
         {
-          message: 'Die automatische Sicherung ist fehlgeschlagen.',
+          message: 'Das automatische Backup ist fehlgeschlagen.',
           action: 'Prüfe Zielordner und freien Speicherplatz.',
         },
       ],

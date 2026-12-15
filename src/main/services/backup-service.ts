@@ -496,7 +496,7 @@ async function readExact(handle: FileHandle, length: number, position: number): 
   while (read < length) {
     const result = await handle.read(buffer, read, length - read, position + read);
     if (result.bytesRead === 0) {
-      throw new VaultaError('CORRUPT_DATA', 'Die Sicherungsdatei ist unvollständig.');
+      throw new VaultaError('CORRUPT_DATA', 'Die Backup-Datei ist unvollständig.');
     }
     read += result.bytesRead;
   }
@@ -628,7 +628,7 @@ export class BackupService {
     await access(destination).then(
       () => {
         if (input.replaceExisting !== true) {
-          throw new VaultaError('CONFLICT', 'Am Ziel existiert bereits eine Sicherungsdatei.');
+          throw new VaultaError('CONFLICT', 'Am Ziel existiert bereits eine Backup-Datei.');
         }
       },
       (error: NodeJS.ErrnoException) => {
@@ -642,7 +642,7 @@ export class BackupService {
       (file) => file.backupPath === 'profile.json',
     )?.snapshot;
     if (profileSnapshot === undefined || profileSnapshot === null) {
-      throw new VaultaError('CORRUPT_DATA', 'Der Profilheader fehlt in der Sicherung.');
+      throw new VaultaError('CORRUPT_DATA', 'Der Profilheader fehlt im Backup.');
     }
     const profileHeader = parseStoredProfileHeader(
       JSON.parse(profileSnapshot.toString('utf8')) as unknown,
@@ -772,7 +772,7 @@ export class BackupService {
               if (sourcePosition !== source.size) {
                 throw new VaultaError(
                   'CONFLICT',
-                  'Eine Kryptris-Datei wurde während der Sicherung verändert. Bitte wiederhole die Sicherung.',
+                  'Eine Kryptris-Datei wurde während des Backups verändert. Bitte wiederhole das Backup.',
                 );
               }
               if (source.snapshot === null) {
@@ -780,7 +780,7 @@ export class BackupService {
                 if (after.isSymbolicLink() || !after.isFile() || !sameFileIdentity(source, after)) {
                   throw new VaultaError(
                     'CONFLICT',
-                    'Eine Kryptris-Datei wurde während der Sicherung verändert. Bitte wiederhole die Sicherung.',
+                    'Eine Kryptris-Datei wurde während des Backups verändert. Bitte wiederhole das Backup.',
                   );
                 }
               }
@@ -1050,7 +1050,7 @@ export class BackupService {
         if (existing.length > 0 && input.replaceExisting !== true) {
           throw new VaultaError(
             'CONFLICT',
-            'Das Ziel enthält bereits Daten. Eine geprüfte Sicherung wird nur nach ausdrücklicher Bestätigung ersetzt.',
+            'Das Ziel enthält bereits Daten. Ein geprüftes Backup wird nur nach ausdrücklicher Bestätigung ersetzt.',
           );
         }
         await rename(targetRoot, rollbackRoot);
@@ -1349,7 +1349,7 @@ export class BackupService {
       if (!report.success) {
         throw new VaultaError(
           'CORRUPT_DATA',
-          'Die Sicherung hat die semantische Prüfung nicht bestanden.',
+          'Das Backup hat die semantische Prüfung nicht bestanden.',
         );
       }
     } finally {
@@ -1764,7 +1764,7 @@ export class BackupService {
     assertAuthorized();
     const input = await open(backupPath, constants.O_RDONLY).catch((error) => {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-        throw new VaultaError('NOT_FOUND', 'Die Sicherungsdatei wurde nicht gefunden.');
+        throw new VaultaError('NOT_FOUND', 'Die Backup-Datei wurde nicht gefunden.');
       }
       throw error;
     });
@@ -1790,7 +1790,7 @@ export class BackupService {
       if (wrappedKey === null) {
         throw new VaultaError(
           'AUTH_FAILED',
-          'Diese Sicherung besitzt keinen Wiederherstellungszugang.',
+          'Dieses Backup besitzt keinen Wiederherstellungszugang.',
         );
       }
       try {
@@ -1800,7 +1800,7 @@ export class BackupService {
           `backup:${header.backupId}:${credential.type}`,
         );
       } catch (error) {
-        throw new VaultaError('AUTH_FAILED', 'Die Sicherung konnte nicht entsperrt werden.', null, {
+        throw new VaultaError('AUTH_FAILED', 'Das Backup konnte nicht entsperrt werden.', null, {
           cause: error,
         });
       }
@@ -1868,7 +1868,7 @@ export class BackupService {
               header.purpose,
             );
             if (seenPaths.has(safePath)) {
-              throw new VaultaError('CORRUPT_DATA', 'Die Sicherung enthält doppelte Dateipfade.');
+              throw new VaultaError('CORRUPT_DATA', 'Das Backup enthält doppelte Dateipfade.');
             }
             seenPaths.add(safePath);
             let output: FileHandle | null = null;
@@ -1984,7 +1984,7 @@ export class BackupService {
       if (JSON.stringify(observed) !== JSON.stringify(manifest.files)) {
         throw new VaultaError(
           'CONFLICT',
-          'Die Kryptris-Daten wurden während der Sicherung verändert. Das Backup wurde nicht ersetzt.',
+          'Die Kryptris-Daten wurden während des Backups verändert. Das Backup wurde nicht ersetzt.',
         );
       }
     } finally {
@@ -2011,7 +2011,7 @@ export class BackupService {
       if (!before.isFile() || !sameSourceIdentity(source, before)) {
         throw new VaultaError(
           'CONFLICT',
-          'Eine Kryptris-Datei wurde vor der Sicherungsprüfung ausgetauscht.',
+          'Eine Kryptris-Datei wurde vor der Backup-Prüfung ausgetauscht.',
         );
       }
       while (true) {
@@ -2037,7 +2037,7 @@ export class BackupService {
       ) {
         throw new VaultaError(
           'CONFLICT',
-          'Eine Kryptris-Datei wurde während der Sicherungsprüfung verändert.',
+          'Eine Kryptris-Datei wurde während der Backup-Prüfung verändert.',
         );
       }
       return { size: position, sha256: hash.digest('hex') };
@@ -2138,7 +2138,7 @@ export class BackupService {
         this.crypto.erase(snapshotBytes);
         throw new VaultaError(
           'CONFLICT',
-          'Eine Kryptris-Datei wurde während der Sicherung verändert. Bitte wiederhole die Sicherung.',
+          'Eine Kryptris-Datei wurde während des Backups verändert. Bitte wiederhole das Backup.',
         );
       }
     }
@@ -2167,7 +2167,7 @@ export class BackupService {
     const timestamp = createdAt.replace(/[:.]/g, '-');
     return resolveInside(
       folder,
-      `Vaulta-${timestamp}-${randomUUID().slice(0, 8)}${BACKUP_EXTENSION}`,
+      `Kryptris-${timestamp}-${randomUUID().slice(0, 8)}${BACKUP_EXTENSION}`,
     );
   }
 
@@ -2182,7 +2182,7 @@ export class BackupService {
     headerBytes: Buffer,
   ): Promise<number> {
     if (index >= 0xffffffff) {
-      throw new VaultaError('FILE_TOO_LARGE', 'Die Sicherung enthält zu viele Datensätze.');
+      throw new VaultaError('FILE_TOO_LARGE', 'Das Backup enthält zu viele Datensätze.');
     }
     const nonce = this.recordNonce(noncePrefix, index);
     const envelope = this.crypto.encryptWithNonce(
@@ -2226,12 +2226,12 @@ export class BackupService {
   }> {
     const magic = await readExact(handle, BACKUP_MAGIC.length, 0);
     if (!this.crypto.equals(magic, BACKUP_MAGIC)) {
-      throw new VaultaError('CORRUPT_DATA', 'Das Sicherungsformat ist ungültig.');
+      throw new VaultaError('CORRUPT_DATA', 'Das Backup-Format ist ungültig.');
     }
     const lengthBytes = await readExact(handle, 4, BACKUP_MAGIC.length);
     const headerLength = lengthBytes.readUInt32BE(0);
     if (headerLength === 0 || headerLength > HEADER_LIMIT) {
-      throw new VaultaError('CORRUPT_DATA', 'Der Sicherungsheader ist ungültig.');
+      throw new VaultaError('CORRUPT_DATA', 'Der Backup-Header ist ungültig.');
     }
     const headerBytes = await readExact(handle, headerLength, BACKUP_MAGIC.length + 4);
     try {
@@ -2242,7 +2242,7 @@ export class BackupService {
       };
     } catch (error) {
       if (error instanceof VaultaError) throw error;
-      throw new VaultaError('CORRUPT_DATA', 'Der Sicherungsheader ist beschädigt.', null, {
+      throw new VaultaError('CORRUPT_DATA', 'Der Backup-Header ist beschädigt.', null, {
         cause: error,
       });
     }
@@ -2282,7 +2282,7 @@ export class BackupService {
     if (purpose === 'migration' && /^vaults\/[A-Za-z0-9_.-]+$/.test(relativePath)) {
       return relativePath;
     }
-    throw new VaultaError('CORRUPT_DATA', 'Die Sicherung enthält einen unerlaubten Dateipfad.');
+    throw new VaultaError('CORRUPT_DATA', 'Das Backup enthält einen unerlaubten Dateipfad.');
   }
 
   private recordNonce(prefix: Buffer, index: number): Buffer {

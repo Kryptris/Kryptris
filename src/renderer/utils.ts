@@ -2,9 +2,11 @@ import type { IpcErrorObject, VaultaErrorCode } from '../shared/errors';
 import {
   createDefaultEntryLifecycleMetadata,
   type CustomField,
+  type CustomFieldType,
   type EntryInput,
   type EntryTemplate,
   type EntryType,
+  type SecuritySeverity,
   type VaultEntry,
 } from '../shared/models';
 import type { Notify } from './types';
@@ -19,6 +21,24 @@ export const ENTRY_ACCENTS: Record<EntryType, string> = {
   'ssh-key': '#77da70',
   file: '#7bb8fb',
   custom: '#a18afe',
+};
+
+/** Glossary labels of the four security states, for rows, filters and status badges. */
+export const SECURITY_STATE_LABELS: Record<SecuritySeverity, string> = {
+  good: 'Sicher',
+  info: 'Hinweis',
+  warning: 'Warnung',
+  critical: 'Kritisch',
+};
+
+/** German labels of the custom field types, in the order the type pickers offer them. */
+export const CUSTOM_FIELD_TYPE_LABELS: Record<CustomFieldType, string> = {
+  text: 'Text',
+  secret: 'Geheimnis',
+  url: 'URL',
+  number: 'Zahl',
+  date: 'Datum',
+  boolean: 'Ein/Aus',
 };
 
 export const formatDate = (value: string): string =>

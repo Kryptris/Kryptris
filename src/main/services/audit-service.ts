@@ -47,9 +47,9 @@ export interface PreparedAuditWrite {
 
 const AUDIT_SUMMARIES: Record<AuditEventType, string> = {
   'profile-created': 'Lokales Profil erstellt',
-  unlocked: 'Vaulta entsperrt',
+  unlocked: 'Kryptris entsperrt',
   'unlock-failed': 'Entsperrversuch fehlgeschlagen',
-  locked: 'Vaulta gesperrt',
+  locked: 'Kryptris gesperrt',
   'vault-created': 'Tresor erstellt',
   'vault-updated': 'Tresor geändert',
   'vault-deleted': 'Tresor gelöscht',
@@ -68,9 +68,9 @@ const AUDIT_SUMMARIES: Record<AuditEventType, string> = {
   'private-key-exported': 'Privaten Schlüssel exportiert',
   'import-completed': 'Import abgeschlossen',
   'export-completed': 'Export abgeschlossen',
-  'backup-created': 'Verschlüsselte Sicherung erstellt',
-  'backup-restored': 'Verschlüsselte Sicherung wiederhergestellt',
-  'backup-dry-run-completed': 'Verschlüsselte Sicherung probeweise geprüft',
+  'backup-created': 'Verschlüsseltes Backup erstellt',
+  'backup-restored': 'Verschlüsseltes Backup wiederhergestellt',
+  'backup-dry-run-completed': 'Verschlüsseltes Backup probeweise geprüft',
   'import-mapping-profile-updated': 'Import-Feldzuordnung aktualisiert',
   'vault-package-exported': 'Verschlüsseltes Tresor-Paket exportiert',
   'vault-package-imported': 'Verschlüsseltes Tresor-Paket importiert',
@@ -113,7 +113,7 @@ function parseAuditDocument(value: unknown): AuditDocument {
 
 /** What the user can do about an audit file that cannot be decrypted or read. */
 export const DAMAGED_AUDIT_ACTION =
-  'Stelle das Aktivitätsprotokoll aus einer geprüften Sicherung wieder her.';
+  'Stelle das Aktivitätsprotokoll aus einem geprüften Backup wieder her.';
 
 /** A stored audit file that does not decode: the file stays as it is, the user gets a way out. */
 function asDamagedAudit(error: unknown): unknown {
@@ -263,10 +263,20 @@ export class AuditService {
       throw new VaultaError('INVALID_INPUT', 'Der Protokollausschnitt ist ungültig.');
     }
     const document = await this.readDocument();
-    return document.events
-      .slice()
-      .sort((left, right) => right.occurredAt.localeCompare(left.occurredAt))
-      .slice(offset, offset + limit);
+    return (
+      document.events
+        .slice()
+        .sort((left, right) => right.occurredAt.localeCompare(left.occurredAt))
+        .slice(offset, offset + limit)
+        // The stored summary is the wording of the version that wrote it ("Vaulta entsperrt");
+        // shown is the current wording for the event type. An unknown type keeps its own.
+        .map((event) => ({
+          ...event,
+          summary: Object.hasOwn(AUDIT_SUMMARIES, event.type)
+            ? AUDIT_SUMMARIES[event.type]
+            : event.summary,
+        }))
+    );
   }
 
   public async inspectStoredDocumentFormatVersion(): Promise<number> {

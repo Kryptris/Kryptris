@@ -444,7 +444,7 @@ const STARTUP_PROBLEM_MESSAGES: Readonly<Record<StartupProblem, string>> = {
 };
 
 const STARTUP_PROBLEM_ACTION =
-  'Stelle eine geprüfte Sicherung wieder her. Kryptris hat die vorhandenen Dateien nicht verändert.';
+  'Stelle ein geprüftes Backup wieder her. Kryptris hat die vorhandenen Dateien nicht verändert.';
 
 const EMPTY_FACTORS: FactorStatus = {
   totpEnabled: false,
@@ -998,7 +998,7 @@ export class VaultaController {
     throw new VaultaError(
       'CONFLICT',
       'Im Datenordner liegen noch Tresordaten, aber das Profil dazu fehlt.',
-      'Stelle das Profil aus einer geprüften Sicherung wieder her. Ein neues Profil könnte diese Daten nicht öffnen.',
+      'Stelle das Profil aus einem geprüften Backup wieder her. Ein neues Profil könnte diese Daten nicht öffnen.',
     );
   }
 
@@ -1785,7 +1785,7 @@ export class VaultaController {
       throw new VaultaError('NOT_FOUND', 'Der Anhang wurde nicht gefunden.');
     const result = await dialog.showSaveDialog(this.requireWindow(), {
       title: 'Anhang entschlüsselt exportieren',
-      defaultPath: safeFileName(attachment.name, 'Vaulta-Anhang'),
+      defaultPath: safeFileName(attachment.name, 'Kryptris-Anhang'),
     });
     this.assertAuthenticated(epoch);
     if (result.canceled || result.filePath.length === 0) return false;
@@ -2178,7 +2178,7 @@ export class VaultaController {
     }
     const result = await dialog.showSaveDialog(this.requireWindow(), {
       title: 'Redigierten Integritätsbericht speichern',
-      defaultPath: `Kryptris-Integritaetsbericht-${pending.report.generatedAt.slice(0, 10)}.json`,
+      defaultPath: `Kryptris-Integritätsbericht-${pending.report.generatedAt.slice(0, 10)}.json`,
       filters: [{ name: 'JSON-Bericht', extensions: ['json'] }],
     });
     this.assertAuthenticated(epoch);
@@ -2483,9 +2483,9 @@ export class VaultaController {
   private async createManualBackup(): Promise<BackupInfo | null> {
     const epoch = this.requireUnlocked();
     const result = await dialog.showSaveDialog(this.requireWindow(), {
-      title: 'Verschlüsseltes Vaulta-Backup erstellen',
-      defaultPath: `Vaulta-${new Date().toISOString().slice(0, 10)}.vaulta-backup`,
-      filters: [{ name: 'Vaulta-Backup', extensions: ['vaulta-backup'] }],
+      title: 'Verschlüsseltes Kryptris-Backup erstellen',
+      defaultPath: `Kryptris-${new Date().toISOString().slice(0, 10)}.vaulta-backup`,
+      filters: [{ name: 'Kryptris-Backup', extensions: ['vaulta-backup'] }],
     });
     this.assertAuthenticated(epoch);
     if (result.canceled || result.filePath.length === 0) return null;
@@ -2530,13 +2530,13 @@ export class VaultaController {
             this.assertAuthenticated(epoch);
           };
           assertAuthorized();
-          context.reportProgress({ phase: 'Sicherungsziel wird geprüft', completed: 0, total: 1 });
+          context.reportProgress({ phase: 'Backup-Ziel wird geprüft', completed: 0, total: 1 });
           const health = await this.backupHealth.inspect(
             this.settings.backupFolder,
             assertAuthorized,
           );
           assertAuthorized();
-          context.reportProgress({ phase: 'Sicherungsstatus ist aktuell', completed: 1, total: 1 });
+          context.reportProgress({ phase: 'Backup-Status ist aktuell', completed: 1, total: 1 });
           return health;
         },
       ),
@@ -2609,7 +2609,7 @@ export class VaultaController {
     const result = await dialog.showOpenDialog(this.requireWindow(), {
       title: 'Backup probeweise prüfen',
       properties: ['openFile'],
-      filters: [{ name: 'Vaulta-Backup', extensions: ['vaulta-backup'] }],
+      filters: [{ name: 'Kryptris-Backup', extensions: ['vaulta-backup'] }],
     });
     this.assertAuthenticated(epoch);
     const backupPath = result.filePaths[0];
@@ -2650,9 +2650,9 @@ export class VaultaController {
 
   public async restoreBackup(input: BackupRestoreInput): Promise<AppState | null> {
     const result = await dialog.showOpenDialog(this.requireWindow(), {
-      title: 'Verschlüsseltes Vaulta-Backup wiederherstellen',
+      title: 'Verschlüsseltes Kryptris-Backup wiederherstellen',
       properties: ['openFile'],
-      filters: [{ name: 'Vaulta-Backup', extensions: ['vaulta-backup'] }],
+      filters: [{ name: 'Kryptris-Backup', extensions: ['vaulta-backup'] }],
     });
     const backupPath = result.filePaths[0];
     if (result.canceled || backupPath === undefined) return null;
@@ -2666,7 +2666,7 @@ export class VaultaController {
     const confirmation = await dialog.showMessageBox(this.requireWindow(), {
       type: 'warning',
       title: 'Lokale Daten ersetzen?',
-      message: 'Die geprüfte Sicherung ersetzt das aktuelle lokale Kryptris-Profil vollständig.',
+      message: 'Das geprüfte Backup ersetzt das aktuelle lokale Kryptris-Profil vollständig.',
       detail:
         'Dieser Vorgang kann nicht rückgängig gemacht werden. Kryptris prüft Integrität und Zugangsschlüssel vor dem Austausch.',
       buttons: ['Abbrechen', 'Wiederherstellen'],
@@ -3272,7 +3272,7 @@ export class VaultaController {
     });
     const result = await dialog.showSaveDialog(this.requireWindow(), {
       title: 'Unverschlüsselte Daten exportieren',
-      defaultPath: `Vaulta-Klartext-Export.${prepared.extension}`,
+      defaultPath: `Kryptris-Klartext-Export.${prepared.extension}`,
       filters: [{ name: prepared.extension.toUpperCase(), extensions: [prepared.extension] }],
     });
     this.assertAuthenticated(epoch);
@@ -4935,7 +4935,7 @@ export class VaultaController {
       ) {
         throw new VaultaError(
           'CORRUPT_DATA',
-          'Der gespeicherte Zeitpunkt der automatischen Sicherung ist beschädigt.',
+          'Der gespeicherte Zeitpunkt des automatischen Backups ist beschädigt.',
         );
       }
       const integrityValue = await this.profile.getProtectedMetadata<ProtectedMetadataValue>(
@@ -5950,7 +5950,7 @@ export class VaultaController {
   }
 
   private cleartextAttachmentFolder(exportPath: string): string {
-    return `${exportPath.slice(0, -path.extname(exportPath).length)}-Anhaenge-${randomUUID().slice(0, 8)}`;
+    return `${exportPath.slice(0, -path.extname(exportPath).length)}-Anhänge-${randomUUID().slice(0, 8)}`;
   }
 
   private configureTrashRetention(): void {
@@ -6133,11 +6133,11 @@ export class VaultaController {
       error instanceof VaultaError && error.code === 'CORRUPT_DATA'
         ? {
             message:
-              'Die automatische Sicherung ist fehlgeschlagen, weil beschädigte Daten gefunden wurden.',
+              'Das automatische Backup ist fehlgeschlagen, weil beschädigte Daten gefunden wurden.',
             action: 'Starte die Integritätsprüfung in der Sicherheitszentrale.',
           }
         : {
-            message: 'Die automatische Sicherung ist fehlgeschlagen.',
+            message: 'Das automatische Backup ist fehlgeschlagen.',
             action: 'Prüfe Zielordner und freien Speicherplatz.',
           },
       error,
@@ -6159,7 +6159,7 @@ export class VaultaController {
       if (!this.authentication.isAuthenticated(this.profile.isUnlocked())) return;
       this.backgroundWarnings.report(
         'automatic-backup',
-        'Der Status der letzten Sicherung konnte lokal nicht aktualisiert werden.',
+        'Der Status des letzten Backups konnte lokal nicht aktualisiert werden.',
         recordError,
       );
     }

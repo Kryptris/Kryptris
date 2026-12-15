@@ -486,7 +486,35 @@ describe('Profil- und Tresorpersistenz', () => {
     expect(listed).toHaveLength(2);
     expect(listed.map((event) => event.type)).toEqual(['locked', 'vault-created']);
     const stored = await readFile(path.join(root, 'audit.vaulta'), 'utf8');
-    expect(stored).not.toContain('Vaulta gesperrt');
+    expect(stored).not.toContain('Kryptris gesperrt');
     expect(stored).not.toContain('vault-technical-id');
+  });
+
+  it('zeigt gespeicherte Ereignisse älterer Versionen mit dem aktuellen Produktnamen', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'vaulta-audit-'));
+    roots.push(root);
+    const { profile } = await setupProfile(root);
+    const audit = new AuditService({ rootDir: root, profileService: profile });
+    await audit.record({ type: 'unlocked' });
+    const [recorded] = await audit.list();
+    if (recorded === undefined) throw new Error('Das Ereignis fehlt.');
+    expect(recorded.summary).toBe('Kryptris entsperrt');
+    // Events written before the rename carry the old name in their stored summary.
+    const internals = audit as unknown as {
+      readDocument: () => Promise<{ formatVersion: 1; events: unknown[] }>;
+    };
+    internals.readDocument = () =>
+      Promise.resolve({
+        formatVersion: 1,
+        events: [
+          { ...recorded, summary: 'Vaulta entsperrt' },
+          { ...recorded, id: 'later', type: 'locked', summary: 'Vaulta gesperrt' },
+        ],
+      });
+
+    expect((await audit.list()).map((event) => event.summary).sort()).toEqual([
+      'Kryptris entsperrt',
+      'Kryptris gesperrt',
+    ]);
   });
 });

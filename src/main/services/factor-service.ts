@@ -314,7 +314,7 @@ export class FactorService {
     const setupId = randomUUID();
     const config: TotpConfiguration = {
       secret: encodeBase32(randomBytes(20)),
-      issuer: 'Vaulta',
+      issuer: 'Kryptris',
       account: 'Lokales Profil',
       algorithm: 'SHA1',
       digits: 6,
@@ -384,10 +384,10 @@ export class FactorService {
     }
     const publicData = await this.readPublic();
     const options = await generateRegistrationOptions({
-      rpName: 'Vaulta',
+      rpName: 'Kryptris',
       rpID: RP_ID,
       userName: 'vaulta-local',
-      userDisplayName: 'Vaulta – lokales Profil',
+      userDisplayName: 'Kryptris – lokales Profil',
       userID: randomBytes(32),
       attestationType: 'none',
       excludeCredentials: publicData.securityKeys.map((key) => ({

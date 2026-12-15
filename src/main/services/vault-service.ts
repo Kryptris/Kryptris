@@ -227,7 +227,7 @@ function parseVaultKeyRegistry(value: ProtectedMetadataValue | null): VaultKeyRe
 
 /** What to do about a vault that a check over all vaults found damaged or missing. */
 const UNAVAILABLE_VAULT_IN_LIST_ACTION =
-  'Der Tresor erscheint in der Tresorliste als „Tresor nicht lesbar“. Stelle ihn aus einer geprüften Sicherung wieder her.';
+  'Der Tresor erscheint in der Tresorliste als „Tresor nicht lesbar“. Stelle ihn aus einem geprüften Backup wieder her.';
 
 /** A vault read that failed because its file is missing or damaged; null for other failures. */
 function unavailableReason(error: unknown): 'damaged' | 'missing' | null {
@@ -406,7 +406,7 @@ export class VaultService {
       throw new VaultaError(
         'CONFLICT',
         'Im Tresorordner liegt eine Datei, die zu keinem Tresor gehört.',
-        'Öffne die Integritätsprüfung in der Sicherheitszentrale oder stelle eine geprüfte Sicherung wieder her.',
+        'Öffne die Integritätsprüfung in der Sicherheitszentrale oder stelle ein geprüftes Backup wieder her.',
       );
     }
     // Such a vault is listed as 'Tresor nicht lesbar'; its own name is inside the lost file.

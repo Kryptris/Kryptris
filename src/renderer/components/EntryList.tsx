@@ -21,7 +21,7 @@ import {
   type SecuritySeverity,
 } from '../../shared/models';
 import type { EntryFilters, WorkspaceSection } from '../types';
-import type { ErrorDetail } from '../utils';
+import { type ErrorDetail, SECURITY_STATE_LABELS } from '../utils';
 import type { SortMode } from '../view-policy';
 import { EntryIcon } from './EntryIcon';
 import { Button, EmptyState, IconButton, InlineNotice, LoadingState } from './ui';
@@ -471,7 +471,9 @@ export function EntryList({
                   </span>
                   <span
                     className={`security-dot security-dot--${entry.securityState}`}
-                    title={`Sicherheitszustand: ${entry.securityState}`}
+                    role="img"
+                    aria-label={`Sicherheitszustand: ${SECURITY_STATE_LABELS[entry.securityState]}`}
+                    title={`Sicherheitszustand: ${SECURITY_STATE_LABELS[entry.securityState]}`}
                   />
                   <IconButton
                     label={entry.favorite ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'}
@@ -561,14 +563,7 @@ function FilterPopover({
       <fieldset>
         <legend>Sicherheitszustand</legend>
         <div className="filter-chip-grid">
-          {(
-            [
-              ['critical', 'Kritisch'],
-              ['warning', 'Warnung'],
-              ['info', 'Hinweis'],
-              ['good', 'Gut'],
-            ] as Array<[SecuritySeverity, string]>
-          ).map(([value, label]) => (
+          {(['critical', 'warning', 'info', 'good'] as SecuritySeverity[]).map((value) => (
             <button
               type="button"
               aria-pressed={filters.security.includes(value)}
@@ -576,7 +571,7 @@ function FilterPopover({
               key={value}
               onClick={() => toggleSecurity(value)}
             >
-              {label}
+              {SECURITY_STATE_LABELS[value]}
             </button>
           ))}
         </div>

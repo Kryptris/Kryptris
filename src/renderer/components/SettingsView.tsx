@@ -821,11 +821,11 @@ function BackupSettings({
         <ArchiveRestore />
         <div>
           <h2>Automatische Backups</h2>
-          <p>Native Sicherungen bleiben vollständig verschlüsselt.</p>
+          <p>Native Backups bleiben vollständig verschlüsselt.</p>
         </div>
       </header>
       <Toggle
-        label="Automatische Sicherungen aktivieren"
+        label="Automatische Backups aktivieren"
         description="Sichert nach relevanten Änderungen in den gewählten Ordner."
         checked={draft.automaticBackups}
         onChange={(value) => setDraft((current) => ({ ...current, automaticBackups: value }))}
@@ -906,14 +906,14 @@ function BackupSettings({
           <InlineNotice kind="warning" title="Endgültige Löschung benötigt ein vorhandenes Backup">
             Nach Ablauf der Frist werden betroffene Einträge endgültig gelöscht. Eine
             Wiederherstellung ist danach nur aus einem zuvor erstellten, gültigen verschlüsselten
-            Backup möglich. Prüfe Backupziel und Sicherungsstand, bevor du diese Regel aktivierst.
+            Backup möglich. Prüfe Backup-Ziel und Backup-Stand, bevor du diese Regel aktivierst.
           </InlineNotice>
         )}
         {draft.trashRetentionDays !== null && !draft.automaticBackups && (
           <InlineNotice kind="warning" title="Automatische Backups sind nicht aktiv">
-            Kryptris erstellt mit dieser Einstellung keine automatische Sicherung vor dem Leeren.
+            Kryptris erstellt mit dieser Einstellung kein automatisches Backup vor dem Leeren.
             Erstelle selbst regelmäßig ein verschlüsseltes Backup oder aktiviere automatische
-            Sicherungen.
+            Backups.
           </InlineNotice>
         )}
         {confirmationRequired && (

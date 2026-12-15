@@ -147,9 +147,9 @@ export interface ExpectedAttachment {
 
 function attachmentAction({ entryTitle, vaultName }: ExpectedAttachment): string {
   if (entryTitle === null) {
-    return `Öffne den Tresor „${vaultName}“ und starte die Sicherung erneut, dann nennt Kryptris den Eintrag. Oder stelle den Anhang aus einer Sicherung wieder her.`;
+    return `Öffne den Tresor „${vaultName}“ und starte das Backup erneut, dann nennt Kryptris den Eintrag. Oder stelle den Anhang aus einem Backup wieder her.`;
   }
-  return `Entferne den Anhang von „${entryTitle}“ im Tresor „${vaultName}“ oder stelle ihn aus einer Sicherung wieder her.`;
+  return `Entferne den Anhang von „${entryTitle}“ im Tresor „${vaultName}“ oder stelle ihn aus einem Backup wieder her.`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -1074,7 +1074,7 @@ export class AttachmentService {
       throw new VaultaError(
         'CONFLICT',
         'Im Anhangsordner liegt eine Datei, die zu keinem Eintrag gehört.',
-        'Öffne die Integritätsprüfung in der Sicherheitszentrale oder stelle eine geprüfte Sicherung wieder her.',
+        'Öffne die Integritätsprüfung in der Sicherheitszentrale oder stelle ein geprüftes Backup wieder her.',
       );
     }
 

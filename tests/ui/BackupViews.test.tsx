@@ -127,14 +127,14 @@ describe('Backup-Sicherheitsstatus', () => {
       />,
     );
 
-    expect(await screen.findByText('Sicherungsziel erreichbar')).toBeInTheDocument();
+    expect(await screen.findByText('Backup-Ziel erreichbar')).toBeInTheDocument();
     expect(screen.getByText('Getrennten Speicherort verwenden')).toBeInTheDocument();
-    expect(screen.getByText('Nicht alle Sicherungen lesbar')).toBeInTheDocument();
+    expect(screen.getByText('Nicht alle Backups lesbar')).toBeInTheDocument();
     expect(screen.getByText('Tägliche Generationen')).toBeInTheDocument();
     expect(screen.getByText('Wöchentliche Generationen')).toBeInTheDocument();
     expect(screen.getByText('Monatliche Generationen')).toBeInTheDocument();
     expect(
-      screen.getByText(/Das Sicherungsziel wurde aus Sicherheitsgründen abgelehnt/u),
+      screen.getByText(/Das Backup-Ziel wurde aus Sicherheitsgründen abgelehnt/u),
     ).toBeInTheDocument();
     expect(screen.queryByText(/C:\\|\/Users\/|backup-secret/u)).not.toBeInTheDocument();
     expect(testApi.getHealth).toHaveBeenCalledWith({
@@ -174,7 +174,7 @@ describe('Backup-Sicherheitsstatus', () => {
         onSettingsSaved={vi.fn()}
       />,
     );
-    await screen.findByText('Sicherungsziel erreichbar');
+    await screen.findByText('Backup-Ziel erreichbar');
 
     fireEvent.click(screen.getByRole('button', { name: 'Probelauf starten' }));
     const dialog = screen.getByRole('dialog', { name: 'Verschlüsseltes Backup probeweise prüfen' });
@@ -246,7 +246,7 @@ describe('Backup-Sicherheitsstatus', () => {
         onSettingsSaved={vi.fn()}
       />,
     );
-    await screen.findByText('Sicherungsziel erreichbar');
+    await screen.findByText('Backup-Ziel erreichbar');
     fireEvent.click(screen.getByRole('button', { name: 'Probelauf starten' }));
     const dialog = screen.getByRole('dialog', { name: 'Verschlüsseltes Backup probeweise prüfen' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Wiederherstellungsschlüssel' }));

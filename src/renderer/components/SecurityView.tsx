@@ -35,7 +35,7 @@ import type {
   SecuritySeverity,
 } from '../../shared/models';
 import type { Notify, WorkspaceSection } from '../types';
-import { type ErrorDetail, describeError, formatDate } from '../utils';
+import { type ErrorDetail, SECURITY_STATE_LABELS, describeError, formatDate } from '../utils';
 import { Button, EmptyState, Field, InlineNotice, LoadingState, Modal, PasswordInput } from './ui';
 
 interface SecurityJob {
@@ -90,7 +90,7 @@ const CARD_COPY: Record<SecurityCenterCardId, { title: string; description: stri
   },
   backup: {
     title: 'Backups',
-    description: 'Bewertet die lokale Backup-Konfiguration und den letzten Sicherungsstand.',
+    description: 'Bewertet die lokale Backup-Konfiguration und den letzten Backup-Stand.',
   },
   recovery: {
     title: 'Wiederherstellung',
@@ -914,7 +914,7 @@ const SecurityCenterCard = memo(function SecurityCenterCard({
         <FindingIcon severity={card.severity} />
         <span>
           <strong>{copy.title}</strong>
-          <small>{severityLabel(card.severity)}</small>
+          <small>{SECURITY_STATE_LABELS[card.severity]}</small>
         </span>
         <b aria-label={`${String(card.count)} Befunde`}>{String(card.count)}</b>
       </header>
@@ -1305,15 +1305,6 @@ function FindingIcon({ severity }: { severity: SecuritySeverity }) {
   if (severity === 'warning') return <AlertTriangle aria-hidden="true" />;
   if (severity === 'good') return <CheckCircle2 aria-hidden="true" />;
   return <Info aria-hidden="true" />;
-}
-
-function severityLabel(severity: SecuritySeverity): string {
-  return {
-    good: 'Gut',
-    info: 'Hinweis',
-    warning: 'Warnung',
-    critical: 'Kritisch',
-  }[severity];
 }
 
 function integrityScopeLabel(scope: IntegrityReportDto['findings'][number]['scope']): string {

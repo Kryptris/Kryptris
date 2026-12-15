@@ -219,7 +219,7 @@ export function ImportView({
   const saveMappingProfile = async () => {
     const name = mappingProfileName.trim();
     if (!name) {
-      notify('error', 'Name fuer Feldzuordnung fehlt', 'Gib einen Namen fuer diese Zuordnung ein.');
+      notify('error', 'Name für Feldzuordnung fehlt', 'Gib einen Namen für diese Zuordnung ein.');
       return;
     }
     setBusy(true);
@@ -280,7 +280,7 @@ export function ImportView({
       }
     } catch (error: unknown) {
       setPackagePreview(null);
-      notify('error', 'Tresor-Paket konnte nicht geprueft werden', describeError(error));
+      notify('error', 'Tresor-Paket konnte nicht geprüft werden', describeError(error));
     } finally {
       setPackageBusy(false);
     }
@@ -302,7 +302,7 @@ export function ImportView({
       notify(
         'success',
         'Tresor-Paket importiert',
-        `${String(result.entryCount)} Eintraege und ${String(result.attachmentCount)} Anhaenge wurden lokal verschluesselt angelegt.`,
+        `${String(result.entryCount)} Einträge und ${String(result.attachmentCount)} Anhänge wurden lokal verschlüsselt angelegt.`,
       );
       onPackageImported(result.vaultId);
     } catch (error: unknown) {
@@ -342,11 +342,11 @@ export function ImportView({
                   <Check />
                   <div>
                     <h2>Letzter Import</h2>
-                    <p>Die Zaehlwerte enthalten keine importierten Feldwerte oder Geheimnisse.</p>
+                    <p>Die Zählwerte enthalten keine importierten Feldwerte oder Geheimnisse.</p>
                   </div>
                 </div>
                 {completedSummary.duplicates > 0 && (
-                  <Button onClick={onOpenDuplicates}>Dubletten-Zentrale oeffnen</Button>
+                  <Button onClick={onOpenDuplicates}>Dubletten-Zentrale öffnen</Button>
                 )}
               </header>
               <div className="backup-facts" aria-label="Importzusammenfassung">
@@ -354,7 +354,7 @@ export function ImportView({
                   <strong>{String(completedSummary.newEntries)}</strong>neu
                 </span>
                 <span>
-                  <strong>{String(completedSummary.skippedEntries)}</strong>uebersprungen
+                  <strong>{String(completedSummary.skippedEntries)}</strong>übersprungen
                 </span>
                 <span>
                   <strong>{String(completedSummary.duplicates)}</strong>Dubletten
@@ -398,8 +398,8 @@ export function ImportView({
               anschließend sicher.
             </InlineNotice>
             <InlineNotice kind="info" title="Enpass als generisches CSV">
-              Fuer Enpass gibt es kein verlaesslich dokumentiertes natives Exportlayout. Waehle
-              deshalb „Generisches CSV“ und ordne die Spalten selbst zu.
+              Für Enpass gibt es kein verlässlich dokumentiertes natives Exportlayout. Wähle deshalb
+              „Generisches CSV“ und ordne die Spalten selbst zu.
             </InlineNotice>
             <div
               className={`import-drop-target${dropActive ? ' is-dragging' : ''}`}
@@ -453,8 +453,7 @@ export function ImportView({
                 <div>
                   <h2 id="package-import-title">Kryptris-Tresor-Paket importieren</h2>
                   <p>
-                    Das Paket wird lokal geprueft und als neuer Tresor mit neuen Schluesseln
-                    angelegt.
+                    Das Paket wird lokal geprüft und als neuer Tresor mit neuen Schlüsseln angelegt.
                   </p>
                 </div>
               </div>
@@ -463,7 +462,7 @@ export function ImportView({
               <>
                 <Field
                   label="Exportpasswort des Pakets"
-                  hint="Mindestens 12 Zeichen; es wird nur fuer diese lokale Pruefung verwendet."
+                  hint="Mindestens 12 Zeichen; es wird nur für diese lokale Prüfung verwendet."
                 >
                   <PasswordInput
                     value={packagePassword}
@@ -477,7 +476,7 @@ export function ImportView({
                   disabled={packagePassword.length < 12}
                   onClick={() => void previewPackage()}
                 >
-                  Paket auswaehlen und pruefen
+                  Paket auswählen und prüfen
                 </Button>
               </>
             ) : (
@@ -492,11 +491,11 @@ export function ImportView({
                     <dd>{formatDate(packagePreview.createdAt)}</dd>
                   </div>
                   <div>
-                    <dt>Eintraege</dt>
+                    <dt>Einträge</dt>
                     <dd>{String(packagePreview.entryCount)}</dd>
                   </div>
                   <div>
-                    <dt>Anhaenge</dt>
+                    <dt>Anhänge</dt>
                     <dd>{String(packagePreview.attachmentCount)}</dd>
                   </div>
                 </dl>
@@ -520,13 +519,13 @@ export function ImportView({
                     />
                     <span>
                       <strong>Gleichen Tresornamen bewusst erlauben</strong>
-                      <small>Der bestehende Tresor wird nicht ersetzt oder zusammengefuehrt.</small>
+                      <small>Der bestehende Tresor wird nicht ersetzt oder zusammengeführt.</small>
                     </span>
                   </label>
                 )}
                 <InlineNotice kind="info">
-                  Quelle, Pfad und alte Schluessel werden nicht uebernommen. Anhaenge werden vor der
-                  Veroeffentlichung mit neuen lokalen Schluesseln verschluesselt.
+                  Quelle, Pfad und alte Schlüssel werden nicht übernommen. Anhänge werden vor der
+                  Veröffentlichung mit neuen lokalen Schlüsseln verschlüsselt.
                 </InlineNotice>
                 <footer className="card-actions">
                   <Button
@@ -678,7 +677,7 @@ export function ImportView({
               </div>
               <InlineNotice kind="info">
                 Gespeichert werden nur Spaltennamen und Zuordnungen, niemals importierte Werte,
-                Passwoerter oder Notizen.
+                Passwörter oder Notizen.
               </InlineNotice>
             </section>
           )}
@@ -921,7 +920,7 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
           <header>
             <div>
               <ShieldCheck />
-              <h2>{cleartext ? 'Tresore und Anhänge' : 'Vollständiger Sicherungsumfang'}</h2>
+              <h2>{cleartext ? 'Tresore und Anhänge' : 'Vollständiger Backup-Umfang'}</h2>
             </div>
           </header>
           {cleartext ? (
@@ -1056,8 +1055,8 @@ function VaultPackageExportPanel({ state, notify }: { state: AppState; notify: N
       if (result) {
         notify(
           'success',
-          'Verschluesseltes Tresor-Paket exportiert',
-          `${String(result.entryCount)} Eintraege${result.includesAttachments ? ` und ${String(result.attachmentCount)} Anhaenge` : ''}; Pfad und Schluessel bleiben lokal.`,
+          'Verschlüsseltes Tresor-Paket exportiert',
+          `${String(result.entryCount)} Einträge${result.includesAttachments ? ` und ${String(result.attachmentCount)} Anhänge` : ''}; Pfad und Schlüssel bleiben lokal.`,
         );
       }
       setPassword('');
@@ -1081,7 +1080,7 @@ function VaultPackageExportPanel({ state, notify }: { state: AppState; notify: N
           <div>
             <h2 id="package-export-title">Einzelnen Tresor als Paket exportieren</h2>
             <p>
-              Ein portables Paket enthaelt einen Tresor, aber niemals dein Profil oder lokale Keys.
+              Ein portables Paket enthält einen Tresor, aber niemals dein Profil oder lokale Keys.
             </p>
           </div>
         </div>
@@ -1091,14 +1090,14 @@ function VaultPackageExportPanel({ state, notify }: { state: AppState; notify: N
           <select value={vaultId} onChange={(event) => setVaultId(event.currentTarget.value)}>
             {state.vaults.map((vault) => (
               <option value={vault.id} key={vault.id}>
-                {vault.name} ({String(vault.entryCount)} Eintraege)
+                {vault.name} ({String(vault.entryCount)} Einträge)
               </option>
             ))}
           </select>
         </Field>
         <Field
           label="Exportpasswort"
-          hint="Mindestens 12 Zeichen; verwende ein eigenstaendiges Passwort."
+          hint="Mindestens 12 Zeichen; verwende ein eigenständiges Passwort."
         >
           <PasswordInput value={password} autoComplete="off" onChange={setPassword} />
         </Field>
@@ -1113,19 +1112,17 @@ function VaultPackageExportPanel({ state, notify }: { state: AppState; notify: N
           onChange={(event) => setIncludeAttachments(event.currentTarget.checked)}
         />
         <span>
-          <strong>Anhaenge einschliessen</strong>
+          <strong>Anhänge einschließen</strong>
           <small>
-            Anhaenge bleiben im Paket verschluesselt und werden beim Import neu verschluesselt.
+            Anhänge bleiben im Paket verschlüsselt und werden beim Import neu verschlüsselt.
           </small>
         </span>
       </label>
       {confirmation && password !== confirmation && (
-        <InlineNotice kind="error">
-          Die beiden Exportpasswoerter stimmen nicht ueberein.
-        </InlineNotice>
+        <InlineNotice kind="error">Die beiden Exportpasswörter stimmen nicht überein.</InlineNotice>
       )}
       <footer className="card-actions">
-        <span>Argon2id und ein eigener zufaelliger Paketschluessel schuetzen dieses Format.</span>
+        <span>Argon2id und ein eigener zufälliger Paketschlüssel schützen dieses Format.</span>
         <Button
           type="submit"
           variant="primary"
@@ -1133,7 +1130,7 @@ function VaultPackageExportPanel({ state, notify }: { state: AppState; notify: N
           busy={busy}
           disabled={!vaultId || password.length < 12 || password !== confirmation}
         >
-          Paketexportziel waehlen
+          Paketexportziel wählen
         </Button>
       </footer>
     </form>

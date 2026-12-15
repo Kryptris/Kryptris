@@ -122,7 +122,7 @@ describe('VaultaController: eine fehlgeschlagene Schlüsselableitung ist kein fa
   });
 });
 
-describe('VaultaController: Hintergrundwarnungen der automatischen Sicherung', () => {
+describe('VaultaController: Hintergrundwarnungen des automatischen Backups', () => {
   it('meldet eine durch Sperren beendete Sicherung nicht und einen echten Fehler danach einmal', async () => {
     const harness = await createUnlockedProfile();
     const backups = Reflect.get(harness.controller, 'backups') as BackupService;
@@ -162,7 +162,7 @@ describe('VaultaController: Hintergrundwarnungen der automatischen Sicherung', (
     expect(harness.events.onBackgroundWarning.mock.calls).toEqual([
       [
         {
-          message: 'Die automatische Sicherung ist fehlgeschlagen.',
+          message: 'Das automatische Backup ist fehlgeschlagen.',
           action: 'Prüfe Zielordner und freien Speicherplatz.',
         },
       ],

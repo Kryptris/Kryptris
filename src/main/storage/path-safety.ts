@@ -26,12 +26,12 @@ export function resolveInside(root: string, ...segments: string[]): string {
 
 export function normalizeBackupPath(value: string): string {
   if (value.length === 0 || value.includes('\\') || value.startsWith('/')) {
-    throw new VaultaError('CORRUPT_DATA', 'Die Sicherung enthält einen unsicheren Dateipfad.');
+    throw new VaultaError('CORRUPT_DATA', 'Das Backup enthält einen unsicheren Dateipfad.');
   }
 
   const normalized = path.posix.normalize(value);
   if (normalized === '..' || normalized.startsWith('../') || normalized !== value) {
-    throw new VaultaError('CORRUPT_DATA', 'Die Sicherung enthält einen unsicheren Dateipfad.');
+    throw new VaultaError('CORRUPT_DATA', 'Das Backup enthält einen unsicheren Dateipfad.');
   }
   return normalized;
 }

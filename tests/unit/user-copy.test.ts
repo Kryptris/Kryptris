@@ -1,0 +1,146 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import ts from 'typescript';
+import { describe, expect, it } from 'vitest';
+
+const SOURCE_ROOTS = ['src/main', 'src/shared', 'src/preload', 'src/renderer'];
+/** ASCII passphrase words and synthetic benchmark data, not copy. */
+const EXCLUDED_FILES = [/german-word-list\.ts$/u, /performance-benchmark[^/]*\.ts$/u];
+
+/** Stems that occur in German only as ASCII spellings of ä, ö, ü and ß. */
+const TRANSLITERATION =
+  /(fuer|oeffn|waehl|Eintraeg|Anhaeng|schliess|geprueft|verschluess|Schluessel|zufaellig|Identitaet|geaendert|Pruef|pruef|Unvollstaendig|Ergaenz|Schuetz|zusammengefuehrt|eigenstaendig|Zaehl|aendern|Loesch|loesch|Groess|groess|moecht|koenn|muess|ueber|Ueber|fuehr|waere|Aenderung|Oeffn|Waehl|Gueltig|gueltig)/u;
+const OLD_PRODUCT_NAME = /\bVaulta\b/u;
+/** Glossary: one term per concept. Each entry names the term to use instead. */
+const BANNED_TERMS: ReadonlyArray<{ readonly pattern: RegExp; readonly use: string }> = [
+  // "Versicherung" (insurance) is a different word.
+  { pattern: /(?<![A-Za-zÄÖÜäöüß])Sicherung/u, use: 'Backup' },
+];
+
+interface Literal {
+  readonly file: string;
+  readonly line: number;
+  readonly text: string;
+  readonly node: ts.Node;
+}
+
+function sourceFiles(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const entryPath = path.join(directory, entry.name);
+    if (entry.isDirectory()) return sourceFiles(entryPath);
+    if (!/\.tsx?$/u.test(entry.name) || entry.name.endsWith('.d.ts')) return [];
+    return EXCLUDED_FILES.some((pattern) => pattern.test(entryPath)) ? [] : [entryPath];
+  });
+}
+
+/** String literals, template parts and JSX text: everything that can reach the user as copy. */
+function literals(file: string): Literal[] {
+  const text = readFileSync(file, 'utf8');
+  const source = ts.createSourceFile(
+    file,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  const found: Literal[] = [];
+  const visit = (node: ts.Node): void => {
+    let value: string | null = null;
+    if (
+      ts.isStringLiteral(node) ||
+      ts.isNoSubstitutionTemplateLiteral(node) ||
+      ts.isTemplateHead(node) ||
+      ts.isTemplateMiddle(node) ||
+      ts.isTemplateTail(node)
+    ) {
+      value = node.text;
+    } else if (ts.isJsxText(node)) {
+      value = node.getText();
+    }
+    if (value !== null && !isModuleSpecifier(node)) {
+      const { line } = source.getLineAndCharacterOfPosition(node.getStart());
+      found.push({
+        file: path.relative(process.cwd(), file).split(path.sep).join('/'),
+        line: line + 1,
+        text: value,
+        node,
+      });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
+function isModuleSpecifier(node: ts.Node): boolean {
+  const parent = node.parent as ts.Node | undefined;
+  return (
+    parent !== undefined &&
+    (ts.isImportDeclaration(parent) ||
+      ts.isExportDeclaration(parent) ||
+      ts.isExternalModuleReference(parent) ||
+      (ts.isCallExpression(parent) && parent.expression.kind === ts.SyntaxKind.ImportKeyword))
+  );
+}
+
+/** Lowercase or kebab-case single tokens are ids (dry-run phases such as 'semantisch-pruefen'). */
+function isIdentifierToken(text: string): boolean {
+  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(text);
+}
+
+/** The legacy data folder keeps its name so that existing installations find their data. */
+function isLegacyDataFolder(literal: Literal): boolean {
+  const call = literal.node.parent as ts.Node | undefined;
+  return (
+    literal.text === 'Vaulta' &&
+    call !== undefined &&
+    ts.isCallExpression(call) &&
+    call.expression.getText() === 'path.join'
+  );
+}
+
+function allLiterals(): Literal[] {
+  return SOURCE_ROOTS.flatMap((root) => sourceFiles(path.resolve(root))).flatMap(literals);
+}
+
+function describeHit(literal: Literal): string {
+  return `${literal.file}:${String(literal.line)}: ${literal.text.replace(/\s+/gu, ' ').trim()}`;
+}
+
+describe('Texte in der Oberfläche und in Meldungen', () => {
+  const all = allLiterals();
+
+  it('findet die Texte der Quelldateien', () => {
+    // Guards the scan itself: a broken walk would make every check below pass.
+    expect(all.length).toBeGreaterThan(1_000);
+    expect(all.some((literal) => literal.text.includes('Einträge'))).toBe(true);
+  });
+
+  it('schreiben Umlaute und ß aus', () => {
+    const offending = all
+      .filter((literal) => !isIdentifierToken(literal.text))
+      .filter((literal) => TRANSLITERATION.test(literal.text))
+      .map(describeHit);
+
+    expect(offending).toEqual([]);
+  });
+
+  it('nennen das Produkt Kryptris', () => {
+    const offending = all
+      .filter((literal) => OLD_PRODUCT_NAME.test(literal.text) && !isLegacyDataFolder(literal))
+      .map(describeHit);
+
+    expect(offending).toEqual([]);
+  });
+
+  it('verwenden je Begriff nur das Wort aus dem Glossar', () => {
+    const offending = BANNED_TERMS.flatMap(({ pattern, use }) =>
+      all
+        .filter((literal) => pattern.test(literal.text))
+        .map((literal) => `${describeHit(literal)} (verwende „${use}“)`),
+    );
+
+    expect(offending).toEqual([]);
+  });
+});

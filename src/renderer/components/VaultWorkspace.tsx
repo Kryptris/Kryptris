@@ -32,7 +32,6 @@ import type {
   LocalReport,
   SavedView,
   SavedViewFilters,
-  SecurityReport,
   SmartViewKind,
   TagSummary,
   VaultaSettings,
@@ -44,7 +43,6 @@ import type { EntryFilters, Notify, WorkspaceSection } from '../types';
 import {
   createEntryFromTemplate,
   describeError,
-  type ErrorDetail,
   lockNow,
   refreshAfterWrite,
   toEntryInput,
@@ -356,10 +354,11 @@ export function VaultWorkspace({
     query,
     searchPending: search !== debouncedSearch,
     detailEntryId: isEntrySection ? selectedEntryId : null,
-    overviewVisible: section === 'all',
+    // The overview feeds the Sicherheit badge and the counts of the Ansicht menu.
+    overviewVisible: activeVaultId !== null && !state.locked,
     notify,
   });
-  const { entries, folders, tags, overview, overviewLoading } = data;
+  const { entries, folders, tags, overview } = data;
   const savedViews =
     reorderedViews !== null &&
     reorderedViews.vaultId === activeVaultId &&
@@ -1023,6 +1022,19 @@ export function VaultWorkspace({
     LIST_TITLES[section] ??
     'Einträge';
 
+  // Entries with something to do (critical or warning findings). Without a current, successful
+  // check there is no number: no badge rather than a stale or a zero one.
+  const securityBadge = useMemo(() => {
+    if (overview === null || data.overviewError !== null) return null;
+    const urgent = overview.findings.filter(
+      (finding) => finding.severity === 'critical' || finding.severity === 'warning',
+    );
+    const count = new Set(urgent.map((finding) => finding.entryId)).size;
+    return count === 0
+      ? null
+      : { count, critical: urgent.some((finding) => finding.severity === 'critical') };
+  }, [data.overviewError, overview]);
+
   const renameSavedView = async (view: SavedView, name: string) => {
     try {
       await window.vaulta.productivity.saveSavedView({
@@ -1428,6 +1440,7 @@ export function VaultWorkspace({
           onRetryLoad={data.retryLookups}
           activeSavedViewId={activeSavedViewId}
           activeSmartView={smartView}
+          securityBadge={securityBadge}
           onSectionChange={changeSection}
           onTypeSelect={selectType}
           onSavedViewSelect={applySavedView}
@@ -1486,17 +1499,6 @@ export function VaultWorkspace({
               focusMode={focusMode}
               toolbar={
                 <>
-                  {section === 'all' && (
-                    <LifecycleOverview
-                      report={overview}
-                      loading={overviewLoading}
-                      error={data.overviewError}
-                      onRetry={data.retryOverview}
-                      onShowRotation={() => applySmartView('rotation-due')}
-                      onShowMissingTwoFactor={() => applySmartView('without-two-factor')}
-                      onOpenSecurity={() => changeSection('security')}
-                    />
-                  )}
                   <BatchToolbar
                     selectedCount={selectedEntryIds.length}
                     trashView={section === 'trash'}
@@ -1811,64 +1813,6 @@ const LIST_TITLES: Partial<Record<WorkspaceSection, string>> = {
   recent: 'Zuletzt verwendet',
   trash: 'Papierkorb',
 };
-
-function LifecycleOverview({
-  report,
-  loading,
-  error,
-  onRetry,
-  onShowRotation,
-  onShowMissingTwoFactor,
-  onOpenSecurity,
-}: {
-  report: SecurityReport | null;
-  loading: boolean;
-  /** The last check failed: without a report nothing is counted, and no count reads as zero. */
-  error: ErrorDetail | null;
-  onRetry: () => void;
-  onShowRotation: () => void;
-  onShowMissingTwoFactor: () => void;
-  onOpenSecurity: () => void;
-}) {
-  const count = (kind: SecurityReport['findings'][number]['kind']): string =>
-    report === null
-      ? '–'
-      : String(report.findings.filter((finding) => finding.kind === kind).length);
-  const rotationDue = count('rotation-due');
-  const expiryDue = count('expiry-reminder-due');
-  const missingTwoFactor = count('two-factor-missing');
-
-  return (
-    <section className="lifecycle-overview" aria-labelledby="lifecycle-overview-title">
-      <div>
-        <strong id="lifecycle-overview-title">Lebenszyklus im Blick</strong>
-        <span aria-live="polite">
-          {error !== null
-            ? 'Fälligkeiten konnten nicht geprüft werden.'
-            : loading && report === null
-              ? 'Lokale Fälligkeiten werden geprüft.'
-              : `${rotationDue} Rotation fällig, ${expiryDue} Ablaufhinweise, ${missingTwoFactor} ohne markierten Zwei-Faktor-Schutz.`}
-        </span>
-      </div>
-      <div className="lifecycle-overview__actions">
-        {error !== null && (
-          <Button variant="ghost" onClick={onRetry}>
-            Erneut versuchen
-          </Button>
-        )}
-        <button type="button" onClick={onShowRotation}>
-          Rotation fällig: {rotationDue}
-        </button>
-        <button type="button" onClick={onShowMissingTwoFactor}>
-          Ohne 2FA: {missingTwoFactor}
-        </button>
-        <Button variant="ghost" onClick={onOpenSecurity}>
-          Sicherheitscheck öffnen
-        </Button>
-      </div>
-    </section>
-  );
-}
 
 /**
  * The workspace's notify: a reply that arrives after the lock, or after the workspace is gone,

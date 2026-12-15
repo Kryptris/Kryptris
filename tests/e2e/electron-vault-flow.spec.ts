@@ -274,7 +274,8 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
     await expect(page.getByRole('heading', { name: updatedTitle })).toBeVisible();
 
     await openSidebarNavigation(page);
-    await page.getByRole('button', { name: 'Sicherheitszentrale', exact: true }).click();
+    // The name goes on with the count of entries that need attention, when there are any.
+    await page.getByRole('button', { name: /^Sicherheitszentrale(,|$)/u }).click();
     await expect(page.getByRole('heading', { name: 'Sicherheitszentrale' })).toBeVisible();
     await expect(page.getByLabel(/Lokaler Vorsorgewert \d+ von 100/u)).toBeVisible({
       timeout: 30_000,

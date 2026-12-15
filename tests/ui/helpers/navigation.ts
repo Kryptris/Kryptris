@@ -153,3 +153,47 @@ export async function runCommand(text: string): Promise<void> {
 export async function trashFromDetail(panel: HTMLElement): Promise<void> {
   await click('In Papierkorb verschieben', panel);
 }
+
+/** The text after an intelligent view's name in the Ansicht menu (its count), or null. */
+function readViewCount(view: string): string | null {
+  const trigger = screen.getByRole('button', { name: /^Ansicht:/u });
+  fireEvent.click(trigger);
+  try {
+    const menu = screen.getByRole('menu', { name: trigger.getAttribute('aria-label') ?? '' });
+    const item = within(menu)
+      .getAllByRole('menuitemradio')
+      .find((candidate) => (candidate.textContent ?? '').startsWith(view));
+    if (item === undefined) throw new Error(`Ansicht nicht im Menü: ${view}`);
+    const count = (item.textContent ?? '').slice(view.length).trim();
+    return count === '' ? null : count;
+  } finally {
+    fireEvent.keyDown(document.activeElement ?? document, { key: 'Escape' });
+  }
+}
+
+/**
+ * Waits until the Ansicht menu shows this count at an intelligent view ('Rotation fällig',
+ * 'Ohne Zwei-Faktor-Schutz'); null: the view shows no count (no check answer, or a failed one).
+ */
+export async function expectViewCount(view: string, count: number | null): Promise<void> {
+  await waitFor(() => expect(readViewCount(view)).toBe(count === null ? null : String(count)));
+}
+
+/** Waits until the Sicherheit item of the main navigation shows this badge; 0: no badge. */
+export async function expectSecurityBadge(count: number): Promise<void> {
+  await waitFor(() => {
+    const aside = document.querySelector<HTMLElement>('aside.sidebar');
+    if (!aside) throw new Error('Hauptnavigation fehlt');
+    const item = within(aside).getByRole('button', { name: /^Sicherheitszentrale/u });
+    const badge = item.querySelector('.nav-item__badge');
+    if (count === 0) {
+      expect(item).toHaveAccessibleName('Sicherheitszentrale');
+      expect(badge).toBeNull();
+    } else {
+      expect(item).toHaveAccessibleName(
+        `Sicherheitszentrale, ${String(count)} ${count === 1 ? 'Eintrag' : 'Einträge'} mit Handlungsbedarf`,
+      );
+      expect(badge).toHaveTextContent(String(count));
+    }
+  });
+}

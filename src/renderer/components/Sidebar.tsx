@@ -46,6 +46,8 @@ interface SidebarProps {
   onRetryLoad: () => void;
   activeSavedViewId: string | null;
   activeSmartView: SmartViewKind | null;
+  /** Entries with critical or warning findings; null shows no badge. */
+  securityBadge?: { count: number; critical: boolean } | null;
   onSectionChange: (section: WorkspaceSection) => void;
   onTypeSelect: (type: EntryType) => void;
   onSavedViewSelect: (view: SavedView) => void;
@@ -71,6 +73,7 @@ export function Sidebar({
   onRetryLoad,
   activeSavedViewId,
   activeSmartView,
+  securityBadge = null,
   onSectionChange,
   onTypeSelect,
   onSavedViewSelect,
@@ -138,6 +141,7 @@ export function Sidebar({
             label="Sicherheitszentrale"
             icon={<ShieldCheck />}
             active={section === 'security'}
+            badge={securityBadge}
             onClick={() => onSectionChange('security')}
           />
           <NavItem
@@ -309,11 +313,14 @@ function NavItem({
   label,
   icon,
   active,
+  badge = null,
   onClick,
 }: {
   label: string;
   icon: ReactNode;
   active: boolean;
+  /** A count of entries that need attention, named in the accessible name. */
+  badge?: { count: number; critical: boolean } | null;
   onClick: () => void;
 }) {
   return (
@@ -321,10 +328,23 @@ function NavItem({
       type="button"
       className={`nav-item ${active ? 'is-active' : ''}`}
       aria-current={active ? 'page' : undefined}
+      aria-label={
+        badge === null
+          ? undefined
+          : `${label}, ${String(badge.count)} ${badge.count === 1 ? 'Eintrag' : 'Einträge'} mit Handlungsbedarf`
+      }
       onClick={onClick}
     >
       {icon}
       <span>{label}</span>
+      {badge !== null && (
+        <span
+          className={`nav-item__badge ${badge.critical ? 'nav-item__badge--critical' : ''}`}
+          aria-hidden="true"
+        >
+          {badge.count}
+        </span>
+      )}
     </button>
   );
 }

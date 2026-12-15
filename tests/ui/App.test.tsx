@@ -28,6 +28,8 @@ import { useToasts, useVaultaState } from '../../src/renderer/hooks/useVaulta';
 import { useVaultData } from '../../src/renderer/hooks/useVaultData';
 import {
   chooseView,
+  expectSecurityBadge,
+  expectViewCount,
   goTo,
   openFilters,
   openSecurity,
@@ -2736,9 +2738,113 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     render(<App />);
     await screen.findByRole('heading', { name: 'GitHub' });
-    await screen.findByRole('button', { name: /^Ohne 2FA: \d+$/u });
+    // The lifecycle check has answered.
+    await expectViewCount('Ohne Zwei-Faktor-Schutz', 0);
     await settle();
   };
+
+  it('zählt Einträge mit Handlungsbedarf am Sicherheit-Eintrag der Navigation statt in einem Banner über der Liste', async () => {
+    const api = createApi(unlockedState);
+    const finding = (
+      entryId: string,
+      kind: SecurityReport['findings'][number]['kind'],
+      severity: SecurityReport['findings'][number]['severity'],
+    ): SecurityReport['findings'][number] => ({
+      id: `${entryId}-${kind}`,
+      entryId,
+      entryTitle: 'Synthetischer Eintrag',
+      kind,
+      severity,
+      title: 'Befund',
+      recommendation: 'Prüfen.',
+    });
+    const report = (findings: SecurityReport['findings']): SecurityReport => ({
+      ...reportWithoutTwoFactor(0),
+      findings,
+    });
+    const first = deferred<SecurityReport>();
+    vi.mocked(api.security.scan).mockImplementationOnce(() => first.promise);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByRole('heading', { name: 'GitHub' });
+    await settle();
+
+    // No answer yet: no badge, and no number in the Ansicht menu.
+    await expectSecurityBadge(0);
+    await expectViewCount('Rotation fällig', null);
+    await act(async () => {
+      first.resolve(
+        report([
+          finding('entry-1', 'rotation-due', 'warning'),
+          finding('entry-1', 'expiry-reminder-due', 'warning'),
+          finding('entry-2', 'rotation-due', 'warning'),
+          finding('entry-3', 'two-factor-missing', 'info'),
+        ]),
+      );
+      await Promise.resolve();
+    });
+    // Two entries, not three findings; the info finding does not count.
+    await expectSecurityBadge(2);
+    expect(document.querySelector('.nav-item__badge--critical')).toBeNull();
+    await expectViewCount('Rotation fällig', 2);
+    await expectViewCount('Ohne Zwei-Faktor-Schutz', 1);
+    // Nothing sits between the list header and the rows.
+    const list = screen.getByRole('region', { name: 'Eintragsliste' });
+    expect(within(list).queryByText(/Lebenszyklus im Blick/u)).toBeNull();
+    expect(within(list).queryByRole('button', { name: /^Ohne 2FA/u })).toBeNull();
+
+    // The badge follows a change on any page, also while the list is not on screen.
+    await openSettings();
+    vi.mocked(api.security.scan).mockResolvedValue(
+      report([
+        finding('entry-2', 'rotation-due', 'warning'),
+        finding('entry-4', 'rotation-due', 'critical'),
+      ]),
+    );
+    act(() => {
+      main(api).vaultChanged();
+    });
+    await expectSecurityBadge(2);
+    await waitFor(() =>
+      expect(document.querySelector('.nav-item__badge--critical')).not.toBeNull(),
+    );
+
+    vi.mocked(api.security.scan).mockResolvedValue(
+      report([finding('entry-3', 'two-factor-missing', 'info')]),
+    );
+    act(() => {
+      main(api).vaultChanged();
+    });
+    await waitFor(() => expect(api.security.scan).toHaveBeenCalledTimes(3));
+    await expectSecurityBadge(0);
+  });
+
+  it('nennt einen einzelnen Eintrag mit Handlungsbedarf in der Einzahl', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.security.scan).mockResolvedValue({
+      ...reportWithoutTwoFactor(0),
+      findings: [
+        {
+          id: 'finding-rotation',
+          entryId: 'entry-1',
+          entryTitle: 'Synthetischer Eintrag',
+          kind: 'rotation-due',
+          severity: 'warning',
+          title: 'Rotation fällig',
+          recommendation: 'Passwort wechseln.',
+        },
+      ],
+    });
+    window.vaulta = api;
+    render(<App />);
+    await expectSecurityBadge(1);
+    await openSecurity();
+    expect(
+      screen.getByRole('button', {
+        name: 'Sicherheitszentrale, 1 Eintrag mit Handlungsbedarf',
+      }),
+    ).toHaveAttribute('aria-current', 'page');
+  });
 
   it('meldet den Sicherheitscheck weder nach dem Entsperren noch nach einem Tresorwechsel als Erfolg', async () => {
     const api = createApi(twoVaults);
@@ -2752,14 +2858,14 @@ describe('Vaulta Renderer', () => {
     render(<App />);
 
     // The number is on screen, so the report has arrived.
-    expect(await screen.findByRole('button', { name: 'Ohne 2FA: 1' })).toBeInTheDocument();
+    await expectViewCount('Ohne Zwei-Faktor-Schutz', 1);
     expect(screen.queryByText('Lokaler Sicherheitscheck abgeschlossen')).not.toBeInTheDocument();
     expect(api.security.scan).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Aktiven Tresor wählen' }));
     fireEvent.click(await screen.findByRole('option', { name: /Arbeit/u }));
 
-    expect(await screen.findByRole('button', { name: 'Ohne 2FA: 2' })).toBeInTheDocument();
+    await expectViewCount('Ohne Zwei-Faktor-Schutz', 2);
     expect(screen.queryByText('Lokaler Sicherheitscheck abgeschlossen')).not.toBeInTheDocument();
     expect(api.security.scan).toHaveBeenLastCalledWith(secondVault.id);
   });
@@ -2772,7 +2878,7 @@ describe('Vaulta Renderer', () => {
     );
     window.vaulta = api;
     render(<App />);
-    expect(await screen.findByRole('button', { name: 'Ohne 2FA: 3' })).toBeInTheDocument();
+    await expectViewCount('Ohne Zwei-Faktor-Schutz', 3);
 
     // Any commit main announces: an edit, a background sweep, a new UTC day.
     withoutTwoFactor = 2;
@@ -2780,10 +2886,11 @@ describe('Vaulta Renderer', () => {
       main(api).vaultChanged();
     });
 
-    expect(await screen.findByRole('button', { name: 'Ohne 2FA: 2' })).toBeInTheDocument();
+    await expectViewCount('Ohne Zwei-Faktor-Schutz', 2);
     expect(api.security.scan).toHaveBeenCalledTimes(2);
-    // The numbers stay while they are refreshed.
-    expect(screen.queryByText('Lokale Fälligkeiten werden geprüft.')).not.toBeInTheDocument();
+    // Settled on the new answer: no request is still on its way.
+    await settle();
+    expect(api.security.scan).toHaveBeenCalledTimes(2);
   });
 
   it('zeigt ein beim Speichern neu vergebenes Tag in der Tag-Verwaltung', async () => {
@@ -3058,8 +3165,9 @@ describe('Vaulta Renderer', () => {
       </StrictMode>,
     );
 
-    expect(await screen.findByRole('button', { name: 'Ohne 2FA: 1' })).toBeInTheDocument();
-    expect(screen.queryByText('Lokale Fälligkeiten werden geprüft.')).not.toBeInTheDocument();
+    await expectViewCount('Ohne Zwei-Faktor-Schutz', 1);
+    // Exactly one check per mount generation answered: nothing is left loading.
+    expect(api.security.scan).toHaveBeenCalled();
     expect(await screen.findByRole('button', { name: 'Bankansicht' })).toBeInTheDocument();
     await openTool('Ordner verwalten');
     const folderDialog = await screen.findByRole('dialog', { name: 'Ordner verwalten' });
@@ -3075,7 +3183,7 @@ describe('Vaulta Renderer', () => {
     act(() => {
       main(api).vaultChanged();
     });
-    expect(await screen.findByRole('button', { name: 'Ohne 2FA: 0' })).toBeInTheDocument();
+    await expectViewCount('Ohne Zwei-Faktor-Schutz', 0);
   });
 
   it('behält nach einem fehlgeschlagenen Aktualisieren die bisherigen Werte und meldet den Fehler einmal', async () => {
@@ -4357,10 +4465,9 @@ describe('Vaulta Renderer', () => {
     vi.mocked(api.entries.list).mockClear();
     vi.mocked(api.entries.list).mockImplementation(() => answer.promise);
 
-    const smartView = screen.getByRole('button', { name: /^Ohne 2FA:/u });
-    fireEvent.click(smartView);
+    await chooseView('Ohne Zwei-Faktor-Schutz');
     await screen.findByText('Einträge werden entschlüsselt …');
-    fireEvent.click(smartView);
+    await chooseView('Ohne Zwei-Faktor-Schutz');
     await act(async () => {
       answer.resolve([entrySummary]);
       await Promise.resolve();
@@ -4436,10 +4543,11 @@ describe('Vaulta Renderer', () => {
       main(api).vaultChanged();
     });
     await settle();
-    // Neither the list, the open entry nor the lifecycle overview is on screen.
+    // Neither the list nor the open entry is on screen. The lifecycle check feeds the Sicherheit
+    // badge of the navigation, which is: it alone follows the change, once.
     expect(api.entries.list).not.toHaveBeenCalled();
     expect(api.entries.getDetail).not.toHaveBeenCalled();
-    expect(api.security.scan).not.toHaveBeenCalled();
+    expect(api.security.scan).toHaveBeenCalledTimes(1);
     await goTo('Alle Einträge');
     await waitFor(() => expect(api.entries.list).toHaveBeenCalledTimes(1));
   });
@@ -4894,7 +5002,7 @@ describe('Vaulta Renderer', () => {
       target: { value: 'active' },
     });
   const openWithoutTwoFactor = async (api: VaultaApi) => {
-    fireEvent.click(await screen.findByRole('button', { name: /^Ohne 2FA: \d+$/u }));
+    await chooseView('Ohne Zwei-Faktor-Schutz');
     await waitFor(() =>
       expect(listQueries(api).at(-1)).toMatchObject({ smartView: 'without-two-factor' }),
     );
@@ -5937,7 +6045,7 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     render(<App />);
     expect(await screen.findByLabelText('Details für Beta')).toBeInTheDocument();
-    fireEvent.click(await screen.findByRole('button', { name: /^Ohne 2FA: \d+$/u }));
+    await chooseView('Ohne Zwei-Faktor-Schutz');
     await waitFor(() =>
       expect(api.entries.list).toHaveBeenLastCalledWith(
         expect.objectContaining({ smartView: 'without-two-factor' }),
@@ -7219,19 +7327,26 @@ describe('Ein Fehler sieht nie wie Daten aus', () => {
     );
     window.vaulta = api;
     render(<App />);
+    await waitFor(() => expect(api.security.scan).toHaveBeenCalledTimes(1));
+    fireEvent.click(await screen.findByRole('button', { name: /^Ansicht:/u }));
+    const menu = screen.getByRole('menu');
     expect(
-      await screen.findByText('Fälligkeiten konnten nicht geprüft werden.'),
+      await within(menu).findByText('Fälligkeiten konnten nicht geprüft werden.'),
     ).toBeInTheDocument();
 
-    const overview = document.querySelector('.lifecycle-overview');
-    expect(overview?.textContent).not.toMatch(/0 Rotation fällig/u);
-    expect(screen.getByRole('button', { name: 'Rotation fällig: –' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Ohne 2FA: –' })).toBeInTheDocument();
+    // No count at all rather than a zero; no badge either.
+    expect(menu.textContent).not.toMatch(/Rotation fällig\s*0/u);
+    expect(
+      within(menu).getByRole('menuitemradio', { name: 'Rotation fällig' }),
+    ).toBeInTheDocument();
+    expect(
+      within(menu).getByRole('menuitemradio', { name: 'Ohne Zwei-Faktor-Schutz' }),
+    ).toBeInTheDocument();
+    await expectSecurityBadge(0);
 
-    fireEvent.click(
-      within(overview as HTMLElement).getByRole('button', { name: 'Erneut versuchen' }),
-    );
-    expect(await screen.findByRole('button', { name: 'Ohne 2FA: 0' })).toBeInTheDocument();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Erneut versuchen' }));
+    await expectViewCount('Ohne Zwei-Faktor-Schutz', 0);
+    await expectViewCount('Rotation fällig', 0);
     expect(
       screen.queryByText('Fälligkeiten konnten nicht geprüft werden.'),
     ).not.toBeInTheDocument();

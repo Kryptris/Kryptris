@@ -58,14 +58,19 @@ app.commandLine.appendSwitch('disable-sync');
 const ownsInstance = app.requestSingleInstanceLock();
 if (!ownsInstance) app.quit();
 
+/** A crashed page has no frame to send to; the reloaded page asks for the state itself. */
+function canSend(window: BrowserWindow | null): window is BrowserWindow {
+  return window !== null && !window.isDestroyed() && !window.webContents.isCrashed();
+}
+
 function sendEvent(channel: string): void {
   const window = mainWindow;
-  if (window !== null && !window.isDestroyed()) window.webContents.send(channel);
+  if (canSend(window)) window.webContents.send(channel);
 }
 
 function sendValue<T>(channel: string, value: T): void {
   const window = mainWindow;
-  if (window !== null && !window.isDestroyed()) window.webContents.send(channel, value);
+  if (canSend(window)) window.webContents.send(channel, value);
 }
 
 function showMainWindow(): void {

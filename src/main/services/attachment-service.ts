@@ -152,11 +152,11 @@ export type UnusableAttachmentKind = 'missing' | 'damaged';
 
 /**
  * An attachment file that is missing or damaged. The code stays CONFLICT or CORRUPT_DATA as before;
- * the kind lets a manual backup ask whether to leave the attachment out instead of failing.
+ * the class lets an automatic backup say what failed without naming the attachment.
  */
 export class UnusableAttachmentError extends VaultaError {
   public constructor(
-    public readonly kind: UnusableAttachmentKind,
+    kind: UnusableAttachmentKind,
     attachment: ExpectedAttachment,
     options?: ErrorOptions,
   ) {

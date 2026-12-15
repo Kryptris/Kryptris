@@ -80,6 +80,7 @@ import { normalizeTags } from '../shared/tags';
 import { reportDiagnostic } from './diagnostics/diagnostics';
 import {
   AttachmentService,
+  UnusableAttachmentError,
   type ExpectedAttachment,
   type UnusableAttachmentKind,
 } from './services/attachment-service';
@@ -6316,18 +6317,26 @@ export class VaultaController {
     // A backup that a lock ended, or one of an earlier session, is not this session's failure.
     if (!this.isAuthenticationCurrent(epoch)) return;
     // Damaged data no longer stops the unlock, so this may be the first place it is noticed.
+    // The warning is pushed: it never names the entry or the file.
     this.backgroundWarnings.report(
       'automatic-backup',
-      error instanceof VaultaError && error.code === 'CORRUPT_DATA'
+      error instanceof UnusableAttachmentError
         ? {
             message:
-              'Das automatische Backup ist fehlgeschlagen, weil beschädigte Daten gefunden wurden.',
-            action: 'Starte die Integritätsprüfung in der Sicherheitszentrale.',
+              'Das automatische Backup ist fehlgeschlagen, weil ein Anhang beschädigt ist oder fehlt.',
+            action:
+              'Erstelle ein Backup manuell; Kryptris fragt dann, ob ohne diesen Anhang gesichert werden soll.',
           }
-        : {
-            message: 'Das automatische Backup ist fehlgeschlagen.',
-            action: 'Prüfe Zielordner und freien Speicherplatz.',
-          },
+        : error instanceof VaultaError && error.code === 'CORRUPT_DATA'
+          ? {
+              message:
+                'Das automatische Backup ist fehlgeschlagen, weil beschädigte Daten gefunden wurden.',
+              action: 'Starte die Integritätsprüfung in der Sicherheitszentrale.',
+            }
+          : {
+              message: 'Das automatische Backup ist fehlgeschlagen.',
+              action: 'Prüfe Zielordner und freien Speicherplatz.',
+            },
       error,
     );
     try {

@@ -187,7 +187,7 @@ describe('VaultaController: Anhänge beim Entsperren', () => {
     await expect(stat(target)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
-  it('nennt nach einer automatischen Sicherung mit beschädigtem Anhang die beschädigten Daten', async () => {
+  it('nennt nach einer automatischen Sicherung mit beschädigtem Anhang den unbrauchbaren Anhang', async () => {
     const harness = await unlockWithDamagedAttachment();
     const backupFolder = path.join(harness.root, 'sicherungen');
     await mkdir(backupFolder);
@@ -201,8 +201,9 @@ describe('VaultaController: Anhänge beim Entsperren', () => {
       [
         {
           message:
-            'Das automatische Backup ist fehlgeschlagen, weil beschädigte Daten gefunden wurden.',
-          action: 'Starte die Integritätsprüfung in der Sicherheitszentrale.',
+            'Das automatische Backup ist fehlgeschlagen, weil ein Anhang beschädigt ist oder fehlt.',
+          action:
+            'Erstelle ein Backup manuell; Kryptris fragt dann, ob ohne diesen Anhang gesichert werden soll.',
         },
       ],
     ]);

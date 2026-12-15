@@ -426,6 +426,62 @@ describe('Manuelles Backup ohne unbrauchbare Anhänge', () => {
   });
 });
 
+describe('Automatisches Backup mit unbrauchbarem Anhang', () => {
+  for (const variant of ['missing', 'damaged'] as const) {
+    it(`scheitert sichtbar und ohne Titel, wenn ein Anhang ${variant === 'missing' ? 'fehlt' : 'beschädigt ist'}`, async () => {
+      const harness = await createProfileWithTwoVaults();
+      const log = installLog(harness.base);
+      const file = await addAttachment(harness);
+      if (variant === 'missing') await rm(file);
+      else await damage(file);
+      const folder = path.join(harness.base, 'automatisch');
+      const internals = harness.controller as unknown as {
+        settings: { automaticBackups: boolean; backupFolder: string | null };
+        requireUnlocked: () => number;
+        createAutomaticBackupLocked: () => Promise<unknown>;
+        handleAutomaticBackupFailure: (error: unknown, epoch: number) => Promise<void>;
+      };
+      internals.settings.automaticBackups = true;
+      internals.settings.backupFolder = folder;
+      const epoch = internals.requireUnlocked();
+
+      await internals.createAutomaticBackupLocked().then(
+        () => {
+          throw new Error('Das automatische Backup hätte scheitern müssen.');
+        },
+        (error: unknown) => internals.handleAutomaticBackupFailure(error, epoch),
+      );
+
+      expect(harness.events.onBackgroundWarning.mock.calls).toEqual([
+        [
+          {
+            message:
+              'Das automatische Backup ist fehlgeschlagen, weil ein Anhang beschädigt ist oder fehlt.',
+            action:
+              'Erstelle ein Backup manuell; Kryptris fragt dann, ob ohne diesen Anhang gesichert werden soll.',
+          },
+        ],
+      ]);
+      expect(await readdir(folder).catch(() => [])).toEqual([]);
+      const health = await harness.controller.getBackupHealth({
+        requestId: 'status-1',
+        refresh: true,
+      });
+      expect(health.lastFailure).toMatchObject({
+        code: variant === 'missing' ? 'CONFLICT' : 'CORRUPT_DATA',
+      });
+      await log.flush();
+      const logText = await readFile(path.join(harness.base, 'logs', ERROR_LOG_FILE), 'utf8');
+      expect(logText).toContain('background.automatic-backup');
+      for (const secret of [ENTRY_TITLE, FILE_NAME, 'Arbeit']) {
+        expect(JSON.stringify(harness.events.onBackgroundWarning.mock.calls)).not.toContain(secret);
+        expect(JSON.stringify(health)).not.toContain(secret);
+        expect(logText).not.toContain(secret);
+      }
+    });
+  }
+});
+
 const ABGELAUFEN = 'Die Rückfrage ist abgelaufen. Erstelle das Backup erneut.';
 
 function expectQuestion(result: BackupCreateResult | null): BackupNeedsConfirmation {

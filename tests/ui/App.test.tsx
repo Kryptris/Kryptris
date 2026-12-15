@@ -26,6 +26,15 @@ import { Sidebar } from '../../src/renderer/components/Sidebar';
 import { ImportView } from '../../src/renderer/components/TransferViews';
 import { useToasts, useVaultaState } from '../../src/renderer/hooks/useVaulta';
 import { useVaultData } from '../../src/renderer/hooks/useVaultData';
+import {
+  chooseView,
+  goTo,
+  openFilters,
+  openSecurity,
+  openSettings,
+  openTool,
+  trashFromDetail,
+} from './helpers/navigation';
 import type { IpcErrorObject, VaultaErrorCode } from '../../src/shared/errors';
 import type { VaultaApi } from '../../src/shared/ipc';
 import {
@@ -899,7 +908,7 @@ describe('Vaulta Renderer', () => {
     window.vaulta = createApi(unlockedState);
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Einstellungen öffnen' }));
+    await openSettings();
     const select = await screen.findByLabelText('Sperren nach Inaktivität');
     const options = within(select).getAllByRole('option');
 
@@ -920,7 +929,7 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Einstellungen öffnen' }));
+    await openSettings();
     const backupTab = within(
       screen.getByRole('tablist', { name: 'Einstellungsbereiche' }),
     ).getByRole('tab', { name: 'Backups' });
@@ -967,7 +976,7 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Einstellungen öffnen' }));
+    await openSettings();
     fireEvent.change(await screen.findByLabelText('Sperren nach Inaktivität'), {
       target: { value: '1800' },
     });
@@ -994,7 +1003,7 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Ordner' }));
+    await openTool('Ordner verwalten');
     fireEvent.click(screen.getByRole('button', { name: 'Neuer Ordner' }));
     fireEvent.change(screen.getByLabelText('Ordnername'), { target: { value: 'Arbeit' } });
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
@@ -1030,7 +1039,7 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Eigene Vorlagen' }));
+    await openTool('Eigene Vorlagen');
     fireEvent.click(await screen.findByRole('button', { name: 'Eintrag erstellen' }));
 
     expect(screen.getByRole('dialog', { name: 'Neuen Eintrag anlegen' })).toBeInTheDocument();
@@ -1062,13 +1071,13 @@ describe('Vaulta Renderer', () => {
     expect(categories).toHaveLength(9);
     for (const category of categories) expect(category).not.toHaveAttribute('style');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Eigene Vorlagen' }));
+    await openTool('Eigene Vorlagen');
     await screen.findByRole('heading', { name: 'Serverzugang' });
     const templateIcon = container.querySelector('.template-card > header > span');
     expect(templateIcon).not.toBeNull();
     expect(templateIcon).not.toHaveAttribute('style');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Lokale Berichte' }));
+    await openSecurity('Bericht');
     await waitFor(() => expect(container.querySelectorAll('.chart-row i')).toHaveLength(9));
     for (const bar of container.querySelectorAll<HTMLElement>('.chart-row i')) {
       expect(bar.style.background).toBe('');
@@ -1308,7 +1317,7 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Aktuelle Ansicht speichern' }));
+    await chooseView('Aktuelle Ansicht speichern');
     const saveDialog = screen.getByRole('dialog', { name: 'Aktuelle Ansicht speichern' });
     fireEvent.change(within(saveDialog).getByLabelText('Name der Ansicht'), {
       target: { value: 'Meine Arbeit' },
@@ -1324,7 +1333,7 @@ describe('Vaulta Renderer', () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tags verwalten' }));
+    await openTool('Tags verwalten');
     const tagDialog = await screen.findByRole('dialog', { name: 'Tags verwalten' });
     const name = within(tagDialog).getByLabelText('Tag Entwicklung umbenennen');
     fireEvent.change(name, { target: { value: 'Arbeit' } });
@@ -1381,7 +1390,7 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Sicherheitszentrale' }));
+    await openSecurity();
     fireEvent.click(
       await screen.findByRole('button', { name: /Rotation im Arbeitstresor prüfen/u }),
     );
@@ -1410,7 +1419,7 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Import' }));
+    await openTool('Importieren');
     await screen.findByRole('heading', { name: 'Daten importieren' });
     await waitFor(() => expect(droppedImportListener).toBeDefined());
     act(() => droppedImportListener?.({ token: '00000000-0000-4000-8000-000000000712' }));
@@ -1447,7 +1456,7 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Import' }));
+    await openTool('Importieren');
     await screen.findByRole('heading', { name: 'Daten importieren' });
     await waitFor(() => expect(droppedImportListener).toBeDefined());
     act(() => droppedImportListener?.({ token: '00000000-0000-4000-8000-000000000712' }));
@@ -1518,14 +1527,14 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Import' }));
+    await openTool('Importieren');
     fireEvent.click(screen.getByRole('button', { name: 'Datei auswählen und lokal prüfen' }));
     await screen.findByRole('heading', { name: preview.sourceName });
     fireEvent.click(screen.getByRole('button', { name: 'Auswahl verschlüsselt importieren' }));
 
     await waitFor(() => expect(api.transfer.executeImport).toHaveBeenCalledTimes(1));
     expect(screen.getByRole('heading', { name: 'Daten importieren' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /^Alle Einträge$/u }));
+    await goTo('Alle Einträge');
 
     const entryList = await screen.findByLabelText('Eintragsliste');
     const importedOption = await within(entryList).findByRole('option', {
@@ -1569,7 +1578,7 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Import' }));
+    await openTool('Importieren');
     expect(
       await screen.findByRole('heading', { name: 'Kryptris-Tresor-Paket importieren' }),
     ).toBeInTheDocument();
@@ -1615,7 +1624,7 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Einstellungen öffnen' }));
+    await openSettings();
     const tabs = screen.getByRole('tablist', { name: 'Einstellungsbereiche' });
     const securityTab = within(tabs).getByRole('tab', { name: 'Sicherheit' });
     fireEvent.keyDown(securityTab, { key: 'ArrowRight' });
@@ -1668,7 +1677,7 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Einstellungen öffnen' }));
+    await openSettings();
     fireEvent.click(screen.getByRole('tab', { name: 'Windows & Sichtschutz' }));
 
     for (const name of [
@@ -1688,7 +1697,7 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Einstellungen öffnen' }));
+    await openSettings();
     fireEvent.click(screen.getByRole('tab', { name: 'Windows & Sichtschutz' }));
 
     expect(
@@ -1836,7 +1845,7 @@ describe('Vaulta Renderer', () => {
     entryList.scrollTop = 2_700;
     fireEvent.scroll(entryList);
     await within(entryList).findByText('Synthetischer Eintrag 031');
-    fireEvent.click(screen.getByRole('button', { name: 'Einträge filtern' }));
+    await openFilters();
     expect(screen.getByRole('dialog', { name: 'Filter' })).toBeInTheDocument();
 
     const expectUnchangedList = () => {
@@ -1910,7 +1919,7 @@ describe('Vaulta Renderer', () => {
     window.vaulta = createApi(unlockedState);
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Hilfe & Datenschutz' }));
+    await openTool('Hilfe & Datenschutz');
     expect(await screen.findByRole('heading', { name: 'Hilfe & Datenschutz' })).toBeInTheDocument();
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Wiederherstellung' })).toBeInTheDocument();
@@ -1928,7 +1937,7 @@ describe('Vaulta Renderer', () => {
       'true',
     );
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Hilfe & Datenschutz' }));
+    await openTool('Hilfe & Datenschutz');
     fireEvent.click(screen.getByRole('button', { name: 'Windows & Sichtschutz öffnen' }));
 
     expect(await screen.findByRole('tab', { name: 'Windows & Sichtschutz' })).toHaveAttribute(
@@ -2055,7 +2064,7 @@ describe('Vaulta Renderer', () => {
       await Promise.resolve();
     });
     const secondPanel = await screen.findByLabelText(`Details für ${secondDetail.title}`);
-    fireEvent.click(within(secondPanel).getByRole('button', { name: 'In Papierkorb verschieben' }));
+    await trashFromDetail(secondPanel);
 
     await waitFor(() =>
       expect(api.entries.moveToTrash).toHaveBeenCalledWith({
@@ -2195,10 +2204,10 @@ describe('Vaulta Renderer', () => {
     await waitFor(() => expect(currentOption()).toEqual(['Synthetischer Eintrag 105']));
     await settle();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Einstellungen öffnen' }));
+    await openSettings();
     await settle();
     expect(screen.queryByRole('listbox', { name: 'Tresoreinträge' })).toBeNull();
-    fireEvent.click(screen.getAllByRole('button', { name: /^Alle Einträge/u })[0]!);
+    await goTo('Alle Einträge');
     const returned = await screen.findByRole('listbox', { name: 'Tresoreinträge' });
     await settle();
 
@@ -2330,7 +2339,7 @@ describe('Vaulta Renderer', () => {
     fireEvent.scroll(entryList);
     await within(entryList).findByText('Synthetischer Eintrag 101');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Favoriten' }));
+    await goTo('Favoriten');
     await waitFor(() =>
       expect(screen.getByRole('listbox', { name: 'Tresoreinträge' })).not.toBe(entryList),
     );
@@ -2485,7 +2494,7 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Einstellungen öffnen' }));
+    await openSettings();
     await screen.findByLabelText('Sperren nach Inaktivität');
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
     await waitFor(() => expect(api.settings.update).toHaveBeenCalled());
@@ -2512,7 +2521,7 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: /^Backups & Wiederherstellung/u }));
+    await openTool('Sichern & Exportieren', 'Backup');
     fireEvent.click(await screen.findByRole('button', { name: 'Ordner wählen' }));
     await waitFor(() =>
       expect(api.settings.update).toHaveBeenCalledWith({
@@ -2636,7 +2645,7 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Einstellungen öffnen' }));
+    await openSettings();
     fireEvent.click(await screen.findByRole('tab', { name: 'Erweitert' }));
     expect(await screen.findByRole('heading', { name: 'Fehlerprotokoll' })).toBeInTheDocument();
     expect(
@@ -2825,7 +2834,7 @@ describe('Vaulta Renderer', () => {
       expect(screen.queryByRole('dialog', { name: 'Eintrag bearbeiten' })).not.toBeInTheDocument(),
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tags verwalten' }));
+    await openTool('Tags verwalten');
     const tagDialog = await screen.findByRole('dialog', { name: 'Tags verwalten' });
     expect(await within(tagDialog).findByLabelText('Tag Ganz-Neu umbenennen')).toBeInTheDocument();
   });
@@ -2868,7 +2877,7 @@ describe('Vaulta Renderer', () => {
       () => deferred<SavedView[]>().promise,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Gespeicherte Ansichten verwalten' }));
+    await chooseView('Gespeicherte Ansichten verwalten');
     const manager = await screen.findByRole('dialog', { name: 'Gespeicherte Ansichten verwalten' });
     const moveDown = (name: string) =>
       within(manager)
@@ -2923,7 +2932,7 @@ describe('Vaulta Renderer', () => {
     ]);
     await renderSettledWorkspace(api);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ordner' }));
+    await openTool('Ordner verwalten');
     const folderDialog = await screen.findByRole('dialog', { name: 'Ordner verwalten' });
     fireEvent.click(within(folderDialog).getByRole('button', { name: 'Bank löschen' }));
     expect(await screen.findByText('Ordner gelöscht')).toBeInTheDocument();
@@ -2931,7 +2940,7 @@ describe('Vaulta Renderer', () => {
     expect(await within(folderDialog).findByText('Noch keine Ordner')).toBeInTheDocument();
     await settle();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Bankansicht' }));
+    await chooseView('Bankansicht');
 
     expect(
       await screen.findByText('Ansicht enthält nicht mehr verfügbare Filter'),
@@ -3047,10 +3056,10 @@ describe('Vaulta Renderer', () => {
     expect(await screen.findByRole('button', { name: 'Ohne 2FA: 1' })).toBeInTheDocument();
     expect(screen.queryByText('Lokale Fälligkeiten werden geprüft.')).not.toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Bankansicht' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Ordner' }));
+    await openTool('Ordner verwalten');
     const folderDialog = await screen.findByRole('dialog', { name: 'Ordner verwalten' });
     expect(await within(folderDialog).findByText('Bank')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Tags verwalten' }));
+    await openTool('Tags verwalten');
     const tagDialog = await screen.findByRole('dialog', { name: 'Tags verwalten' });
     expect(
       await within(tagDialog).findByLabelText('Tag Entwicklung umbenennen'),
@@ -3440,7 +3449,7 @@ describe('Vaulta Renderer', () => {
     await screen.findByLabelText('Details für Delta');
     await settle();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Zuletzt verwendet' }));
+    await chooseView('Zuletzt verwendet');
     await waitFor(() => expect(shownTitles()).toEqual(['Alpha', 'Gamma', 'Beta']));
     expect(sortMenu()).toEqual({
       labels: ['Zuletzt verwendet', 'Zuletzt geändert', 'Titel A–Z', 'Sicherheitszustand'],
@@ -3472,19 +3481,19 @@ describe('Vaulta Renderer', () => {
     chooseSort('Titel A–Z');
     expect(shownTitles()).toEqual(['Alpha', 'Beta', 'Gamma']);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Zuletzt verwendet' }));
+    await chooseView('Zuletzt verwendet');
     await waitFor(() => expect(shownTitles()).toEqual(['Alpha', 'Gamma', 'Beta']));
     chooseSort('Zuletzt geändert');
     expect(shownTitles()).toEqual(['Beta', 'Gamma', 'Alpha']);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Alle Einträge' }));
+    await goTo('Alle Einträge');
     await waitFor(() => expect(shownTitles()).toEqual(['Alpha', 'Beta', 'Gamma']));
     expect(sortMenu()).toEqual({
       labels: ['Zuletzt geändert', 'Titel A–Z', 'Sicherheitszustand'],
       checked: 'Titel A–Z',
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Zuletzt verwendet' }));
+    await chooseView('Zuletzt verwendet');
     await waitFor(() => expect(shownTitles()).toEqual(['Beta', 'Gamma', 'Alpha']));
     expect(sortMenu().checked).toBe('Zuletzt geändert');
   });
@@ -3536,7 +3545,7 @@ describe('Vaulta Renderer', () => {
       await settle();
       vi.mocked(api.entries.list).mockClear();
       vi.mocked(api.entries.getDetail).mockClear();
-      fireEvent.click(within(panel).getByRole('button', { name: 'In Papierkorb verschieben' }));
+      await trashFromDetail(panel);
 
       // Gamma follows Beta on screen; Alpha is the first entry of main's order.
       expect(await screen.findByLabelText('Details für Gamma')).toBeInTheDocument();
@@ -3559,7 +3568,7 @@ describe('Vaulta Renderer', () => {
     // On screen: Beta, Gamma, Alpha. In main's order Gamma is last and Beta precedes it.
     const panel = await pickEntry('Gamma');
     await settle();
-    fireEvent.click(within(panel).getByRole('button', { name: 'In Papierkorb verschieben' }));
+    await trashFromDetail(panel);
 
     expect(await screen.findByLabelText('Details für Alpha')).toBeInTheDocument();
     await settle();
@@ -3575,7 +3584,7 @@ describe('Vaulta Renderer', () => {
     render(<App />);
 
     const panel = await pickEntry('Beta');
-    fireEvent.click(within(panel).getByRole('button', { name: 'In Papierkorb verschieben' }));
+    await trashFromDetail(panel);
     await waitFor(() => expect(api.entries.moveToTrash).toHaveBeenCalled());
     // The user moves on while main is still working.
     fireEvent.click(screen.getByRole('option', { name: /Alpha/u }));
@@ -3604,7 +3613,7 @@ describe('Vaulta Renderer', () => {
     render(<App />);
 
     const panel = await pickEntry('Beta');
-    fireEvent.click(within(panel).getByRole('button', { name: 'In Papierkorb verschieben' }));
+    await trashFromDetail(panel);
     // "a" matches Alpha, Beta and Gamma, so the entry in the trash call stays selected.
     fireEvent.change(screen.getByLabelText('Tresor durchsuchen'), { target: { value: 'a' } });
     await waitFor(() =>
@@ -3639,7 +3648,7 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Favoriten' }));
+    await goTo('Favoriten');
     await waitFor(() =>
       expect(api.entries.list).toHaveBeenLastCalledWith(
         expect.objectContaining({ view: 'favorites' }),
@@ -3960,7 +3969,7 @@ describe('Vaulta Renderer', () => {
   const openPurgeConfirmation = async (api: VaultaApi) => {
     window.vaulta = api;
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Papierkorb' }));
+    await goTo('Papierkorb');
     const panel = await pickEntry('Beta');
     await settle();
     fireEvent.click(within(panel).getByTestId('purge-entry-button'));
@@ -4077,7 +4086,7 @@ describe('Vaulta Renderer', () => {
     vi.mocked(api.entries.getDetail).mockClear();
     vi.mocked(api.security.scan).mockClear();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Einstellungen öffnen' }));
+    await openSettings();
     await screen.findByRole('heading', { name: 'Einstellungen' });
     await settle();
     expect(api.entries.list).not.toHaveBeenCalled();
@@ -4085,7 +4094,7 @@ describe('Vaulta Renderer', () => {
 
     // Nothing changed meanwhile: the rows are still the current ones. The open entry was not
     // kept decrypted while no entry was on screen, so it is asked for again.
-    fireEvent.click(screen.getByRole('button', { name: 'Alle Einträge' }));
+    await goTo('Alle Einträge');
     expect(await screen.findByLabelText('Details für GitHub')).toBeInTheDocument();
     await settle();
     expect(currentOption()).toEqual(['GitHub']);
@@ -4093,7 +4102,7 @@ describe('Vaulta Renderer', () => {
     expect(api.entries.getDetail).toHaveBeenCalledTimes(1);
 
     // A change that main announced while the list was not on screen is fetched on return.
-    fireEvent.click(screen.getByRole('button', { name: 'Einstellungen öffnen' }));
+    await openSettings();
     await screen.findByRole('heading', { name: 'Einstellungen' });
     vi.mocked(api.entries.getDetail).mockClear();
     act(() => {
@@ -4104,7 +4113,7 @@ describe('Vaulta Renderer', () => {
     expect(api.entries.list).not.toHaveBeenCalled();
     expect(api.entries.getDetail).not.toHaveBeenCalled();
     expect(api.security.scan).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Alle Einträge' }));
+    await goTo('Alle Einträge');
     await waitFor(() => expect(api.entries.list).toHaveBeenCalledTimes(1));
   });
 
@@ -4119,7 +4128,7 @@ describe('Vaulta Renderer', () => {
     await settle();
     expect(api.entries.list).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Zuletzt verwendet' }));
+    await chooseView('Zuletzt verwendet');
     await waitFor(() => expect(api.entries.list).toHaveBeenCalledTimes(1));
     await screen.findByRole('option', { name: /GitHub/u });
     await settle();
@@ -4272,7 +4281,7 @@ describe('Vaulta Renderer', () => {
     expect(panel.querySelector('.entry-count')).toHaveTextContent('3');
 
     vi.mocked(api.entries.list).mockRejectedValueOnce(unreadable());
-    fireEvent.click(screen.getByRole('button', { name: 'Favoriten' }));
+    await goTo('Favoriten');
 
     expect(
       await within(panel).findByText('Einträge konnten nicht geladen werden'),
@@ -4769,7 +4778,7 @@ describe('Vaulta Renderer', () => {
     writableVault(api, [alpha, beta, gamma]);
     window.vaulta = api;
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Favoriten' }));
+    await goTo('Favoriten');
     await waitFor(() =>
       expect(api.entries.list).toHaveBeenLastCalledWith(
         expect.objectContaining({ view: 'favorites' }),
@@ -4987,10 +4996,10 @@ describe('Vaulta Renderer', () => {
     });
     await pickEntry('Synthetischer Eintrag 001');
     await settle();
-    fireEvent.click(screen.getByRole('button', { name: 'Einstellungen öffnen' }));
+    await openSettings();
     await settle();
     expect(screen.queryByRole('listbox', { name: 'Tresoreinträge' })).toBeNull();
-    fireEvent.click(screen.getAllByRole('button', { name: /^Alle Einträge/u })[0]!);
+    await goTo('Alle Einträge');
     const returned = await screen.findByRole('listbox', { name: 'Tresoreinträge' });
     await within(returned).findByText('Synthetischer Eintrag 001');
     await settle();
@@ -5043,7 +5052,7 @@ describe('Vaulta Renderer', () => {
     await pickEntry('Beta');
     await typeSearch(api, 'Gam');
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Lokale Berichte' }));
+    await openSecurity('Bericht');
     fireEvent.click(await screen.findByRole('button', { name: /^Alpha/u }));
 
     expect(await screen.findByLabelText('Details für Alpha')).toBeInTheDocument();
@@ -5058,7 +5067,7 @@ describe('Vaulta Renderer', () => {
     await renderSettledWorkspace(api);
     vi.mocked(api.reports.generate).mockClear();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Lokale Berichte' }));
+    await openSecurity('Bericht');
     await waitFor(() => expect(api.reports.generate).toHaveBeenCalled());
     await settle();
     await settle();
@@ -5106,7 +5115,7 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Lokale Berichte' }));
+    await openSecurity('Bericht');
     fireEvent.click(await screen.findByRole('button', { name: /Arbeitszugang/u }));
 
     expect(await screen.findByLabelText('Details für Arbeitszugang')).toBeInTheDocument();
@@ -5185,7 +5194,7 @@ describe('Vaulta Renderer', () => {
       );
       vi.mocked(api.entries.list).mockClear();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Tags verwalten' }));
+      await openTool('Tags verwalten');
       const tagDialog = await screen.findByRole('dialog', { name: 'Tags verwalten' });
       fireEvent.change(within(tagDialog).getByLabelText('Tag Privat umbenennen'), {
         target: { value: 'Persönlich' },
@@ -5219,7 +5228,7 @@ describe('Vaulta Renderer', () => {
     });
     vi.mocked(api.entries.list).mockClear();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tags verwalten' }));
+    await openTool('Tags verwalten');
     const tagDialog = await screen.findByRole('dialog', { name: 'Tags verwalten' });
     fireEvent.change(within(tagDialog).getByLabelText('Tag Privat umbenennen'), {
       target: { value: 'Persönlich' },
@@ -5257,7 +5266,7 @@ describe('Vaulta Renderer', () => {
     );
     vi.mocked(api.entries.list).mockClear();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tags verwalten' }));
+    await openTool('Tags verwalten');
     const tagDialog = await screen.findByRole('dialog', { name: 'Tags verwalten' });
     fireEvent.click(within(tagDialog).getByRole('button', { name: 'Privat löschen' }));
 
@@ -5285,7 +5294,7 @@ describe('Vaulta Renderer', () => {
     vi.mocked(api.productivity.listSavedViews).mockResolvedValue([bankView]);
     window.vaulta = api;
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Bankansicht' }));
+    await chooseView('Bankansicht');
     await waitFor(() =>
       expect(api.entries.list).toHaveBeenLastCalledWith(
         expect.objectContaining({ folderId: bankFolder.id }),
@@ -5296,7 +5305,7 @@ describe('Vaulta Renderer', () => {
     expect(filterBadge()).toHaveTextContent('1');
     vi.mocked(api.entries.list).mockClear();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ordner' }));
+    await openTool('Ordner verwalten');
     const folderDialog = await screen.findByRole('dialog', { name: 'Ordner verwalten' });
     fireEvent.click(within(folderDialog).getByRole('button', { name: 'Bank löschen' }));
 
@@ -5322,7 +5331,7 @@ describe('Vaulta Renderer', () => {
     });
     vi.mocked(api.entries.list).mockClear();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tags verwalten' }));
+    await openTool('Tags verwalten');
     const tagDialog = await screen.findByRole('dialog', { name: 'Tags verwalten' });
     fireEvent.click(within(tagDialog).getByRole('button', { name: 'Privat löschen' }));
     await waitFor(() => expect(api.productivity.deleteTag).toHaveBeenCalled());
@@ -5361,7 +5370,7 @@ describe('Vaulta Renderer', () => {
     vi.mocked(api.productivity.listSavedViews).mockResolvedValue([bankView]);
     window.vaulta = api;
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Bankansicht' }));
+    await chooseView('Bankansicht');
     await waitFor(() =>
       expect(api.entries.list).toHaveBeenLastCalledWith(
         expect.objectContaining({ folderId: bankFolder.id }),
@@ -5371,7 +5380,7 @@ describe('Vaulta Renderer', () => {
     await settle();
     vi.mocked(api.entries.list).mockClear();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ordner' }));
+    await openTool('Ordner verwalten');
     const folderDialog = await screen.findByRole('dialog', { name: 'Ordner verwalten' });
     fireEvent.click(within(folderDialog).getByRole('button', { name: 'Bank löschen' }));
     await waitFor(() => expect(api.vaults.deleteFolder).toHaveBeenCalled());
@@ -5415,7 +5424,7 @@ describe('Vaulta Renderer', () => {
     });
     vi.mocked(api.entries.list).mockClear();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tags verwalten' }));
+    await openTool('Tags verwalten');
     const tagDialog = await screen.findByRole('dialog', { name: 'Tags verwalten' });
     fireEvent.change(within(tagDialog).getByLabelText('Quell-Tag'), {
       target: { value: 'privat' },
@@ -5492,7 +5501,7 @@ describe('Vaulta Renderer', () => {
     });
     window.vaulta = api;
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Bankansicht' }));
+    await chooseView('Bankansicht');
     await waitFor(() =>
       expect(api.entries.list).toHaveBeenLastCalledWith(
         expect.objectContaining({ folderId: bankFolder.id, tags: ['Privat'] }),
@@ -5559,11 +5568,11 @@ describe('Vaulta Renderer', () => {
     expect(await screen.findByLabelText('Details für Beta')).toBeInTheDocument();
     await settle();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Einstellungen öffnen' }));
+    await openSettings();
     await settle();
     await pickVault(api, /Arbeit/u, secondVault.id);
     await pickVault(api, /Privat/u, 'vault-1');
-    fireEvent.click(screen.getAllByRole('button', { name: /^Alle Einträge/u })[0]!);
+    await goTo('Alle Einträge');
 
     expect(await screen.findByLabelText('Details für Beta')).toBeInTheDocument();
     await settle();
@@ -5630,12 +5639,12 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     render(<App />);
     expect(await screen.findByLabelText('Details für Beta')).toBeInTheDocument();
-    fireEvent.click(await screen.findByRole('button', { name: 'Lokale Berichte' }));
+    await openSecurity('Bericht');
     fireEvent.click(await screen.findByRole('button', { name: /^Arbeit Zwei/u }));
     await waitFor(() => expect(api.vaults.select).toHaveBeenCalledWith(secondVault.id));
 
     // The user changes their mind while the vault is being switched.
-    fireEvent.click(screen.getByRole('button', { name: 'Einstellungen öffnen' }));
+    await openSettings();
     await settle();
     await act(async () => {
       selected.resolve(undefined);
@@ -5727,7 +5736,7 @@ describe('Fehler sichtbar machen', () => {
     );
     window.vaulta = api;
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'In Papierkorb verschieben' }));
+    await trashFromDetail(await screen.findByLabelText(/^Details für/u));
 
     const toast = await screen.findByText('Eintrag konnte nicht gelöscht werden');
     const shown = toast.closest('.toast');
@@ -5767,7 +5776,7 @@ describe('Fehler sichtbar machen', () => {
     );
     window.vaulta = api;
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'In Papierkorb verschieben' }));
+    await trashFromDetail(await screen.findByLabelText(/^Details für/u));
 
     const toast = (await screen.findByText('Eintrag konnte nicht gelöscht werden')).closest(
       '.toast',
@@ -6041,7 +6050,7 @@ describe('Fehler sichtbar machen', () => {
     );
     window.vaulta = api;
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Backups & Wiederherstellung' }));
+    await openTool('Sichern & Exportieren', 'Backup');
     fireEvent.click(await screen.findByRole('button', { name: 'Jetzt sichern' }));
 
     const toast = (await screen.findByText('Backup fehlgeschlagen')).closest('.toast');
@@ -6058,7 +6067,7 @@ describe('Fehler sichtbar machen', () => {
     );
     window.vaulta = api;
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Backups & Wiederherstellung' }));
+    await openTool('Sichern & Exportieren', 'Backup');
     await waitFor(() => expect(api.backup.getHealth).toHaveBeenCalled());
 
     const card = (await screen.findByRole('heading', { name: 'Backup-Status' })).closest(
@@ -6082,7 +6091,7 @@ describe('Fehler sichtbar machen', () => {
     );
     window.vaulta = api;
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Backups & Wiederherstellung' }));
+    await openTool('Sichern & Exportieren', 'Backup');
     fireEvent.click(await screen.findByRole('button', { name: 'Probelauf starten' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(
@@ -6114,7 +6123,7 @@ describe('Fehler sichtbar machen', () => {
     vi.mocked(api.entries.purge).mockImplementation(() => purged.promise);
     window.vaulta = api;
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Papierkorb' }));
+    await goTo('Papierkorb');
     fireEvent.click(await screen.findByRole('option', { name: /GitHub/u }));
     const panel = await screen.findByLabelText('Details für GitHub');
     await settle();
@@ -6195,7 +6204,7 @@ describe('Fehler sichtbar machen', () => {
       (await screen.findByText('Kryptris konnte nicht geschlossen werden')).closest('.toast'),
     ).toHaveTextContent('Das Fenster antwortet nicht.');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Einstellungen öffnen' }));
+    await openSettings();
     fireEvent.click(await screen.findByRole('tab', { name: /Zwischenablage/u }));
     fireEvent.click(await screen.findByRole('button', { name: 'Jetzt leeren' }));
     expect(
@@ -6226,7 +6235,7 @@ describe('Fehler sichtbar machen', () => {
     });
     window.vaulta = api;
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Einstellungen öffnen' }));
+    await openSettings();
     fireEvent.click(await screen.findByRole('tab', { name: /Zugang & Faktoren/u }));
     fireEvent.click(await screen.findByRole('button', { name: 'Entfernen' }));
     const dialog = screen.getByRole('dialog', { name: 'TOTP-Zugangssperre entfernen?' });
@@ -6250,7 +6259,7 @@ describe('Fehler sichtbar machen', () => {
     });
     window.vaulta = api;
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Tresore verwalten' }));
+    await openTool('Tresore verwalten');
     fireEvent.click(await screen.findByRole('button', { name: 'Arbeit löschen' }));
     const dialog = screen.getByRole('dialog', { name: 'Tresor endgültig löschen?' });
     fireEvent.change(within(dialog).getByLabelText('Master-Passwort'), {
@@ -6465,7 +6474,7 @@ describe('Anzeigefehler', () => {
     window.vaulta = api;
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Aktivitätsprotokoll' }));
+    await openTool('Aktivitätsprotokoll');
     expect(await screen.findByRole('heading', { name: FALLBACK })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Kryptris jetzt sperren' })).toBeEnabled();
 
@@ -6473,7 +6482,7 @@ describe('Anzeigefehler', () => {
     expect(await screen.findByText('Keine Ereignisse')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: FALLBACK })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /^Alle Einträge$/u }));
+    await goTo('Alle Einträge');
     expect(await screen.findByRole('heading', { name: 'GitHub' })).toBeInTheDocument();
   });
 
@@ -6612,7 +6621,7 @@ describe('Beschädigte oder fehlende Dateien', () => {
     window.vaulta = api;
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Tresore verwalten' }));
+    await openTool('Tresore verwalten');
     expect(
       await screen.findByText(`Die Datei dieses Tresors fehlt. ${restoreAction}`),
     ).toBeInTheDocument();
@@ -6737,7 +6746,7 @@ describe('Beschädigte oder fehlende Dateien', () => {
     window.vaulta = api;
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Aktivitätsprotokoll' }));
+    await openTool('Aktivitätsprotokoll');
     const notice = await screen.findByRole('alert');
     expect(notice).toHaveTextContent('Protokoll konnte nicht geladen werden');
     expect(notice).toHaveTextContent('Das Aktivitätsprotokoll ist beschädigt.');
@@ -6981,7 +6990,7 @@ describe('Ein Fehler sieht nie wie Daten aus', () => {
     window.vaulta = api;
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Aktivitätsprotokoll' }));
+    await openTool('Aktivitätsprotokoll');
     const auditNotice = (await screen.findByText('Das Protokoll ist gesperrt.')).closest('.notice');
     fireEvent.click(
       within(auditNotice as HTMLElement).getByRole('button', { name: 'Erneut versuchen' }),
@@ -6989,7 +6998,7 @@ describe('Ein Fehler sieht nie wie Daten aus', () => {
     expect(await screen.findByText('Keine Ereignisse')).toBeInTheDocument();
     expect(screen.queryByText('Das Protokoll ist gesperrt.')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Backups & Wiederherstellung' }));
+    await openTool('Sichern & Exportieren', 'Backup');
     const healthNotice = (await screen.findAllByText('Das Ziel ist gesperrt.'))
       .map((element) => element.closest('.notice'))
       .find((element) => element !== null);
@@ -7252,7 +7261,7 @@ describe('Dialogebenen: ein Escape schließt eine Ebene', () => {
       vaults: [...unlockedState.vaults, secondVault],
     });
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Tresore verwalten' }));
+    await openTool('Tresore verwalten');
     const deleteButton = await screen.findByRole('button', { name: 'Arbeit löschen' });
     deleteButton.focus();
     fireEvent.click(deleteButton);

@@ -208,12 +208,19 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   beenden. Eine Ersteinrichtung über vorhandenen Tresordaten ohne Profil wird abgelehnt, und eine
   abgebrochene Einrichtung hinterlässt kein halbes Profil.
 - Scheitert eine Sicherung an einem fehlenden oder beschädigten Anhang oder Tresor, nennt die Meldung
-  den betroffenen Eintrag und Tresor und was zu tun ist.
+  den betroffenen Tresor, im geöffneten Tresor auch den Eintrag, und was zu tun ist.
 - Lokale Erinnerungen werden jetzt tatsächlich als Benachrichtigung angezeigt.
 - Hintergrundfehler (automatische Sicherung, Papierkorbfristen, Erinnerungen, Infobereich,
   Aktualisieren der Tresorzähler) erscheinen einmal je Sitzung als Warnung mit Rat, auch wenn sie vor
-  dem Laden des Fensters auftreten. Ein Sperren während einer automatischen Sicherung meldet keinen
-  falschen Fehler mehr, und ein echter Fehler in der nächsten Sitzung wird wieder gemeldet.
+  dem Laden des Fensters auftreten, nach dem Öffnen einer PDF-Vorschau und nach einem Neuladen der
+  Anzeige; Warnungen einer bereits gesperrten Sitzung kommen danach nicht zurück. Ein Sperren während
+  einer automatischen Sicherung meldet keinen falschen Fehler mehr, und ein echter Fehler in der
+  nächsten Sitzung wird wieder gemeldet. Sperrt Kryptris nach einem internen Fehler, wird das immer
+  erklärt.
+- Eine Datenqualitäts-Korrektur einer gespeicherten Ansicht erscheint sofort in der Seitenleiste.
+- Wird eine CSV-Datei unter einem JSON-Format gewählt, rät die Fehlermeldung, das passende Format zu
+  wählen. Eine Sperre direkt nach dem letzten Schritt der Einrichtung löscht das fertige Profil nicht
+  mehr.
 - Ein fehlgeschlagener Fälligkeitscheck, nicht ladbare Ordner, Tags, gespeicherte Ansichten,
   Vorlagen, Aktivitätsprotokoll, Sicherungsstatus und Feldzuordnungen sowie ein TOTP-Code, der nicht
   erzeugt werden kann, erscheinen als Fehler mit „Erneut versuchen“ statt als leere Liste, „0“ oder

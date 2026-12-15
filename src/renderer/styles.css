@@ -1907,6 +1907,14 @@ body:has(.workspace) .toast-region {
   color: var(--color-text-secondary);
 }
 
+/* With a badge the label gives way, so the badge stays inside the navigation. */
+.nav-item:has(.nav-item__badge) > span:not(.nav-item__badge) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .nav-item__badge {
   display: grid;
   min-width: 20px;

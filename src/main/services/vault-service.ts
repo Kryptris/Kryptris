@@ -1030,8 +1030,8 @@ export class VaultService {
   public async toggleFavorite(vaultId: string, entryId: string): Promise<boolean> {
     return this.mutateVault(vaultId, (document) => {
       const entry = requireEntry(document, entryId);
+      // A favourite is not a change of the entry: its updatedAt stays, the vault's moves.
       entry.favorite = !entry.favorite;
-      entry.updatedAt = this.now().toISOString();
       return entry.favorite;
     });
   }

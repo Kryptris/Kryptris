@@ -1010,6 +1010,193 @@ describe('VaultaController: Frist der automatischen Sperre', () => {
   });
 });
 
+describe('VaultaController: ein Favorit ist keine Änderung des Eintrags', () => {
+  afterEach(cleanUp);
+
+  /** Two entries, the second changed later: "Zuletzt geändert" shows it first. */
+  async function twoEntries(harness: Harness): Promise<[string, string]> {
+    const first = await createEntry(harness, 'Älter');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const second = await createEntry(harness, 'Neuer');
+    return [first, second];
+  }
+
+  async function updatedAtOf(harness: Harness, entryId: string): Promise<string> {
+    const entry = await harness.controller.getEntryEditModel({ vaultId: harness.vaultId, entryId });
+    return entry.updatedAt;
+  }
+
+  async function recentlyChanged(harness: Harness): Promise<string[]> {
+    const listed = await harness.controller.listEntries({
+      ...listQuery(harness.vaultId),
+      smartView: 'recently-changed',
+    });
+    return listed.map((entry) => entry.title);
+  }
+
+  it('lässt beim Umschalten des Favoriten Änderungsdatum und Platz des Eintrags', async () => {
+    const harness = await createHarness();
+    const [older] = await twoEntries(harness);
+    const before = await updatedAtOf(harness, older);
+    const vaultBefore = (await vaultService(harness).readVault(harness.vaultId)).updatedAt;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    harness.events.length = 0;
+
+    await expect(
+      harness.controller.toggleFavorite({ vaultId: harness.vaultId, entryId: older }),
+    ).resolves.toBe(true);
+
+    expect(await updatedAtOf(harness, older)).toBe(before);
+    expect(await recentlyChanged(harness)).toEqual(['Neuer', 'Älter']);
+    const listed = await harness.controller.listEntries(listQuery(harness.vaultId));
+    expect(listed.find((entry) => entry.id === older)).toMatchObject({
+      favorite: true,
+      updatedAt: before,
+    });
+    // The vault's revision still moves, and the change is still announced.
+    expect((await vaultService(harness).readVault(harness.vaultId)).updatedAt).not.toBe(
+      vaultBefore,
+    );
+    expect(harness.events.map((event) => event.kind)).toEqual(['content']);
+  });
+
+  it.each([true, false])(
+    'lässt beim Stapel-Favoriten (%s) die Änderungsdaten der Einträge',
+    async (value) => {
+      const harness = await createHarness();
+      const [older, newer] = await twoEntries(harness);
+      if (!value) {
+        await harness.controller.runProductivityBatch({
+          vaultId: harness.vaultId,
+          entryIds: [older, newer],
+          action: { type: 'favorite', value: true },
+        });
+      }
+      const before = [await updatedAtOf(harness, older), await updatedAtOf(harness, newer)];
+      await new Promise((resolve) => setTimeout(resolve, 5));
+
+      const result = await harness.controller.runProductivityBatch({
+        vaultId: harness.vaultId,
+        entryIds: [older, newer],
+        action: { type: 'favorite', value },
+      });
+
+      expect(result.affected).toBe(2);
+      expect([await updatedAtOf(harness, older), await updatedAtOf(harness, newer)]).toEqual(
+        before,
+      );
+      expect(await recentlyChanged(harness)).toEqual(['Neuer', 'Älter']);
+    },
+  );
+
+  it('führt Dubletten nach einem Favoriten zwischen Prüfung und Zusammenführen zusammen und behält den Favoriten', async () => {
+    const harness = await createHarness();
+    await createEntry(harness, 'Dublette');
+    await createEntry(harness, 'Dublette');
+    const scan = await harness.controller.scanDuplicates({
+      requestId: randomUUID(),
+      vaultId: harness.vaultId,
+    });
+    const candidate = scan.candidates[0];
+    if (candidate === undefined) throw new Error('Es wurde kein Dublettenkandidat gefunden.');
+    const side = (entry: { vaultId: string; entryId: string; updatedAt: string }) => ({
+      vaultId: entry.vaultId,
+      entryId: entry.entryId,
+      updatedAt: entry.updatedAt,
+    });
+
+    await harness.controller.toggleFavorite({
+      vaultId: harness.vaultId,
+      entryId: candidate.left.entryId,
+    });
+    await harness.controller.mergeDuplicates({
+      survivor: side(candidate.left),
+      duplicate: side(candidate.right),
+      fieldChoices: [],
+      collectionChoices: [],
+    });
+
+    const survivor = await harness.controller.getEntryEditModel({
+      vaultId: harness.vaultId,
+      entryId: candidate.left.entryId,
+    });
+    expect(survivor).toMatchObject({ favorite: true, deletedAt: null });
+  });
+
+  it('lehnt das Zusammenführen nach einer inhaltlichen Änderung weiterhin ab', async () => {
+    const harness = await createHarness();
+    await createEntry(harness, 'Dublette');
+    await createEntry(harness, 'Dublette');
+    const scan = await harness.controller.scanDuplicates({
+      requestId: randomUUID(),
+      vaultId: harness.vaultId,
+    });
+    const candidate = scan.candidates[0];
+    if (candidate === undefined) throw new Error('Es wurde kein Dublettenkandidat gefunden.');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    await harness.controller.updateEntry({
+      vaultId: harness.vaultId,
+      entryId: candidate.left.entryId,
+      entry: credential('Dublette', { username: 'anders@example.invalid' }),
+    });
+
+    await expect(
+      harness.controller.mergeDuplicates({
+        survivor: {
+          vaultId: candidate.left.vaultId,
+          entryId: candidate.left.entryId,
+          updatedAt: candidate.left.updatedAt,
+        },
+        duplicate: {
+          vaultId: candidate.right.vaultId,
+          entryId: candidate.right.entryId,
+          updatedAt: candidate.right.updatedAt,
+        },
+        fieldChoices: [],
+        collectionChoices: [],
+      }),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+
+  it.each(['vor', 'nach'])(
+    'wendet eine Datenqualitäts-Korrektur nach einem Favoriten %s der Vorschau an und behält den Favoriten',
+    async (moment) => {
+      const harness = await createHarness();
+      const created = await harness.controller.createEntry({
+        vaultId: harness.vaultId,
+        entry: credential('Doppelte Website', {
+          websites: ['https://doppelt.example.invalid', 'https://doppelt.example.invalid'],
+        }),
+      });
+      const report = await harness.controller.scanDataQuality({
+        requestId: randomUUID(),
+        vaultId: harness.vaultId,
+        refresh: true,
+      });
+      const finding = report.findings.find((candidate) => candidate.fixCode !== null);
+      if (finding === undefined) throw new Error('Es gibt keinen korrigierbaren Befund.');
+      const toggle = () =>
+        harness.controller.toggleFavorite({ vaultId: harness.vaultId, entryId: created.id });
+
+      if (moment === 'vor') await toggle();
+      const preview = await harness.controller.previewDataQualityFix({
+        vaultId: harness.vaultId,
+        findingId: finding.id,
+      });
+      if (moment === 'nach') await toggle();
+      await harness.controller.applyDataQualityFix({ token: preview.token });
+
+      const fixed = await harness.controller.getEntryEditModel({
+        vaultId: harness.vaultId,
+        entryId: created.id,
+      });
+      expect(fixed.favorite).toBe(true);
+      expect(fixed.data.type === 'credential' ? fixed.data.value.websites : []).toHaveLength(1);
+    },
+  );
+});
+
 interface Harness {
   controller: VaultaController;
   root: string;

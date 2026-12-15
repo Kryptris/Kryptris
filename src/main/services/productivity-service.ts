@@ -285,7 +285,10 @@ export class ProductivityService {
         break;
       }
     }
-    for (const entry of selected) if (changed.has(entry.id)) entry.updatedAt = timestamp;
+    // A favourite is not a change of the entry (see VaultService.toggleFavorite).
+    if (input.action.type !== 'favorite') {
+      for (const entry of selected) if (changed.has(entry.id)) entry.updatedAt = timestamp;
+    }
     return { affected: changed.size, entryIds: [...changed], purgedAttachmentIds };
   }
 

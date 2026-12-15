@@ -119,8 +119,10 @@ Autorisierungs-Callback und der produktiven Batchgröße. Bis zu den
   Angegeben ist die Zeit, bis die Liste vorliegt.
 - **Warme Liste:** dieselbe Liste erneut, solange der Sicherheitsreport noch im Speicher liegt.
 - **Liste nach einer Änderung:** die Liste, nachdem ein einziger Eintrag als Favorit markiert wurde.
-  Das ändert kein Geheimnis, setzt aber `updatedAt`. Der Sicherheitsreport wird dadurch vollständig
-  verworfen und neu berechnet; bis zum Bewertungs-Memo wurde dabei jedes Passwort neu bewertet.
+  Bis Stufe 4 setzte das `updatedAt`, und der Sicherheitsreport wurde vollständig verworfen und neu
+  berechnet; bis zum Bewertungs-Memo wurde dabei jedes Passwort neu bewertet. Seit Stufe 4 ist ein
+  Favorit keine Änderung des Eintrags mehr: `updatedAt` bleibt, und die Liste nutzt den Report der
+  warmen Liste.
 - **Längste Blockade der Event-Loop:** der längste Abstand zwischen zwei Durchläufen der Event-Loop,
   während die Messung läuft. So lange kann der Main-Prozess keine andere Anfrage beginnen, etwa einen
   IPC-Aufruf des Renderers.

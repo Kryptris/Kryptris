@@ -143,8 +143,8 @@ export interface RealisticWorkloadBenchmarkResult {
   /** The same list again while EntryViewService still holds its security report. */
   readonly warmList: RealisticListBenchmarkTiming;
   /**
-   * The list after one favourite toggle, which changes no secret but bumps the entry's
-   * updatedAt exactly as VaultService.toggleFavorite does.
+   * The list after one favourite toggle. Like VaultService.toggleFavorite it changes neither a
+   * secret nor the entry's updatedAt, so the security report stays valid.
    */
   readonly listAfterSingleMetadataEdit: RealisticListBenchmarkTiming & {
     readonly editedEntryCount: 1;
@@ -181,7 +181,6 @@ export interface PerformanceBenchmarkReport {
 
 const DEFAULT_NOW = new Date('2030-01-01T12:00:00.000Z');
 const FIXTURE_TIMESTAMP = '2029-12-01T12:00:00.000Z';
-const METADATA_EDIT_TIMESTAMP = '2029-12-31T12:00:00.000Z';
 const DUPLICATE_PAIR_INTERVAL = 200;
 
 /**
@@ -313,9 +312,7 @@ export async function benchmarkRealisticWorkload(
   );
   const editedIndex = Math.floor(entries.length / 2);
   const editedEntries = entries.map((entry, index) =>
-    index === editedIndex
-      ? { ...entry, favorite: !entry.favorite, updatedAt: METADATA_EDIT_TIMESTAMP }
-      : entry,
+    index === editedIndex ? { ...entry, favorite: !entry.favorite } : entry,
   );
   const listAfterEdit = await measureWithEventLoopProbe(() =>
     views.listAsync(editedEntries, query, { assertAuthorized }),

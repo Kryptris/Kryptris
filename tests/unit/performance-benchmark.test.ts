@@ -302,16 +302,10 @@ describe('Realistische Performance-Benchmark-Fixture', () => {
       // Two cold sessions rate everything once each; the warm list and the list after the edit
       // rate nothing, and the security check next to the list shares the list's scan.
       expect(check).toHaveBeenCalledTimes(2 * ratingsPerColdScan);
-      // Cold list, list after the edit, and one scan for list and check of the second session.
-      expect(scanAsync).toHaveBeenCalledTimes(3);
-      expect(scanAsync.mock.calls.map(([scanned]) => scanned.length)).toEqual([12, 12, 12]);
-      const [coldEntries, editedEntries] = scanAsync.mock.calls.map(([scanned]) => scanned);
-      const changed = editedEntries!.filter(
-        (entry, index) =>
-          entry.updatedAt !== coldEntries![index]!.updatedAt &&
-          entry.favorite !== coldEntries![index]!.favorite,
-      );
-      expect(changed).toHaveLength(1);
+      // Cold list, and one scan for list and check of the second session. A favourite keeps the
+      // entry's updatedAt, so the list after it is served from the report of the cold list.
+      expect(scanAsync).toHaveBeenCalledTimes(2);
+      expect(scanAsync.mock.calls.map(([scanned]) => scanned.length)).toEqual([12, 12]);
       expect(result.coldList.longestEventLoopStallMs).toBeGreaterThanOrEqual(blockedMs);
       expect(
         result.coldListWithConcurrentSecurityScan.longestEventLoopStallMs,

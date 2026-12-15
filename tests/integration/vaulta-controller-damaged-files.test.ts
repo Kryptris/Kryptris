@@ -1,0 +1,269 @@
+import { createHash } from 'node:crypto';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type * as ProfileServiceModule from '../../src/main/services/profile-service';
+
+vi.mock('electron', () => ({
+  clipboard: { writeText: vi.fn(), readText: vi.fn(() => ''), clear: vi.fn() },
+  desktopCapturer: { getSources: vi.fn(() => Promise.resolve([])) },
+  dialog: { showMessageBox: vi.fn(), showOpenDialog: vi.fn(), showSaveDialog: vi.fn() },
+  nativeImage: { createFromPath: vi.fn() },
+}));
+
+/** Real ProfileService with the small, test-only Argon2id parameters of the storage suites. */
+vi.mock('../../src/main/services/profile-service', async (importOriginal) => {
+  const original = await importOriginal<typeof ProfileServiceModule>();
+  const { KeyDerivationService } = await import('../../src/main/security/key-derivation');
+
+  class TestProfileService extends original.ProfileService {
+    public constructor(options: ConstructorParameters<typeof original.ProfileService>[0]) {
+      super({
+        ...options,
+        keyDerivation: new KeyDerivationService({
+          parameters: {
+            algorithm: 'argon2id',
+            memorySizeKiB: 64,
+            iterations: 1,
+            parallelism: 1,
+            hashLength: 32,
+          },
+          allowUnsafeParametersForTests: true,
+        }),
+      });
+    }
+  }
+
+  return { ...original, ProfileService: TestProfileService };
+});
+
+import type { AppState, BackgroundWarningEvent, EntryInput } from '../../src/shared/models';
+import { VaultaController } from '../../src/main/vaulta-controller';
+
+const MASTER_PASSWORD = 'Synthetisches-Schaden-Masterpasswort!123';
+const UNAVAILABLE_ACTION =
+  'Stelle den Tresor aus einer geprüften Sicherung wieder her oder öffne die Integritätsprüfung in der Sicherheitszentrale.';
+const roots: string[] = [];
+const controllers: VaultaController[] = [];
+
+afterEach(async () => {
+  for (const controller of controllers.splice(0)) controller.dispose();
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  vi.restoreAllMocks();
+});
+
+describe('VaultaController: ein beschädigter oder fehlender Tresor sperrt die anderen nicht aus', () => {
+  it('entsperrt mit einem beschädigten Tresor und lässt dessen Datei unverändert', async () => {
+    const harness = await createProfileWithTwoVaults();
+    await harness.controller.lock();
+    const arbeitFile = harness.vaultFile(harness.arbeit);
+    const bytes = await readFile(arbeitFile);
+    const middle = Math.floor(bytes.length / 2);
+    bytes.writeUInt8(bytes.readUInt8(middle) ^ 0xff, middle);
+    await writeFile(arbeitFile, bytes);
+    const before = await sha256(arbeitFile);
+
+    await expect(harness.controller.unlock({ masterPassword: MASTER_PASSWORD })).resolves.toEqual({
+      status: 'unlocked',
+    });
+
+    const state = await harness.controller.getState();
+    // Arbeit was the active vault before the lock; the first available vault takes over.
+    expect(state.activeVaultId).toBe(harness.privat);
+    expect(vaultsOf(state)).toEqual([
+      { id: harness.privat, name: 'Privat', entryCount: 2, unavailable: undefined },
+      { id: harness.arbeit, name: 'Tresor nicht lesbar', entryCount: 0, unavailable: 'damaged' },
+    ]);
+    await expect(harness.controller.listEntries(query(harness.privat))).resolves.toHaveLength(2);
+    const damaged = {
+      code: 'CORRUPT_DATA',
+      message: 'Dieser Tresor ist beschädigt und kann nicht geöffnet werden.',
+      action: UNAVAILABLE_ACTION,
+    };
+    await expect(harness.controller.listEntries(query(harness.arbeit))).rejects.toMatchObject(
+      damaged,
+    );
+    await expect(harness.controller.selectVault(harness.arbeit)).rejects.toMatchObject(damaged);
+    await expect(
+      harness.controller.createEntry({ vaultId: harness.arbeit, entry: credentialInput('Neu') }),
+    ).rejects.toMatchObject(damaged);
+    await expect(
+      harness.controller.deleteVault({ id: harness.arbeit, masterPassword: MASTER_PASSWORD }),
+    ).rejects.toMatchObject(damaged);
+    await expect(
+      harness.controller.createEntry({ vaultId: harness.privat, entry: credentialInput('Neu') }),
+    ).resolves.toMatchObject({ title: 'Neu' });
+    await expect(harness.controller.scanSecurity()).resolves.toBeDefined();
+    expect(await sha256(arbeitFile)).toBe(before);
+  });
+
+  it('startet und entsperrt mit einer abgeschnittenen Tresordatei', async () => {
+    const harness = await createProfileWithTwoVaults();
+    await harness.controller.lock();
+    harness.controller.dispose();
+    const arbeitFile = harness.vaultFile(harness.arbeit);
+    const bytes = await readFile(arbeitFile);
+    await writeFile(arbeitFile, bytes.subarray(0, Math.floor(bytes.length / 2)));
+
+    const { controller } = createController(harness.root);
+    await controller.initialize();
+    await expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).resolves.toEqual({
+      status: 'unlocked',
+    });
+    expect(vaultsOf(await controller.getState()).map((vault) => vault.unavailable)).toEqual([
+      undefined,
+      'damaged',
+    ]);
+    expect(await readFile(arbeitFile)).toEqual(bytes.subarray(0, Math.floor(bytes.length / 2)));
+  });
+
+  it('meldet einen fehlenden Tresor als nicht lesbar und legt keinen neuen an', async () => {
+    const harness = await createProfileWithTwoVaults();
+    await harness.controller.lock();
+    await rm(harness.vaultFile(harness.arbeit));
+
+    await harness.controller.unlock({ masterPassword: MASTER_PASSWORD });
+
+    const state = await harness.controller.getState();
+    expect(state.activeVaultId).toBe(harness.privat);
+    expect(vaultsOf(state)).toEqual([
+      { id: harness.privat, name: 'Privat', entryCount: 2, unavailable: undefined },
+      { id: harness.arbeit, name: 'Tresor nicht lesbar', entryCount: 0, unavailable: 'missing' },
+    ]);
+    await expect(harness.controller.listEntries(query(harness.arbeit))).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+      message: 'Die Datei dieses Tresors fehlt.',
+      action: UNAVAILABLE_ACTION,
+    });
+    expect(await readdir(path.join(harness.root, 'vaults'))).toEqual([`${harness.privat}.vaulta`]);
+  });
+
+  it('öffnet eine Tresordatei ohne Schlüssel im Verzeichnis nicht', async () => {
+    const harness = await createProfileWithTwoVaults();
+    await harness.controller.lock();
+    const stray = path.join(harness.root, 'vaults', '0f0f0f0f-aaaa-4bbb-8ccc-000000000000.vaulta');
+    await writeFile(stray, await readFile(harness.vaultFile(harness.privat)));
+
+    await expect(harness.controller.unlock({ masterPassword: MASTER_PASSWORD })).resolves.toEqual({
+      status: 'unlocked',
+    });
+
+    expect(vaultsOf(await harness.controller.getState()).map((vault) => vault.id)).toEqual([
+      harness.arbeit,
+      harness.privat,
+    ]);
+  });
+
+  it('legt keinen neuen Tresor an, wenn alle Tresordateien fehlen', async () => {
+    const harness = await createProfileWithTwoVaults();
+    await harness.controller.lock();
+    await rm(harness.vaultFile(harness.arbeit));
+    await rm(harness.vaultFile(harness.privat));
+
+    await harness.controller.unlock({ masterPassword: MASTER_PASSWORD });
+
+    const state = await harness.controller.getState();
+    expect(state.activeVaultId).toBeNull();
+    expect(vaultsOf(state).map((vault) => vault.unavailable)).toEqual(['missing', 'missing']);
+    expect(await readdir(path.join(harness.root, 'vaults'))).toEqual([]);
+  });
+});
+
+function vaultsOf(state: AppState) {
+  return state.vaults.map(({ id, name, entryCount, unavailable }) => ({
+    id,
+    name,
+    entryCount,
+    unavailable,
+  }));
+}
+
+async function sha256(file: string): Promise<string> {
+  return createHash('sha256')
+    .update(await readFile(file))
+    .digest('hex');
+}
+
+function query(vaultId: string) {
+  return {
+    vaultId,
+    search: '',
+    view: 'all' as const,
+    types: [],
+    tags: [],
+    folderId: null,
+    security: [],
+    smartView: null,
+  };
+}
+
+async function createProfileWithTwoVaults() {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'kryptris-schaden-'));
+  roots.push(root);
+  const { controller, events } = createController(root);
+  await controller.initialize();
+  const pending = await controller.beginSetup({
+    masterPassword: MASTER_PASSWORD,
+    enableRecovery: false,
+    vaultName: 'Privat',
+  });
+  const state = await controller.completeSetup({ pendingId: pending.pendingId, confirmation: {} });
+  const privat = state.activeVaultId;
+  if (privat === null) throw new Error('Die Einrichtung hat keinen aktiven Tresor geliefert.');
+  for (const title of ['Erster Zugang', 'Zweiter Zugang']) {
+    await controller.createEntry({ vaultId: privat, entry: credentialInput(title) });
+  }
+  // Creating a vault makes it the active one.
+  const arbeit = (await controller.createVault({ name: 'Arbeit', color: '#336699' })).id;
+  await controller.createEntry({ vaultId: arbeit, entry: credentialInput('Dienstlich') });
+  const vaultFile = (id: string) => path.join(root, 'vaults', `${id}.vaulta`);
+  return { root, controller, events, privat, arbeit, vaultFile };
+}
+
+function createController(root: string) {
+  const events = {
+    onStateChanged: vi.fn<(state: AppState) => void>(),
+    onLocked: vi.fn<() => void>(),
+    onBackgroundWarning: vi.fn<(warning: BackgroundWarningEvent) => void>(),
+  };
+  const controller = new VaultaController({
+    rootDir: root,
+    version: 'test',
+    getWindow: () =>
+      ({
+        isDestroyed: () => false,
+        setContentProtection: vi.fn(),
+        webContents: { send: vi.fn() },
+      }) as never,
+    getOrigin: () => 'https://vaulta.invalid',
+    onStateChanged: events.onStateChanged,
+    onLocked: events.onLocked,
+    onClipboardCleared: vi.fn(),
+    onBackgroundWarning: events.onBackgroundWarning,
+  });
+  controllers.push(controller);
+  return { controller, events };
+}
+
+function credentialInput(title: string): EntryInput {
+  return {
+    title,
+    folderId: null,
+    tags: [],
+    favorite: false,
+    note: '',
+    customFields: [],
+    data: {
+      type: 'credential',
+      value: {
+        username: 'synthetisch@example.invalid',
+        password: 'Synthetisches-Geheimnis-7!xQ#42',
+        websites: ['https://example.invalid'],
+        appNames: [],
+      },
+    },
+  };
+}

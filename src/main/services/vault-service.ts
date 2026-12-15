@@ -36,6 +36,10 @@ export const LEGACY_VAULT_DOCUMENT_FORMAT_VERSION = 1 as const;
 
 type VaultKeyRegistry = Record<string, string>;
 
+/** What the user can do about a vault whose file is damaged or missing. */
+export const UNAVAILABLE_VAULT_ACTION =
+  'Stelle den Tresor aus einer geprüften Sicherung wieder her oder öffne die Integritätsprüfung in der Sicherheitszentrale.';
+
 export interface VaultServiceOptions {
   rootDir: string;
   profileService: ProfileService;
@@ -216,6 +220,12 @@ function parseVaultKeyRegistry(value: ProtectedMetadataValue | null): VaultKeyRe
   return registry;
 }
 
+/** A vault read that failed because its file is missing or damaged; null for other failures. */
+function unavailableReason(error: unknown): 'damaged' | 'missing' | null {
+  if (!(error instanceof VaultaError) || error.action !== UNAVAILABLE_VAULT_ACTION) return null;
+  return error.code === 'NOT_FOUND' ? 'missing' : 'damaged';
+}
+
 function requireEntry(document: VaultDocument, entryId: string): VaultEntry {
   const entry = document.entries.find((candidate) => candidate.id === entryId);
   if (entry === undefined) throw new VaultaError('NOT_FOUND', 'Der Eintrag wurde nicht gefunden.');
@@ -320,17 +330,29 @@ export class VaultService {
     this.onCommitted({ vaultId: document.id, kind });
   }
 
+  /**
+   * Lists every vault of the key registry. Each vault is read on its own: one whose file is
+   * damaged or missing is listed as unavailable instead of failing the others. A file without a
+   * registry entry is not opened (the integrity check reports it).
+   */
   public async listVaults(): Promise<VaultSummary[]> {
-    const entries = await readdir(this.vaultsDir, { withFileTypes: true }).catch((error) => {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
-      throw error;
-    });
-    const ids = entries
-      .filter((entry) => entry.isFile() && entry.name.endsWith(VAULT_EXTENSION))
-      .map((entry) => entry.name.slice(0, -VAULT_EXTENSION.length));
-    const documents = await Promise.all(ids.map((id) => this.readVault(id)));
-    return documents
-      .map((document) => this.toSummary(document))
+    const ids = Object.keys(await this.readKeyRegistry());
+    const results = await Promise.allSettled(ids.map((id) => this.readVault(id)));
+    return results
+      .map((result, index): VaultSummary => {
+        if (result.status === 'fulfilled') return this.toSummary(result.value);
+        const unavailable = unavailableReason(result.reason);
+        if (unavailable === null) throw result.reason;
+        return {
+          id: ids[index] as string,
+          name: 'Tresor nicht lesbar',
+          color: '#64748b',
+          entryCount: 0,
+          deletedCount: 0,
+          updatedAt: new Date(0).toISOString(),
+          unavailable,
+        };
+      })
       .sort((left, right) => left.name.localeCompare(right.name, 'de'));
   }
 
@@ -670,13 +692,32 @@ export class VaultService {
       assertAuthorized();
       const bytes = await readFile(this.vaultPath(vaultId)).catch((error) => {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-          throw new VaultaError('NOT_FOUND', 'Der Tresor wurde nicht gefunden.');
+          throw new VaultaError(
+            'NOT_FOUND',
+            'Die Datei dieses Tresors fehlt.',
+            UNAVAILABLE_VAULT_ACTION,
+          );
         }
         throw error;
       });
       assertAuthorized();
-      const value = this.containers.decodeJson<unknown>(bytes, key, 'vault', vaultId);
-      const document = parseVaultDocumentV2(value, vaultId);
+      let document: VaultDocument;
+      try {
+        document = parseVaultDocumentV2(
+          this.containers.decodeJson<unknown>(bytes, key, 'vault', vaultId),
+          vaultId,
+        );
+      } catch (error) {
+        if (error instanceof VaultaError && error.code === 'CORRUPT_DATA') {
+          throw new VaultaError(
+            'CORRUPT_DATA',
+            'Dieser Tresor ist beschädigt und kann nicht geöffnet werden.',
+            UNAVAILABLE_VAULT_ACTION,
+            { cause: error },
+          );
+        }
+        throw error;
+      }
       assertAuthorized();
       return document;
     } finally {

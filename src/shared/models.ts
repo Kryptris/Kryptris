@@ -252,6 +252,8 @@ export interface VaultSummary {
   entryCount: number;
   deletedCount: number;
   updatedAt: string;
+  /** Set when the vault cannot be opened: its file is damaged or missing. */
+  unavailable?: 'damaged' | 'missing';
 }
 
 export interface EntrySummary {

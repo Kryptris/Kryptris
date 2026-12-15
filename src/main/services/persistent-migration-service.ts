@@ -339,10 +339,16 @@ export class PersistentMigrationService {
       const adapter = matches[0];
       if (adapter === undefined) continue;
       const filePath = resolveInside(this.rootDir, ...relativePath.split('/'));
-      const sourceVersion = await adapter.readVersion(filePath);
-      const dispatcher = dispatcherFor(adapter);
-      const plan = dispatcher.plan(sourceVersion);
-      if (plan.length === 0) await adapter.validateAtRest(filePath);
+      let sourceVersion: number;
+      let plan: DiscoveredArtifact['plan'];
+      try {
+        sourceVersion = await adapter.readVersion(filePath);
+        plan = dispatcherFor(adapter).plan(sourceVersion);
+        if (plan.length === 0) await adapter.validateAtRest(filePath);
+      } catch (error) {
+        if (isLeftToItsReader(error, relativePath)) continue;
+        throw error;
+      }
       artifacts.push({ filePath, relativePath, adapter, sourceVersion, plan });
     }
     return artifacts.sort((left, right) => left.relativePath.localeCompare(right.relativePath));
@@ -878,11 +884,17 @@ export class PersistentMigrationService {
       const entries: DiscoveredEmbeddedArtifact[] = [];
       for (const inspector of matches) {
         assertAuthorized();
-        const sourceVersion = await inspector.readVersion(
-          artifact.filePath,
-          artifact.relativePath,
-          assertAuthorized,
-        );
+        let sourceVersion: number;
+        try {
+          sourceVersion = await inspector.readVersion(
+            artifact.filePath,
+            artifact.relativePath,
+            assertAuthorized,
+          );
+        } catch (error) {
+          if (isLeftToItsReader(error, artifact.relativePath)) continue;
+          throw error;
+        }
         const plan = embeddedDispatcherFor(inspector).plan(sourceVersion);
         entries.push({ inspector, sourceVersion, plan });
         assertAuthorized();
@@ -1008,6 +1020,19 @@ export class PersistentMigrationService {
       embeddedDispatcherFor(inspector);
     }
   }
+}
+
+/**
+ * A damaged vault, audit or attachment file (or a vault file without a key) is neither migrated
+ * nor written: it stays as it is for its own reader, which reports it with an action, so the
+ * other files stay usable. A damaged profile still stops the inspection.
+ */
+function isLeftToItsReader(error: unknown, relativePath: string): boolean {
+  return (
+    relativePath !== 'profile.json' &&
+    error instanceof VaultaError &&
+    (error.code === 'CORRUPT_DATA' || error.code === 'NOT_FOUND')
+  );
 }
 
 function dispatcherFor(

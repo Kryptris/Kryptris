@@ -597,8 +597,12 @@ describe('VaultaController: Änderungssignal an der Sperrgrenze', () => {
 
   it('meldet den Tresor nicht, den das Entsperren anlegt', async () => {
     const harness = await createHarness();
-    await harness.controller.lock();
     // A profile without any vault gets one while the session is still authenticating.
+    const profile = Reflect.get(harness.controller, 'profile') as {
+      setProtectedMetadata(namespace: string, value: object): Promise<void>;
+    };
+    await profile.setProtectedMetadata('vault-keys', {});
+    await harness.controller.lock();
     const vaultsDir = path.join(harness.root, 'vaults');
     for (const file of await readdir(vaultsDir)) await rm(path.join(vaultsDir, file));
     harness.events.length = 0;

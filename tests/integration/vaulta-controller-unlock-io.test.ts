@@ -351,9 +351,12 @@ describe('VaultaController: profile.json beim Entsperren', () => {
     expect((await harness.controller.getState()).activeVaultId).toBe(harness.vaultId);
   });
 
-  it('speichert den neu angelegten Tresor, wenn kein Tresor mehr vorhanden ist', async () => {
+  it('speichert den neu angelegten Tresor, wenn das Schlüsselverzeichnis leer ist', async () => {
     const harness = await createLockedProfile();
+    await unlock(harness.controller);
+    await controllerProfile(harness.controller).setProtectedMetadata('vault-keys', {});
     await rm(path.join(harness.root, 'vaults', `${harness.vaultId}.vaulta`));
+    await harness.controller.lock();
 
     await expect(unlock(harness.controller)).resolves.toEqual({ status: 'unlocked' });
 

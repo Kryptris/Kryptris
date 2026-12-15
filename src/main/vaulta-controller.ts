@@ -516,6 +516,10 @@ function parseSavedViews(value: ProtectedMetadataValue | null): SavedViewRecord[
   return parsed.data;
 }
 
+function firstAvailableVaultId(vaults: readonly VaultSummary[]): string | null {
+  return vaults.find((vault) => vault.unavailable === undefined)?.id ?? null;
+}
+
 function requireEntry(document: VaultDocument, entryId: string): VaultEntry {
   const entry = document.entries.find((candidate) => candidate.id === entryId);
   if (entry === undefined) throw new VaultaError('NOT_FOUND', 'Der Eintrag wurde nicht gefunden.');
@@ -945,9 +949,9 @@ export class VaultaController {
     if (
       !locked &&
       this.activeVaultId !== null &&
-      !vaults.some((vault) => vault.id === this.activeVaultId)
+      !vaults.some((vault) => vault.id === this.activeVaultId && vault.unavailable === undefined)
     ) {
-      this.activeVaultId = vaults[0]?.id ?? null;
+      this.activeVaultId = firstAvailableVaultId(vaults);
     }
     return {
       hasProfile,
@@ -1239,7 +1243,9 @@ export class VaultaController {
     if (!(await this.profile.verifyMasterPassword(input.masterPassword))) {
       throw new VaultaError('AUTH_FAILED', 'Das Master-Passwort ist falsch.');
     }
-    const summaries = await this.vaults.listVaults();
+    const summaries = await this.listAvailableVaults();
+    // A damaged or missing vault is not deleted: its file stays for a restore.
+    if (!summaries.some((vault) => vault.id === input.id)) await this.vaults.readVault(input.id);
     if (summaries.length <= 1)
       throw new VaultaError('CONFLICT', 'Der letzte Tresor kann nicht gelöscht werden.');
     await this.vaults.deleteVault(input.id);
@@ -1257,8 +1263,11 @@ export class VaultaController {
   public async selectVault(id: string): Promise<void> {
     this.requireUnlocked();
     const summaries = await this.vaults.listVaults();
-    if (!summaries.some((vault) => vault.id === id))
+    const selected = summaries.find((vault) => vault.id === id);
+    if (selected === undefined)
       throw new VaultaError('NOT_FOUND', 'Der Tresor wurde nicht gefunden.');
+    // Rejects with the reason and the action when the vault cannot be opened.
+    if (selected.unavailable !== undefined) await this.vaults.readVault(id);
     this.activeVaultId = id;
     await this.profile.setProtectedMetadata(ACTIVE_VAULT_NAMESPACE, id);
     await this.emitState();
@@ -2391,7 +2400,7 @@ export class VaultaController {
     let expirationDue = 0;
 
     if (preferences.rotation || preferences.expiry) {
-      const summaries = await this.vaults.listVaults();
+      const summaries = await this.listAvailableVaults();
       assertAuthorized();
       let processedEntries = 0;
       for (const summary of summaries) {
@@ -4043,6 +4052,7 @@ export class VaultaController {
     else this.importMappingProfiles.restoreSnapshot(rawImportMappingProfiles);
     const summaries = await this.vaults.listVaults();
     this.authentication.assertEpoch(epoch);
+    // Only an empty key registry gets a first vault; missing vault files are listed, not replaced.
     if (summaries.length === 0) {
       const created = await this.vaults.createVault('Privat', '#14b8a6');
       this.authentication.assertEpoch(epoch);
@@ -4052,9 +4062,10 @@ export class VaultaController {
       await this.profile.getProtectedMetadata<ProtectedMetadataValue>(ACTIVE_VAULT_NAMESPACE);
     this.authentication.assertEpoch(epoch);
     this.activeVaultId =
-      typeof storedActive === 'string' && summaries.some((vault) => vault.id === storedActive)
+      typeof storedActive === 'string' &&
+      summaries.some((vault) => vault.id === storedActive && vault.unavailable === undefined)
         ? storedActive
-        : (summaries[0]?.id ?? null);
+        : firstAvailableVaultId(summaries);
     if (this.activeVaultId !== null && storedActive !== this.activeVaultId) {
       await this.profile.setProtectedMetadata(ACTIVE_VAULT_NAMESPACE, this.activeVaultId);
       this.authentication.assertEpoch(epoch);
@@ -4403,8 +4414,13 @@ export class VaultaController {
   }
 
   private async readAllVaults(): Promise<VaultDocument[]> {
-    const summaries = await this.vaults.listVaults();
+    const summaries = await this.listAvailableVaults();
     return Promise.all(summaries.map((summary) => this.vaults.readVault(summary.id)));
+  }
+
+  /** Vaults whose documents can be read; damaged or missing ones are left out. */
+  private async listAvailableVaults(): Promise<VaultSummary[]> {
+    return (await this.vaults.listVaults()).filter((vault) => vault.unavailable === undefined);
   }
 
   private toDuplicateCandidateSide(
@@ -5753,7 +5769,7 @@ export class VaultaController {
   ): Promise<void> {
     context.assertActive();
     this.assertAuthenticated(epoch);
-    const vaultIds = (await this.vaults.listVaults()).map((vault) => vault.id);
+    const vaultIds = (await this.listAvailableVaults()).map((vault) => vault.id);
     context.assertActive();
     this.assertAuthenticated(epoch);
     if (vaultIds.length === 0) return;

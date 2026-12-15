@@ -155,7 +155,7 @@ describe('eingebettete VaultDocument-V2-Migration', () => {
     expect(await migrationBackups(fixture.root)).toHaveLength(1);
   });
 
-  it('lehnt partielle Lebenszyklen im historischen V2-Zwischenformat vor Snapshot und Write ab', async () => {
+  it('lässt partielle Lebenszyklen im historischen V2-Zwischenformat ohne Snapshot und Write liegen', async () => {
     const fixture = await createFixture();
     const vault = await fixture.vaults.createVault('Teilweise', '#14b8a6');
     await fixture.vaults.createEntry(vault.id, credentialInput('Ohne Lebenszyklus', 'Ohne-A!123'));
@@ -184,12 +184,16 @@ describe('eingebettete VaultDocument-V2-Migration', () => {
     fixture.vaults.clearCachedDocuments();
     const bytesBefore = await readFile(filePath);
 
-    await expect(migrationService(fixture).migrate()).rejects.toMatchObject({
-      code: 'CORRUPT_DATA',
+    // The damaged document is left to the vault reader, which reports it as not readable.
+    await expect(migrationService(fixture).migrate()).resolves.toMatchObject({
+      migratedFiles: 0,
     });
 
     expect(await readFile(filePath)).toEqual(bytesBefore);
     expect(await migrationBackups(fixture.root)).toEqual([]);
+    await expect(fixture.vaults.readVault(vault.id)).rejects.toMatchObject({
+      code: 'CORRUPT_DATA',
+    });
   });
 
   it('rollt einen unterbrochenen Commit über mehrere Vaults bytegenau zurück', async () => {

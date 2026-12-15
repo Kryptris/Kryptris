@@ -93,6 +93,41 @@ async function invoke<T>(channel: string, input?: unknown): Promise<T> {
   throw error;
 }
 
+const BACKGROUND_WARNING_BUFFER = 8;
+const bufferedBackgroundWarnings: BackgroundWarningEvent[] = [];
+const backgroundWarningListeners = new Set<(warning: BackgroundWarningEvent) => void>();
+
+/**
+ * Main sends held-back warnings at did-finish-load, before React has subscribed. They wait here
+ * for the first listener; the page drops every notice at a lock, so these do too.
+ */
+function installBackgroundWarningBuffer(): void {
+  ipcRenderer.on(
+    IPC_CHANNELS.eventBackgroundWarning,
+    (_event: Electron.IpcRendererEvent, warning: BackgroundWarningEvent) => {
+      if (backgroundWarningListeners.size === 0) {
+        if (bufferedBackgroundWarnings.length === BACKGROUND_WARNING_BUFFER) {
+          bufferedBackgroundWarnings.shift();
+        }
+        bufferedBackgroundWarnings.push(warning);
+        return;
+      }
+      for (const listener of backgroundWarningListeners) listener(warning);
+    },
+  );
+  ipcRenderer.on(IPC_CHANNELS.eventLocked, () => {
+    bufferedBackgroundWarnings.length = 0;
+  });
+}
+
+installBackgroundWarningBuffer();
+
+function onBackgroundWarning(callback: (warning: BackgroundWarningEvent) => void): () => void {
+  backgroundWarningListeners.add(callback);
+  for (const warning of bufferedBackgroundWarnings.splice(0)) callback(warning);
+  return () => backgroundWarningListeners.delete(callback);
+}
+
 function onEvent<T>(channel: string, callback: (value: T) => void): () => void {
   const listener = (_event: Electron.IpcRendererEvent, value: T): void => callback(value);
   ipcRenderer.on(channel, listener);
@@ -272,8 +307,7 @@ const api: VaultaApi = {
     onAutoLockDeadlineChanged: (callback) =>
       onEvent<AutoLockDeadlineEvent>(IPC_CHANNELS.eventAutoLockDeadline, callback),
     onClipboardCleared: (callback) => onEvent<void>(IPC_CHANNELS.eventClipboardCleared, callback),
-    onBackgroundWarning: (callback) =>
-      onEvent<BackgroundWarningEvent>(IPC_CHANNELS.eventBackgroundWarning, callback),
+    onBackgroundWarning,
     onLocalJobProgress: (callback) =>
       onEvent<LocalJobProgressEvent>(IPC_CHANNELS.eventLocalJobProgress, callback),
   },

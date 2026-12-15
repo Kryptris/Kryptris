@@ -50,6 +50,9 @@ import '../../src/preload/index';
 import { IPC_CHANNELS, type VaultaApi } from '../../src/shared/ipc';
 import { IPC_REQUEST_SCHEMAS } from '../../src/shared/schemas';
 
+/** Channels the preload listens to as soon as it loads, before any page code subscribes. */
+const channelsSubscribedAtLoad = [...electronState.eventChannels];
+
 afterEach(() => {
   vi.useRealTimers();
   document.body.replaceChildren();
@@ -119,7 +122,15 @@ describe('IPC-Kanalabdeckung', () => {
     expectUniqueCoverage(Object.keys(IPC_REQUEST_SCHEMAS), requestChannels);
     expectUniqueCoverage(handlerState.channels, requestChannels);
     expectUniqueCoverage(electronState.invokedChannels, requestChannels);
-    expectUniqueCoverage(electronState.eventChannels, eventChannels);
+    // Warnings are buffered from preload load on, so one sent before the page subscribes is kept;
+    // onBackgroundWarning reads that buffer instead of adding a listener of its own.
+    expect(
+      channelsSubscribedAtLoad.filter((channel) => channel === IPC_CHANNELS.eventBackgroundWarning),
+    ).toHaveLength(1);
+    expectUniqueCoverage(
+      [...electronState.eventChannels, IPC_CHANNELS.eventBackgroundWarning],
+      eventChannels,
+    );
   });
 
   it('stellt Tresor-Pakete nur über die expliziten, pfadlosen Preload-Operationen bereit', async () => {

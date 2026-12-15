@@ -1,8 +1,16 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { useState } from 'react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import {
+  MenuButton,
+  MenuItem,
+  MenuItemCheckbox,
+  MenuItemRadio,
+  MenuSeparator,
+  Popover,
+} from '../../src/renderer/components/Menu';
 import { Modal } from '../../src/renderer/components/ui';
 
 afterEach(() => {
@@ -200,5 +208,189 @@ describe('Dialog: Schließen', () => {
     expect(innerClose).toHaveFocus();
     fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
     expect(screen.getByLabelText('Innenfeld')).toHaveFocus();
+  });
+});
+
+describe('Menü', () => {
+  function SortMenu({ onSelect }: { onSelect: (value: string) => void }) {
+    const [sort, setSort] = useState('title');
+    const [types, setTypes] = useState<string[]>([]);
+    return (
+      <>
+        <MenuButton label="Sortierung" trigger="Sortieren" className="icon-button">
+          {['changed', 'title', 'security'].map((value) => (
+            <MenuItemRadio
+              key={value}
+              checked={sort === value}
+              onSelect={() => {
+                setSort(value);
+                onSelect(value);
+              }}
+            >
+              {value}
+            </MenuItemRadio>
+          ))}
+          <MenuItemCheckbox
+            checked={types.includes('wlan')}
+            onSelect={() => setTypes((current) => (current.length ? [] : ['wlan']))}
+          >
+            WLAN
+          </MenuItemCheckbox>
+          <MenuSeparator />
+          <MenuItem danger onSelect={() => onSelect('trash')}>
+            In Papierkorb verschieben
+          </MenuItem>
+        </MenuButton>
+        <button type="button">Danach</button>
+      </>
+    );
+  }
+
+  it('öffnet per Tastatur auf dem gewählten Eintrag und bewegt sich mit Pfeilen, Pos1 und Ende', () => {
+    render(<SortMenu onSelect={vi.fn()} />);
+    const trigger = screen.getByRole('button', { name: 'Sortierung' });
+    expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+
+    const menu = screen.getByRole('menu', { name: 'Sortierung' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(trigger).toHaveAttribute('aria-controls', menu.id);
+    expect(screen.getByRole('menuitemradio', { name: 'title' })).toHaveFocus();
+    fireEvent.keyDown(document, { key: 'ArrowDown' });
+    expect(screen.getByRole('menuitemradio', { name: 'security' })).toHaveFocus();
+    fireEvent.keyDown(document, { key: 'End' });
+    expect(screen.getByRole('menuitem', { name: 'In Papierkorb verschieben' })).toHaveFocus();
+    fireEvent.keyDown(document, { key: 'ArrowDown' });
+    expect(screen.getByRole('menuitemradio', { name: 'changed' })).toHaveFocus();
+    fireEvent.keyDown(document, { key: 'ArrowUp' });
+    expect(screen.getByRole('menuitem', { name: 'In Papierkorb verschieben' })).toHaveFocus();
+    fireEvent.keyDown(document, { key: 'Home' });
+    expect(screen.getByRole('menuitemradio', { name: 'changed' })).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(trigger).toHaveFocus();
+
+    fireEvent.keyDown(trigger, { key: 'ArrowUp' });
+    expect(screen.getByRole('menuitem', { name: 'In Papierkorb verschieben' })).toHaveFocus();
+  });
+
+  it('wählt einen Eintrag, schließt und gibt dem Knopf den Fokus zurück; Häkchen bleiben offen', () => {
+    const onSelect = vi.fn();
+    render(<SortMenu onSelect={onSelect} />);
+    const trigger = screen.getByRole('button', { name: 'Sortierung' });
+    trigger.focus();
+    // Enter and Space reach the button as a click.
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'WLAN' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: 'WLAN' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'security' }));
+    expect(onSelect).toHaveBeenCalledWith('security');
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(trigger).toHaveFocus();
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole('menuitemradio', { name: 'security' })).toHaveFocus();
+    expect(screen.getByRole('menuitemradio', { name: 'security' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+  });
+
+  it('schließt bei Tab und bei einem Druck außerhalb', () => {
+    render(<SortMenu onSelect={vi.fn()} />);
+    const trigger = screen.getByRole('button', { name: 'Sortierung' });
+    fireEvent.click(trigger);
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    // The browser moves on from the button, which has the focus again.
+    expect(trigger).toHaveFocus();
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Danach' }));
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('schließt im Dialog mit Escape nur das Menü', () => {
+    const onClose = vi.fn();
+    render(
+      <Modal open title="Dialog" onClose={onClose}>
+        <SortMenu onSelect={vi.fn()} />
+      </Modal>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Sortierung' }));
+    expect(screen.getByRole('menu')).toHaveClass('is-over-modal');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Dialog' })).toBeInTheDocument();
+  });
+});
+
+describe('Popover', () => {
+  function Filters() {
+    const [open, setOpen] = useState(false);
+    const anchor = useRef<HTMLButtonElement>(null);
+    return (
+      <>
+        <button
+          ref={anchor}
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen((current) => !current)}
+        >
+          Filter
+        </button>
+        <button type="button">Danach</button>
+        <Popover
+          open={open}
+          anchorRef={anchor}
+          label="Filter"
+          onClose={() => setOpen(false)}
+          footer={<button type="button">Zurücksetzen</button>}
+        >
+          <select aria-label="Ordner">
+            <option>Alle</option>
+          </select>
+        </Popover>
+      </>
+    );
+  }
+
+  it('fokussiert das erste Element, schließt mit Escape und gibt den Fokus dem Auslöser zurück', () => {
+    render(<Filters />);
+    const trigger = screen.getByRole('button', { name: 'Filter' });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const popover = screen.getByRole('dialog', { name: 'Filter' });
+    expect(popover.parentElement).toBe(document.body);
+    expect(screen.getByLabelText('Ordner')).toHaveFocus();
+    expect(within(popover).getByRole('button', { name: 'Zurücksetzen' })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Filter' })).toBeNull();
+    expect(trigger).toHaveFocus();
+  });
+
+  it('schließt, wenn Tab das letzte Element verlässt oder außerhalb gedrückt wird', () => {
+    render(<Filters />);
+    const trigger = screen.getByRole('button', { name: 'Filter' });
+    fireEvent.click(trigger);
+    screen.getByRole('button', { name: 'Zurücksetzen' }).focus();
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(screen.queryByRole('dialog', { name: 'Filter' })).toBeNull();
+    expect(trigger).toHaveFocus();
+
+    fireEvent.click(trigger);
+    fireEvent.pointerDown(screen.getByLabelText('Ordner'));
+    expect(screen.getByRole('dialog', { name: 'Filter' })).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Danach' }));
+    expect(screen.queryByRole('dialog', { name: 'Filter' })).toBeNull();
   });
 });

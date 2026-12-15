@@ -4850,7 +4850,7 @@ export class VaultaController {
           entry.attachments.map((attachment) => ({
             vaultId: document.id,
             attachmentId: attachment.id,
-            entryTitle: entry.title,
+            entryTitle: document.id === this.activeVaultId ? entry.title : null,
             vaultName: document.name,
           })),
         ),

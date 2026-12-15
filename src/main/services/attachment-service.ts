@@ -139,11 +139,15 @@ export interface AttachmentIntegrityOptions {
 export interface ExpectedAttachment {
   vaultId: string;
   attachmentId: string;
-  entryTitle: string;
+  /** Only for the open vault: an error never names an entry of another vault. */
+  entryTitle: string | null;
   vaultName: string;
 }
 
 function attachmentAction({ entryTitle, vaultName }: ExpectedAttachment): string {
+  if (entryTitle === null) {
+    return `Öffne den Tresor „${vaultName}“ und starte die Sicherung erneut, dann nennt Kryptris den Eintrag. Oder stelle den Anhang aus einer Sicherung wieder her.`;
+  }
   return `Entferne den Anhang von „${entryTitle}“ im Tresor „${vaultName}“ oder stelle ihn aus einer Sicherung wieder her.`;
 }
 

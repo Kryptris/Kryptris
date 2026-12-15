@@ -271,6 +271,25 @@ describe('VaultaController: eine Sicherung über beschädigte oder fehlende Date
     });
   });
 
+  it('nennt bei einem fehlenden Anhang in einem anderen Tresor keinen Eintrag daraus', async () => {
+    const harness = await createProfileWithTwoVaults();
+    const attachmentFile = await addAttachment(harness);
+    await rm(attachmentFile);
+    await harness.controller.selectVault(harness.privat);
+
+    backupTarget(harness.root);
+    const error: unknown = await harness.controller
+      .createBackup()
+      .catch((caught: unknown) => caught);
+    expect(error).toMatchObject({
+      code: 'CONFLICT',
+      message: 'Die Datei eines Anhangs fehlt.',
+      action:
+        'Öffne den Tresor „Arbeit“ und starte die Sicherung erneut, dann nennt Kryptris den Eintrag. Oder stelle den Anhang aus einer Sicherung wieder her.',
+    });
+    expect(JSON.stringify(error)).not.toContain('Dienstlich');
+  });
+
   it('nennt bei einem beschädigten Anhang den Eintrag und den Tresor', async () => {
     const harness = await createProfileWithTwoVaults();
     const attachmentFile = await addAttachment(harness);

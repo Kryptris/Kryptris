@@ -70,7 +70,13 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function createApi(overrides: { dryRun?: ReturnType<typeof vi.fn> } = {}): TestApi {
+function createApi(
+  overrides: {
+    dryRun?: ReturnType<typeof vi.fn>;
+    create?: ReturnType<typeof vi.fn>;
+    createSkipping?: ReturnType<typeof vi.fn> | undefined;
+  } = {},
+): TestApi {
   let progressListener: ((event: LocalJobProgressEvent) => void) | null = null;
   const getHealth = vi.fn(() => Promise.resolve(healthSnapshot));
   const dryRun = overrides.dryRun ?? vi.fn(() => Promise.resolve(null));
@@ -78,7 +84,10 @@ function createApi(overrides: { dryRun?: ReturnType<typeof vi.fn> } = {}): TestA
   const cancelJob = vi.fn(() => Promise.resolve(true));
   const api = {
     backup: {
-      create: vi.fn(() => Promise.resolve(null)),
+      create: overrides.create ?? vi.fn(() => Promise.resolve(null)),
+      createSkipping:
+        overrides.createSkipping ??
+        vi.fn(() => Promise.reject(new Error('Keine offene Rückfrage.'))),
       getHealth,
       dryRun,
       restore,
@@ -314,5 +323,145 @@ describe('Backup-Sicherheitsstatus', () => {
         'Probelauf bestanden – 2 Anhänge fehlen in diesem Backup (beim Erstellen übersprungen).',
       ),
     );
+  });
+});
+
+const BACKUP_INFO = {
+  path: 'D:\\Backup\\kryptris.vaulta-backup',
+  createdAt: '2026-08-09T10:00:00.000Z',
+  size: 2048,
+  vaultCount: 2,
+  attachmentCount: 3,
+  automatic: false,
+};
+
+const QUESTION = {
+  status: 'needs-confirmation' as const,
+  token: '2f1b6c1e-8d4f-4b1a-9c55-6e0f9b8a7c21',
+  items: [
+    {
+      kind: 'damaged' as const,
+      vaultName: 'Arbeit',
+      entryTitle: 'Dienstlicher Zugang',
+      fileName: 'anhang.txt',
+    },
+    { kind: 'missing' as const, vaultName: 'Privat', entryTitle: null, fileName: null },
+  ],
+};
+
+describe('Backup ohne unbrauchbare Anhänge', () => {
+  function renderBackupView(
+    create: ReturnType<typeof vi.fn>,
+    createSkipping?: ReturnType<typeof vi.fn>,
+  ) {
+    const testApi = createApi({ create, createSkipping });
+    window.vaulta = testApi.api;
+    const notify = vi.fn();
+    render(
+      <BackupView
+        state={state}
+        notify={notify}
+        onStateChange={vi.fn()}
+        onSettingsSaved={vi.fn()}
+      />,
+    );
+    return { notify };
+  }
+
+  it('fragt im Fenster nach, fokussiert Abbrechen und schreibt nach Escape nichts', async () => {
+    const create = vi.fn(() => Promise.resolve(QUESTION));
+    const createSkipping = vi.fn(() => Promise.resolve({ ...BACKUP_INFO, skippedAttachments: [] }));
+    const { notify } = renderBackupView(create, createSkipping);
+    await screen.findByText('Backup-Ziel erreichbar');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt sichern' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Backup ohne unbrauchbare Anhänge erstellen?',
+    });
+
+    expect(
+      within(dialog).getByText(
+        '• anhang.txt – „Dienstlicher Zugang“ im Tresor „Arbeit“ (beschädigt)',
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText('• Ein Anhang im Tresor „Privat“ (fehlt)')).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        'Alle anderen Daten werden gesichert. Ohne Bestätigung wird nichts geschrieben.',
+      ),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(dialog).getByRole('button', { name: 'Abbrechen' })).toHaveFocus(),
+    );
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(createSkipping).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalledWith('success', expect.anything(), expect.anything());
+    expect(screen.queryByText('Letztes Backup dieser Sitzung')).not.toBeInTheDocument();
+  });
+
+  it('sichert nach Zustimmung ohne die Anhänge und nennt sie nur im Fenster', async () => {
+    const create = vi.fn(() => Promise.resolve(QUESTION));
+    const createSkipping = vi.fn(() =>
+      Promise.resolve({ ...BACKUP_INFO, skippedAttachments: QUESTION.items }),
+    );
+    const { notify } = renderBackupView(create, createSkipping);
+    await screen.findByText('Backup-Ziel erreichbar');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt sichern' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Backup ohne unbrauchbare Anhänge erstellen?',
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ohne diese Anhänge sichern' }));
+
+    const result = await screen.findByText('Backup erstellt. Nicht enthalten:');
+    expect(createSkipping).toHaveBeenCalledWith({ token: QUESTION.token });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const notice = result.closest('.notice') as HTMLElement;
+    expect(notice).toHaveTextContent(
+      'anhang.txt – „Dienstlicher Zugang“ im Tresor „Arbeit“ (beschädigt)',
+    );
+    expect(notice).toHaveTextContent('Ein Anhang im Tresor „Privat“ (fehlt)');
+    expect(notify).toHaveBeenCalledWith(
+      'warning',
+      'Verschlüsseltes Backup erstellt',
+      '2 Anhänge sind nicht enthalten.',
+    );
+    expect(JSON.stringify(notify.mock.calls)).not.toContain('Dienstlicher Zugang');
+    expect(JSON.stringify(notify.mock.calls)).not.toContain('anhang.txt');
+  });
+
+  it('fragt erneut, wenn beim Schreiben ein weiterer Anhang unbrauchbar wurde', async () => {
+    const create = vi.fn(() => Promise.resolve(QUESTION));
+    const second = {
+      ...QUESTION,
+      token: '7a0c1d2e-3f4b-4c5d-8e6f-9a0b1c2d3e4f',
+      items: [
+        ...QUESTION.items,
+        { kind: 'missing' as const, vaultName: 'Arbeit', entryTitle: 'Neu', fileName: 'neu.pdf' },
+      ],
+    };
+    const createSkipping = vi
+      .fn()
+      .mockResolvedValueOnce(second)
+      .mockResolvedValueOnce({ ...BACKUP_INFO, skippedAttachments: second.items });
+    renderBackupView(create, createSkipping);
+    await screen.findByText('Backup-Ziel erreichbar');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt sichern' }));
+    fireEvent.click(
+      within(
+        await screen.findByRole('dialog', { name: 'Backup ohne unbrauchbare Anhänge erstellen?' }),
+      ).getByRole('button', { name: 'Ohne diese Anhänge sichern' }),
+    );
+
+    expect(
+      await screen.findByText('• neu.pdf – „Neu“ im Tresor „Arbeit“ (fehlt)'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ohne diese Anhänge sichern' }));
+    expect(await screen.findByText('Backup erstellt. Nicht enthalten:')).toBeInTheDocument();
+    expect(createSkipping).toHaveBeenNthCalledWith(2, { token: second.token });
   });
 });

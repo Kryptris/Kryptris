@@ -757,6 +757,7 @@ export const IPC_REQUEST_SCHEMAS: Record<string, z.ZodType> = {
     .strict(),
   'vaulta:security:breach-remove': z.undefined(),
   'vaulta:backup:create': z.object({ automatic: z.boolean().optional() }).strict().optional(),
+  'vaulta:backup:create-skipping': z.object({ token: idSchema }).strict(),
   'vaulta:backup:health': z
     .object({ requestId: idSchema, refresh: z.boolean().optional() })
     .strict(),

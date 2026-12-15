@@ -257,18 +257,20 @@ describe('VaultaController: eine Sicherung über beschädigte oder fehlende Date
     expect(await readdir(path.dirname(target))).not.toContain(path.basename(target));
   });
 
-  it('nennt bei einem fehlenden Anhang den Eintrag und den Tresor', async () => {
+  it('fragt bei einem fehlenden Anhang nach und nennt den Eintrag und den Tresor', async () => {
     const harness = await createProfileWithTwoVaults();
     const attachmentFile = await addAttachment(harness);
     await rm(attachmentFile);
 
-    backupTarget(harness.root);
-    await expect(harness.controller.createBackup()).rejects.toMatchObject({
-      code: 'CONFLICT',
-      message: 'Die Datei eines Anhangs fehlt.',
-      action:
-        'Entferne den Anhang von „Dienstlich“ im Tresor „Arbeit“ oder stelle ihn aus einem Backup wieder her.',
+    const target = backupTarget(harness.root);
+    await expect(harness.controller.createBackup()).resolves.toEqual({
+      status: 'needs-confirmation',
+      token: expect.any(String) as unknown,
+      items: [
+        { kind: 'missing', vaultName: 'Arbeit', entryTitle: 'Dienstlich', fileName: 'anhang.txt' },
+      ],
     });
+    expect(await readdir(path.dirname(target))).not.toContain(path.basename(target));
   });
 
   it('nennt bei einem fehlenden Anhang in einem anderen Tresor keinen Eintrag daraus', async () => {
@@ -278,32 +280,30 @@ describe('VaultaController: eine Sicherung über beschädigte oder fehlende Date
     await harness.controller.selectVault(harness.privat);
 
     backupTarget(harness.root);
-    const error: unknown = await harness.controller
-      .createBackup()
-      .catch((caught: unknown) => caught);
-    expect(error).toMatchObject({
-      code: 'CONFLICT',
-      message: 'Die Datei eines Anhangs fehlt.',
-      action:
-        'Öffne den Tresor „Arbeit“ und starte das Backup erneut, dann nennt Kryptris den Eintrag. Oder stelle den Anhang aus einem Backup wieder her.',
+    const result = await harness.controller.createBackup();
+    expect(result).toMatchObject({
+      status: 'needs-confirmation',
+      items: [{ kind: 'missing', vaultName: 'Arbeit', entryTitle: null, fileName: null }],
     });
-    expect(JSON.stringify(error)).not.toContain('Dienstlich');
+    expect(JSON.stringify(result)).not.toContain('Dienstlich');
+    expect(JSON.stringify(result)).not.toContain('anhang.txt');
   });
 
-  it('nennt bei einem beschädigten Anhang den Eintrag und den Tresor', async () => {
+  it('fragt bei einem beschädigten Anhang nach und nennt den Eintrag und den Tresor', async () => {
     const harness = await createProfileWithTwoVaults();
     const attachmentFile = await addAttachment(harness);
     const bytes = await readFile(attachmentFile);
     bytes.writeUInt8(bytes.readUInt8(bytes.length - 40) ^ 0xff, bytes.length - 40);
     await writeFile(attachmentFile, bytes);
 
-    backupTarget(harness.root);
-    await expect(harness.controller.createBackup()).rejects.toMatchObject({
-      code: 'CORRUPT_DATA',
-      message: 'Ein Anhang ist beschädigt.',
-      action:
-        'Entferne den Anhang von „Dienstlich“ im Tresor „Arbeit“ oder stelle ihn aus einem Backup wieder her.',
+    const target = backupTarget(harness.root);
+    await expect(harness.controller.createBackup()).resolves.toMatchObject({
+      status: 'needs-confirmation',
+      items: [
+        { kind: 'damaged', vaultName: 'Arbeit', entryTitle: 'Dienstlich', fileName: 'anhang.txt' },
+      ],
     });
+    expect(await readdir(path.dirname(target))).not.toContain(path.basename(target));
   });
 });
 

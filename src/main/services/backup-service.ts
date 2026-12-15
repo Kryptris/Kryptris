@@ -121,6 +121,11 @@ export interface CreateBackupInput {
    * It runs while the fully written temporary backup is still uncommitted.
    */
   validateLiveState?: () => Promise<void>;
+  /**
+   * Attachment files (attachments/<vault>/<attachment>.vatt) the user agreed to leave out because
+   * they are missing or damaged. The entries keep their attachment metadata.
+   */
+  skipAttachmentPaths?: ReadonlySet<string>;
 }
 
 export interface RestoreBackupInput {
@@ -638,7 +643,10 @@ export class BackupService {
       },
     );
 
-    const sourceFiles = await this.collectSourceFiles(migration?.sourcePaths);
+    const sourceFiles = this.withoutSkippedAttachments(
+      await this.collectSourceFiles(migration?.sourcePaths),
+      input.skipAttachmentPaths,
+    );
     input.assertAuthorized?.();
     const profileSnapshot = sourceFiles.find(
       (file) => file.backupPath === 'profile.json',
@@ -853,6 +861,7 @@ export class BackupService {
               verified.manifest,
               migration?.sourcePaths,
               input.assertAuthorized,
+              input.skipAttachmentPaths,
             );
             await input.validateLiveState?.();
             input.assertAuthorized?.();
@@ -870,6 +879,7 @@ export class BackupService {
               verifiedManifest,
               migration?.sourcePaths,
               input.assertAuthorized,
+              input.skipAttachmentPaths,
             );
             input.assertAuthorized?.();
           },
@@ -1977,13 +1987,34 @@ export class BackupService {
     }
   }
 
+  /** Only attachment files can be left out; any other path in the set is ignored. */
+  private withoutSkippedAttachments(
+    files: SourceFile[],
+    skip: ReadonlySet<string> | undefined,
+  ): SourceFile[] {
+    if (skip === undefined || skip.size === 0) return files;
+    const kept: SourceFile[] = [];
+    for (const file of files) {
+      if (file.backupPath.startsWith('attachments/') && skip.has(file.backupPath)) {
+        this.crypto.erase(file.snapshot);
+      } else {
+        kept.push(file);
+      }
+    }
+    return kept;
+  }
+
   private async assertLiveSourcesMatchManifest(
     manifest: BackupManifest,
     sourcePaths?: readonly string[],
     assertAuthorized: () => void = () => undefined,
+    skipAttachmentPaths?: ReadonlySet<string>,
   ): Promise<void> {
     assertAuthorized();
-    const sources = await this.collectSourceFiles(sourcePaths);
+    const sources = this.withoutSkippedAttachments(
+      await this.collectSourceFiles(sourcePaths),
+      skipAttachmentPaths,
+    );
     try {
       const observed: BackupManifestEntry[] = [];
       for (const source of sources) {

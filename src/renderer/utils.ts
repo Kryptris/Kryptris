@@ -7,6 +7,7 @@ import {
   type EntryTemplate,
   type EntryType,
   type SecuritySeverity,
+  type UnusableAttachmentItem,
   type VaultEntry,
 } from '../shared/models';
 import type { Notify } from './types';
@@ -338,3 +339,10 @@ export const toEntryInput = (entry: VaultEntry): EntryInput => ({
   data: structuredClone(entry.data),
   lifecycle: { ...entry.lifecycle },
 });
+
+/** An attachment a manual backup cannot read; entry title and file name only for the open vault. */
+export function describeUnusableAttachment(item: UnusableAttachmentItem): string {
+  const state = item.kind === 'damaged' ? 'beschädigt' : 'fehlt';
+  if (item.entryTitle === null) return `Ein Anhang im Tresor „${item.vaultName}“ (${state})`;
+  return `${item.fileName ?? 'Anhang'} – „${item.entryTitle}“ im Tresor „${item.vaultName}“ (${state})`;
+}

@@ -365,6 +365,12 @@ export function registerIpcHandlers(options: RegisterHandlersOptions): void {
     requestSchema<{ automatic?: boolean } | undefined>(IPC_CHANNELS.backupCreate),
     (input) => controller.createBackup(input),
   );
+  registerSafeHandler(
+    context,
+    IPC_CHANNELS.backupCreateSkipping,
+    requestSchema<{ token: string }>(IPC_CHANNELS.backupCreateSkipping),
+    (input) => controller.createBackupSkipping(input),
+  );
 
   registerSafeHandler(
     context,

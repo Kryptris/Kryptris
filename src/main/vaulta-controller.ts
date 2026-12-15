@@ -19,6 +19,7 @@ import { IPC_CHANNELS, type VaultaApi } from '../shared/ipc';
 import {
   createDefaultEntryLifecycleMetadata,
   DEFAULT_SETTINGS,
+  needsBackupConfirmation,
   type AppPlatform,
   type AppState,
   type StartupProblem,
@@ -29,7 +30,11 @@ import {
   type AutoLockDeadlineEvent,
   type BackgroundWarningEvent,
   type BackupHealthSnapshot,
+  type BackupCreateResult,
+  type BackupCreateSkippingResult,
   type BackupInfo,
+  type BackupNeedsConfirmation,
+  type UnusableAttachmentItem,
   type BatchEntryInput,
   type BatchEntryResult,
   type BreachListStatusDto,
@@ -237,6 +242,16 @@ interface PendingIntegrityReport {
   readonly expiresAt: number;
 }
 
+interface PendingSkippingBackup {
+  token: string;
+  destination: string;
+  /** 'vaultId/attachmentId' of every attachment the question listed. */
+  skip: ReadonlySet<string>;
+  items: UnusableAttachmentItem[];
+  epoch: number;
+  expiresAt: number;
+}
+
 interface PackageFileIdentity {
   readonly dev: number;
   readonly ino: number;
@@ -323,11 +338,25 @@ const STATE_PUSH_RETRY_MS = 500;
 const MAX_QR_IMAGE_BYTES = 20 * 1024 * 1024;
 const DATA_QUALITY_FIX_TTL_MS = 5 * 60 * 1_000;
 const INTEGRITY_REPORT_TTL_MS = 30 * 60 * 1_000;
+const SKIPPING_BACKUP_TTL_MS = 2 * 60 * 1_000;
 const BREACH_IMPORT_STAGING_FILE = /^\.breach-import-[0-9a-f-]{36}\.tmp$/iu;
 const VAULT_PACKAGE_IMPORT_PREVIEW_TTL_MS = 5 * 60 * 1_000;
 const VAULT_PACKAGE_IMPORT_STAGING_DIRECTORY = '.vault-package-import-staging';
 const VAULT_PACKAGE_IMPORT_STAGING_ENTRY =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
+
+function attachmentKey({ vaultId, attachmentId }: ExpectedAttachment): string {
+  return `${vaultId}/${attachmentId}`;
+}
+
+type UnusableAttachmentEntry = UnusableAttachmentItem & { key: string };
+
+/** Ends the uncommitted write of a manual backup that has to ask first; never leaves main. */
+class UnusableAttachmentsFound extends VaultaError {
+  public constructor(public readonly items: readonly UnusableAttachmentEntry[]) {
+    super('CONFLICT', 'Ein Anhang ist beschädigt oder fehlt.');
+  }
+}
 
 function sameDirectoryIdentity(
   left: Pick<DirectoryIdentity, 'dev' | 'ino'>,
@@ -789,6 +818,8 @@ export class VaultaController {
   private pendingRestoredAuditEvent = false;
   /** Attachment files a just finished restore did not bring back; told once after the unlock. */
   private missingAttachmentsAfterRestore = 0;
+  /** The one open question "Backup ohne unbrauchbare Anhänge erstellen?". */
+  private pendingSkippingBackup: PendingSkippingBackup | null = null;
   private pendingUnlockedAuditEvents = 0;
   private pendingAuditFlush: Promise<void> | null = null;
   private backupTimer: NodeJS.Timeout | null = null;
@@ -1024,6 +1055,7 @@ export class VaultaController {
   public dispose(): void {
     this.removeDerivationFallbackListener();
     this.authorizedBackupFolder = null;
+    this.pendingSkippingBackup = null;
     this.clearPendingSetupSession();
     this.authentication.reset();
     this.cancelScheduledStatePush();
@@ -1129,6 +1161,9 @@ export class VaultaController {
       this.authentication.reset();
       if (wasAuthenticated) this.pendingLockAuditEvents += 1;
       attempt(() => this.clearPendingSetupSession());
+      attempt(() => {
+        this.pendingSkippingBackup = null;
+      });
       attempt(() => this.cancelScheduledStatePush());
       attempt(() => this.cancelDayChangeSignal());
       attempt(() => this.autoLock.stop());
@@ -2484,15 +2519,16 @@ export class VaultaController {
     return this.localJobs.cancel(requestId);
   }
 
-  public async createBackup(input?: { automatic?: boolean }): Promise<BackupInfo | null> {
+  public async createBackup(input?: { automatic?: boolean }): Promise<BackupCreateResult | null> {
     return this.backupOperations.run(async () => {
       if (input?.automatic === true) return this.createAutomaticBackupLocked();
       return this.createManualBackup();
     });
   }
 
-  private async createManualBackup(): Promise<BackupInfo | null> {
+  private async createManualBackup(): Promise<BackupCreateResult | null> {
     const epoch = this.requireUnlocked();
+    this.pendingSkippingBackup = null;
     const result = await dialog.showSaveDialog(this.requireWindow(), {
       title: 'Verschlüsseltes Kryptris-Backup erstellen',
       defaultPath: `Kryptris-${new Date().toISOString().slice(0, 10)}.vaulta-backup`,
@@ -2500,25 +2536,124 @@ export class VaultaController {
     });
     this.assertAuthenticated(epoch);
     if (result.canceled || result.filePath.length === 0) return null;
+    const destination = result.filePath;
     let backup: BackupInfo;
     try {
       backup = await this.backups.createBackup({
-        destination: result.filePath,
+        destination,
         replaceExisting: true,
         assertAuthorized: () => this.assertAuthenticated(epoch),
-        validateLiveState: () => this.validateBackupLiveState(epoch),
+        validateLiveState: () => this.validateManualBackupLiveState(epoch, new Set()),
       });
     } catch (error) {
-      await this.rememberBackupFailure(error, epoch);
-      throw error;
+      return this.askToSkipUnusableAttachments(error, destination, epoch);
     }
+    await this.recordManualBackup(backup, epoch);
+    return backup;
+  }
+
+  /**
+   * The answer "Ohne diese Anhänge sichern". The token is used once, only in the session that
+   * asked and for two minutes. An attachment that became unusable since then asks again.
+   */
+  public async createBackupSkipping(input: { token: string }): Promise<BackupCreateSkippingResult> {
+    return this.backupOperations.run(async () => {
+      const epoch = this.requireUnlocked();
+      const pending = this.pendingSkippingBackup;
+      this.pendingSkippingBackup = null;
+      if (
+        pending === null ||
+        pending.token !== input.token ||
+        pending.epoch !== epoch ||
+        Date.now() > pending.expiresAt
+      ) {
+        throw new VaultaError(
+          'INVALID_INPUT',
+          'Die Rückfrage ist abgelaufen. Erstelle das Backup erneut.',
+        );
+      }
+      let backup: BackupInfo;
+      try {
+        backup = await this.backups.createBackup({
+          destination: pending.destination,
+          replaceExisting: true,
+          assertAuthorized: () => this.assertAuthenticated(epoch),
+          skipAttachmentPaths: new Set([...pending.skip].map((key) => `attachments/${key}.vatt`)),
+          validateLiveState: () => this.validateManualBackupLiveState(epoch, pending.skip),
+        });
+      } catch (error) {
+        return this.askToSkipUnusableAttachments(error, pending.destination, epoch);
+      }
+      await this.recordManualBackup(backup, epoch);
+      return { ...backup, skippedAttachments: pending.items };
+    });
+  }
+
+  /**
+   * Like validateBackupLiveState, but one pass finds every missing or damaged attachment. Unless
+   * all of them were accepted, nothing is committed and the caller asks about the full list.
+   */
+  private async validateManualBackupLiveState(
+    epoch: number,
+    accepted: ReadonlySet<string>,
+  ): Promise<void> {
+    const found: UnusableAttachmentEntry[] = [];
+    await this.validateProtectedLiveState(
+      () => this.assertAuthenticated(epoch),
+      (attachment, kind) => {
+        found.push({
+          key: attachmentKey(attachment),
+          kind,
+          vaultName: attachment.vaultName,
+          entryTitle: attachment.entryTitle,
+          fileName: attachment.fileName,
+        });
+        return true;
+      },
+    );
+    if (found.some(({ key }) => !accepted.has(key))) throw new UnusableAttachmentsFound(found);
+  }
+
+  private async recordManualBackup(backup: BackupInfo, epoch: number): Promise<void> {
     this.assertAuthenticated(epoch);
     await this.backupHealth.recordSuccessfulBackup(backup.createdAt);
     this.assertAuthenticated(epoch);
     this.localJobs.invalidate('backup-health');
     await this.recordAfterSave({ type: 'backup-created' });
     this.assertAuthenticated(epoch);
-    return backup;
+  }
+
+  /**
+   * Missing or damaged attachments turn a failed manual backup into a question; nothing was
+   * written. The answer names entries and files only for the open vault and stays in this
+   * invoke response: no log line, status, audit event or pushed event carries them.
+   */
+  private async askToSkipUnusableAttachments(
+    error: unknown,
+    destination: string,
+    epoch: number,
+  ): Promise<BackupNeedsConfirmation> {
+    if (!(error instanceof UnusableAttachmentsFound)) {
+      await this.rememberBackupFailure(error, epoch);
+      throw error;
+    }
+    this.assertAuthenticated(epoch);
+    const token = randomUUID();
+    const items = error.items.map(({ kind, vaultName, entryTitle, fileName }) => ({
+      kind,
+      vaultName,
+      entryTitle,
+      fileName,
+    }));
+    this.pendingSkippingBackup = {
+      token,
+      destination,
+      skip: new Set(error.items.map(({ key }) => key)),
+      items,
+      epoch,
+      expiresAt: Date.now() + SKIPPING_BACKUP_TTL_MS,
+    };
+    return { status: 'needs-confirmation', token, items };
   }
 
   public async getBackupHealth(input: BackupHealthInput): Promise<BackupHealthSnapshot> {
@@ -3264,7 +3399,18 @@ export class VaultaController {
 
   public async exportData(input: ExportInput): Promise<string | null> {
     const epoch = this.requireUnlocked();
-    if (input.format === 'vaulta-backup') return (await this.createBackup())?.path ?? null;
+    if (input.format === 'vaulta-backup') {
+      const backup = await this.createBackup();
+      if (backup === null) return null;
+      if (needsBackupConfirmation(backup)) {
+        throw new VaultaError(
+          'CONFLICT',
+          'Ein Anhang ist beschädigt oder fehlt.',
+          'Erstelle das Backup im Bereich Backups; Kryptris fragt dann, ob ohne diesen Anhang gesichert werden soll.',
+        );
+      }
+      return backup.path;
+    }
     if (!input.warningAccepted || input.confirmation !== 'EXPORTIEREN')
       throw new VaultaError(
         'INVALID_INPUT',

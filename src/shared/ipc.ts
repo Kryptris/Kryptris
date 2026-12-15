@@ -6,7 +6,8 @@ import type {
   AutoLockDeadlineEvent,
   BackgroundWarningEvent,
   BackupHealthSnapshot,
-  BackupInfo,
+  BackupCreateResult,
+  BackupCreateSkippingResult,
   BreachListStatusDto,
   BreachScanReportDto,
   BatchEntryInput,
@@ -117,6 +118,7 @@ export const IPC_CHANNELS = {
   securityBreachScan: 'vaulta:security:breach-scan',
   securityBreachRemove: 'vaulta:security:breach-remove',
   backupCreate: 'vaulta:backup:create',
+  backupCreateSkipping: 'vaulta:backup:create-skipping',
   backupHealth: 'vaulta:backup:health',
   backupDryRun: 'vaulta:backup:dry-run',
   backupRestore: 'vaulta:backup:restore',
@@ -279,7 +281,10 @@ export interface VaultaApi {
     removeBreachList(): Promise<BreachListStatusDto>;
   };
   backup: {
-    create(input?: { automatic?: boolean }): Promise<BackupInfo | null>;
+    /** A manual backup may first ask whether to leave unusable attachments out. */
+    create(input?: { automatic?: boolean }): Promise<BackupCreateResult | null>;
+    /** The answer "Ohne diese Anhänge sichern" to that question; the token is used once. */
+    createSkipping(input: { token: string }): Promise<BackupCreateSkippingResult>;
     getHealth(input: { requestId: string; refresh?: boolean }): Promise<BackupHealthSnapshot>;
     dryRun(input: {
       requestId: string;

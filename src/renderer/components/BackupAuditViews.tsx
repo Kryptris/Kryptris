@@ -18,12 +18,18 @@ import type {
   AuditEvent,
   BackupHealthFailureCode,
   BackupHealthSnapshot,
-  BackupInfo,
   RestoreDryRunResult,
   VaultaSettings,
 } from '../../shared/models';
 import type { Notify } from '../types';
-import { describeError, type ErrorDetail, formatBytes, formatDate } from '../utils';
+import { type ManualBackupOutcome, useManualBackup } from '../hooks/useManualBackup';
+import {
+  describeError,
+  describeUnusableAttachment,
+  type ErrorDetail,
+  formatBytes,
+  formatDate,
+} from '../utils';
 import { BackupRestoreModal } from './BackupRestoreModal';
 import { Button, EmptyState, InlineNotice } from './ui';
 
@@ -156,7 +162,8 @@ export function BackupView({
   onSettingsSaved: (settings: VaultaSettings) => void;
 }) {
   const [folder, setFolder] = useState(state.settings?.backupFolder ?? null);
-  const [lastBackup, setLastBackup] = useState<BackupInfo | null>(null);
+  const [lastBackup, setLastBackup] = useState<ManualBackupOutcome | null>(null);
+  const manualBackup = useManualBackup();
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [dryRunOpen, setDryRunOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -235,13 +242,18 @@ export function BackupView({
   const createBackup = async () => {
     setBusy(true);
     try {
-      const result = await window.vaulta.backup.create({ automatic: false });
+      const result = await manualBackup.run(() =>
+        window.vaulta.backup.create({ automatic: false }),
+      );
       if (result) {
         setLastBackup(result);
+        const left = result.skipped.length;
         notify(
-          'success',
+          left === 0 ? 'success' : 'warning',
           'Verschlüsseltes Backup erstellt',
-          'Der Backup-Status wird aktualisiert.',
+          left === 0
+            ? 'Der Backup-Status wird aktualisiert.'
+            : `${left === 1 ? '1 Anhang ist' : `${String(left)} Anhänge sind`} nicht enthalten.`,
         );
         void loadHealth(true);
       }
@@ -375,18 +387,27 @@ export function BackupView({
           </header>
           <div className="backup-facts">
             <span>
-              <strong>{formatDate(lastBackup.createdAt)}</strong>Zeitpunkt
+              <strong>{formatDate(lastBackup.backup.createdAt)}</strong>Zeitpunkt
             </span>
             <span>
-              <strong>{formatBytes(lastBackup.size)}</strong>Größe
+              <strong>{formatBytes(lastBackup.backup.size)}</strong>Größe
             </span>
             <span>
-              <strong>{String(lastBackup.vaultCount)}</strong>Tresore
+              <strong>{String(lastBackup.backup.vaultCount)}</strong>Tresore
             </span>
             <span>
-              <strong>{String(lastBackup.attachmentCount)}</strong>Anhänge
+              <strong>{String(lastBackup.backup.attachmentCount)}</strong>Anhänge
             </span>
           </div>
+          {lastBackup.skipped.length > 0 && (
+            <InlineNotice kind="warning" title="Backup erstellt. Nicht enthalten:">
+              <ul className="backup-skip-list">
+                {lastBackup.skipped.map((item, index) => (
+                  <li key={index}>• {describeUnusableAttachment(item)}</li>
+                ))}
+              </ul>
+            </InlineNotice>
+          )}
         </section>
       )}
       <section className="tool-card restore-card">
@@ -455,6 +476,7 @@ export function BackupView({
           void loadHealth(true);
         }}
       />
+      {manualBackup.dialog}
     </section>
   );
 }

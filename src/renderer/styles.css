@@ -489,6 +489,16 @@ input[type='range'] {
   justify-content: flex-end;
 }
 
+/* Unusable attachments of a manual backup: one line each, long file names wrap. */
+.backup-skip-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
 .check-row {
   display: flex;
   align-items: flex-start;

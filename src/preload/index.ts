@@ -206,6 +206,7 @@ const api: VaultaApi = {
   },
   backup: {
     create: (input) => invoke(IPC_CHANNELS.backupCreate, input),
+    createSkipping: (input) => invoke(IPC_CHANNELS.backupCreateSkipping, input),
     getHealth: (input) => invoke(IPC_CHANNELS.backupHealth, input),
     dryRun: (input) => invoke(IPC_CHANNELS.backupDryRun, input),
     restore: (input) => invoke(IPC_CHANNELS.backupRestore, input),

@@ -417,6 +417,7 @@ function createApi(state: AppState): VaultaApi {
     },
     backup: {
       create: vi.fn(async () => null),
+      createSkipping: vi.fn(() => Promise.reject(new Error('Keine offene Rückfrage.'))),
       getHealth: vi.fn(async () => ({
         targetReachable: false,
         sameDriveWarning: false,

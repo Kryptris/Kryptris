@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -48,7 +48,14 @@ vi.mock('../../src/main/services/profile-service', async (importOriginal) => {
 import { installDiagnosticSink } from '../../src/main/diagnostics/diagnostics';
 import { ERROR_LOG_FILE, ErrorLog } from '../../src/main/diagnostics/error-log';
 import { VaultaController } from '../../src/main/vaulta-controller';
-import type { AppState, BackgroundWarningEvent, EntryInput } from '../../src/shared/models';
+import {
+  needsBackupConfirmation,
+  type AppState,
+  type BackgroundWarningEvent,
+  type BackupCreateResult,
+  type BackupNeedsConfirmation,
+  type EntryInput,
+} from '../../src/shared/models';
 
 const MASTER_PASSWORD = 'Synthetisches-Anhang-Masterpasswort!123';
 const NEW_MASTER_PASSWORD = 'Neues-Synthetisches-Masterpasswort!456';
@@ -227,6 +234,207 @@ describe('Restore eines Backups ohne unbrauchbaren Anhang', () => {
   });
 });
 
+describe('Manuelles Backup ohne unbrauchbare Anhänge', () => {
+  it('fragt einmal nach beiden Anhängen und stellt das Backup danach ohne Rücknahme wieder her', async () => {
+    const harness = await createProfileWithTwoVaults();
+    const log = installLog(harness.base);
+    await rm(await addAttachment(harness, FILE_NAME));
+    await damage(await addAttachment(harness, 'zweiter-anhang.txt'));
+    await addAttachment(harness, 'heil.txt');
+    const target = backupTarget(harness);
+
+    const question = expectQuestion(await harness.controller.createBackup());
+
+    expect(question.items).toEqual([
+      { kind: 'missing', vaultName: 'Arbeit', entryTitle: ENTRY_TITLE, fileName: FILE_NAME },
+      {
+        kind: 'damaged',
+        vaultName: 'Arbeit',
+        entryTitle: ENTRY_TITLE,
+        fileName: 'zweiter-anhang.txt',
+      },
+    ]);
+    expect(await exists(target)).toBe(false);
+    expect(await readdir(harness.base)).not.toContainEqual(expect.stringMatching(/backup/u));
+
+    const backup = await harness.controller.createBackupSkipping({ token: question.token });
+
+    expect(backup).toMatchObject({
+      path: target,
+      attachmentCount: 1,
+      skippedAttachments: question.items,
+    });
+    expect(await exists(target)).toBe(true);
+    // Neither the status, the audit log, a pushed event nor the error log names the entry.
+    const health = JSON.stringify(
+      await harness.controller.getBackupHealth({ requestId: 'status-1', refresh: true }),
+    );
+    expect(health).toContain('lastSuccessfulBackupAt');
+    const audit = JSON.stringify(await harness.controller.listAudit());
+    expect(audit).toContain('backup-created');
+    const pushed = JSON.stringify([
+      harness.events.onBackgroundWarning.mock.calls,
+      harness.events.onStateChanged.mock.calls,
+    ]);
+    await log.flush();
+    const logText = await readFile(path.join(harness.base, 'logs', ERROR_LOG_FILE), 'utf8');
+    for (const secret of [ENTRY_TITLE, FILE_NAME, 'zweiter-anhang.txt']) {
+      expect(health).not.toContain(secret);
+      expect(audit).not.toContain(secret);
+      expect(pushed).not.toContain(secret);
+      expect(logText).not.toContain(secret);
+    }
+
+    await harness.controller.lock();
+    harness.controller.dispose();
+    const restoring = createController(harness.root);
+    await restoring.controller.initialize();
+    await restoreFrom(restoring.controller, target, {
+      credential: { type: 'master', value: MASTER_PASSWORD },
+    });
+    await expect(restoring.controller.unlock({ masterPassword: MASTER_PASSWORD })).resolves.toEqual(
+      { status: 'unlocked' },
+    );
+    expect(restoring.events.onBackgroundWarning.mock.calls).toEqual([
+      [
+        {
+          message:
+            'Nach der Wiederherstellung fehlen 2 Anhänge. Die Einträge sind vollständig; die Anhänge lassen sich nicht öffnen.',
+          action: null,
+        },
+      ],
+    ]);
+    await restoring.controller.lock();
+    restoring.controller.dispose();
+    const next = createController(harness.root);
+    expect((await next.controller.initialize()).restoreRolledBack).toBeUndefined();
+  });
+
+  it('stellt ein so erstelltes Backup auch mit dem Wiederherstellungsschlüssel wieder her', async () => {
+    const harness = await createProfileWithTwoVaults({ recovery: true });
+    await damage(await addAttachment(harness));
+    const target = backupTarget(harness);
+    const question = expectQuestion(await harness.controller.createBackup());
+    await harness.controller.createBackupSkipping({ token: question.token });
+    await harness.controller.lock();
+    harness.controller.dispose();
+
+    const restoring = createController(harness.root);
+    await restoring.controller.initialize();
+    const state = await restoreFrom(restoring.controller, target, {
+      credential: { type: 'recovery', value: harness.recoveryKey as string },
+      newMasterPassword: NEW_MASTER_PASSWORD,
+    });
+
+    expect(state?.locked).toBe(false);
+    expect(restoring.events.onBackgroundWarning.mock.calls).toEqual([
+      [{ message: MISSING_AFTER_RESTORE, action: null }],
+    ]);
+  });
+
+  it('schreibt ohne Zustimmung nichts', async () => {
+    const harness = await createProfileWithTwoVaults();
+    await damage(await addAttachment(harness));
+    const target = backupTarget(harness);
+
+    expectQuestion(await harness.controller.createBackup());
+
+    expect(await exists(target)).toBe(false);
+    expect((await readdir(harness.base)).sort()).toEqual(['profil']);
+    const health = await harness.controller.getBackupHealth({ requestId: 'status-1' });
+    expect(health).toMatchObject({ lastSuccessfulBackupAt: null, lastFailure: null });
+  });
+
+  it('nennt im Anhang eines anderen Tresors nur den Tresor', async () => {
+    const harness = await createProfileWithTwoVaults();
+    await rm(await addAttachment(harness));
+    await harness.controller.selectVault(harness.privat);
+    backupTarget(harness);
+
+    const question = expectQuestion(await harness.controller.createBackup());
+    const backup = await harness.controller.createBackupSkipping({ token: question.token });
+
+    expect(question.items).toEqual([
+      { kind: 'missing', vaultName: 'Arbeit', entryTitle: null, fileName: null },
+    ]);
+    expect(backup).toMatchObject({ skippedAttachments: question.items });
+    for (const secret of [ENTRY_TITLE, FILE_NAME]) {
+      expect(JSON.stringify([question, backup])).not.toContain(secret);
+    }
+  });
+
+  it('lehnt eine abgelaufene oder schon verwendete Rückfrage ab', async () => {
+    const harness = await createProfileWithTwoVaults();
+    await damage(await addAttachment(harness));
+    const expiredTarget = backupTarget(harness, 'abgelaufen.vaulta-backup');
+    const expired = expectQuestion(await harness.controller.createBackup());
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 2 * 60_000 + 1);
+
+    await expect(
+      harness.controller.createBackupSkipping({ token: expired.token }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', message: ABGELAUFEN });
+    clock.mockRestore();
+    expect(await exists(expiredTarget)).toBe(false);
+
+    backupTarget(harness);
+    const question = expectQuestion(await harness.controller.createBackup());
+    await harness.controller.createBackupSkipping({ token: question.token });
+    await expect(
+      harness.controller.createBackupSkipping({ token: question.token }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', message: ABGELAUFEN });
+  });
+
+  it('lehnt die Rückfrage nach einer Sperre ab und schreibt nichts', async () => {
+    const harness = await createProfileWithTwoVaults();
+    await damage(await addAttachment(harness));
+    const target = backupTarget(harness);
+    const question = expectQuestion(await harness.controller.createBackup());
+
+    await harness.controller.lock();
+    await harness.controller.unlock({ masterPassword: MASTER_PASSWORD });
+
+    await expect(
+      harness.controller.createBackupSkipping({ token: question.token }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', message: ABGELAUFEN });
+    expect(await exists(target)).toBe(false);
+  });
+
+  it('fragt erneut, wenn zwischen Frage und Antwort ein weiterer Anhang unbrauchbar wird', async () => {
+    const harness = await createProfileWithTwoVaults();
+    await rm(await addAttachment(harness, FILE_NAME));
+    const later = await addAttachment(harness, 'spaeter.txt');
+    const target = backupTarget(harness);
+    const first = expectQuestion(await harness.controller.createBackup());
+    expect(first.items).toHaveLength(1);
+
+    await damage(later);
+    const second = expectQuestion(
+      await harness.controller.createBackupSkipping({ token: first.token }),
+    );
+
+    expect(second.token).not.toBe(first.token);
+    expect(second.items.map(({ kind, fileName }) => `${kind}:${String(fileName)}`)).toEqual([
+      `missing:${FILE_NAME}`,
+      'damaged:spaeter.txt',
+    ]);
+    expect(await exists(target)).toBe(false);
+    await expect(
+      harness.controller.createBackupSkipping({ token: second.token }),
+    ).resolves.toMatchObject({ attachmentCount: 0, skippedAttachments: second.items });
+    expect(await exists(target)).toBe(true);
+  });
+});
+
+const ABGELAUFEN = 'Die Rückfrage ist abgelaufen. Erstelle das Backup erneut.';
+
+function expectQuestion(result: BackupCreateResult | null): BackupNeedsConfirmation {
+  if (result === null || !needsBackupConfirmation(result)) {
+    throw new Error('Das Backup hat nicht nachgefragt.');
+  }
+  return result;
+}
+
 type Harness = Awaited<ReturnType<typeof createProfileWithTwoVaults>>;
 
 function installLog(base: string): ErrorLog {
@@ -268,19 +476,34 @@ async function damage(file: string): Promise<void> {
 }
 
 /** Adds a small attachment to the entry in Arbeit; returns its stored file. */
-async function addAttachment(harness: Harness): Promise<string> {
-  const source = path.join(harness.base, FILE_NAME);
-  await writeFile(source, 'synthetischer Anhang');
+async function addAttachment(harness: Harness, fileName = FILE_NAME): Promise<string> {
+  const source = path.join(harness.base, fileName);
+  await writeFile(source, `synthetischer Anhang ${fileName}`);
   const entries = await harness.controller.listEntries(query(harness.arbeit));
   const entryId = entries[0]?.id;
   if (entryId === undefined) throw new Error('Der Eintrag fehlt.');
+  const directory = path.join(harness.root, 'attachments', harness.arbeit);
+  const before = new Set(await readdir(directory).catch(() => []));
   dialogMock.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [source] });
   await harness.controller.addAttachment({ vaultId: harness.arbeit, entryId });
   await rm(source);
-  const directory = path.join(harness.root, 'attachments', harness.arbeit);
-  const [file] = await readdir(directory);
+  const file = (await readdir(directory)).find((name) => !before.has(name));
   if (file === undefined) throw new Error('Die Anhangsdatei fehlt.');
   return path.join(directory, file);
+}
+
+/** The next save dialog answers with this backup file. */
+function backupTarget(harness: Harness, name = 'manuell.vaulta-backup'): string {
+  const target = path.join(harness.base, name);
+  dialogMock.showSaveDialog.mockResolvedValueOnce({ canceled: false, filePath: target });
+  return target;
+}
+
+async function exists(file: string): Promise<boolean> {
+  return stat(file).then(
+    () => true,
+    () => false,
+  );
 }
 
 function query(vaultId: string) {

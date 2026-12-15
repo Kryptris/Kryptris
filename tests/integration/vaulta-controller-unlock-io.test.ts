@@ -175,14 +175,14 @@ describe('VaultaController: Anhänge beim Entsperren', () => {
     );
   });
 
-  it('lehnt eine Sicherung mit beschädigtem Anhang ab und hinterlässt keine Datei', async () => {
+  it('fragt vor einer Sicherung mit beschädigtem Anhang nach und hinterlässt keine Datei', async () => {
     const harness = await unlockWithDamagedAttachment();
     const target = path.join(harness.root, 'sicherung.vaulta-backup');
     dialogMock.showSaveDialog.mockResolvedValue({ canceled: false, filePath: target });
 
-    await expect(harness.controller.createBackup()).rejects.toMatchObject({
-      code: 'CORRUPT_DATA',
-      message: 'Ein Anhang ist beschädigt.',
+    await expect(harness.controller.createBackup()).resolves.toMatchObject({
+      status: 'needs-confirmation',
+      items: [{ kind: 'damaged' }],
     });
     await expect(stat(target)).rejects.toMatchObject({ code: 'ENOENT' });
   });

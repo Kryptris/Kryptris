@@ -1069,6 +1069,37 @@ export interface BackupInfo {
   automatic: boolean;
 }
 
+/** An attachment a manual backup cannot read; title and file name only for the open vault. */
+export interface UnusableAttachmentItem {
+  kind: 'missing' | 'damaged';
+  vaultName: string;
+  entryTitle: string | null;
+  fileName: string | null;
+}
+
+/** A manual backup found unusable attachments and writes nothing until the user agrees. */
+export interface BackupNeedsConfirmation {
+  status: 'needs-confirmation';
+  /** Single use, valid for two minutes in the session that asked. */
+  token: string;
+  items: UnusableAttachmentItem[];
+}
+
+/** A backup written without the attachments the user agreed to leave out. */
+export interface SkippedBackupInfo extends BackupInfo {
+  skippedAttachments: UnusableAttachmentItem[];
+}
+
+export type BackupCreateResult = BackupInfo | BackupNeedsConfirmation;
+
+export type BackupCreateSkippingResult = SkippedBackupInfo | BackupNeedsConfirmation;
+
+export function needsBackupConfirmation(
+  result: BackupCreateResult | BackupCreateSkippingResult,
+): result is BackupNeedsConfirmation {
+  return 'status' in result && result.status === 'needs-confirmation';
+}
+
 export interface BackupGenerationCounts {
   daily: number;
   weekly: number;

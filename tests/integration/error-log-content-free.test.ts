@@ -79,12 +79,12 @@ describe('Fehlerprotokoll: echte Fehler hinterlassen keine Inhalte', () => {
     const harness = await createProfile();
     const log = installLog(path.join(harness.base, 'logs'));
     await damageAttachment(harness);
-    // The damaged attachment: the action of the failed backup names the entry and the vault.
+    // The damaged attachment: only the question in the invoke response names the entry.
     dialogMock.showSaveDialog.mockResolvedValueOnce({ canceled: false, filePath: harness.target });
-    const attachmentFailure = await harness.invoke(IPC_CHANNELS.backupCreate, undefined);
-    expect(attachmentFailure).toMatchObject({
-      ok: false,
-      error: { code: 'CORRUPT_DATA', action: expect.stringContaining(TITLE) as unknown },
+    const attachmentQuestion = await harness.invoke(IPC_CHANNELS.backupCreate, undefined);
+    expect(attachmentQuestion).toMatchObject({
+      ok: true,
+      value: { status: 'needs-confirmation', items: [{ kind: 'damaged', entryTitle: TITLE }] },
     });
     // A damaged vault does not stop the unlock.
     await harness.controller.lock();

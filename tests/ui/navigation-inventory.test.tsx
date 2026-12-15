@@ -12,7 +12,7 @@ import { App } from '../../src/renderer/App';
 import type { VaultaApi } from '../../src/shared/ipc';
 import type { AppState, Folder, ImportPreview, SavedView } from '../../src/shared/models';
 import { createApi, unlockedState } from './helpers/api';
-import { openTool } from './helpers/navigation';
+import { openTool, runCommand } from './helpers/navigation';
 
 type Name = string | RegExp;
 type Role = 'button' | 'tab' | 'menuitem' | 'menuitemradio' | 'menuitemcheckbox' | 'option';
@@ -494,6 +494,205 @@ const ROWS = [
   ...TOOL_PAGES.map((row) => ({ area: 'Werkzeugseiten', ...row })),
 ];
 
+/** A command of Strg+K that reaches an inventory item's target. */
+interface CommandRow {
+  readonly item: string;
+  /** The command's visible name. */
+  readonly command: string;
+  readonly reached: (api: VaultaApi) => Promise<void>;
+  readonly arrange?: (api: VaultaApi) => void;
+  readonly state?: AppState;
+  readonly start?: () => Promise<void>;
+}
+
+/** Items no command stands for: window controls and interactions inside a list row. */
+const WITHOUT_COMMAND: Record<string, string> = {
+  'Navigation öffnen': 'Fensterelement: blendet nur die Seitenleiste ein',
+};
+
+const settingsTab = (tab: string) => async () => {
+  expect(await screen.findByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible();
+  const tablist = await screen.findByRole('tablist', { name: 'Einstellungsbereiche' });
+  await waitFor(() =>
+    expect(within(tablist).getByRole('tab', { name: tab })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    ),
+  );
+};
+
+const COMMANDS: CommandRow[] = [
+  {
+    item: 'Tresor-Auswahl',
+    command: 'Tresor wechseln: Arbeit',
+    state: twoVaults,
+    reached: async (api) => {
+      await waitFor(() => expect(api.vaults.select).toHaveBeenCalledWith('vault-2'));
+    },
+  },
+  { item: 'Tresore verwalten', command: 'Tresore verwalten', reached: dialog('Tresore verwalten') },
+  { item: 'Suche', command: 'Tresor durchsuchen', reached: searchFocused },
+  { item: 'Neuer Eintrag', command: 'Neuer Eintrag', reached: dialog('Neuen Eintrag anlegen') },
+  { item: 'Sperren', command: 'Kryptris sperren', reached: locked },
+  { item: 'Zahnrad', command: 'Einstellungen', reached: heading('Einstellungen') },
+  {
+    item: 'Alle Einträge',
+    command: 'Alle Einträge',
+    start: () => runCommand('Favoriten').then(listTitle('Favoriten')),
+    reached: listView('Alle Einträge'),
+  },
+  { item: 'Favoriten', command: 'Favoriten', reached: listTitle('Favoriten') },
+  { item: 'Papierkorb', command: 'Papierkorb', reached: listTitle('Papierkorb') },
+  {
+    item: 'Zuletzt verwendet',
+    command: 'Zuletzt verwendet',
+    reached: listView('Zuletzt verwendet'),
+  },
+  {
+    item: 'Ordner',
+    command: 'Ordner: Bank',
+    arrange: (api) => vi.mocked(api.vaults.listFolders).mockResolvedValue([bank]),
+    reached: async (api) => {
+      await listView('Bank')();
+      await waitFor(() =>
+        expect(api.entries.list).toHaveBeenLastCalledWith(
+          expect.objectContaining({ folderId: bank.id }),
+        ),
+      );
+    },
+  },
+  { item: 'Ordner verwalten', command: 'Ordner verwalten', reached: dialog('Ordner verwalten') },
+  {
+    item: 'Ordner anlegen',
+    command: 'Ordner anlegen',
+    reached: async () => {
+      const manager = await screen.findByRole('dialog', { name: 'Ordner verwalten' });
+      expect(within(manager).getByLabelText('Ordnername')).toBeInTheDocument();
+    },
+  },
+  {
+    item: 'Sicherheitszentrale',
+    command: 'Sicherheit',
+    reached: pageTab('Sicherheit', 'Übersicht'),
+  },
+  {
+    item: 'Sicherheitszentrale',
+    command: 'Integrität prüfen',
+    reached: pageTab('Sicherheit', 'Übersicht'),
+  },
+  {
+    item: 'Datenpflege',
+    command: 'Dubletten prüfen',
+    reached: pageTab('Sicherheit', 'Dubletten'),
+  },
+  {
+    item: 'Datenpflege',
+    command: 'Datenqualität prüfen',
+    reached: pageTab('Sicherheit', 'Datenqualität'),
+  },
+  { item: 'Lokale Berichte', command: 'Bericht', reached: pageTab('Sicherheit', 'Bericht') },
+  { item: 'Intelligente Ansichten', command: 'Ohne Ordner', reached: listView('Ohne Ordner') },
+  {
+    item: 'Intelligente Ansichten',
+    command: 'Mit Anhängen',
+    reached: listView('Mit Anhängen'),
+  },
+  {
+    item: 'Ansicht speichern',
+    command: 'Aktuelle Ansicht speichern',
+    reached: dialog('Aktuelle Ansicht speichern'),
+  },
+  {
+    item: 'Gespeicherte Ansichten verwalten',
+    command: 'Gespeicherte Ansichten verwalten',
+    reached: dialog('Gespeicherte Ansichten verwalten'),
+  },
+  {
+    item: 'Gespeicherte Ansicht',
+    command: 'Ansicht: Bankansicht',
+    arrange: (api) => vi.mocked(api.productivity.listSavedViews).mockResolvedValue([bankView]),
+    reached: listView('Bankansicht'),
+  },
+  {
+    item: 'Kategorien',
+    command: 'Typ: Zugangsdaten',
+    reached: async (api) => {
+      const list = await screen.findByRole('region', { name: 'Eintragsliste' });
+      expect(
+        await within(list).findByRole('button', { name: 'Typ: Zugangsdaten' }),
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(api.entries.list).toHaveBeenLastCalledWith(
+          expect.objectContaining({ types: ['credential'] }),
+        ),
+      );
+    },
+  },
+  {
+    item: 'Backups',
+    command: 'Sichern & Exportieren',
+    reached: pageTab('Sichern & Exportieren', 'Backup'),
+  },
+  {
+    item: 'Backups',
+    command: 'Backup erstellen',
+    reached: async (api) => {
+      await pageTab('Sichern & Exportieren', 'Backup')();
+      await waitFor(() => expect(api.backup.create).toHaveBeenCalledWith({ automatic: false }));
+    },
+  },
+  {
+    item: 'Backups',
+    command: 'Backup wiederherstellen',
+    reached: dialog('Verschlüsseltes Backup wiederherstellen'),
+  },
+  {
+    item: 'Backups',
+    command: 'Probelauf',
+    reached: dialog('Verschlüsseltes Backup probeweise prüfen'),
+  },
+  { item: 'Import', command: 'Importieren', reached: heading('Daten importieren') },
+  { item: 'Export', command: 'Exportieren', reached: pageTab('Sichern & Exportieren', 'Export') },
+  {
+    item: 'Tresor-Paket',
+    command: 'Tresor-Paket exportieren',
+    reached: pageTab('Sichern & Exportieren', 'Tresor-Paket'),
+  },
+  {
+    item: 'Aktivitätsprotokoll',
+    command: 'Aktivitätsprotokoll',
+    reached: heading('Aktivitätsprotokoll', 1),
+  },
+  { item: 'Eigene Vorlagen', command: 'Eigene Vorlagen', reached: heading('Eigene Vorlagen', 1) },
+  { item: 'Tags verwalten', command: 'Tags verwalten', reached: dialog('Tags verwalten') },
+  { item: 'Tastaturhilfe', command: 'Tastenkürzel', reached: dialog('Tastenkürzel') },
+  {
+    item: 'Hilfe & Datenschutz',
+    command: 'Hilfe & Datenschutz',
+    reached: heading('Hilfe & Datenschutz', 1),
+  },
+  { item: 'Automatische Sperre', command: 'Kryptris sperren', reached: locked },
+  { item: 'Einstellungen', command: 'Einstellungen', reached: heading('Einstellungen') },
+  {
+    item: 'Einstellungen',
+    command: 'Einstellungen: Zwischenablage',
+    reached: settingsTab('Zwischenablage'),
+  },
+  {
+    item: 'Einstellungen',
+    command: 'Master-Passwort ändern',
+    reached: async () => {
+      await settingsTab('Sicherheit')();
+      expect(await screen.findByRole('dialog', { name: 'Master-Passwort ändern' })).toBeVisible();
+    },
+  },
+  {
+    item: 'Import › Dubletten-Zentrale öffnen',
+    command: 'Dubletten prüfen',
+    reached: pageTab('Sicherheit', 'Dubletten'),
+  },
+];
+
 beforeEach(() => {
   vi.stubGlobal('crypto', { randomUUID: () => 'generated-id' });
 });
@@ -578,5 +777,28 @@ describe('Navigationsinventar: jedes Ziel in höchstens zwei Klicks', () => {
         'Import › Dubletten-Zentrale öffnen',
       ]),
     );
+  });
+});
+
+describe('Navigationsinventar: jedes Ziel auch über Strg+K', () => {
+  it.each(COMMANDS)('$item → Befehl „$command“', async (row) => {
+    const api = createApi(row.state ?? unlockedState);
+    row.arrange?.(api);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für GitHub');
+    await row.start?.();
+
+    await runCommand(row.command);
+    await row.reached(api);
+  });
+
+  it('führt für jeden Eintrag des Inventars einen Befehl oder einen Grund', () => {
+    const items = new Set(ROWS.map((row) => row.item));
+    const covered = new Set([...COMMANDS.map((row) => row.item), ...Object.keys(WITHOUT_COMMAND)]);
+    expect(covered).toEqual(items);
+    for (const item of Object.keys(WITHOUT_COMMAND)) {
+      expect(COMMANDS.some((row) => row.item === item)).toBe(false);
+    }
   });
 });

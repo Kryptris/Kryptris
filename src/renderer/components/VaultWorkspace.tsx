@@ -1538,6 +1538,13 @@ export function VaultWorkspace({
       run: () => openFolderManager(false),
     },
     {
+      id: 'new-folder',
+      label: 'Ordner anlegen',
+      keywords: 'neuer ordner erstellen',
+      group: 'command',
+      run: () => openFolderManager(true),
+    },
+    {
       id: 'tags',
       label: 'Tags verwalten',
       keywords: 'umbenennen zusammenführen löschen',

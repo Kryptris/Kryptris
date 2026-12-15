@@ -14,7 +14,7 @@ import {
 import jsQR from 'jsqr';
 import QRCode from 'qrcode';
 
-import { VaultaError } from '../shared/errors';
+import { toVaultaError, VaultaError } from '../shared/errors';
 import { IPC_CHANNELS, type VaultaApi } from '../shared/ipc';
 import {
   createDefaultEntryLifecycleMetadata,
@@ -1457,7 +1457,7 @@ export class VaultaController {
       requireEntry(document, input.entryId),
       input.fieldPath,
     );
-    await this.markEntryUsed(input.vaultId, input.entryId);
+    await this.markEntryUsed(input.vaultId, input.entryId, epoch);
     this.assertAuthenticated(epoch);
     return value;
   }
@@ -1472,7 +1472,7 @@ export class VaultaController {
     );
     this.assertAuthenticated(epoch);
     this.clipboard.copySecret(value, this.settings.clipboardClearSeconds);
-    await this.markEntryUsed(input.vaultId, input.entryId);
+    await this.markEntryUsed(input.vaultId, input.entryId, epoch);
   }
 
   public async exportPrivateKey(input: PrivateKeyExportInput): Promise<boolean> {
@@ -1513,7 +1513,7 @@ export class VaultaController {
         entryId: input.entryId,
       });
       this.assertAuthenticated(epoch);
-      await this.markEntryUsed(input.vaultId, input.entryId);
+      await this.markEntryUsed(input.vaultId, input.entryId, epoch);
       this.assertAuthenticated(epoch);
       return true;
     } catch (error) {
@@ -1684,7 +1684,7 @@ export class VaultaController {
     const code = await this.getTotpCode(input);
     this.assertAuthenticated(epoch);
     this.clipboard.copySecret(code.code, this.settings.clipboardClearSeconds);
-    await this.markEntryUsed(input.vaultId, input.entryId);
+    await this.markEntryUsed(input.vaultId, input.entryId, epoch);
   }
 
   public async importTotpQr(source: 'file' | 'screen'): Promise<TotpConfiguration | null> {
@@ -4233,16 +4233,35 @@ export class VaultaController {
     this.blockedUntil = 0;
   }
 
-  private async markEntryUsed(vaultId: string, entryId: string): Promise<void> {
-    await this.vaults.mutateVault(
-      vaultId,
-      (document) => {
-        const entry = requireEntry(document, entryId);
-        entry.lastUsedAt = new Date().toISOString();
-        return undefined;
-      },
-      'usage',
-    );
+  /**
+   * Stamps lastUsedAt. This is bookkeeping: a stamp that cannot be written (disk full, file
+   * locked) never fails the copy or reveal the user asked for. The entry then keeps its place
+   * under 'Zuletzt verwendet', no usage event is sent, and the session warns once.
+   */
+  private async markEntryUsed(vaultId: string, entryId: string, epoch: number): Promise<void> {
+    try {
+      await this.vaults.mutateVault(
+        vaultId,
+        (document) => {
+          const entry = requireEntry(document, entryId);
+          entry.lastUsedAt = new Date().toISOString();
+          return undefined;
+        },
+        'usage',
+      );
+      this.backgroundWarnings.succeeded('usage-write');
+    } catch (error) {
+      if (!this.isAuthenticationCurrent(epoch)) return;
+      const reason = toVaultaError(error);
+      this.backgroundWarnings.report(
+        'usage-write',
+        {
+          message: `Die letzte Verwendung des Eintrags wurde nicht gespeichert. ${reason.message}`,
+          action: reason.action,
+        },
+        error,
+      );
+    }
   }
 
   /**

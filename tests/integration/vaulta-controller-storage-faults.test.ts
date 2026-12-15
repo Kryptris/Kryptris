@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type * as ProfileServiceModule from '../../src/main/services/profile-service';
+import { clipboard } from 'electron';
 
 vi.mock('node:fs/promises', async (importOriginal) =>
   (await import('./fs-faults')).wrapFsPromises(await importOriginal<object>()),
@@ -48,6 +49,7 @@ import type {
   BackgroundWarningEvent,
   EntryInput,
   EntryListQuery,
+  VaultChangedEvent,
 } from '../../src/shared/models';
 import { setTransientRetryPolicy } from '../../src/main/storage/fs-retry';
 import { VaultaController } from '../../src/main/vaulta-controller';
@@ -135,6 +137,45 @@ describe('VaultaController: fehlgeschlagenes Zurücksetzen einer Mehrdatei-Ände
   });
 });
 
+describe('VaultaController: Nutzungszeitpunkt bei vollem Datenträger', () => {
+  it('kopiert und zeigt den Wert, warnt einmal und meldet keine Nutzung', async () => {
+    const harness = await createUnlockedProfile();
+    const { controller, vaultId, events } = harness;
+    const entry = await controller.createEntry({ vaultId, entry: credentialInput('Voll') });
+    events.onVaultChanged.mockClear();
+    faults.push({ op: 'handle.writeFile', match: /vaulta-tmp-/u, code: 'ENOSPC' });
+
+    await expect(
+      controller.copyEntryField({ vaultId, entryId: entry.id, fieldPath: 'data.password' }),
+    ).resolves.toBeUndefined();
+    expect(vi.mocked(clipboard).writeText.mock.lastCall).toEqual([
+      'Synthetisches-Geheimnis-7!xQ#42',
+    ]);
+    await expect(
+      controller.revealEntryField({ vaultId, entryId: entry.id, fieldPath: 'data.password' }),
+    ).resolves.toBe('Synthetisches-Geheimnis-7!xQ#42');
+
+    expect(events.onBackgroundWarning).toHaveBeenCalledTimes(1);
+    expect(events.onBackgroundWarning).toHaveBeenCalledWith({
+      message:
+        'Die letzte Verwendung des Eintrags wurde nicht gespeichert. Auf dem Datenträger ist kein Speicherplatz mehr frei.',
+      action: 'Gib Speicherplatz frei und versuche es erneut.',
+    });
+    expect(events.onVaultChanged).not.toHaveBeenCalled();
+    await expect(
+      controller.getEntryEditModel({ vaultId, entryId: entry.id }),
+    ).resolves.toMatchObject({
+      lastUsedAt: null,
+    });
+
+    faults.length = 0;
+    await controller.copyEntryField({ vaultId, entryId: entry.id, fieldPath: 'data.password' });
+    expect(events.onVaultChanged).toHaveBeenCalledWith(
+      expect.objectContaining({ vaultId, kind: 'usage' }),
+    );
+  });
+});
+
 async function createUnlockedProfile() {
   const root = await mkdtemp(path.join(os.tmpdir(), 'kryptris-speicherfehler-'));
   roots.push(root);
@@ -156,6 +197,7 @@ function createController(root: string) {
     onStateChanged: vi.fn<(state: AppState) => void>(),
     onLocked: vi.fn<() => void>(),
     onBackgroundWarning: vi.fn<(warning: BackgroundWarningEvent) => void>(),
+    onVaultChanged: vi.fn<(event: VaultChangedEvent) => void>(),
   };
   const controller = new VaultaController({
     rootDir: root,
@@ -171,6 +213,7 @@ function createController(root: string) {
     onLocked: events.onLocked,
     onClipboardCleared: vi.fn(),
     onBackgroundWarning: events.onBackgroundWarning,
+    onVaultChanged: events.onVaultChanged,
   });
   controllers.push(controller);
   return { controller, events };

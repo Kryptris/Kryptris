@@ -16,6 +16,7 @@ import path from 'node:path';
 
 import { VaultaError } from '../../shared/errors';
 import { AtomicFileWriter } from './atomic-file';
+import { retryTransient } from './fs-retry';
 import { resolveInside } from './path-safety';
 import { SerialExecutor } from './serial-executor';
 
@@ -452,7 +453,7 @@ export class MultiFileTransactionService {
     }
 
     await this.assertSourceState(change);
-    await rm(targetPath, { force: true });
+    await retryTransient(async () => rm(targetPath, { force: true }));
     await this.syncExistingDirectory(path.dirname(targetPath));
   }
 
@@ -517,15 +518,15 @@ export class MultiFileTransactionService {
       await this.cleanupAtomicTemporaryFiles(targetPath);
       if (!entry.sourceExists) {
         await this.assertPathHierarchySafe(entry.relativePath, true);
-        await rm(targetPath, { force: true });
-        await rm(`${targetPath}.previous`, { force: true });
+        await retryTransient(async () => rm(targetPath, { force: true }));
+        await retryTransient(async () => rm(`${targetPath}.previous`, { force: true }));
         await this.syncExistingDirectory(path.dirname(targetPath));
         continue;
       }
 
       const rollbackPath = resolveInside(transaction.rootPath, entry.rollbackFile as string);
       const expected = this.sourceState(entry);
-      await rm(`${targetPath}.previous`, { force: true });
+      await retryTransient(async () => rm(`${targetPath}.previous`, { force: true }));
       await this.atomicWriter.writeGenerated(
         targetPath,
         async (handle) => this.copyRegularFileToHandle(rollbackPath, handle),
@@ -977,7 +978,7 @@ export class MultiFileTransactionService {
     });
     for (const entry of entries) {
       if (!entry.isFile() || !entry.name.startsWith(prefix)) continue;
-      await rm(resolveInside(directory, entry.name), { force: true });
+      await retryTransient(async () => rm(resolveInside(directory, entry.name), { force: true }));
     }
     await this.syncDirectory(directory).catch(() => undefined);
   }
@@ -1003,12 +1004,12 @@ export class MultiFileTransactionService {
 
     for (const entry of entries) {
       if (entry.name === TERMINAL_FILE) continue;
-      await rm(resolveInside(rootPath, entry.name), { force: true });
+      await retryTransient(async () => rm(resolveInside(rootPath, entry.name), { force: true }));
     }
     await this.syncDirectory(rootPath);
-    await rm(resolveInside(rootPath, TERMINAL_FILE), { force: true });
+    await retryTransient(async () => rm(resolveInside(rootPath, TERMINAL_FILE), { force: true }));
     await this.syncDirectory(rootPath);
-    await rmdir(rootPath);
+    await retryTransient(async () => rmdir(rootPath));
     await this.syncDirectory(this.rootDir);
   }
 
@@ -1021,7 +1022,7 @@ export class MultiFileTransactionService {
     const temporaryPath = resolveInside(rootPath, `.${fileName}.tmp-${randomUUID()}`);
     await this.writeDurableExclusive(temporaryPath, bytes);
     try {
-      await rename(temporaryPath, targetPath);
+      await retryTransient(async () => rename(temporaryPath, targetPath));
       await this.syncDirectory(rootPath);
     } catch (error) {
       await rm(temporaryPath, { force: true }).catch(() => undefined);
@@ -1033,10 +1034,8 @@ export class MultiFileTransactionService {
     let handle: FileHandle | null = null;
     let complete = false;
     try {
-      handle = await open(
-        filePath,
-        constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY,
-        0o600,
+      handle = await retryTransient(async () =>
+        open(filePath, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o600),
       );
       await handle.writeFile(bytes);
       await handle.sync();

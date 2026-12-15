@@ -3,6 +3,8 @@ import { access, mkdir, open, readdir, rename, rm, type FileHandle } from 'node:
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
+import { retryTransient } from './fs-retry';
+
 export interface AtomicWriteHooks {
   afterTempSynced?(temporaryPath: string, targetPath: string): Promise<void> | void;
   beforeReplace?(temporaryPath: string, targetPath: string): Promise<void> | void;
@@ -65,10 +67,8 @@ export class AtomicFileWriter {
     );
     const previousPath = `${targetPath}.previous`;
 
-    let handle: FileHandle | null = await open(
-      temporaryPath,
-      constants.O_CREAT | constants.O_EXCL | constants.O_RDWR,
-      0o600,
+    let handle: FileHandle | null = await retryTransient(async () =>
+      open(temporaryPath, constants.O_CREAT | constants.O_EXCL | constants.O_RDWR, 0o600),
     );
     let committed = false;
     let previousCreated = false;
@@ -90,30 +90,32 @@ export class AtomicFileWriter {
         },
       );
       if (targetExists) {
-        await rm(previousPath, { force: true });
-        await rename(targetPath, previousPath);
+        await retryTransient(async () => rm(previousPath, { force: true }));
+        await retryTransient(async () => rename(targetPath, previousPath));
         previousCreated = true;
         await this.syncDirectory(directory);
       }
-      await rename(temporaryPath, targetPath);
+      await retryTransient(async () => rename(temporaryPath, targetPath));
       committed = true;
       await this.syncDirectory(directory);
       await this.hooks.afterReplace?.(targetPath);
       if (previousCreated) {
-        await rm(previousPath, { force: true });
+        await retryTransient(async () => rm(previousPath, { force: true }));
         previousCreated = false;
         await this.syncDirectory(directory);
       }
     } catch (error) {
       if (!committed && previousCreated) {
-        await rename(previousPath, targetPath).catch(() => undefined);
+        await retryTransient(async () => rename(previousPath, targetPath)).catch(() => undefined);
         previousCreated = false;
         await this.syncDirectory(directory).catch(() => undefined);
       }
       throw error;
     } finally {
       await handle?.close().catch(() => undefined);
-      if (!committed) await rm(temporaryPath, { force: true }).catch(() => undefined);
+      if (!committed) {
+        await retryTransient(async () => rm(temporaryPath, { force: true })).catch(() => undefined);
+      }
     }
   }
 
@@ -135,7 +137,7 @@ export class AtomicFileWriter {
       },
     );
     if (!previousExists) return false;
-    await rename(previousPath, targetPath);
+    await retryTransient(async () => rename(previousPath, targetPath));
     await this.syncDirectory(path.dirname(targetPath));
     return true;
   }
@@ -186,7 +188,7 @@ export class AtomicFileWriter {
           if (targetName === undefined || !managedTarget(root, path.join(directory, targetName))) {
             continue;
           }
-          await rm(entryPath, { force: true });
+          await retryTransient(async () => rm(entryPath, { force: true }));
           removedTemporary += 1;
           touchedDirectories.add(directory);
           continue;
@@ -203,10 +205,10 @@ export class AtomicFileWriter {
           },
         );
         if (targetExists) {
-          await rm(entryPath, { force: true });
+          await retryTransient(async () => rm(entryPath, { force: true }));
           removedStalePrevious += 1;
         } else {
-          await rename(entryPath, targetPath);
+          await retryTransient(async () => rename(entryPath, targetPath));
           restoredPrevious += 1;
         }
         touchedDirectories.add(directory);

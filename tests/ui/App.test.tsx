@@ -15,6 +15,7 @@ import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../src/renderer/App';
+import { EntryEditor } from '../../src/renderer/components/EntryEditor';
 import { EntryList } from '../../src/renderer/components/EntryList';
 import { ErrorBoundary } from '../../src/renderer/components/ErrorBoundary';
 import { SavedViewManager, TagManager } from '../../src/renderer/components/ProductivityViews';
@@ -6892,5 +6893,97 @@ describe('Ein Fehler sieht nie wie Daten aus', () => {
     expect(await screen.findByLabelText('Master-Passwort')).toBeInTheDocument();
     expect(document.body.textContent).not.toContain('kontoauszug-geheim.pdf');
     expect(document.querySelectorAll('.toast')).toHaveLength(0);
+  });
+});
+
+describe('Passwortgenerator: jeder Wert frisch', () => {
+  const GENERATOR_TITLE = 'Passwort- und Passphrasengenerator';
+
+  function sequentialGenerator(api: VaultaApi) {
+    let count = 0;
+    vi.mocked(api.generator.generate).mockImplementation(async () => {
+      count += 1;
+      return {
+        value: `Generiert-${String(count)}-xyz`,
+        score: 4,
+        label: 'Sehr stark',
+        crackTime: 'Jahrhunderte',
+      };
+    });
+    return api.generator.generate;
+  }
+
+  it('bietet beim erneuten Öffnen in einer neuen Bearbeitung nie den zuvor übernommenen Wert an', async () => {
+    const api = createApi(unlockedState);
+    const generate = sequentialGenerator(api);
+    window.vaulta = api;
+    const props = {
+      vaultId: 'vault-1',
+      initialType: 'credential' as const,
+      knownFolders: [],
+      notify: vi.fn(),
+      holdRefresh: () => () => undefined,
+      onClose: vi.fn(),
+      onSaved: vi.fn(),
+    };
+    const { rerender } = render(<EntryEditor open {...props} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Generator' }));
+    expect(await screen.findByText('Generiert-1-xyz')).toBeInTheDocument();
+    const take = screen.getByRole('button', { name: 'Wert übernehmen' });
+    await waitFor(() => expect(take).toBeEnabled());
+    fireEvent.click(take);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: GENERATOR_TITLE })).toBeNull());
+
+    // The workspace keeps the editor mounted and opens it again for the next entry.
+    rerender(<EntryEditor open={false} {...props} />);
+    rerender(<EntryEditor open {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Generator' }));
+    const dialog = await screen.findByRole('dialog', { name: GENERATOR_TITLE });
+
+    expect(within(dialog).queryByText('Generiert-1-xyz')).toBeNull();
+    expect(await within(dialog).findByText('Generiert-2-xyz')).toBeInTheDocument();
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(within(dialog).queryByText('Generiert-1-xyz')).toBeNull();
+  });
+
+  it('erzeugt nach einer geänderten Option einen passenden Wert und sperrt bis dahin die Übernahme', async () => {
+    const api = createApi(unlockedState);
+    const generate = sequentialGenerator(api);
+    window.vaulta = api;
+    const onUse = vi.fn();
+    render(<SecretGenerator open notify={vi.fn()} onClose={vi.fn()} onUse={onUse} />);
+    expect(await screen.findByText('Generiert-1-xyz')).toBeInTheDocument();
+    const take = screen.getByRole('button', { name: 'Wert übernehmen' });
+    await waitFor(() => expect(take).toBeEnabled());
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sonderzeichen' }));
+    expect(take).toBeDisabled();
+    fireEvent.click(take);
+    expect(onUse).not.toHaveBeenCalled();
+
+    expect(await screen.findByText('Generiert-2-xyz')).toBeInTheDocument();
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(generate).toHaveBeenLastCalledWith(expect.objectContaining({ symbols: false }));
+    await waitFor(() => expect(take).toBeEnabled());
+    fireEvent.click(take);
+    expect(onUse).toHaveBeenCalledWith('Generiert-2-xyz');
+  });
+
+  it('fasst schnell aufeinanderfolgende Optionsänderungen zu einer Neuerzeugung zusammen', async () => {
+    const api = createApi(unlockedState);
+    const generate = sequentialGenerator(api);
+    window.vaulta = api;
+    render(<SecretGenerator open notify={vi.fn()} onClose={vi.fn()} onUse={vi.fn()} />);
+    expect(await screen.findByText('Generiert-1-xyz')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sonderzeichen' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Zahlen' }));
+
+    expect(await screen.findByText('Generiert-2-xyz')).toBeInTheDocument();
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(generate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ symbols: false, numbers: false }),
+    );
   });
 });

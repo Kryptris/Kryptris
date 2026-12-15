@@ -1,5 +1,5 @@
 import { Check, RefreshCw, WandSparkles } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import type { GeneratedSecret, PasswordGeneratorOptions } from '../../shared/models';
 import type { Notify } from '../types';
@@ -26,6 +26,9 @@ const DEFAULT_GENERATOR_OPTIONS: PasswordGeneratorOptions = {
   includeNumber: true,
 };
 
+/** Pause after the last option change before a new value is generated. */
+const REGENERATE_DELAY_MS = 150;
+
 interface SecretGeneratorProps {
   open: boolean;
   notify: Notify;
@@ -34,24 +37,65 @@ interface SecretGeneratorProps {
 }
 
 export function SecretGenerator({ open, notify, onClose, onUse }: SecretGeneratorProps) {
-  const [options, setOptions] = useState<PasswordGeneratorOptions>(DEFAULT_GENERATOR_OPTIONS);
+  const [options, setOptionsState] = useState<PasswordGeneratorOptions>(DEFAULT_GENERATOR_OPTIONS);
   const [result, setResult] = useState<GeneratedSecret | null>(null);
   const [busy, setBusy] = useState(false);
+  // True from an option change until the value for the changed options has arrived.
+  const [regenerationPending, setRegenerationPending] = useState(false);
+  const [wasOpen, setWasOpen] = useState(open);
+  // Only the latest request may show its value; closing or a newer request invalidates older ones.
+  const requestRef = useRef(0);
+  const optionsChangedRef = useRef(false);
 
-  const generate = useCallback(async () => {
+  // A closed generator keeps no value: the next opening never offers one shown before.
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (!open) {
+      setResult(null);
+      setBusy(false);
+      setRegenerationPending(false);
+    }
+  }
+
+  const generate = async (nextOptions: PasswordGeneratorOptions) => {
+    requestRef.current += 1;
+    const request = requestRef.current;
     setBusy(true);
     try {
-      setResult(await window.vaulta.generator.generate(options));
+      const generated = await window.vaulta.generator.generate(nextOptions);
+      if (request === requestRef.current) setResult(generated);
     } catch (error: unknown) {
-      notify('error', 'Generierung fehlgeschlagen', describeError(error));
+      if (request === requestRef.current) {
+        notify('error', 'Generierung fehlgeschlagen', describeError(error));
+      }
     } finally {
-      setBusy(false);
+      if (request === requestRef.current) {
+        setBusy(false);
+        setRegenerationPending(false);
+      }
     }
-  }, [notify, options]);
+  };
+  const generateForEffect = useEffectEvent((nextOptions: PasswordGeneratorOptions) => {
+    void generate(nextOptions);
+  });
 
+  // Every opening generates a fresh value at once; option changes regenerate after a short pause.
   useEffect(() => {
-    if (open && !result) void generate();
-  }, [generate, open, result]);
+    if (!open) return;
+    const delay = optionsChangedRef.current ? REGENERATE_DELAY_MS : 0;
+    optionsChangedRef.current = false;
+    const timer = window.setTimeout(() => generateForEffect(options), delay);
+    return () => {
+      window.clearTimeout(timer);
+      requestRef.current += 1;
+    };
+  }, [open, options]);
+
+  const setOptions = (update: (current: PasswordGeneratorOptions) => PasswordGeneratorOptions) => {
+    optionsChangedRef.current = true;
+    setRegenerationPending(true);
+    setOptionsState(update);
+  };
 
   return (
     <Modal
@@ -253,15 +297,15 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
           sicherst.
         </InlineNotice>
         <div className="modal__inline-actions">
-          <Button icon={<RefreshCw />} busy={busy} onClick={() => void generate()}>
+          <Button icon={<RefreshCw />} busy={busy} onClick={() => void generate(options)}>
             Neu erzeugen
           </Button>
           <Button
             variant="primary"
             icon={<Check />}
-            disabled={!result}
+            disabled={!result || busy || regenerationPending}
             onClick={() => {
-              if (result) onUse(result.value);
+              if (result && !busy && !regenerationPending) onUse(result.value);
             }}
           >
             Wert übernehmen

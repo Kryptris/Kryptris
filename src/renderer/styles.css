@@ -2704,13 +2704,21 @@ body:has(.workspace) .toast-region {
   font-size: var(--font-size-caption);
 }
 
+/* One line of chips: in the narrow list (1080 px window) a long tag shortens, it never wraps out
+   of its fixed-height row. */
 .entry-row__tags {
   display: flex;
+  min-width: 0;
   gap: 5px;
   margin-top: 5px;
+  overflow: hidden;
 }
 
 .entry-row__tags > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 1px 6px;
   border-radius: var(--radius-sm);
   color: var(--color-text-secondary);

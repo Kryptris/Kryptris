@@ -145,6 +145,24 @@ test('dockt die Navigation im kleinsten Fenster und zeigt den Titel des Eintrags
   expect(overflow).toBeLessThanOrEqual(1);
   const actions = await detailPanel.locator('.detail-header__actions').boundingBox();
   expect(actions!.x + actions!.width).toBeLessThanOrEqual(detailBox!.x + detailBox!.width + 1);
+
+  // Tag chips stay on one line inside their (fixed-height) list row.
+  const chips = await entryList.locator('.entry-row').evaluateAll((rows) =>
+    rows.flatMap((row) => {
+      const box = row.getBoundingClientRect();
+      return [...row.querySelectorAll<HTMLElement>('.entry-row__tags > span')].map((chip) => {
+        const chipBox = chip.getBoundingClientRect();
+        return {
+          tag: chip.textContent,
+          oneLine: chipBox.height < parseFloat(getComputedStyle(chip).lineHeight) * 1.5,
+          insideRow: chipBox.bottom <= box.bottom + 1 && chipBox.right <= box.right + 1,
+        };
+      });
+    }),
+  );
+  expect(chips.map((chip) => chip.tag)).toContain('Heimnetz-Router-2026');
+  for (const chip of chips)
+    expect(chip, String(chip.tag)).toMatchObject({ oneLine: true, insideRow: true });
 });
 
 test('hält das Setup in der minimalen Fenstergröße vollständig bedienbar', async ({
@@ -394,7 +412,8 @@ function installSyntheticVaultaApi(mode: string) {
       title: 'Zuhause WLAN',
       subtitle: 'Vaulta-Netz',
       favorite: false,
-      tags: ['Zuhause'],
+      // A long hyphenated tag: in the narrow list at 1080 px it must not wrap out of its row.
+      tags: ['Zuhause', 'Heimnetz-Router-2026'],
       folderId: null,
       securityState: 'info',
       updatedAt: '2026-07-12T08:00:00.000Z',

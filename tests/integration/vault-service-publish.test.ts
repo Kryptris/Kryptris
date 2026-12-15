@@ -60,11 +60,12 @@ describe('VaultService: Veröffentlichung geschriebener Tresordokumente', () => 
 
     expect(harness.onCommitted.mock.calls.map(([commit]) => commit)).toEqual([
       { vaultId: created.id, kind: 'content' },
-      { vaultId: harness.vaultId, kind: 'content' },
+      // Folders and tags are as before these writes.
+      { vaultId: harness.vaultId, kind: 'entries' },
       { vaultId: harness.vaultId, kind: 'usage' },
-      { vaultId: created.id, kind: 'content' },
-      { vaultId: harness.vaultId, kind: 'content' },
-      { vaultId: created.id, kind: 'content' },
+      { vaultId: created.id, kind: 'entries' },
+      { vaultId: harness.vaultId, kind: 'entries' },
+      { vaultId: created.id, kind: 'entries' },
     ]);
     expect(cachedAtCommit).toEqual([true, true, true, true, true, true]);
   });
@@ -184,9 +185,10 @@ describe('VaultService: Veröffentlichung geschriebener Tresordokumente', () => 
     await newSameVault;
 
     expect(harness.onCommitted.mock.calls.map(([commit]) => commit)).toEqual([
-      { vaultId: second.id, kind: 'content' },
+      { vaultId: second.id, kind: 'entries' },
+      // The old session's write is not compared with the new session's documents.
       { vaultId: harness.vaultId, kind: 'content' },
-      { vaultId: harness.vaultId, kind: 'content' },
+      { vaultId: harness.vaultId, kind: 'entries' },
     ]);
     const after = await harness.vaults.readVault(harness.vaultId);
     expect(after.entries.find((candidate) => candidate.id === old.id)?.favorite).toBe(true);

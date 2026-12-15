@@ -24,6 +24,30 @@ export interface BatchMutationResult extends BatchEntryResult {
   purgedAttachmentIds: string[];
 }
 
+/** The tags of a vault's entries (trash included) with their counts, most used first. */
+export function summarizeTags(entries: readonly VaultEntry[]): TagSummary[] {
+  const tags = new Map<string, TagSummary>();
+  for (const entry of entries) {
+    const seen = new Set<string>();
+    for (const rawTag of entry.tags) {
+      const name = normalizeTagName(rawTag);
+      const normalizedName = normalizeTagKey(name);
+      if (name.length === 0 || seen.has(normalizedName)) continue;
+      seen.add(normalizedName);
+      const existing = tags.get(normalizedName);
+      if (existing === undefined) {
+        tags.set(normalizedName, { name, normalizedName, usageCount: 1 });
+      } else {
+        existing.usageCount += 1;
+      }
+    }
+  }
+  return [...tags.values()].sort(
+    (left, right) =>
+      right.usageCount - left.usageCount || left.name.localeCompare(right.name, 'de'),
+  );
+}
+
 export class ProductivityService {
   private readonly savedViews = new Map<string, SavedViewRecord>();
 
@@ -130,26 +154,7 @@ export class ProductivityService {
   }
 
   public listTags(document: VaultDocument): TagSummary[] {
-    const tags = new Map<string, TagSummary>();
-    for (const entry of document.entries) {
-      const seen = new Set<string>();
-      for (const rawTag of entry.tags) {
-        const name = normalizeTagName(rawTag);
-        const normalizedName = normalizeTagKey(name);
-        if (name.length === 0 || seen.has(normalizedName)) continue;
-        seen.add(normalizedName);
-        const existing = tags.get(normalizedName);
-        if (existing === undefined) {
-          tags.set(normalizedName, { name, normalizedName, usageCount: 1 });
-        } else {
-          existing.usageCount += 1;
-        }
-      }
-    }
-    return [...tags.values()].sort(
-      (left, right) =>
-        right.usageCount - left.usageCount || left.name.localeCompare(right.name, 'de'),
-    );
+    return summarizeTags(document.entries);
   }
 
   public renameTag(document: VaultDocument, sourceTag: string, targetTag: string): string[] {

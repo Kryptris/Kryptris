@@ -583,10 +583,11 @@ export type LocalJobKind =
 
 /**
  * 'content': anything read from this vault may differ (entries, folders, tags,
- * counts, security results). 'usage': only the time an entry was last used.
- * 'views': the saved views of this vault.
+ * counts, security results). 'entries': the same, except that its folders and
+ * its tags (names and counts) are as before. 'usage': only the time an entry was
+ * last used. 'views': the saved views of this vault.
  */
-export type VaultChangeKind = 'content' | 'usage' | 'views';
+export type VaultChangeKind = 'content' | 'entries' | 'usage' | 'views';
 
 /** Tells the renderer to pull again. Carries no vault content by design. */
 export interface VaultChangedEvent {

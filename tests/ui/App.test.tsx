@@ -2646,6 +2646,24 @@ describe('Vaulta Renderer', () => {
     expect(vaultDataCalls(api)).toEqual({ ...before, savedViews: before.savedViews + 1 });
   });
 
+  it('lädt nach einer Meldung nur über Einträge Liste, Eintrag und Übersicht, aber nicht Ordner, Tags und Ansichten neu', async () => {
+    const api = createApi(unlockedState);
+    await renderSettledWorkspace(api);
+    const before = vaultDataCalls(api);
+    const lists = vi.mocked(api.entries.list).mock.calls.length;
+    const details = vi.mocked(api.entries.getDetail).mock.calls.length;
+
+    act(() => {
+      main(api).vaultChanged('vault-1', 'entries');
+    });
+    await waitFor(() => expect(vaultDataCalls(api).overview).toBe(before.overview + 1));
+    await settle();
+
+    expect(vi.mocked(api.entries.list).mock.calls.length).toBe(lists + 1);
+    expect(vi.mocked(api.entries.getDetail).mock.calls.length).toBe(details + 1);
+    expect(vaultDataCalls(api)).toEqual({ ...before, overview: before.overview + 1 });
+  });
+
   it('warnt beim Anwenden einer Ansicht, deren Ordner inzwischen gelöscht wurde', async () => {
     const api = createApi(unlockedState);
     let folderDeleted = false;

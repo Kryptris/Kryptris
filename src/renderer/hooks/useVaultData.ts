@@ -100,7 +100,7 @@ interface Targets {
 
 type Slot<Value> = SettledResource<Value> | null;
 
-const NO_REVISIONS: Revisions = { content: 0, usage: 0, views: 0 };
+const NO_REVISIONS: Revisions = { content: 0, entries: 0, usage: 0, views: 0 };
 
 function recordChanges(
   revisions: ReadonlyMap<string, Revisions>,
@@ -160,6 +160,9 @@ export function useVaultData(input: VaultDataInput): VaultData {
   const [overview, setOverview] = useState<Slot<SecurityReport>>(null);
 
   const revision = (vaultId === null ? undefined : revisions.get(vaultId)) ?? NO_REVISIONS;
+  // Entries, their details and the overview change with every content write; folders, tags and
+  // saved views only with a `content` change, which main announces when those may have changed.
+  const entryRevision = `${String(revision.content)}.${String(revision.entries)}`;
   const vaultScoped = (token: string): ResourceTarget<string> | null =>
     vaultId === null ? null : { key: vaultId, token, args: vaultId };
   const listTarget: ResourceTarget<EntryListQuery> | null =
@@ -168,7 +171,7 @@ export function useVaultData(input: VaultDataInput): VaultData {
       : {
           key: entryQueryKey(query),
           // Only "Zuletzt verwendet" depends on when an entry was last used.
-          token: `${String(revision.content)}|${query.view === 'recent' ? String(revision.usage) : ''}|${String(manual)}${searchPending ? '|typing' : ''}`,
+          token: `${entryRevision}|${query.view === 'recent' ? String(revision.usage) : ''}|${String(manual)}${searchPending ? '|typing' : ''}`,
           args: query,
           deferred: searchPending,
         };
@@ -182,7 +185,7 @@ export function useVaultData(input: VaultDataInput): VaultData {
       ? null
       : {
           key: detailKey,
-          token: `${String(revision.content)}|${String(manual)}`,
+          token: `${entryRevision}|${String(manual)}`,
           args: { vaultId, entryId: detailEntryId },
           // A refresh of the open entry waits for the list of the same revision: the entry may
           // have left the list, and then the selection moves on before anything is asked for
@@ -203,9 +206,7 @@ export function useVaultData(input: VaultDataInput): VaultData {
     savedViews: vaultScoped(
       `${String(revision.content)}|${String(revision.views)}|${String(lookupRetry)}`,
     ),
-    overview: overviewVisible
-      ? vaultScoped(`${String(revision.content)}|${String(overviewRetry)}`)
-      : null,
+    overview: overviewVisible ? vaultScoped(`${entryRevision}|${String(overviewRetry)}`) : null,
   };
 
   const targetsRef = useRef(targets);

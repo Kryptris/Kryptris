@@ -121,33 +121,8 @@ function row<Prepared, Result>(
 
 const nothing = (): Promise<void> => Promise.resolve();
 
+/** Writes that may change the folders, the tags or what saved views refer to. */
 const CONTENT: Row[] = [
-  row('das Anlegen eines Eintrags', nothing, (harness) =>
-    harness.controller.createEntry({ vaultId: harness.vaultId, entry: credential('Angelegt') }),
-  ),
-  row('das Ändern eines Eintrags', createEntry, (harness, entryId) =>
-    harness.controller.updateEntry({
-      vaultId: harness.vaultId,
-      entryId,
-      entry: credential('Geändert'),
-    }),
-  ),
-  row('das Umschalten des Favoriten', createEntry, (harness, entryId) =>
-    harness.controller.toggleFavorite({ vaultId: harness.vaultId, entryId }),
-  ),
-  row('das Verschieben in den Papierkorb', createEntry, (harness, entryId) =>
-    harness.controller.moveEntryToTrash({ vaultId: harness.vaultId, entryId }),
-  ),
-  row('das Wiederherstellen aus dem Papierkorb', createTrashedEntry, (harness, entryId) =>
-    harness.controller.restoreEntry({ vaultId: harness.vaultId, entryId }),
-  ),
-  row('das endgültige Löschen', createTrashedEntry, (harness, entryId) =>
-    harness.controller.purgeEntry({
-      vaultId: harness.vaultId,
-      entryId,
-      masterPassword: MASTER_PASSWORD,
-    }),
-  ),
   row('das Anlegen eines Ordners', nothing, (harness) =>
     harness.controller.createFolder({
       vaultId: harness.vaultId,
@@ -191,6 +166,109 @@ const CONTENT: Row[] = [
     (harness) => createTaggedEntry(harness, ['Löschen']),
     (harness) => harness.controller.deleteTag({ vaultId: harness.vaultId, tag: 'Löschen' }),
   ),
+  row('die Stapelaktion „Tags hinzufügen“', createEntry, (harness, entryId) =>
+    harness.controller.runProductivityBatch({
+      vaultId: harness.vaultId,
+      entryIds: [entryId],
+      action: { type: 'tags-add', tags: ['Stapel'] },
+    }),
+  ),
+  row(
+    'die Stapelaktion „Tags entfernen“',
+    (harness) => createTaggedEntry(harness, ['Stapel']),
+    (harness, entryId) =>
+      harness.controller.runProductivityBatch({
+        vaultId: harness.vaultId,
+        entryIds: [entryId],
+        action: { type: 'tags-remove', tags: ['Stapel'] },
+      }),
+  ),
+  row(
+    'den Import eines Tresor-Pakets für den neuen Tresor',
+    async (harness) => {
+      const file = path.join(harness.root, `paket-${randomUUID()}.kryptris-vault`);
+      dialogMock.showSaveDialog.mockResolvedValueOnce({ canceled: false, filePath: file });
+      await harness.controller.exportVaultPackage({
+        vaultId: harness.vaultId,
+        exportPassword: PACKAGE_PASSWORD,
+        includeAttachments: false,
+      });
+      dialogMock.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [file] });
+      const preview = await harness.controller.previewVaultPackage({
+        exportPassword: PACKAGE_PASSWORD,
+      });
+      if (preview === null) throw new Error('Die Paketvorschau fehlt.');
+      return preview;
+    },
+    (harness, preview) =>
+      harness.controller.importVaultPackage({
+        token: preview.token,
+        exportPassword: PACKAGE_PASSWORD,
+        targetVaultName: `Importiert ${randomUUID()}`,
+        allowNameConflict: false,
+      }),
+    (_harness, _preview, imported) => [imported.vaultId],
+  ),
+  row(
+    'das Anlegen eines Tresors für den neuen Tresor',
+    nothing,
+    (harness) => harness.controller.createVault({ name: `Tresor ${randomUUID()}`, color: COLOR }),
+    (_harness, _prepared, created) => [created.id],
+  ),
+  row(
+    'das Ändern eines Eintrags, das einen neuen Tag hinzufügt',
+    (harness) => createTaggedEntry(harness, ['Alt']),
+    (harness, entryId) =>
+      harness.controller.updateEntry({
+        vaultId: harness.vaultId,
+        entryId,
+        entry: { ...credential('Mit neuem Tag'), tags: ['Alt', `Neu ${randomUUID()}`] },
+      }),
+  ),
+  row(
+    'das endgültige Löschen des letzten Eintrags mit einem Tag',
+    async (harness) => {
+      const entryId = await createTaggedEntry(harness, [`Einzeln ${randomUUID()}`]);
+      await harness.controller.moveEntryToTrash({ vaultId: harness.vaultId, entryId });
+      return entryId;
+    },
+    (harness, entryId) =>
+      harness.controller.purgeEntry({
+        vaultId: harness.vaultId,
+        entryId,
+        masterPassword: MASTER_PASSWORD,
+      }),
+  ),
+];
+
+/** Writes that leave the folders and the tag summary as they were. */
+const ENTRIES: Row[] = [
+  row('das Anlegen eines Eintrags', nothing, (harness) =>
+    harness.controller.createEntry({ vaultId: harness.vaultId, entry: credential('Angelegt') }),
+  ),
+  row('das Ändern eines Eintrags', createEntry, (harness, entryId) =>
+    harness.controller.updateEntry({
+      vaultId: harness.vaultId,
+      entryId,
+      entry: credential('Geändert'),
+    }),
+  ),
+  row('das Umschalten des Favoriten', createEntry, (harness, entryId) =>
+    harness.controller.toggleFavorite({ vaultId: harness.vaultId, entryId }),
+  ),
+  row('das Verschieben in den Papierkorb', createEntry, (harness, entryId) =>
+    harness.controller.moveEntryToTrash({ vaultId: harness.vaultId, entryId }),
+  ),
+  row('das Wiederherstellen aus dem Papierkorb', createTrashedEntry, (harness, entryId) =>
+    harness.controller.restoreEntry({ vaultId: harness.vaultId, entryId }),
+  ),
+  row('das endgültige Löschen', createTrashedEntry, (harness, entryId) =>
+    harness.controller.purgeEntry({
+      vaultId: harness.vaultId,
+      entryId,
+      masterPassword: MASTER_PASSWORD,
+    }),
+  ),
   row('das Hinzufügen eines Anhangs', createEntry, (harness, entryId) =>
     addAttachment(harness, entryId),
   ),
@@ -217,23 +295,6 @@ const CONTENT: Row[] = [
       entryIds: [entryId],
       action: { type: 'favorite', value: true },
     }),
-  ),
-  row('die Stapelaktion „Tags hinzufügen“', createEntry, (harness, entryId) =>
-    harness.controller.runProductivityBatch({
-      vaultId: harness.vaultId,
-      entryIds: [entryId],
-      action: { type: 'tags-add', tags: ['Stapel'] },
-    }),
-  ),
-  row(
-    'die Stapelaktion „Tags entfernen“',
-    (harness) => createTaggedEntry(harness, ['Stapel']),
-    (harness, entryId) =>
-      harness.controller.runProductivityBatch({
-        vaultId: harness.vaultId,
-        entryIds: [entryId],
-        action: { type: 'tags-remove', tags: ['Stapel'] },
-      }),
   ),
   row(
     'die Stapelaktion „Ordner zuweisen“',
@@ -359,38 +420,6 @@ const CONTENT: Row[] = [
     (harness, preview) => harness.controller.applyDataQualityFix({ token: preview.token }),
   ),
   row(
-    'den Import eines Tresor-Pakets für den neuen Tresor',
-    async (harness) => {
-      const file = path.join(harness.root, `paket-${randomUUID()}.kryptris-vault`);
-      dialogMock.showSaveDialog.mockResolvedValueOnce({ canceled: false, filePath: file });
-      await harness.controller.exportVaultPackage({
-        vaultId: harness.vaultId,
-        exportPassword: PACKAGE_PASSWORD,
-        includeAttachments: false,
-      });
-      dialogMock.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [file] });
-      const preview = await harness.controller.previewVaultPackage({
-        exportPassword: PACKAGE_PASSWORD,
-      });
-      if (preview === null) throw new Error('Die Paketvorschau fehlt.');
-      return preview;
-    },
-    (harness, preview) =>
-      harness.controller.importVaultPackage({
-        token: preview.token,
-        exportPassword: PACKAGE_PASSWORD,
-        targetVaultName: `Importiert ${randomUUID()}`,
-        allowNameConflict: false,
-      }),
-    (_harness, _preview, imported) => [imported.vaultId],
-  ),
-  row(
-    'das Anlegen eines Tresors für den neuen Tresor',
-    nothing,
-    (harness) => harness.controller.createVault({ name: `Tresor ${randomUUID()}`, color: COLOR }),
-    (_harness, _prepared, created) => [created.id],
-  ),
-  row(
     'das Ändern eines Tresors',
     nothing,
     (harness) =>
@@ -400,6 +429,16 @@ const CONTENT: Row[] = [
         color: COLOR,
       }),
     (harness) => [harness.otherVaultId],
+  ),
+  row(
+    'das Ändern eines Eintrags mit unveränderten Tags',
+    (harness) => createTaggedEntry(harness, ['Bleibt']),
+    (harness, entryId) =>
+      harness.controller.updateEntry({
+        vaultId: harness.vaultId,
+        entryId,
+        entry: { ...credential('Tags unverändert'), tags: ['Bleibt'] },
+      }),
   ),
 ];
 
@@ -567,6 +606,10 @@ describe('VaultaController: Änderungssignal je Schreibweg', () => {
 
   it.each(CONTENT)('meldet $name als Inhaltsänderung', async (current) => {
     await expectEvents(current, 'content');
+  });
+
+  it.each(ENTRIES)('meldet $name als Änderung nur der Einträge', async (current) => {
+    await expectEvents(current, 'entries');
   });
 
   it.each(USAGE)('meldet $name nur als Nutzung', async (current) => {
@@ -1057,7 +1100,7 @@ describe('VaultaController: ein Favorit ist keine Änderung des Eintrags', () =>
     expect((await vaultService(harness).readVault(harness.vaultId)).updatedAt).not.toBe(
       vaultBefore,
     );
-    expect(harness.events.map((event) => event.kind)).toEqual(['content']);
+    expect(harness.events.map((event) => event.kind)).toEqual(['entries']);
   });
 
   it.each([true, false])(

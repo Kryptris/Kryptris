@@ -23,6 +23,7 @@ import { EncryptedContainerCodec } from '../storage/encrypted-container';
 import { assertSafeIdentifier, resolveInside } from '../storage/path-safety';
 import { SerialExecutor } from '../storage/serial-executor';
 import { EntryLifecycleService } from './entry-lifecycle-service';
+import { summarizeTags } from './productivity-service';
 import type {
   PreparedProtectedMetadataWrite,
   ProfileService,
@@ -51,12 +52,20 @@ export interface VaultServiceOptions {
   onCommitted?: (change: VaultCommit) => void;
 }
 
-/** 'usage' is a write that only records that an entry was used (lastUsedAt). */
-export type VaultCommitKind = 'content' | 'usage';
+/**
+ * 'usage' is a write that only records that an entry was used (lastUsedAt). A 'content' write
+ * that left the folders and the tag summary as they were is published as 'entries'.
+ */
+export type VaultCommitKind = 'content' | 'entries' | 'usage';
 
 export interface VaultCommit {
   readonly vaultId: string;
   readonly kind: VaultCommitKind;
+}
+
+/** What the folder list, the tag list and the saved views' references are derived from. */
+function lookupFingerprint(document: VaultDocument): string {
+  return JSON.stringify([document.folders, summarizeTags(document.entries)]);
 }
 
 export interface PreparedVaultDocumentWrite {
@@ -320,16 +329,26 @@ export class VaultService {
    */
   private publishCommitted(
     document: VaultDocument,
-    kind: VaultCommitKind,
+    kind: Exclude<VaultCommitKind, 'entries'>,
     generation: number = this.sessionGeneration,
   ): void {
+    let published: VaultCommitKind = kind;
     if (generation !== this.sessionGeneration) {
       this.dropDecryptedDocuments();
     } else {
+      // Folders and tags are asked for again only when they differ from the version before.
+      const previous = this.documentCache.get(document.id);
+      if (
+        kind === 'content' &&
+        previous !== undefined &&
+        lookupFingerprint(previous) === lookupFingerprint(document)
+      ) {
+        published = 'entries';
+      }
       this.documentCache.set(document.id, document);
       this.pendingReads.delete(document.id);
     }
-    this.onCommitted({ vaultId: document.id, kind });
+    this.onCommitted({ vaultId: document.id, kind: published });
   }
 
   /**
@@ -1039,7 +1058,7 @@ export class VaultService {
   public async mutateVault<T>(
     vaultId: string,
     mutation: (document: VaultDocument) => T | Promise<T>,
-    kind: VaultCommitKind = 'content',
+    kind: Exclude<VaultCommitKind, 'entries'> = 'content',
   ): Promise<T> {
     assertSafeIdentifier(vaultId, 'Tresor-ID');
     const generation = this.sessionGeneration;

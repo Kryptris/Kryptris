@@ -4334,7 +4334,7 @@ export class VaultaController {
     if (!this.authentication.isAuthenticated(this.profile.isUnlocked())) return;
     this.announceVaultChange(commit.vaultId, commit.kind);
     // Entry and trash counts are part of the application state.
-    if (commit.kind === 'content') this.scheduleStatePush();
+    if (commit.kind !== 'usage') this.scheduleStatePush();
     this.writePendingAuditEventsLater();
   }
 

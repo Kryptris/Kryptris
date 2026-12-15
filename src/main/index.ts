@@ -323,6 +323,20 @@ async function createWindow(): Promise<void> {
     onError: reportReminderError,
   });
 
+  const recovery = new RendererRecovery({
+    lock: () => controller?.lock() ?? Promise.resolve(),
+    reload: () => reloadRenderer(window, renderer.url),
+    crashRenderer: () => {
+      if (!window.isDestroyed()) window.webContents.forcefullyCrashRenderer();
+    },
+    // A page that is still loading starts locked; executeJavaScript would wait for the load.
+    probe: () =>
+      window.isDestroyed() || window.webContents.isLoadingMainFrame()
+        ? Promise.resolve()
+        : window.webContents.executeJavaScript('0'),
+    askAfterRepeatedCrashes: () => askAfterRepeatedCrashes(window),
+    quit: () => void quitApplication(),
+  });
   const e2eDataRoot = process.env.KRYPTRIS_E2E_DATA_DIR;
   controller = new VaultaController({
     rootDir:
@@ -340,6 +354,7 @@ async function createWindow(): Promise<void> {
       reminderPreferencesSignature = null;
       windowsIntegration?.onLocked();
       sendEvent(IPC_CHANNELS.eventLocked);
+      recovery.afterLock();
     },
     onClipboardCleared: () => sendEvent(IPC_CHANNELS.eventClipboardCleared),
     onBackgroundWarning: (warning) => backgroundWarnings.push(warning),
@@ -350,15 +365,6 @@ async function createWindow(): Promise<void> {
   window.webContents.on('did-start-loading', () => backgroundWarnings.rendererLoading());
   window.webContents.on('did-finish-load', () => backgroundWarnings.rendererLoaded());
   hardenWebContents(window, renderer.development, () => controller?.activity());
-  const recovery = new RendererRecovery({
-    lock: () => controller?.lock() ?? Promise.resolve(),
-    reload: () => reloadRenderer(window, renderer.url),
-    crashRenderer: () => {
-      if (!window.isDestroyed()) window.webContents.forcefullyCrashRenderer();
-    },
-    askAfterRepeatedCrashes: () => askAfterRepeatedCrashes(window),
-    quit: () => void quitApplication(),
-  });
   window.webContents.on('render-process-gone', (_event, details) => {
     console.error(`Kryptris: renderer gone (${details.reason}, exit code ${details.exitCode})`);
     void recovery.onRenderProcessGone(details.reason);

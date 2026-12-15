@@ -12,6 +12,7 @@ function setup(overrides: Partial<RendererRecoveryOptions> = {}) {
     }),
     reload: vi.fn(() => steps.push('reload')),
     crashRenderer: vi.fn(() => steps.push('crash')),
+    probe: vi.fn(() => Promise.resolve(0)),
     askAfterRepeatedCrashes: vi.fn(() => {
       steps.push('ask');
       return Promise.resolve('reload' as const);
@@ -132,6 +133,70 @@ describe('RendererRecovery bei einer Anzeige, die nicht mehr reagiert', () => {
       vi.advanceTimersByTime(10_000);
       expect(crashRenderer).not.toHaveBeenCalled();
       expect(options.lock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('RendererRecovery prüft nach jeder Sperre, ob die Anzeige antwortet', () => {
+  it('startet eine Anzeige neu, die 3 Sekunden nach der Sperre nicht geantwortet hat', async () => {
+    vi.useFakeTimers();
+    try {
+      const { recovery, options } = setup({
+        probe: vi.fn(() => new Promise<never>(() => undefined)),
+      });
+      recovery.afterLock();
+      // A second lock while the check runs does not start another one.
+      recovery.afterLock();
+      expect(options.probe).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(2_999);
+      expect(options.crashRenderer).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(options.crashRenderer).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('lässt eine Anzeige laufen, die antwortet oder gerade lädt', async () => {
+    vi.useFakeTimers();
+    try {
+      const { recovery, options } = setup();
+      recovery.afterLock();
+      await vi.advanceTimersByTimeAsync(10_000);
+      const loading = setup({ probe: vi.fn(() => Promise.reject(new Error('lädt'))) });
+      loading.recovery.afterLock();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(options.crashRenderer).not.toHaveBeenCalled();
+      expect(loading.options.crashRenderer).not.toHaveBeenCalled();
+      // The check runs again after the next lock.
+      recovery.afterLock();
+      expect(options.probe).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('prüft nicht, solange ein Absturz oder ein Hänger ohnehin zum Neustart führt', async () => {
+    vi.useFakeTimers();
+    try {
+      let releaseLock!: () => void;
+      const { recovery, options } = setup({
+        lock: vi.fn(
+          () =>
+            new Promise<void>((resolve) => {
+              releaseLock = resolve;
+            }),
+        ),
+      });
+      const gone = recovery.onRenderProcessGone('crashed');
+      recovery.afterLock();
+      releaseLock();
+      await gone;
+      recovery.onUnresponsive();
+      recovery.afterLock();
+      expect(options.probe).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }

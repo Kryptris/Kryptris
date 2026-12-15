@@ -79,6 +79,15 @@ export class BackgroundWarningDelivery {
   }
 
   /**
+   * The page drops every notice at a lock, so a later reload must not bring back warnings of the
+   * session that ended. A warning raised by the lock itself comes after this call and is kept.
+   */
+  public sessionEnded(): void {
+    this.queued.length = 0;
+    this.resendAfterReload.length = 0;
+  }
+
+  /**
    * Only a new main-frame document drops what the page shows. A subframe, such as the PDF preview
    * of an attachment, also starts a load but never ends in did-finish-load.
    */

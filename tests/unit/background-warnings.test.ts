@@ -120,4 +120,20 @@ describe('BackgroundWarningDelivery', () => {
 
     expect(send.mock.calls).toEqual([[first]]);
   });
+
+  it('bringt nach einer Sperre keine Warnung der beendeten Sitzung zurück', () => {
+    const send = vi.fn();
+    const delivery = new BackgroundWarningDelivery(send);
+    delivery.rendererLoaded();
+    delivery.push(first);
+
+    delivery.sessionEnded();
+    // The lock's own cleanup warning comes after the lock and is kept.
+    delivery.push(second);
+    send.mockClear();
+    delivery.rendererLoading(true);
+    delivery.rendererLoaded();
+
+    expect(send.mock.calls).toEqual([[second]]);
+  });
 });

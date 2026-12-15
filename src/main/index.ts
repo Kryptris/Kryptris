@@ -360,6 +360,7 @@ async function createWindow(): Promise<void> {
       localReminders?.stop();
       reminderPreferencesSignature = null;
       windowsIntegration?.onLocked();
+      backgroundWarnings.sessionEnded();
       sendEvent(IPC_CHANNELS.eventLocked);
       recovery.afterLock();
     },

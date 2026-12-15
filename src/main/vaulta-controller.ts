@@ -4136,7 +4136,11 @@ export class VaultaController {
     this.backgroundWarnings.report(
       'audit-write',
       {
-        message: `Das Aktivitätsprotokoll konnte nicht ergänzt werden; Kryptris holt das nach. ${reason.message}`,
+        // A damaged file does not heal by retrying; only a restore brings it back.
+        message:
+          reason.code === 'CORRUPT_DATA'
+            ? 'Das Aktivitätsprotokoll ist beschädigt; neue Ereignisse werden nicht eingetragen.'
+            : `Das Aktivitätsprotokoll konnte nicht ergänzt werden; Kryptris holt das nach. ${reason.message}`,
         action: reason.action,
       },
       error,

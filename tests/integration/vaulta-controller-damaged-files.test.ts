@@ -172,6 +172,36 @@ describe('VaultaController: ein beschädigter oder fehlender Tresor sperrt die a
   });
 });
 
+describe('VaultaController: ein beschädigtes Aktivitätsprotokoll', () => {
+  it('entsperrt, warnt einmal mit dem Ausweg und lässt die Datei unverändert', async () => {
+    const harness = await createProfileWithTwoVaults();
+    await harness.controller.lock();
+    const auditFile = path.join(harness.root, 'audit.vaulta');
+    const bytes = await readFile(auditFile);
+    const middle = Math.floor(bytes.length / 2);
+    bytes.writeUInt8(bytes.readUInt8(middle) ^ 0xff, middle);
+    await writeFile(auditFile, bytes);
+    const before = await sha256(auditFile);
+
+    await expect(harness.controller.unlock({ masterPassword: MASTER_PASSWORD })).resolves.toEqual({
+      status: 'unlocked',
+    });
+
+    const damaged = {
+      message: 'Das Aktivitätsprotokoll ist beschädigt; neue Ereignisse werden nicht eingetragen.',
+      action: 'Stelle das Aktivitätsprotokoll aus einer geprüften Sicherung wieder her.',
+    };
+    expect(harness.events.onBackgroundWarning.mock.calls).toEqual([[damaged]]);
+    await expect(harness.controller.listAudit()).rejects.toMatchObject({
+      code: 'CORRUPT_DATA',
+      message: 'Das Aktivitätsprotokoll ist beschädigt.',
+      action: damaged.action,
+    });
+    await expect(harness.controller.listEntries(query(harness.privat))).resolves.toHaveLength(2);
+    expect(await sha256(auditFile)).toBe(before);
+  });
+});
+
 function vaultsOf(state: AppState) {
   return state.vaults.map(({ id, name, entryCount, unavailable }) => ({
     id,

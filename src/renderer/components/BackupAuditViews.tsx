@@ -493,6 +493,8 @@ export function AuditView({ notify }: { notify: Notify }) {
   const [filter, setFilter] = useState<'all' | AuditEvent['type']>('all');
   const [loading, setLoading] = useState(true);
   const [hasMore, setHasMore] = useState(true);
+  // A protocol that cannot be read (damaged file) is shown in place of the list.
+  const [loadError, setLoadError] = useState<ErrorDetail | null>(null);
 
   const load = async (reset = false) => {
     setLoading(true);
@@ -503,8 +505,10 @@ export function AuditView({ notify }: { notify: Notify }) {
       });
       setEvents((current) => (reset ? values : [...current, ...values]));
       setHasMore(values.length === 100);
+      if (reset) setLoadError(null);
     } catch (error: unknown) {
-      notify('error', 'Protokoll konnte nicht geladen werden', describeError(error));
+      if (reset) setLoadError(describeError(error));
+      else notify('error', 'Protokoll konnte nicht geladen werden', describeError(error));
     } finally {
       setLoading(false);
     }
@@ -520,7 +524,7 @@ export function AuditView({ notify }: { notify: Notify }) {
         setHasMore(values.length === 100);
       })
       .catch((error: unknown) => {
-        if (active) notify('error', 'Protokoll konnte nicht geladen werden', describeError(error));
+        if (active) setLoadError(describeError(error));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -528,7 +532,7 @@ export function AuditView({ notify }: { notify: Notify }) {
     return () => {
       active = false;
     };
-  }, [notify]);
+  }, []);
 
   const shown = useMemo(
     () => (filter === 'all' ? events : events.filter((event) => event.type === filter)),
@@ -574,7 +578,13 @@ export function AuditView({ notify }: { notify: Notify }) {
             ))}
           </select>
         </header>
-        {shown.length === 0 && !loading ? (
+        {loadError !== null ? (
+          <InlineNotice
+            kind="error"
+            title="Protokoll konnte nicht geladen werden"
+            detail={loadError}
+          />
+        ) : shown.length === 0 && !loading ? (
           <EmptyState
             title="Keine Ereignisse"
             description="Für diesen Filter liegen keine protokollierten Aktivitäten vor."
@@ -597,7 +607,7 @@ export function AuditView({ notify }: { notify: Notify }) {
             ))}
           </div>
         )}
-        {hasMore && (
+        {hasMore && loadError === null && (
           <footer>
             <Button busy={loading} onClick={() => void load()}>
               Weitere laden

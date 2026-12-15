@@ -5868,4 +5868,22 @@ describe('Beschädigte oder fehlende Dateien', () => {
     // The last vault that can be opened is kept.
     expect(screen.getByRole('button', { name: 'Privat löschen' })).toBeDisabled();
   });
+
+  it('zeigt ein beschädigtes Aktivitätsprotokoll als Hinweis in der Ansicht', async () => {
+    const api = createApi(unlockedState);
+    const auditAction = 'Stelle das Aktivitätsprotokoll aus einer geprüften Sicherung wieder her.';
+    vi.mocked(api.audit.list).mockRejectedValue(
+      mainError('Das Aktivitätsprotokoll ist beschädigt.', auditAction, 'CORRUPT_DATA'),
+    );
+    window.vaulta = api;
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Aktivitätsprotokoll' }));
+    const notice = await screen.findByRole('alert');
+    expect(notice).toHaveTextContent('Protokoll konnte nicht geladen werden');
+    expect(notice).toHaveTextContent('Das Aktivitätsprotokoll ist beschädigt.');
+    expect(notice).toHaveTextContent(auditAction);
+    expect(screen.queryByText('Keine Ereignisse')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Weitere laden' })).not.toBeInTheDocument();
+  });
 });

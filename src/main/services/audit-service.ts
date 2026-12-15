@@ -111,6 +111,23 @@ function parseAuditDocument(value: unknown): AuditDocument {
   return value as AuditDocument;
 }
 
+/** What the user can do about an audit file that cannot be decrypted or read. */
+export const DAMAGED_AUDIT_ACTION =
+  'Stelle das Aktivitätsprotokoll aus einer geprüften Sicherung wieder her.';
+
+/** A stored audit file that does not decode: the file stays as it is, the user gets a way out. */
+function asDamagedAudit(error: unknown): unknown {
+  if (!(error instanceof VaultaError) || error.code !== 'CORRUPT_DATA') return error;
+  return new VaultaError(
+    'CORRUPT_DATA',
+    'Das Aktivitätsprotokoll ist beschädigt.',
+    DAMAGED_AUDIT_ACTION,
+    {
+      cause: error,
+    },
+  );
+}
+
 export class AuditService {
   private readonly auditPath: string;
   private readonly profileService: ProfileService;
@@ -267,15 +284,19 @@ export class AuditService {
           throw error;
         });
         if (bytes === null) return AUDIT_DOCUMENT_FORMAT_VERSION;
-        const value = this.containers.decodeJson<unknown>(
-          bytes,
-          auditKey,
-          'audit',
-          header.profileId,
-        );
-        const version = readAuditDocumentFormatVersion(value);
-        parseAuditDocument(value);
-        return version;
+        try {
+          const value = this.containers.decodeJson<unknown>(
+            bytes,
+            auditKey,
+            'audit',
+            header.profileId,
+          );
+          const version = readAuditDocumentFormatVersion(value);
+          parseAuditDocument(value);
+          return version;
+        } catch (error) {
+          throw asDamagedAudit(error);
+        }
       } finally {
         this.crypto.erase(auditKey);
       }
@@ -313,9 +334,13 @@ export class AuditService {
           throw error;
         });
         if (bytes === null) return { formatVersion: AUDIT_DOCUMENT_FORMAT_VERSION, events: [] };
-        return parseAuditDocument(
-          this.containers.decodeJson<unknown>(bytes, auditKey, 'audit', header.profileId),
-        );
+        try {
+          return parseAuditDocument(
+            this.containers.decodeJson<unknown>(bytes, auditKey, 'audit', header.profileId),
+          );
+        } catch (error) {
+          throw asDamagedAudit(error);
+        }
       } finally {
         this.crypto.erase(auditKey);
       }

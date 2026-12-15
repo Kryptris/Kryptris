@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../src/renderer/App';
 import { EntryList } from '../../src/renderer/components/EntryList';
-import { useVaultaState } from '../../src/renderer/hooks/useVaulta';
+import { useToasts, useVaultaState } from '../../src/renderer/hooks/useVaulta';
 import { useVaultData } from '../../src/renderer/hooks/useVaultData';
 import type { IpcErrorObject, VaultaErrorCode } from '../../src/shared/errors';
 import type { VaultaApi } from '../../src/shared/ipc';
@@ -5013,5 +5013,78 @@ describe('Fehler sichtbar machen', () => {
     );
     expect(toast).toHaveTextContent('Die Aktion konnte nicht abgeschlossen werden.');
     expect(toast).not.toHaveTextContent('Cannot read');
+  });
+
+  it('lässt eine Fehlermeldung stehen, bis sie geschlossen wird, und meldet sie als Alarm', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = createApi(unlockedState);
+      vi.mocked(api.entries.copy).mockRejectedValue(mainError('Die Zwischenablage ist belegt.'));
+      window.vaulta = api;
+      render(<App />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50);
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Passwort kopieren' }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+
+      const toast = screen.getByText('Kopieren fehlgeschlagen').closest('.toast');
+      expect(toast).toHaveAttribute('role', 'alert');
+      expect(toast).toHaveTextContent('Die Zwischenablage ist belegt.');
+      fireEvent.click(
+        within(toast as HTMLElement).getByRole('button', { name: 'Meldung schließen' }),
+      );
+      expect(screen.queryByText('Kopieren fehlgeschlagen')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('nimmt Erfolgsmeldungen nach 4,2 s weg und verdrängt zuerst sie, nie still einen Fehler', () => {
+    vi.useFakeTimers();
+    try {
+      window.vaulta = createApi(unlockedState);
+      const { result } = renderHook(() => useToasts());
+      act(() => {
+        result.current.notify('success', 'Gespeichert');
+        result.current.notify('error', 'Fehler 1');
+        result.current.notify('warning', 'Warnung 2');
+        result.current.notify('error', 'Fehler 3');
+        result.current.notify('error', 'Fehler 4');
+      });
+      // The success went first; the errors and the warning are kept.
+      expect(result.current.messages.map((message) => message.title)).toEqual([
+        'Fehler 1',
+        'Warnung 2',
+        'Fehler 3',
+        'Fehler 4',
+      ]);
+      act(() => {
+        result.current.notify('error', 'Fehler 5');
+      });
+      // Only errors on screen: the oldest one makes room.
+      expect(result.current.messages.map((message) => message.title)).toEqual([
+        'Warnung 2',
+        'Fehler 3',
+        'Fehler 4',
+        'Fehler 5',
+      ]);
+      act(() => {
+        result.current.dismiss(result.current.messages[0]!.id);
+        result.current.notify('info', 'Hinweis');
+      });
+      act(() => {
+        vi.advanceTimersByTime(4_200);
+      });
+      expect(result.current.messages.map((message) => message.title)).toEqual([
+        'Fehler 3',
+        'Fehler 4',
+        'Fehler 5',
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

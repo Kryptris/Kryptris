@@ -420,7 +420,11 @@ export function ToastRegion({
   return (
     <div className="toast-region" aria-live="polite" aria-atomic="false">
       {messages.map((message) => (
-        <div className={`toast toast--${message.kind}`} key={message.id} role="status">
+        <div
+          className={`toast toast--${message.kind}`}
+          key={message.id}
+          role={message.kind === 'error' || message.kind === 'warning' ? 'alert' : 'status'}
+        >
           <div>
             <strong>{message.title}</strong>
             {message.message && <p>{message.message}</p>}

@@ -73,6 +73,18 @@ export function useVaultaState() {
   return { state, applyState, refreshState, patchSettings, fatalError };
 }
 
+const MAX_TOASTS = 4;
+
+/** Room for one more toast: the oldest success or info goes first, an error or warning last. */
+function withRoomForOne(messages: ToastMessage[]): ToastMessage[] {
+  if (messages.length < MAX_TOASTS) return messages;
+  const transient = messages.findIndex(
+    (message) => message.kind === 'success' || message.kind === 'info',
+  );
+  const dropped = transient === -1 ? 0 : transient;
+  return messages.filter((_message, index) => index !== dropped);
+}
+
 export function useToasts() {
   const [messages, setMessages] = useState<ToastMessage[]>([]);
   const nextId = useRef(1);
@@ -92,10 +104,13 @@ export function useToasts() {
       ...(message ? { message } : {}),
       ...(action ? { action } : {}),
     };
-    setMessages((current) => [...current.slice(-3), next]);
-    window.setTimeout(() => {
-      setMessages((current) => current.filter((item) => item.id !== id));
-    }, 4200);
+    setMessages((current) => [...withRoomForOne(current), next]);
+    // An error or warning stays until the user closes it.
+    if (kind === 'success' || kind === 'info') {
+      window.setTimeout(() => {
+        setMessages((current) => current.filter((item) => item.id !== id));
+      }, 4200);
+    }
   }, []);
 
   // A message can name an entry or a vault of the session that ended.

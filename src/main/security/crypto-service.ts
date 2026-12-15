@@ -21,8 +21,28 @@ export interface AesGcmEnvelope {
   tag: string;
 }
 
+const BASE64_ALPHABET = new Uint8Array(128);
+for (const character of 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/') {
+  BASE64_ALPHABET[character.charCodeAt(0)] = 1;
+}
+
+/**
+ * Accepts exactly what /^[A-Za-z0-9+/]*={0,2}$/ with a length divisible by 4 accepts. A table loop
+ * instead of the regex, because vault documents and attachments are many megabytes of base64.
+ */
+export function isPaddedBase64(value: string): boolean {
+  if (value.length % 4 !== 0) return false;
+  let end = value.length;
+  if (end > 0 && value.charCodeAt(end - 1) === 61) end -= 1;
+  if (end > 0 && value.charCodeAt(end - 1) === 61) end -= 1;
+  for (let index = 0; index < end; index += 1) {
+    if (BASE64_ALPHABET[value.charCodeAt(index)] !== 1) return false;
+  }
+  return true;
+}
+
 function decodeBase64(value: string, expectedBytes?: number): Buffer {
-  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(value) || value.length % 4 !== 0) {
+  if (!isPaddedBase64(value)) {
     throw new VaultaError('CORRUPT_DATA', 'Die verschlüsselten Daten sind beschädigt.');
   }
 

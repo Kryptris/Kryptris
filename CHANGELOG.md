@@ -91,16 +91,40 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
 - Die Meldung „Lokaler Sicherheitscheck abgeschlossen“ nach jedem Entsperren und Tresorwechsel
   entfällt.
 - Der Favoritenstern wechselt, sobald der Tresor die Änderung bestätigt hat, in der Liste und im
-  geöffneten Eintrag; die neu geladene Liste ersetzt ihn danach. Weil das Setzen eines Favoriten den
-  Eintrag als geändert markiert, rückt er unter „Zuletzt geändert“ nach oben, sobald die Liste neu
-  geladen ist, statt erst beim nächsten Neuladen.
+  geöffneten Eintrag; die neu geladene Liste ersetzt ihn danach.
+- Einen Eintrag als Favorit zu markieren oder die Markierung zu entfernen, auch für mehrere Einträge
+  auf einmal, ändert den Eintrag nicht mehr: Sein „Geändert“-Datum bleibt, und er behält seinen Platz
+  unter „Zuletzt geändert“. Dublettenzusammenführung und Datenqualitätskorrekturen scheitern nicht
+  mehr an einem zwischendurch gesetzten Favoriten und behalten ihn bei. Rotation, Altersbefunde,
+  Sicherungen und Exporte bleiben unverändert.
+- „Zuletzt verwendet“ ist nach der letzten Verwendung sortiert (Kopieren, Anzeigen, TOTP-Kopie),
+  die jüngste zuerst. Das Sortiermenü bietet dort zusätzlich „Zuletzt verwendet“ an; eine Wahl dort
+  gilt nur für diese Ansicht und lässt die Sortierung der anderen Ansichten unverändert. Wird ein
+  Eintrag verwendet, rückt er in dieser Ansicht sofort nach oben und bleibt ausgewählt.
+- In „Ohne 2FA“ und „Rotation fällig“ lässt sich die Liste abarbeiten: Verlässt ein bearbeiteter
+  Eintrag nach dem Speichern die Ansicht, bleibt die Ansicht samt Suche und Filtern offen, der
+  Eintrag verschwindet aus der Liste und der nächste angezeigte Eintrag wird ausgewählt. Neu
+  angelegte Einträge und alle anderen Ansichten verhalten sich wie bisher.
 - Die gewählte Sortierung der Eintragsliste bleibt bis zum Sperren erhalten, auch über
   Tresorwechsel und Werkzeugansichten hinweg.
 - Bewusst noch nicht geändert: Kopieren und Anzeigen eines Feldes ändern weiterhin das
   „geändert“-Datum des Tresors in der Tresorverwaltung, das dort erst mit der nächsten inhaltlichen
   Änderung nachgezogen wird; der Befund für ein altes Passwort kann bis zum nächsten UTC-Tageswechsel
-  ausbleiben; „Zuletzt verwendet“ ist weiterhin nach der letzten Änderung sortiert; „Lokale Berichte“
-  werden weiterhin nur über „Neu berechnen“ neu erstellt.
+  ausbleiben; „Lokale Berichte“ werden weiterhin nur über „Neu berechnen“ neu erstellt.
+- Die Importvorschau entsteht in kurzen Zeitabschnitten und hält die Anwendung nicht mehr an: In
+  einem Linux-Container (keine Windows-Werte) dauerte die Vorschau von 1.000 Zeilen in einen Tresor
+  mit 1.000 Einträgen bisher bis zu 0,56 s Stillstand, von 5.000 Zeilen rund 12 s; jetzt bleibt der
+  längste Stillstand unter 0,1 s. Große Vorschauen zeigen zunächst 200 Zeilen und laden auf Wunsch
+  weitere; „Alle auswählen“ reagiert auch bei 5.000 Zeilen sofort. Das Ausführen eines Imports legt
+  die Einträge ebenfalls in Abschnitten an und hört bei einer Sperre auf.
+- Die Sicherheitszentrale zeigt zunächst 100 Befunde und auf Wunsch weitere, damit Öffnen und
+  „Integrität prüfen“ auch bei vielen Befunden ohne Stocken reagieren. Dialoge verzichten auf die
+  Unschärfe des Hintergrunds, die Tippen in Editor und Befehlspalette ohne Grafikbeschleunigung
+  spürbar verzögerte.
+- UTF-16-Importdateien mit Byte-Order-Mark (etwa Excels „Unicode-Text“) werden gelesen;
+  Binärdateien werden mit „Die Datei ist keine Textdatei.“ abgelehnt statt als leere oder
+  unleserliche Vorschau zu erscheinen.
+- Fehlermeldungen des Hauptprozesses nennen Kryptris und verwenden echte Umlaute.
 
 ### Behoben
 
@@ -142,6 +166,67 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
 - Eine Eintragsliste, die durch eine gleichzeitige Änderung überholt wurde, wird neu aufgebaut, statt
   mit einem Fehler abzubrechen.
 - Werkzeugansichten wie Einstellungen, Berichte oder Hilfe laden die Eintragsliste nicht mehr.
+- Fehlermeldungen zeigen jetzt auch, was du tun kannst („Was du tun kannst: …“), sofern Kryptris
+  einen Rat hat. Fehler und Warnungen bleiben stehen, bis du sie schließt; Erfolgsmeldungen
+  verschwinden nach gut vier Sekunden und verdecken keine Schaltflächen mehr, etwa „Änderungen
+  speichern“ im Editor. Fehler von Sicherheitsschlüssel und Windows Hello erscheinen auf Deutsch.
+  Ein falsches Master-Passwort beim endgültigen Löschen wird im Dialog angezeigt, ein gescheitertes
+  Sperren wird gemeldet, und eine gelungene Änderung wird nicht mehr als gescheitert gemeldet, nur
+  weil die Anzeige danach nicht aktualisiert werden konnte.
+- Kann die Schlüsselableitung nicht ausgeführt werden, meldet Kryptris das auch beim endgültigen
+  Löschen, Export, Faktor- und Einstellungsänderungen als internen Fehler statt als falsches
+  Master-Passwort; es zählt kein Fehlversuch.
+- Ein voller Datenträger, eine von einem anderen Programm (Virenscanner, OneDrive) gesperrte Datei,
+  ein schreibgeschützter Ordner und ein zu langer Pfad werden als solche benannt, mit Abhilfe und
+  ohne Dateipfad. Kurz gesperrte Dateien versucht Kryptris unter Windows bis zu 2 s lang erneut zu
+  schreiben, bevor ein Fehler erscheint.
+- Bei vollem Datenträger lassen sich Passwörter weiterhin anzeigen und kopieren, und das Entsperren
+  gelingt; nur der Zeitpunkt der Verwendung beziehungsweise der Eintrag im Aktivitätsprotokoll wird
+  dann nicht gespeichert, worauf einmal hingewiesen wird. Eine Änderung, deren neue Datei bereits
+  geschrieben ist, gilt als gespeichert, auch wenn danach das Aufräumen des alten Stands scheitert.
+- Scheitert nach einem Fehler auch das Zurücksetzen einer Änderung über mehrere Dateien, sperrt
+  Kryptris und nimmt keine weiteren Änderungen an, die beim nächsten Start verloren gingen; das
+  Entsperren schließt das Zurücksetzen ab, sobald die Dateien wieder frei sind.
+- Das Entsperren hängt nicht mehr: Antwortet die Schlüsselableitung nicht innerhalb von 60 s, wird
+  sie abgebrochen und gemeldet, und der nächste Versuch startet neu. Während des Entsperrens zeigt
+  die Schaltfläche „Wird entsperrt …“ und nach 5 s einen Hinweis, dass es länger dauert. Fehlt eine
+  Programmdatei, rät Kryptris zur Neuinstallation statt zum Schließen anderer Programme.
+- Kein leeres Fenster mehr: Eingaben in Passwortgenerator, Importvorschau, Vorlagen, Tag- und
+  Ansichtsnamen sowie Einstellungen für Sperre und Zwischenablage leerten bisher das ganze Fenster.
+  Ein Anzeigefehler betrifft jetzt nur die jeweilige Ansicht; sie zeigt „Diese Ansicht konnte nicht
+  angezeigt werden.“ mit „Ansicht neu laden“ und „Sperren“.
+- Stürzt die Anzeige ab oder reagiert sie nicht mehr, sperrt Kryptris zuerst und lädt sie dann neu,
+  sodass der Sperrbildschirm erscheint. Antwortet die Anzeige nach einer Sperre nicht innerhalb von
+  3 s, wird sie neu gestartet, damit ein eingefrorenes Fenster keine Tresordaten mehr zeigt. Nach
+  wiederholten Abstürzen fragt Kryptris, ob neu geladen oder beendet werden soll.
+- Ein beschädigter oder fehlender Tresor sperrt die anderen Tresore nicht mehr aus: Er erscheint als
+  „Tresor nicht lesbar“ mit dem Rat, ihn aus einer Sicherung wiederherzustellen, und seine Datei
+  bleibt unverändert. Fehlen alle Tresordateien, legt Kryptris keinen leeren Tresor „Privat“ mehr an.
+  Ein beschädigtes Aktivitätsprotokoll verhindert das Entsperren nicht mehr. Der Sperrbildschirm
+  bietet „Sicherung wiederherstellen“ an, und bei beschädigtem Profil oder einer nicht
+  abschließbaren Dateiänderung startet Kryptris in eine Wiederherstellungsansicht, statt sich zu
+  beenden. Eine Ersteinrichtung über vorhandenen Tresordaten ohne Profil wird abgelehnt, und eine
+  abgebrochene Einrichtung hinterlässt kein halbes Profil.
+- Scheitert eine Sicherung an einem fehlenden oder beschädigten Anhang oder Tresor, nennt die Meldung
+  den betroffenen Eintrag und Tresor und was zu tun ist.
+- Lokale Erinnerungen werden jetzt tatsächlich als Benachrichtigung angezeigt.
+- Hintergrundfehler (automatische Sicherung, Papierkorbfristen, Erinnerungen, Infobereich,
+  Aktualisieren der Tresorzähler) erscheinen einmal je Sitzung als Warnung mit Rat, auch wenn sie vor
+  dem Laden des Fensters auftreten. Ein Sperren während einer automatischen Sicherung meldet keinen
+  falschen Fehler mehr, und ein echter Fehler in der nächsten Sitzung wird wieder gemeldet.
+- Ein fehlgeschlagener Fälligkeitscheck, nicht ladbare Ordner, Tags, gespeicherte Ansichten,
+  Vorlagen, Aktivitätsprotokoll, Sicherungsstatus und Feldzuordnungen sowie ein TOTP-Code, der nicht
+  erzeugt werden kann, erscheinen als Fehler mit „Erneut versuchen“ statt als leere Liste, „0“ oder
+  fehlender TOTP-Code.
+- Zurück aus einer Werkzeugansicht ist der ausgewählte Eintrag wieder in der Liste zu sehen. Zwei
+  schnelle Verschiebungen gespeicherter Ansichten gehen nicht mehr verloren, und ein bestätigter
+  Favoritenstern sitzt nicht mehr kurz auf der falschen Zeile.
+- Ändert sich nur ein Eintrag (etwa Favorit, Speichern oder Papierkorb), lädt die Oberfläche Ordner,
+  Tags und gespeicherte Ansichten nicht mehr neu.
+- Die Sperre aus dem Infobereich und beim Ausblenden erscheint erst als „gesperrt“, wenn sie
+  abgeschlossen ist; ohne Symbol im Infobereich wird das Fenster beim Schließen nicht mehr
+  ausgeblendet. Eine zurückgestellte Systemuhr verlängert die Sperrfrist nach Fehlversuchen nicht
+  mehr und hält automatische Sicherungen nicht mehr an.
 - Eine gescheiterte Argon2id-Kalibrierung wird beim nächsten Versuch wiederholt; bisher blieben
   Einrichtung, Passwortänderung, Wiederherstellung und Tresorpaket-Export danach bis zum Neustart
   blockiert. Konnte die Messung gar nicht ausgeführt werden, meldet Kryptris das wie beim Entsperren
@@ -188,6 +273,17 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   wird die Änderung jetzt abgebrochen und nichts geschrieben; bisher wurde das Passwort auch nach
   der Sperre noch geändert. Während dieser Ableitung hält der Main-Prozess außerdem keine Kopie des
   Profil-Gate-Keys mehr.
+- Sperren löscht Schlüssel und Anmeldung in jedem Fall zuerst und meldet die Sperre immer an die
+  Oberfläche, auch wenn ein Aufräumschritt scheitert; bisher konnte ein Fehler beim Leeren der
+  Zwischenablage die Schlüssel im Speicher lassen.
+- Nach einem Absturz oder Hänger der Anzeige und nach einem nicht abgefangenen Fehler im
+  Hauptprozess wird gesperrt, bevor die Anzeige neu geladen wird. Die Fehleransicht einer abgestürzten
+  Ansicht zeigt keine Inhalte dieser Ansicht.
+- Fehlerobjekte, die die Oberfläche erhält, tragen nur Code, deutsche Meldung und Rat, nie
+  Dateipfade, Stack oder Dateiinhalte. Protokollzeilen nicht abgefangener Fehler enthalten nur Name,
+  Code und Stack, nicht die Meldung.
+- Antworten, die erst nach einer Sperre eintreffen, erzeugen keine Meldungen mit Eintrags- oder
+  Anhangsnamen mehr auf dem Sperrbildschirm.
 - Eine Antwort des Sicherheitsschlüssels, die sich beim Entsperren nicht prüfen lässt (etwa eine
   fehlerhaft aufgebaute Signatur), zählt jetzt wie eine abgelehnte Signatur als Fehlversuch und
   erscheint im Audit; bisher wurde sie nicht gezählt.

@@ -32,6 +32,7 @@ import {
   type SavedView,
   type SecurityCenterCardId,
   type SecurityReport,
+  type UnlockResult,
   type VaultChangeKind,
   type VaultEntry,
   type VaultSummary,
@@ -742,6 +743,50 @@ describe('Vaulta Renderer', () => {
       }),
     );
     expect(await screen.findByPlaceholderText('Tresor durchsuchen')).toBeInTheDocument();
+  });
+
+  it('zeigt beim Entsperren den Fortschritt und nach 5 Sekunden einen Hinweis', async () => {
+    const lockedState = { ...unlockedState, locked: true };
+    const api = createApi(lockedState);
+    const unlock = deferred<UnlockResult>();
+    vi.mocked(api.auth.unlock).mockReturnValue(unlock.promise);
+    window.vaulta = api;
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText('Master-Passwort'), {
+      target: { value: 'sehr-langes-master-passwort' },
+    });
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Kryptris entsperren' }));
+      expect(screen.getByRole('button', { name: 'Wird entsperrt …' })).toBeDisabled();
+      act(() => {
+        vi.advanceTimersByTime(4_999);
+      });
+      expect(screen.queryByText(/dauert länger als üblich/u)).not.toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(screen.getByText('Die Schlüsselableitung dauert länger als üblich …')).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
+
+    await act(async () => {
+      unlock.reject(
+        mainError(
+          'Die Schlüsselableitung hat nicht rechtzeitig geantwortet.',
+          'Versuche es erneut. Falls das wiederholt passiert, starte Kryptris neu.',
+          'INTERNAL',
+        ),
+      );
+      await unlock.promise.catch(() => undefined);
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Die Schlüsselableitung hat nicht rechtzeitig geantwortet.',
+    );
+    expect(screen.queryByText(/dauert länger als üblich/u)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Kryptris entsperren' })).toBeEnabled();
   });
 
   it('meldet eine Sperre während des Ladens nicht als Fehler, andere Fehler weiterhin', async () => {

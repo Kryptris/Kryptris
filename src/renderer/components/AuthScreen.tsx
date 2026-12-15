@@ -29,6 +29,9 @@ interface AuthScreenProps {
 
 type UnlockStage = 'password' | 'totp' | 'security-key' | 'recovery';
 
+/** The key derivation normally takes about a second; after this long the user is told why. */
+const SLOW_UNLOCK_MS = 5_000;
+
 interface PendingSetup {
   pendingId: string;
   recovery: RecoverySetup;
@@ -328,6 +331,18 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
   const [securityResult, setSecurityResult] = useState<UnlockResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | ErrorDetail | null>(null);
+  const [slowUnlock, setSlowUnlock] = useState(false);
+
+  /** Runs an unlock call and says so when its key derivation takes longer than usual. */
+  const whileDeriving = async <Result,>(call: () => Promise<Result>): Promise<Result> => {
+    const timer = window.setTimeout(() => setSlowUnlock(true), SLOW_UNLOCK_MS);
+    try {
+      return await call();
+    } finally {
+      window.clearTimeout(timer);
+      setSlowUnlock(false);
+    }
+  };
 
   const refreshState = async () => {
     await onRefreshState();
@@ -355,7 +370,9 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
     setBusy(true);
     setError(null);
     try {
-      const result = await window.vaulta.auth.unlock({ masterPassword: password });
+      const result = await whileDeriving(() =>
+        window.vaulta.auth.unlock({ masterPassword: password }),
+      );
       await handleUnlockResult(result);
     } catch (caught: unknown) {
       setError(describeError(caught));
@@ -369,10 +386,12 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
     setBusy(true);
     setError(null);
     try {
-      const result = await window.vaulta.auth.unlock({
-        masterPassword: password,
-        totpCode: totpCode.replace(/\s/gu, ''),
-      });
+      const result = await whileDeriving(() =>
+        window.vaulta.auth.unlock({
+          masterPassword: password,
+          totpCode: totpCode.replace(/\s/gu, ''),
+        }),
+      );
       await handleUnlockResult(result);
     } catch (caught: unknown) {
       setError(describeError(caught));
@@ -515,8 +534,13 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
           </Field>
           {error && <InlineNotice kind="error" detail={error} />}
           <Button type="submit" variant="primary" busy={busy} disabled={!password}>
-            Kryptris entsperren
+            {busy ? 'Wird entsperrt …' : 'Kryptris entsperren'}
           </Button>
+          {slowUnlock && (
+            <InlineNotice kind="info">
+              Die Schlüsselableitung dauert länger als üblich …
+            </InlineNotice>
+          )}
           {state.factorStatus.recoveryEnabled && (
             <Button type="button" variant="ghost" onClick={() => setStage('recovery')}>
               Wiederherstellungsschlüssel verwenden
@@ -547,6 +571,11 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
           <Button type="submit" variant="primary" busy={busy} disabled={totpCode.length < 6}>
             Code bestätigen
           </Button>
+          {slowUnlock && (
+            <InlineNotice kind="info">
+              Die Schlüsselableitung dauert länger als üblich …
+            </InlineNotice>
+          )}
           <Button type="button" variant="ghost" onClick={() => setStage('password')}>
             Zurück
           </Button>

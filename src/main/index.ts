@@ -16,6 +16,7 @@ import {
 import { IPC_CHANNELS } from '../shared/ipc';
 import type { AppState } from '../shared/models';
 import { registerIpcHandlers } from './ipc/register-handlers';
+import { RendererRecovery } from './renderer-recovery';
 import { RendererServer } from './renderer-server';
 import { BackgroundWarningDelivery } from './services/background-warnings';
 import { LocalReminderService } from './services/local-reminder-service';
@@ -242,6 +243,30 @@ async function resolveRendererUrl(): Promise<{ url: string; development: boolean
   return { url: `${allowedOrigin}/`, development: false };
 }
 
+/** Loads the page again, but only the renderer's own page: a reload never leaves the origin. */
+function reloadRenderer(window: BrowserWindow, url: string): void {
+  if (window.isDestroyed()) return;
+  if (isAllowedNavigation(window.webContents.getURL())) window.webContents.reload();
+  else void window.loadURL(url);
+}
+
+async function askAfterRepeatedCrashes(window: BrowserWindow): Promise<'reload' | 'quit'> {
+  const options = {
+    type: 'error' as const,
+    title: 'Kryptris',
+    message: 'Die Anzeige von Kryptris ist wiederholt abgestürzt.',
+    detail: 'Kryptris wurde gesperrt. Du kannst die Anzeige neu laden oder Kryptris beenden.',
+    buttons: ['Neu laden', 'Beenden'],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true,
+  };
+  const { response } = window.isDestroyed()
+    ? await dialog.showMessageBox(options)
+    : await dialog.showMessageBox(window, options);
+  return response === 0 ? 'reload' : 'quit';
+}
+
 async function createWindow(): Promise<void> {
   const renderer = await resolveRendererUrl();
   const window = new BrowserWindow({
@@ -325,6 +350,16 @@ async function createWindow(): Promise<void> {
   window.webContents.on('did-start-loading', () => backgroundWarnings.rendererLoading());
   window.webContents.on('did-finish-load', () => backgroundWarnings.rendererLoaded());
   hardenWebContents(window, renderer.development, () => controller?.activity());
+  const recovery = new RendererRecovery({
+    lock: () => controller?.lock() ?? Promise.resolve(),
+    reload: () => reloadRenderer(window, renderer.url),
+    askAfterRepeatedCrashes: () => askAfterRepeatedCrashes(window),
+    quit: () => void quitApplication(),
+  });
+  window.webContents.on('render-process-gone', (_event, details) => {
+    console.error(`Kryptris: renderer gone (${details.reason}, exit code ${details.exitCode})`);
+    void recovery.onRenderProcessGone(details.reason);
+  });
   registerIpcHandlers({
     ipcMain,
     controller,
@@ -370,6 +405,7 @@ async function createWindow(): Promise<void> {
       });
   });
   window.on('closed', () => {
+    recovery.dispose();
     mainWindow = null;
     hidingToTray = false;
   });

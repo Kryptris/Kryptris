@@ -369,7 +369,9 @@ async function createWindow(): Promise<void> {
   });
   // Created once the reporter exists; its warning waits for the page like every other one.
   windowsIntegration.initialize();
-  window.webContents.on('did-start-loading', () => backgroundWarnings.rendererLoading());
+  window.webContents.on('did-start-loading', () =>
+    backgroundWarnings.rendererLoading(window.webContents.isLoadingMainFrame()),
+  );
   window.webContents.on('did-finish-load', () => backgroundWarnings.rendererLoaded());
   hardenWebContents(window, renderer.development, () => controller?.activity());
   window.webContents.on('render-process-gone', (_event, details) => {

@@ -78,8 +78,12 @@ export class BackgroundWarningDelivery {
     this.resendAfterReload.push(warning);
   }
 
-  public rendererLoading(): void {
-    this.loaded = false;
+  /**
+   * Only a new main-frame document drops what the page shows. A subframe, such as the PDF preview
+   * of an attachment, also starts a load but never ends in did-finish-load.
+   */
+  public rendererLoading(mainFrame: boolean): void {
+    if (mainFrame) this.loaded = false;
   }
 
   public rendererLoaded(): void {

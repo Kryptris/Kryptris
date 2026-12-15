@@ -86,12 +86,12 @@ describe('BackgroundWarningDelivery', () => {
     delivery.push(second);
     send.mockClear();
 
-    delivery.rendererLoading();
+    delivery.rendererLoading(true);
     delivery.rendererLoaded();
     expect(send.mock.calls).toEqual([[first], [second]]);
 
     send.mockClear();
-    delivery.rendererLoading();
+    delivery.rendererLoading(true);
     delivery.rendererLoaded();
     expect(send).not.toHaveBeenCalled();
   });
@@ -101,11 +101,23 @@ describe('BackgroundWarningDelivery', () => {
     const delivery = new BackgroundWarningDelivery(send);
     delivery.rendererLoaded();
 
-    delivery.rendererLoading();
+    delivery.rendererLoading(true);
     delivery.push(first);
     expect(send).not.toHaveBeenCalled();
 
     delivery.rendererLoaded();
+    expect(send.mock.calls).toEqual([[first]]);
+  });
+
+  it('stellt weiter zu, wenn nur ein Unterrahmen wie die PDF-Vorschau lädt', () => {
+    const send = vi.fn();
+    const delivery = new BackgroundWarningDelivery(send);
+    delivery.rendererLoaded();
+
+    // An iframe starts a load that never ends in did-finish-load.
+    delivery.rendererLoading(false);
+    delivery.push(first);
+
     expect(send.mock.calls).toEqual([[first]]);
   });
 });

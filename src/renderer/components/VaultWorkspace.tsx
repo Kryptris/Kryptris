@@ -121,7 +121,8 @@ interface ConfirmedStar {
   vaultId: string;
   entryId: string;
   favorite: boolean;
-  entries: EntrySummary[];
+  /** The rows it was confirmed against; null once a list asked for after the change arrived. */
+  entries: EntrySummary[] | null;
   /** Weak: a decrypted entry is not kept for a star once the workspace dropped it. */
   detail: WeakRef<EntryDetail> | null;
 }
@@ -163,8 +164,9 @@ export function VaultWorkspace({
   const [revealedRow, setRevealedRow] = useState<{ entryId: string; token: number } | null>(null);
   const [shownRevealToken, setShownRevealToken] = useState<number | null>(null);
   // Stars main confirmed, one per entry, each shown until the rows (or the open entry) it was
-  // confirmed against are replaced: the answer the change event asks for comes one round trip
-  // later and carries the same value. A failed refresh keeps the rows, and so the star.
+  // confirmed against are replaced by a list asked for after the change: the answer the change
+  // event asks for comes one round trip later and carries the same value. Rows that arrive
+  // before it were read before the write. A failed refresh keeps the rows, and so the star.
   const [confirmedStars, setConfirmedStars] = useState<ConfirmedStar[]>([]);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [vaultManagerOpen, setVaultManagerOpen] = useState(false);
@@ -363,10 +365,16 @@ export function VaultWorkspace({
   useLayoutEffect(() => {
     shownForStars.current = { entries, detail: data.detail };
   });
+  const entriesFresh = data.entriesFresh;
   const displayedEntries = useMemo(() => {
     const stars = new Map(
       confirmedStars
-        .filter((star) => star.vaultId === activeVaultId && star.entries === entries)
+        .filter(
+          (star) =>
+            star.vaultId === activeVaultId &&
+            star.entries !== null &&
+            (star.entries === entries || !entriesFresh),
+        )
         .map((star) => [star.entryId, star.favorite]),
     );
     return sortEntries(
@@ -380,7 +388,16 @@ export function VaultWorkspace({
           }),
       sort,
     );
-  }, [activeVaultId, confirmedStars, entries, sort]);
+  }, [activeVaultId, confirmedStars, entries, entriesFresh, sort]);
+  // Main announces a change before it answers, so once the list is current again it was asked
+  // for after every star confirmed so far: it carries them, and they are done.
+  const supersededStar = (star: ConfirmedStar) =>
+    star.vaultId === activeVaultId && star.entries !== null && star.entries !== entries;
+  if (entriesFresh && confirmedStars.some(supersededStar)) {
+    setConfirmedStars((current) =>
+      current.map((star) => (supersededStar(star) ? { ...star, entries: null } : star)),
+    );
+  }
   // The rows on screen are being asked for again.
   const listRefreshing =
     query !== null && !data.entriesLoading && !data.entriesFresh && search === debouncedSearch;

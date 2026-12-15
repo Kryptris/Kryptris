@@ -3706,6 +3706,63 @@ describe('Vaulta Renderer', () => {
     expect(shown).toEqual({ row: 'Aus Favoriten entfernen', panel: 'Aus Favoriten entfernen' });
   });
 
+  it('zeigt den bestätigten Stern auch über eine Liste, die vor dem Schreiben gelesen wurde und mit der Antwort ankommt', async () => {
+    const api = createApi(unlockedState);
+    const vault = flippingVault(api);
+    window.vaulta = api;
+    render(<App />);
+    await pickEntry('Beta');
+    await settle();
+    // Lists are read when asked and delivered when the test lets them through.
+    const gates: Array<ReturnType<typeof deferred<void>>> = [];
+    const answered = vi.mocked(api.entries.list).getMockImplementation()!;
+    vi.mocked(api.entries.list).mockImplementation(async (query) => {
+      const snapshot = await answered(query);
+      const gate = deferred<void>();
+      gates.push(gate);
+      await gate.promise;
+      return snapshot;
+    });
+    const clickRowStar = (title: string) =>
+      fireEvent.click(
+        within(screen.getByRole('option', { name: new RegExp(title, 'u') }))
+          .getAllByRole('button')
+          .find((button) => button.getAttribute('aria-label')?.includes('Favoriten'))!,
+      );
+    // First change: Alpha. Its list is read now, before Gamma's write, and held.
+    clickRowStar('Alpha');
+    await settle();
+    expect(gates).toHaveLength(1);
+    // Second change: Gamma, with main's reply held.
+    const flip = vi.mocked(api.entries.toggleFavorite).getMockImplementation()!;
+    const replyGamma = deferred<void>();
+    vi.mocked(api.entries.toggleFavorite).mockImplementation(async (input) => {
+      await replyGamma.promise;
+      return flip(input);
+    });
+    clickRowStar('Gamma');
+    await settle();
+    // The list read before Gamma's write and Gamma's reply arrive before React renders.
+    await act(async () => {
+      gates[0]!.resolve();
+      replyGamma.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    expect(vault.entries.find((entry) => entry.id === gamma.id)?.favorite).toBe(false);
+    const shown = { gamma: rowStar('Gamma'), alpha: rowStar('Alpha') };
+    for (const gate of gates) gate.resolve();
+    await settle();
+    await settle();
+    for (const gate of gates) gate.resolve();
+    await settle();
+
+    expect({ shown, after: rowStar('Gamma') }).toEqual({
+      shown: { gamma: 'Zu Favoriten hinzufügen', alpha: 'Zu Favoriten hinzufügen' },
+      after: 'Zu Favoriten hinzufügen',
+    });
+  });
+
   const trashed = (entry: EntrySummary): EntrySummary => ({
     ...entry,
     deletedAt: '2026-07-13T00:00:00.000Z',

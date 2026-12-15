@@ -30,6 +30,10 @@ Rohdatensatz vom August enthält sie noch nicht.
 Der Abschnitt [Entsperren](#entsperren) beschreibt eine eigene Messung des Entsperrens. Sie ist nicht
 Teil dieses Befehls.
 
+Der Abschnitt [Stufe 4: Hänger und Stillstände](#stufe-4-hänger-und-stillstände) vergleicht
+Blockaden von Main-Prozess und Renderer im gebauten Electron vor und nach Stufe 4. Auch er ist nicht
+Teil dieses Befehls.
+
 ## Aufgezeichnete Main-Prozess-Zeiten
 
 | Synthetische Einträge |  Kalte Liste | Suche mit warmem Sicherheitsreport | Sicherheitscheck vollständig | Dublettenscan vollständig |
@@ -481,6 +485,65 @@ Sicherheitsschlüssel samt Windows-Dialog, der Speicherbedarf während der Ablei
 Datenträger. Renderer-Frames während des Entsperrens wurden nur unter Xvfb ohne GPU beobachtet; das
 ist kein Nachweis. Für die Ziele des Abschnitts [Bewusste Abnahmegrenze](#bewusste-abnahmegrenze)
 gilt deshalb auch hier, dass sie durch diese Werte weder erfüllt noch widerlegt sind.
+
+## Stufe 4: Hänger und Stillstände
+
+Gemessen mit dem Stufe-4-Harness in einem Linux-Container mit 4 CPUs, im gebauten Workspace in
+Electron 43.1.0 für Linux unter Xvfb mit `--disable-gpu`, ohne Chromium-Sandbox und mit einer Kopie
+von `dist/`, in der dafür eine Zeile geändert ist. „Vorher“ ist der Stand vor Stufe 4, „nachher“ der
+Stand nach Stufe 4, je ein Lauf. Profile: 1.000 und 5.000 realistische Einträge mit
+Produktions-Argon2id; Importe aus einer Chrome-CSV-Datei. Die Main-Sonde misst Verspätungen eines
+5-ms-Takts; Renderer-Werte sind Long Tasks und Event-Timing-Dauern aus Chromium. Auf Windows wurde
+nichts davon gemessen, insbesondere nicht mit Grafikbeschleunigung.
+
+### Längste Blockade des Main-Prozesses
+
+| Ablauf                                   |    vorher | nachher |
+| ---------------------------------------- | --------: | ------: |
+| alle Aktionen, 1.000 Einträge (Maximum)  |    562 ms |   70 ms |
+| Importvorschau 1.000 Zeilen              |    562 ms |   37 ms |
+| Importvorschau 5.000 Zeilen in 5.000     | 12.151 ms |   72 ms |
+| Import ausführen 5.000 Zeilen in 5.000   |    768 ms |  251 ms |
+| Anhang 50 MiB hinzufügen, 1.000 Einträge |     86 ms |   26 ms |
+| Anhang 50 MiB hinzufügen, 5.000 Einträge |    470 ms |  131 ms |
+| erneutes Entsperren, 5.000 Einträge      |    408 ms |  355 ms |
+
+Die Antwort auf die Importvorschau kam bei 1.000 Zeilen nach 260 ms (vorher 651 ms) und bei 5.000
+Zeilen nach 1.947 ms (vorher 12.623 ms); in dieser Zeit beantwortet der Main-Prozess andere Anfragen.
+Im Controller-Lauf ohne Electron sank die Vorschau von 1.000 Zeilen in 1.000 Einträge von 436 ms auf
+33 ms längste Blockade. Bei 5.000 Einträgen blockieren einzelne Schreibvorgänge den Main-Prozess
+weiterhin 100 bis 200 ms, weil das ganze Dokument geprüft, verschlüsselt und geschrieben wird; das
+liegt über der typischen Tresorgröße und ist bewusst zurückgestellt.
+
+### Renderer
+
+| Ablauf, 1.000 Einträge                                    |                vorher |    nachher |
+| --------------------------------------------------------- | --------------------: | ---------: |
+| Sicherheitszentrale öffnen, längster Long Task            |                209 ms |     keiner |
+| „Integrität prüfen“, langsamste Interaktion               |                376 ms |      56 ms |
+| Sicherheitszentrale 8 s offen, Long Tasks über 50 ms      |          7 (65–86 ms) |          0 |
+| Importvorschau 5.000 Zeilen, Long Tasks                   | 325, 639, 331, 251 ms |     keiner |
+| „Alle auswählen“ bei 5.000 Zeilen, langsamste Interaktion |              2.160 ms |      48 ms |
+| „Alle auswählen“ bei 1.000 Zeilen, langsamste Interaktion |                232 ms |      64 ms |
+| Tippen in der Befehlspalette, Median/Maximum              |          160 / 248 ms | 16 / 16 ms |
+| Tippen in einer Notiz im Editor, Median/Maximum           |          176 / 288 ms | 16 / 24 ms |
+| Passwortgenerator öffnen                                  |                296 ms |      32 ms |
+
+Long Tasks über 100 ms traten in den gemessenen Schritten mit 1.000 Einträgen nachher nicht mehr auf,
+und keine Interaktion dauerte länger als 200 ms. Die Werte für Befehlspalette und Editor stammen aus
+Software-Rendering; mit Grafikbeschleunigung unter Windows kann der Unterschied kleiner sein.
+
+### Weitere Werte
+
+- Entsperren mit 1.000 Einträgen bis zur ersten Zeile: 1.890 ms vorher und nachher.
+- Favorit setzen bei 1.000 Einträgen: 4 statt 8 Anfragen der Oberfläche, Liste nach 57 ms (vorher
+  89 ms). In den Papierkorb verschieben: 4 statt 8 Anfragen, Liste nach 218 ms (vorher 320 ms).
+- Entsperren der gepackten Linux-Anwendung (Worker aus `app.asar`): 1.390 ms und 1.379 ms (vorher
+  1.393 ms und 1.365 ms).
+- Eine hängende Schlüsselableitung wird nach 60 s abgebrochen; der nächste Entsperrversuch gelingt.
+  Nach einem Absturz der Anzeige erscheint der Sperrbildschirm, und nach einer automatischen Sperre
+  während eines Hängers wurde die Anzeige 3 s später neu gestartet.
+- In keinem Electron-Lauf gab es Seitenfehler oder nicht behandelte Ablehnungen im Main-Prozess.
 
 ## Bewusste Abnahmegrenze
 

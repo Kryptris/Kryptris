@@ -72,6 +72,7 @@ import { ReportsView, TemplatesView } from './ReportsTemplatesViews';
 import { SecurityView } from './SecurityView';
 import { SettingsView, type SettingsTab } from './SettingsView';
 import { Sidebar } from './Sidebar';
+import { ToolsView, type ToolTarget } from './ToolsView';
 import { ExportView, ImportView, VaultPackageExportPanel } from './TransferViews';
 import {
   Brand,
@@ -811,6 +812,29 @@ export function VaultWorkspace({
     }
     if (importedEntryIds !== null && activeVaultId !== null) {
       void revealEntries(activeVaultId, importedEntryIds);
+    }
+  };
+
+  /** A card or sub-link of the Werkzeuge page: a section, or a dialog over the page. */
+  const openToolTarget = (target: ToolTarget) => {
+    switch (target) {
+      case 'vaults':
+        setVaultManagerOpen(true);
+        break;
+      case 'folders':
+        setFolderManagerOpen(true);
+        break;
+      case 'tags':
+        setTagManagerOpen(true);
+        break;
+      case 'saved-views':
+        setSavedViewManagerOpen(true);
+        break;
+      case 'shortcuts':
+        setShortcutHelpOpen(true);
+        break;
+      default:
+        changeSection(target);
     }
   };
 
@@ -1797,6 +1821,7 @@ export function VaultWorkspace({
                   }}
                 />
               )}
+              {section === 'tools' && <ToolsView onOpen={openToolTarget} />}
               {section === 'audit' && <AuditView notify={notify} />}
               {section === 'help' && (
                 <HelpView

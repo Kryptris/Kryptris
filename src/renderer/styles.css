@@ -932,6 +932,102 @@ input[type='range'] {
   gap: var(--space-2);
 }
 
+/* Werkzeuge: one card per tool; the title button covers the card, the sub-links sit above it. */
+.tool-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-3);
+}
+
+.tool-link-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-2);
+}
+
+.tool-link-card:hover {
+  border-color: var(--color-border-control);
+}
+
+.tool-link-card__icon {
+  display: flex;
+  height: 20px;
+  align-items: center;
+  color: var(--color-text-secondary);
+}
+
+.tool-link-card__icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.tool-link-card h3 {
+  margin: 0;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+}
+
+.tool-link-card__main {
+  padding: 0;
+  border: 0;
+  color: var(--color-text-primary);
+  background: none;
+  font: inherit;
+  text-align: left;
+}
+
+.tool-link-card__main::after {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-lg);
+  content: '';
+}
+
+.tool-link-card__main:focus-visible {
+  outline: none;
+}
+
+.tool-link-card__main:focus-visible::after {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.tool-link-card p {
+  grid-column: 2;
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-small);
+}
+
+.tool-link-card__links {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 2;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.tool-link-card__links > button {
+  height: 28px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
+  background: var(--color-surface-1);
+  font-size: var(--font-size-small);
+}
+
+.tool-link-card__links > button:hover {
+  background: var(--color-fill-hover);
+}
+
 /* TabbedPage: the tabs under the page header, one underlined tab per section. */
 .page-tabs {
   display: flex;

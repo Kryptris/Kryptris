@@ -31,6 +31,7 @@ import {
   expectSecurityBadge,
   expectViewCount,
   goTo,
+  manageInList,
   openFilters,
   openSecurity,
   openSettings,
@@ -3193,10 +3194,12 @@ describe('Vaulta Renderer', () => {
     // Exactly one check per mount generation answered: nothing is left loading.
     expect(api.security.scan).toHaveBeenCalled();
     expect(await screen.findByRole('button', { name: 'Bankansicht' })).toBeInTheDocument();
-    await openTool('Ordner verwalten');
+    await manageInList('Ordner verwalten');
     const folderDialog = await screen.findByRole('dialog', { name: 'Ordner verwalten' });
     expect(await within(folderDialog).findByText('Bank')).toBeInTheDocument();
-    await openTool('Tags verwalten');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(folderDialog).not.toBeInTheDocument());
+    await manageInList('Tags verwalten');
     const tagDialog = await screen.findByRole('dialog', { name: 'Tags verwalten' });
     expect(
       await within(tagDialog).findByLabelText('Tag Entwicklung umbenennen'),
@@ -5688,7 +5691,7 @@ describe('Vaulta Renderer', () => {
       );
       vi.mocked(api.entries.list).mockClear();
 
-      await openTool('Tags verwalten');
+      await manageInList('Tags verwalten');
       const tagDialog = await screen.findByRole('dialog', { name: 'Tags verwalten' });
       fireEvent.change(within(tagDialog).getByLabelText('Tag Privat umbenennen'), {
         target: { value: 'Persönlich' },
@@ -5722,7 +5725,7 @@ describe('Vaulta Renderer', () => {
     });
     vi.mocked(api.entries.list).mockClear();
 
-    await openTool('Tags verwalten');
+    await manageInList('Tags verwalten');
     const tagDialog = await screen.findByRole('dialog', { name: 'Tags verwalten' });
     fireEvent.change(within(tagDialog).getByLabelText('Tag Privat umbenennen'), {
       target: { value: 'Persönlich' },
@@ -5760,7 +5763,7 @@ describe('Vaulta Renderer', () => {
     );
     vi.mocked(api.entries.list).mockClear();
 
-    await openTool('Tags verwalten');
+    await manageInList('Tags verwalten');
     const tagDialog = await screen.findByRole('dialog', { name: 'Tags verwalten' });
     fireEvent.click(within(tagDialog).getByRole('button', { name: 'Privat löschen' }));
 
@@ -5799,7 +5802,7 @@ describe('Vaulta Renderer', () => {
     expect(filterBadge()).toHaveTextContent('1');
     vi.mocked(api.entries.list).mockClear();
 
-    await openTool('Ordner verwalten');
+    await manageInList('Ordner verwalten');
     const folderDialog = await screen.findByRole('dialog', { name: 'Ordner verwalten' });
     fireEvent.click(within(folderDialog).getByRole('button', { name: 'Bank löschen' }));
 
@@ -5825,7 +5828,7 @@ describe('Vaulta Renderer', () => {
     });
     vi.mocked(api.entries.list).mockClear();
 
-    await openTool('Tags verwalten');
+    await manageInList('Tags verwalten');
     const tagDialog = await screen.findByRole('dialog', { name: 'Tags verwalten' });
     fireEvent.click(within(tagDialog).getByRole('button', { name: 'Privat löschen' }));
     await waitFor(() => expect(api.productivity.deleteTag).toHaveBeenCalled());
@@ -5874,7 +5877,7 @@ describe('Vaulta Renderer', () => {
     await settle();
     vi.mocked(api.entries.list).mockClear();
 
-    await openTool('Ordner verwalten');
+    await manageInList('Ordner verwalten');
     const folderDialog = await screen.findByRole('dialog', { name: 'Ordner verwalten' });
     fireEvent.click(within(folderDialog).getByRole('button', { name: 'Bank löschen' }));
     await waitFor(() => expect(api.vaults.deleteFolder).toHaveBeenCalled());
@@ -5918,7 +5921,7 @@ describe('Vaulta Renderer', () => {
     });
     vi.mocked(api.entries.list).mockClear();
 
-    await openTool('Tags verwalten');
+    await manageInList('Tags verwalten');
     const tagDialog = await screen.findByRole('dialog', { name: 'Tags verwalten' });
     fireEvent.change(within(tagDialog).getByLabelText('Quell-Tag'), {
       target: { value: 'privat' },
@@ -8120,6 +8123,68 @@ describe('Sichern & Exportieren: eine Seite mit Tabs', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Tresor-Paket' }));
     expect(within(packageForm).getAllByLabelText(/^Exportpasswort/u)[0]).toHaveValue(
       'nur-ein-testwert',
+    );
+  });
+});
+
+describe('Werkzeuge', () => {
+  it('zeigt jedes Werkzeug als Karte und öffnet Dialoge über der Seite', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für GitHub');
+
+    await goTo('Werkzeuge');
+    const page = await screen.findByRole('region', { name: 'Werkzeuge' });
+    expect(
+      within(page)
+        .getAllByRole('heading', { level: 2 })
+        .map((heading) => heading.textContent),
+    ).toEqual(['Daten', 'Ordnung', 'Protokoll & Hilfe']);
+    expect(
+      within(page)
+        .getAllByRole('heading', { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual([
+      'Importieren',
+      'Sichern & Exportieren',
+      'Tresore verwalten',
+      'Ordner verwalten',
+      'Tags verwalten',
+      'Gespeicherte Ansichten',
+      'Eigene Vorlagen',
+      'Aktivitätsprotokoll',
+      'Hilfe & Datenschutz',
+    ]);
+    const navigation = document.querySelector<HTMLElement>('aside.sidebar')!;
+    expect(within(navigation).getByRole('button', { name: 'Werkzeuge' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+
+    // A dialog opens over the page; closing it leaves the page where it was.
+    const tags = within(page).getByRole('button', { name: 'Tags verwalten' });
+    tags.focus();
+    fireEvent.click(tags);
+    await screen.findByRole('dialog', { name: 'Tags verwalten' });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('region', { name: 'Werkzeuge' })).toBe(page);
+    await waitFor(() => expect(tags).toHaveFocus());
+
+    fireEvent.click(
+      within(page).getByRole('button', { name: 'Hilfe & Datenschutz: Tastenkürzel' }),
+    );
+    expect(await screen.findByRole('dialog', { name: 'Tastaturhilfe' })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    // A tool page keeps Werkzeuge marked in the navigation.
+    fireEvent.click(within(page).getByRole('button', { name: 'Importieren' }));
+    expect(await screen.findByRole('heading', { name: 'Daten importieren' })).toBeInTheDocument();
+    expect(within(navigation).getByRole('button', { name: 'Werkzeuge' })).toHaveAttribute(
+      'aria-current',
+      'page',
     );
   });
 });

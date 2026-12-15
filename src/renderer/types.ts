@@ -13,7 +13,8 @@ export type WorkspaceSection =
   | 'help'
   | 'settings'
   | 'templates'
-  | 'reports';
+  | 'reports'
+  | 'tools';
 
 export interface EntryFilters {
   types: EntryType[];

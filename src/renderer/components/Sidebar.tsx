@@ -21,6 +21,7 @@ import {
   Tags,
   Trash2,
   Upload,
+  Wrench,
 } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
 import { useEffect, useState } from 'react';
@@ -35,6 +36,18 @@ import type { AppState, EntryType, SavedView, SmartViewKind } from '../../shared
 import type { WorkspaceSection } from '../types';
 import { EntryIcon } from './EntryIcon';
 import { IconButton } from './ui';
+
+/** The sections reached through the Werkzeuge page; Werkzeuge is marked while one is open. */
+const TOOL_SECTIONS: readonly WorkspaceSection[] = [
+  'tools',
+  'import',
+  'backup',
+  'export',
+  'package',
+  'audit',
+  'templates',
+  'help',
+];
 
 interface SidebarProps {
   state: AppState;
@@ -232,6 +245,12 @@ export function Sidebar({
           <span>Werkzeuge</span>
         </div>
         <div className="nav-group nav-group--tools">
+          <NavItem
+            label="Werkzeuge"
+            icon={<Wrench />}
+            active={TOOL_SECTIONS.includes(section)}
+            onClick={() => onSectionChange('tools')}
+          />
           <NavItem
             label="Backups & Wiederherstellung"
             icon={<ArchiveRestore />}

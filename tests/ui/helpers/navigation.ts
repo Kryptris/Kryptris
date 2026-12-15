@@ -40,38 +40,26 @@ export async function goTo(label: Name): Promise<void> {
   await click(label, await sidebar());
 }
 
-/** Where each tool of the Werkzeuge page is reached today. */
-const TOOL_TARGETS: Record<string, string> = {
-  Importieren: 'Import',
-  'Sichern & Exportieren': 'Backups & Wiederherstellung',
-  'Tresore verwalten': 'Tresore verwalten',
-  'Ordner verwalten': 'Ordner',
-  'Tags verwalten': 'Tags verwalten',
-  'Gespeicherte Ansichten': 'Gespeicherte Ansichten verwalten',
-  'Eigene Vorlagen': 'Eigene Vorlagen',
-  Aktivitätsprotokoll: 'Aktivitätsprotokoll',
-  'Hilfe & Datenschutz': 'Hilfe & Datenschutz',
-};
-const TOOL_SUB_TARGETS: Record<string, string> = {
-  'Sichern & Exportieren/Backup': 'Backups & Wiederherstellung',
-  'Sichern & Exportieren/Export': 'Backups & Wiederherstellung',
-  'Sichern & Exportieren/Tresor-Paket': 'Backups & Wiederherstellung',
-  'Hilfe & Datenschutz/Tastenkürzel': 'Tastaturhilfe',
-};
-/** Sub-links that are tabs of the page their card opens. */
-const PAGE_TABS: Record<string, string> = { 'Sichern & Exportieren': 'Sichern & Exportieren' };
-
-/** A tool of the Werkzeuge page, or one of its direct sub-links ('Sichern & Exportieren', 'Export'). */
+/**
+ * A tool of the Werkzeuge page, or one of its direct sub-links ('Sichern & Exportieren', 'Export'),
+ * reached through Werkzeuge in the main navigation.
+ */
 export async function openTool(card: string, subLink?: string): Promise<void> {
-  const target =
-    subLink === undefined ? TOOL_TARGETS[card] : TOOL_SUB_TARGETS[`${card}/${subLink}`];
-  if (target === undefined) throw new Error(`Unbekanntes Werkzeug: ${card} ${subLink ?? ''}`);
-  await click(target, await sidebar());
-  const page = PAGE_TABS[card];
-  if (subLink !== undefined && page !== undefined) {
-    const tablist = await screen.findByRole('tablist', { name: page });
-    fireEvent.click(within(tablist).getByRole('tab', { name: subLink }));
+  await goTo('Werkzeuge');
+  const page = await screen.findByRole('region', { name: 'Werkzeuge' });
+  await click(subLink === undefined ? card : `${card}: ${subLink}`, page);
+}
+
+/**
+ * Opens a manager over the entry list without leaving it: 'Ordner verwalten' from the Ordner
+ * group of the main navigation, 'Tags verwalten' from the filter popover.
+ */
+export async function manageInList(manager: 'Ordner verwalten' | 'Tags verwalten'): Promise<void> {
+  if (manager === 'Tags verwalten') {
+    await click('Tags verwalten', await openFilters());
+    return;
   }
+  await click('Ordner', await sidebar());
 }
 
 /** The Sicherheit page, optionally on one tab: 'Übersicht', 'Dubletten', 'Datenqualität', 'Bericht'. */

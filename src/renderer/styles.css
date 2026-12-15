@@ -2421,7 +2421,6 @@ body:has(.workspace) .toast-region {
   position: relative;
 }
 
-.popover-menu,
 .filter-popover {
   position: absolute;
   z-index: 80;
@@ -2433,28 +2432,6 @@ body:has(.workspace) .toast-region {
   border-radius: var(--radius-lg);
   background: var(--color-surface-3);
   box-shadow: var(--elevation-2);
-}
-
-.popover-menu--compact {
-  width: 220px;
-  padding: 7px;
-}
-
-.popover-menu button {
-  display: grid;
-  width: 100%;
-  min-height: 38px;
-  grid-template-columns: 22px 1fr;
-  align-items: center;
-  padding: 0 9px;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  text-align: left;
-}
-
-.popover-menu button:hover {
-  background: var(--color-fill-hover);
 }
 
 .filter-popover {

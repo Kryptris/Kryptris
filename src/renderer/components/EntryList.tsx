@@ -1,6 +1,5 @@
 import {
-  ArrowDownAZ,
-  Check,
+  ArrowUpDown,
   ChevronDown,
   Filter,
   ListFilter,
@@ -24,6 +23,7 @@ import type { EntryFilters, WorkspaceSection } from '../types';
 import { type ErrorDetail, SECURITY_STATE_LABELS } from '../utils';
 import type { SortMode } from '../view-policy';
 import { EntryIcon } from './EntryIcon';
+import { MenuButton, MenuItemRadio } from './Menu';
 import { Button, EmptyState, IconButton, InlineNotice, LoadingState } from './ui';
 
 interface EntryListProps {
@@ -89,7 +89,6 @@ export function EntryList({
   onToggleFavorite,
 }: EntryListProps) {
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [sortOpen, setSortOpen] = useState(false);
   const [selectionAnchorId, setSelectionAnchorId] = useState<string | null>(null);
   const [focusedEntryId, setFocusedEntryId] = useState<string | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -318,41 +317,29 @@ export function EntryList({
               />
             )}
           </div>
-          <div className="popover-anchor">
-            <IconButton
-              label="Sortierung ändern"
-              aria-expanded={sortOpen}
-              onClick={() => setSortOpen((current) => !current)}
-            >
-              <ArrowDownAZ />
-            </IconButton>
-            {sortOpen && (
-              <div className="popover-menu popover-menu--compact" role="menu">
-                {(
-                  [
-                    ...(section === 'recent' ? [['used', 'Zuletzt verwendet']] : []),
-                    ['updated', 'Zuletzt geändert'],
-                    ['title', 'Titel A–Z'],
-                    ['security', 'Sicherheitszustand'],
-                  ] as Array<[SortMode, string]>
-                ).map(([value, label]) => (
-                  <button
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={sort === value}
-                    key={value}
-                    onClick={() => {
-                      onSortChange(value);
-                      setSortOpen(false);
-                    }}
-                  >
-                    {sort === value ? <Check /> : <span />}
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <MenuButton
+            iconOnly
+            label="Sortierung ändern"
+            className="icon-button"
+            trigger={<ArrowUpDown aria-hidden="true" />}
+          >
+            {(
+              [
+                ...(section === 'recent' ? [['used', 'Zuletzt verwendet']] : []),
+                ['updated', 'Zuletzt geändert'],
+                ['title', 'Titel A–Z'],
+                ['security', 'Sicherheitszustand'],
+              ] as Array<[SortMode, string]>
+            ).map(([value, label]) => (
+              <MenuItemRadio
+                key={value}
+                checked={sort === value}
+                onSelect={() => onSortChange(value)}
+              >
+                {label}
+              </MenuItemRadio>
+            ))}
+          </MenuButton>
         </div>
       </header>
 

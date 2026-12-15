@@ -3466,6 +3466,34 @@ describe('Vaulta Renderer', () => {
     expect(screen.getByLabelText('Details für Beta')).toBeInTheDocument();
   });
 
+  it('schließt das Sortiermenü mit Escape und beim Klick daneben, ohne die Auswahl zu verlieren', async () => {
+    const api = createApi(unlockedState);
+    fakeVault(api, [alpha, beta, gamma]);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für Beta');
+    await settle();
+
+    const trigger = screen.getByRole('button', { name: 'Sortierung ändern' });
+    expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    const menu = screen.getByRole('menu', { name: 'Sortierung ändern' });
+    expect(within(menu).getByRole('menuitemradio', { name: 'Zuletzt geändert' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement ?? document, { key: 'Escape' });
+    expect(screen.queryByRole('menu', { name: 'Sortierung ändern' })).toBeNull();
+    expect(trigger).toHaveFocus();
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    // Escape closed only the menu: the open entry stays.
+    expect(screen.getByLabelText('Details für Beta')).toBeInTheDocument();
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole('menu', { name: 'Sortierung ändern' })).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByRole('listbox', { name: 'Tresoreinträge' }));
+    expect(screen.queryByRole('menu', { name: 'Sortierung ändern' })).toBeNull();
+    expect(shownTitles()).toEqual(['Beta', 'Gamma', 'Alpha']);
+  });
+
   it('behält die Sortierung der anderen Listen, wenn in „Zuletzt verwendet“ anders sortiert wird', async () => {
     const api = createApi(unlockedState);
     fakeVault(api, [

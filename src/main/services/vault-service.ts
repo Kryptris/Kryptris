@@ -315,6 +315,8 @@ export class VaultService {
    * its document is not cached: the cache is dropped instead, because a new
    * session may have filled it from the file before this write landed. The
    * listener is told either way and decides whether a session is there to hear it.
+   * The cache takes ownership of `document`: a caller that keeps or returns
+   * the object, or parts of it, passes a copy.
    */
   private publishCommitted(
     document: VaultDocument,
@@ -324,7 +326,7 @@ export class VaultService {
     if (generation !== this.sessionGeneration) {
       this.dropDecryptedDocuments();
     } else {
-      this.documentCache.set(document.id, structuredClone(document));
+      this.documentCache.set(document.id, document);
       this.pendingReads.delete(document.id);
     }
     this.onCommitted({ vaultId: document.id, kind });
@@ -521,7 +523,7 @@ export class VaultService {
         this.crypto.erase(seed);
         this.crypto.erase(key);
       }
-      this.publishCommitted(document, 'content', generation);
+      this.publishCommitted(structuredClone(document), 'content', generation);
       return document;
     });
   }
@@ -687,7 +689,11 @@ export class VaultService {
     }
   }
 
-  /** Publishes decrypted cache generations only after the wider file commit succeeded. */
+  /**
+   * Publishes decrypted cache generations only after the wider file commit succeeded. The cache
+   * takes ownership of the documents: callers hand over the copies they wrote and do not change
+   * them afterwards.
+   */
   public installCommittedDocuments(documents: readonly VaultDocument[]): void {
     for (const document of documents) parseVaultDocumentV2(document, document.id);
     // A lock clears the cache and locks the profile; a transaction that
@@ -912,7 +918,7 @@ export class VaultService {
       const key = await this.getVaultKey(document.id);
       try {
         await this.writeVaultWithKey(replacement, key);
-        this.publishCommitted(replacement, 'content', generation);
+        this.publishCommitted(structuredClone(replacement), 'content', generation);
       } finally {
         this.crypto.erase(key);
       }
@@ -1044,7 +1050,8 @@ export class VaultService {
       const key = await this.getVaultKey(vaultId);
       try {
         await this.writeVaultWithKey(document, key);
-        this.publishCommitted(document, kind, generation);
+        // The mutation's result may still refer into the document.
+        this.publishCommitted(structuredClone(document), kind, generation);
       } finally {
         this.crypto.erase(key);
       }

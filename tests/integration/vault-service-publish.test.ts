@@ -69,6 +69,28 @@ describe('VaultService: Veröffentlichung geschriebener Tresordokumente', () => 
     expect(cachedAtCommit).toEqual([true, true, true, true, true, true]);
   });
 
+  it('übernimmt übergebene Dokumente ohne zweite Kopie und schützt den Cache vor Aufrufern', async () => {
+    const harness = await createHarness();
+    const created = await harness.vaults.createVault('Zweiter Tresor', '#14b8a6');
+    created.name = 'Vom Aufrufer geändert';
+    const entry = await harness.vaults.createEntry(harness.vaultId, credential('Bestand'));
+    const returned = await harness.vaults.mutateVault(harness.vaultId, (document) =>
+      document.entries.find((candidate) => candidate.id === entry.id),
+    );
+    if (returned !== undefined) returned.title = 'Vom Aufrufer geändert';
+    const replacement = await harness.vaults.readVault(harness.vaultId);
+    await harness.vaults.replaceVault(replacement);
+    replacement.entries.length = 0;
+
+    expect((await harness.vaults.readVault(created.id)).name).toBe('Zweiter Tresor');
+    const stored = (await harness.vaults.readVault(harness.vaultId)).entries;
+    expect(stored.map((candidate) => candidate.title)).toEqual(['Bestand']);
+
+    const handedOver = await harness.vaults.readVault(harness.vaultId);
+    harness.vaults.installCommittedDocuments([handedOver]);
+    expect(cache(harness.vaults).get(harness.vaultId)).toBe(handedOver);
+  });
+
   it('meldet weder Lesen noch das Löschen eines Tresors', async () => {
     const harness = await createHarness();
     const second = await harness.vaults.createVault('Zweiter Tresor', '#14b8a6');

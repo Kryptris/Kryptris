@@ -39,7 +39,7 @@ export function AuthScreen({ state, onStateChange, onRefreshState, notify }: Aut
     <main className="auth-shell">
       <header className="auth-titlebar drag-region">
         <Brand />
-        <WindowControls />
+        <WindowControls notify={notify} />
       </header>
       <div className="auth-glow auth-glow--teal" />
       <div className="auth-glow auth-glow--violet" />

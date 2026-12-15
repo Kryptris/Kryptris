@@ -54,6 +54,7 @@ interface SidebarProps {
   onShowShortcuts: () => void;
   onManageFolders: () => void;
   onManageVaults: () => void;
+  onLock: () => void;
   offCanvas?: boolean;
   sidebarRef?: Ref<HTMLElement>;
   onDismiss?: () => void;
@@ -76,6 +77,7 @@ export function Sidebar({
   onShowShortcuts,
   onManageFolders,
   onManageVaults,
+  onLock,
   offCanvas = false,
   sidebarRef,
   onDismiss,
@@ -280,7 +282,7 @@ export function Sidebar({
         <button
           type="button"
           className="auto-lock"
-          onClick={() => void window.vaulta.system.lock()}
+          onClick={onLock}
           aria-label={`Jetzt sperren. Automatische Sperre in ${formatCountdown(seconds)}`}
         >
           <span

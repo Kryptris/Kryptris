@@ -39,7 +39,7 @@ import type {
 } from '../../shared/models';
 import { useVaultData } from '../hooks/useVaultData';
 import type { EntryFilters, Notify, WorkspaceSection } from '../types';
-import { createEntryFromTemplate, describeError, toEntryInput } from '../utils';
+import { createEntryFromTemplate, describeError, lockNow, toEntryInput } from '../utils';
 import {
   activeConstraints,
   entryQueryKey,
@@ -519,7 +519,7 @@ export function VaultWorkspace({
 
       if (modifier && key === 'l') {
         event.preventDefault();
-        void window.vaulta.system.lock();
+        lockNow(notify);
         return;
       }
       if (modifier && key === 'k') {
@@ -575,6 +575,7 @@ export function VaultWorkspace({
     folderManagerOpen,
     isEntrySection,
     isOffCanvasSidebar,
+    notify,
     saveViewOpen,
     savedViewManagerOpen,
     selectedEntryId,
@@ -1044,7 +1045,7 @@ export function VaultWorkspace({
       id: 'lock',
       label: 'Kryptris sofort sperren',
       keywords: 'schutz strg l',
-      run: () => void window.vaulta.system.lock(),
+      run: () => lockNow(notify),
     },
   ];
 
@@ -1229,7 +1230,7 @@ export function VaultWorkspace({
         <IconButton
           label="Kryptris jetzt sperren"
           className="no-drag"
-          onClick={() => void window.vaulta.system.lock()}
+          onClick={() => lockNow(notify)}
         >
           <LockKeyhole />
         </IconButton>
@@ -1241,7 +1242,7 @@ export function VaultWorkspace({
         >
           <Settings />
         </IconButton>
-        <WindowControls />
+        <WindowControls notify={notify} />
       </header>
 
       {focusMode && (
@@ -1278,6 +1279,7 @@ export function VaultWorkspace({
           onShowShortcuts={() => setShortcutHelpOpen(true)}
           onManageFolders={() => setFolderManagerOpen(true)}
           onManageVaults={() => setVaultManagerOpen(true)}
+          onLock={() => lockNow(notify)}
         />
         {isOffCanvasSidebar && sidebarOpen && (
           <button

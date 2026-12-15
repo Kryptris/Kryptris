@@ -18,8 +18,8 @@ import {
 import type { ButtonHTMLAttributes, FormEvent, PropsWithChildren, ReactNode } from 'react';
 import { forwardRef, useEffect, useId, useRef, useState } from 'react';
 
-import type { ToastMessage } from '../types';
-import { describeError, type ErrorDetail } from '../utils';
+import type { Notify, ToastMessage } from '../types';
+import { describeError, type ErrorDetail, runDetached } from '../utils';
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
@@ -84,22 +84,43 @@ export function Brand({ compact = false }: { compact?: boolean }) {
   );
 }
 
-export function WindowControls() {
+export function WindowControls({ notify }: { notify: Notify }) {
   return (
     <div className="window-controls no-drag" aria-label="Fenstersteuerung">
-      <IconButton label="Minimieren" onClick={() => void window.vaulta.window.minimize()}>
+      <IconButton
+        label="Minimieren"
+        onClick={() =>
+          runDetached(
+            () => window.vaulta.window.minimize(),
+            notify,
+            'Fenster konnte nicht minimiert werden',
+          )
+        }
+      >
         <Minus />
       </IconButton>
       <IconButton
         label="Maximieren oder wiederherstellen"
-        onClick={() => void window.vaulta.window.toggleMaximize()}
+        onClick={() =>
+          runDetached(
+            () => window.vaulta.window.toggleMaximize(),
+            notify,
+            'Fenstergröße konnte nicht geändert werden',
+          )
+        }
       >
         <Maximize2 />
       </IconButton>
       <IconButton
         label="Kryptris schließen"
         className="window-controls__close"
-        onClick={() => void window.vaulta.window.close()}
+        onClick={() =>
+          runDetached(
+            () => window.vaulta.window.close(),
+            notify,
+            'Kryptris konnte nicht geschlossen werden',
+          )
+        }
       >
         <X />
       </IconButton>

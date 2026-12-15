@@ -26,7 +26,7 @@ import {
 } from '../../shared/models';
 import { isSecurityWeakeningSettingsChange } from '../../shared/settings-security';
 import type { Notify } from '../types';
-import { type ErrorDetail, describeError, formatDate } from '../utils';
+import { type ErrorDetail, describeError, formatDate, runDetached } from '../utils';
 import {
   Button,
   Field,
@@ -290,7 +290,9 @@ export function SettingsView({
               onChangePassword={() => setChangePasswordOpen(true)}
             />
           )}
-          {tab === 'clipboard' && <ClipboardSettings draft={draft} setDraft={setDraft} />}
+          {tab === 'clipboard' && (
+            <ClipboardSettings draft={draft} setDraft={setDraft} notify={notify} />
+          )}
           {tab === 'windows' && <WindowsPrivacySettings draft={draft} setDraft={setDraft} />}
           {tab === 'backup' && (
             <BackupSettings
@@ -589,7 +591,7 @@ function SecuritySettings({
   );
 }
 
-function ClipboardSettings({ draft, setDraft }: DraftProps) {
+function ClipboardSettings({ draft, setDraft, notify }: DraftProps & { notify: Notify }) {
   return (
     <section className="settings-section">
       <header>
@@ -617,7 +619,16 @@ function ClipboardSettings({ draft, setDraft }: DraftProps) {
           }
         />
       </Field>
-      <Button icon={<Trash2 />} onClick={() => void window.vaulta.system.clearClipboard()}>
+      <Button
+        icon={<Trash2 />}
+        onClick={() =>
+          runDetached(
+            () => window.vaulta.system.clearClipboard(),
+            notify,
+            'Zwischenablage konnte nicht geleert werden',
+          )
+        }
+      >
         Jetzt leeren
       </Button>
     </section>

@@ -5247,4 +5247,53 @@ describe('Fehler sichtbar machen', () => {
     expect(within(dialog).getByLabelText('Master-Passwort')).toHaveValue('');
     expect(api.entries.purge).toHaveBeenCalledTimes(1);
   });
+
+  it('meldet ein gescheitertes Sperren über Knopf, Seitenleiste und Strg+L', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.system.lock).mockRejectedValue(
+      mainError('Kryptris ist gerade beschäftigt.', 'Versuche es erneut.'),
+    );
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByRole('heading', { name: 'GitHub' });
+    const lockFailures = () => screen.queryAllByText('Kryptris konnte nicht gesperrt werden');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Kryptris jetzt sperren' }));
+    await waitFor(() => expect(lockFailures()).toHaveLength(1));
+    const sidebarLock = screen
+      .getAllByRole('button')
+      .find((button) => (button.getAttribute('aria-label') ?? '').startsWith('Jetzt sperren'));
+    fireEvent.click(sidebarLock!);
+    await waitFor(() => expect(lockFailures()).toHaveLength(2));
+    fireEvent.keyDown(window, { key: 'l', ctrlKey: true });
+    await waitFor(() => expect(lockFailures()).toHaveLength(3));
+
+    expect(api.system.lock).toHaveBeenCalledTimes(3);
+    expect(lockFailures()[0]!.closest('.toast')).toHaveTextContent(
+      'Was du tun kannst: Versuche es erneut.',
+    );
+  });
+
+  it('meldet eine gescheiterte Fenster- oder Zwischenablage-Aktion', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.window.close).mockRejectedValue(mainError('Das Fenster antwortet nicht.'));
+    vi.mocked(api.system.clearClipboard).mockRejectedValue(
+      mainError('Die Zwischenablage ist belegt.'),
+    );
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByRole('heading', { name: 'GitHub' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Kryptris schließen' }));
+    expect(
+      (await screen.findByText('Kryptris konnte nicht geschlossen werden')).closest('.toast'),
+    ).toHaveTextContent('Das Fenster antwortet nicht.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Einstellungen öffnen' }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Zwischenablage/u }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Jetzt leeren' }));
+    expect(
+      (await screen.findByText('Zwischenablage konnte nicht geleert werden')).closest('.toast'),
+    ).toHaveTextContent('Die Zwischenablage ist belegt.');
+  });
 });

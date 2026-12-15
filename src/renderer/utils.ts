@@ -7,6 +7,7 @@ import {
   type EntryType,
   type VaultEntry,
 } from '../shared/models';
+import type { Notify } from './types';
 
 export const ENTRY_ACCENTS: Record<EntryType, string> = {
   credential: '#23d5cc',
@@ -127,6 +128,20 @@ export const describeError = (error: unknown, fallback = GENERIC_ERROR): ErrorDe
   if (securityKey !== undefined) return { ...securityKey, code: null };
   return { message: fallback, action: null, code: null };
 };
+
+/** Starts a call nobody waits for. Its failure becomes an error toast instead of vanishing. */
+export const runDetached = (
+  call: () => Promise<unknown>,
+  notify: Notify,
+  failureTitle: string,
+): void => {
+  void new Promise((resolve) => resolve(call())).catch((error: unknown) =>
+    notify('error', failureTitle, describeError(error)),
+  );
+};
+
+export const lockNow = (notify: Notify): void =>
+  runDetached(() => window.vaulta.system.lock(), notify, 'Kryptris konnte nicht gesperrt werden');
 
 const customField = (order: number): CustomField => ({
   id: crypto.randomUUID(),

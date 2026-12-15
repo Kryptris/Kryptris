@@ -74,7 +74,11 @@ import { isSecurityWeakeningSettingsChange } from '../shared/settings-security';
 import { normalizeTags } from '../shared/tags';
 import { AttachmentService } from './services/attachment-service';
 import { AuthenticationSession } from './services/authentication-session';
-import { AUDIT_DOCUMENT_FORMAT_VERSION, AuditService } from './services/audit-service';
+import {
+  AUDIT_DOCUMENT_FORMAT_VERSION,
+  type AuditRecordInput,
+  AuditService,
+} from './services/audit-service';
 import { AutoLockService } from './services/auto-lock-service';
 import { BackgroundWarnings, type BackgroundWarningKind } from './services/background-warnings';
 import { BackupHealthService } from './services/backup-health-service';
@@ -1332,7 +1336,7 @@ export class VaultaController {
     const document = await this.vaults.createVault(input.name, input.color);
     this.activeVaultId = document.id;
     await this.profile.setProtectedMetadata(ACTIVE_VAULT_NAMESPACE, document.id);
-    await this.audit.record({ type: 'vault-created', vaultId: document.id });
+    await this.recordAfterSave({ type: 'vault-created', vaultId: document.id });
     await this.emitState();
     return this.summaryForVault(document);
   }
@@ -1343,7 +1347,7 @@ export class VaultaController {
       name: input.name,
       color: input.color,
     });
-    await this.audit.record({ type: 'vault-updated', vaultId: input.id });
+    await this.recordAfterSave({ type: 'vault-updated', vaultId: input.id });
     await this.emitState();
     return this.summaryForVault(document);
   }
@@ -1362,7 +1366,7 @@ export class VaultaController {
     await rm(path.join(this.rootDir, 'attachments', input.id), { recursive: true, force: true });
     this.productivity.deleteSavedViewsForVault(input.id);
     await this.persistSavedViews();
-    await this.audit.record({ type: 'vault-deleted', vaultId: input.id });
+    await this.recordAfterSave({ type: 'vault-deleted', vaultId: input.id });
     if (this.activeVaultId === input.id) {
       this.activeVaultId = summaries.find((vault) => vault.id !== input.id)?.id ?? null;
       await this.profile.setProtectedMetadata(ACTIVE_VAULT_NAMESPACE, this.activeVaultId);
@@ -1485,14 +1489,18 @@ export class VaultaController {
   public async createEntry(input: EntryCreateInput): Promise<EntrySummary> {
     const epoch = this.requireUnlocked();
     const entry = await this.vaults.createEntry(input.vaultId, input.entry);
-    await this.audit.record({ type: 'entry-created', vaultId: input.vaultId, entryId: entry.id });
+    await this.recordAfterSave({
+      type: 'entry-created',
+      vaultId: input.vaultId,
+      entryId: entry.id,
+    });
     return this.summaryForSavedEntry(entry, epoch);
   }
 
   public async updateEntry(input: EntryUpdateInput): Promise<EntrySummary> {
     const epoch = this.requireUnlocked();
     const entry = await this.vaults.updateEntry(input.vaultId, input.entryId, input.entry);
-    await this.audit.record({
+    await this.recordAfterSave({
       type: 'entry-updated',
       vaultId: input.vaultId,
       entryId: input.entryId,
@@ -1529,7 +1537,7 @@ export class VaultaController {
   public async restoreEntry(input: EntryReference): Promise<void> {
     this.requireUnlocked();
     await this.vaults.restoreEntry(input.vaultId, input.entryId);
-    await this.audit.record({
+    await this.recordAfterSave({
       type: 'entry-restored',
       vaultId: input.vaultId,
       entryId: input.entryId,
@@ -1633,7 +1641,7 @@ export class VaultaController {
       );
       exportWritten = true;
       this.assertAuthenticated(epoch);
-      await this.audit.record({
+      await this.recordAfterSave({
         type: 'private-key-exported',
         vaultId: input.vaultId,
         entryId: input.entryId,
@@ -1698,7 +1706,7 @@ export class VaultaController {
       await this.attachments.remove(input.vaultId, metadata.id).catch(() => undefined);
       throw error;
     }
-    await this.audit.record({
+    await this.recordAfterSave({
       type: 'attachment-added',
       vaultId: input.vaultId,
       entryId: input.entryId,
@@ -1745,7 +1753,7 @@ export class VaultaController {
       );
       exportWritten = true;
       this.assertAuthenticated(epoch);
-      await this.audit.record({
+      await this.recordAfterSave({
         type: 'attachment-exported',
         vaultId: input.vaultId,
         entryId: input.entryId,
@@ -2450,7 +2458,7 @@ export class VaultaController {
     await this.backupHealth.recordSuccessfulBackup(backup.createdAt);
     this.assertAuthenticated(epoch);
     this.localJobs.invalidate('backup-health');
-    await this.audit.record({ type: 'backup-created' });
+    await this.recordAfterSave({ type: 'backup-created' });
     this.assertAuthenticated(epoch);
     return backup;
   }
@@ -2587,7 +2595,7 @@ export class VaultaController {
       await this.backupHealth.recordSemanticVerification(verified.verifiedAt);
       this.assertAuthenticated(epoch);
       this.localJobs.invalidate('backup-health');
-      await this.audit.record({ type: 'backup-dry-run-completed' });
+      await this.recordAfterSave({ type: 'backup-dry-run-completed' });
       this.assertAuthenticated(epoch);
       return verified;
     });
@@ -2924,7 +2932,7 @@ export class VaultaController {
         assertAuthorized: () => this.assertAuthenticated(epoch),
       });
       this.assertAuthenticated(epoch);
-      await this.audit.record({ type: 'vault-package-exported', vaultId: input.vaultId });
+      await this.recordAfterSave({ type: 'vault-package-exported', vaultId: input.vaultId });
       this.assertAuthenticated(epoch);
       return {
         createdAt: exported.createdAt,
@@ -3239,7 +3247,7 @@ export class VaultaController {
         );
         this.assertAuthenticated(epoch);
       }
-      await this.audit.record({ type: 'export-completed' });
+      await this.recordAfterSave({ type: 'export-completed' });
       this.assertAuthenticated(epoch);
       return result.filePath;
     } catch (error) {
@@ -3325,7 +3333,7 @@ export class VaultaController {
     this.requireWindow().setContentProtection(this.settings.contentProtection);
     this.configureAutomaticBackups();
     this.configureTrashRetention();
-    await this.audit.record({ type: 'settings-updated' });
+    await this.recordAfterSave({ type: 'settings-updated' });
     this.assertAuthenticated(epoch);
     await this.emitState();
     return this.getSettings();
@@ -3375,7 +3383,7 @@ export class VaultaController {
       this.factors.completeTotpSetup(input.setupId, input.code),
     );
     this.assertAuthenticated(epoch);
-    await this.audit.record({ type: 'factor-added' });
+    await this.recordAfterSave({ type: 'factor-added' });
     this.assertAuthenticated(epoch);
     await this.emitState();
   }
@@ -3384,7 +3392,7 @@ export class VaultaController {
     const epoch = this.requireUnlocked();
     await this.factorOperations.run(() => this.factors.removeTotp(input.masterPassword));
     this.assertAuthenticated(epoch);
-    await this.audit.record({ type: 'factor-removed' });
+    await this.recordAfterSave({ type: 'factor-removed' });
     this.assertAuthenticated(epoch);
     await this.emitState();
   }
@@ -3408,7 +3416,7 @@ export class VaultaController {
       this.factors.completeSecurityKeyRegistration(input),
     );
     this.assertAuthenticated(epoch);
-    await this.audit.record({ type: 'factor-added' });
+    await this.recordAfterSave({ type: 'factor-added' });
     this.assertAuthenticated(epoch);
     await this.emitState();
     return result;
@@ -3420,7 +3428,7 @@ export class VaultaController {
       this.factors.removeSecurityKey(input.id, input.masterPassword),
     );
     this.assertAuthenticated(epoch);
-    await this.audit.record({ type: 'factor-removed' });
+    await this.recordAfterSave({ type: 'factor-removed' });
     this.assertAuthenticated(epoch);
     await this.emitState();
   }
@@ -3448,7 +3456,7 @@ export class VaultaController {
     this.assertAuthenticated(epoch);
     this.recoveryReadiness.resetAfterRecoveryRotation();
     this.localJobs.invalidate('security-center');
-    await this.audit.record({ type: 'recovery-rotated' });
+    await this.recordAfterSave({ type: 'recovery-rotated' });
     this.assertAuthenticated(epoch);
     await this.emitState();
   }
@@ -4240,6 +4248,19 @@ export class VaultaController {
       else if (type === 'backup-restored') this.pendingRestoredAuditEvent = false;
       else this.pendingUnlockedAuditEvents -= 1;
       assertCurrent();
+    }
+  }
+
+  /**
+   * Records the event of a change that is already saved. A damaged log cannot be extended until
+   * a restore replaces it; that is the one background warning, not a failure of the saved change.
+   */
+  private async recordAfterSave(input: AuditRecordInput): Promise<void> {
+    try {
+      await this.audit.record(input);
+    } catch (error) {
+      if (!(error instanceof VaultaError) || error.code !== 'CORRUPT_DATA') throw error;
+      this.reportAuditWriteFailure(error);
     }
   }
 

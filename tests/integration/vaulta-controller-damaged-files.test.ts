@@ -210,6 +210,36 @@ describe('VaultaController: ein beschädigtes Aktivitätsprotokoll', () => {
   });
 });
 
+describe('VaultaController: Speichern bei beschädigtem Aktivitätsprotokoll', () => {
+  it('meldet eine gespeicherte Änderung nicht als fehlgeschlagen', async () => {
+    const harness = await createProfileWithTwoVaults();
+    await harness.controller.lock();
+    const auditFile = path.join(harness.root, 'audit.vaulta');
+    const bytes = await readFile(auditFile);
+    bytes.writeUInt8(bytes.readUInt8(10) ^ 0xff, 10);
+    await writeFile(auditFile, bytes);
+    await harness.controller.unlock({ masterPassword: MASTER_PASSWORD });
+
+    await expect(
+      harness.controller.createEntry({ vaultId: harness.privat, entry: credentialInput('Neu') }),
+    ).resolves.toMatchObject({ title: 'Neu' });
+    const [entry] = await harness.controller.listEntries(query(harness.arbeit));
+    if (entry === undefined) throw new Error('Der Eintrag Dienstlich fehlt.');
+    await expect(
+      harness.controller.updateEntry({
+        vaultId: harness.arbeit,
+        entryId: entry.id,
+        entry: credentialInput('Geändert'),
+      }),
+    ).resolves.toMatchObject({ title: 'Geändert' });
+
+    await expect(harness.controller.listEntries(query(harness.privat))).resolves.toHaveLength(3);
+    // The damaged log is reported once for the whole session.
+    expect(harness.events.onBackgroundWarning).toHaveBeenCalledTimes(1);
+    expect(await readFile(auditFile)).toEqual(bytes);
+  });
+});
+
 describe('VaultaController: eine Sicherung über beschädigte oder fehlende Dateien', () => {
   it('sagt bei einem fehlenden Tresor, welcher es ist und was zu tun ist', async () => {
     const harness = await createProfileWithTwoVaults();

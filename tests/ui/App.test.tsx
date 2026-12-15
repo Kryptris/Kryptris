@@ -6490,6 +6490,17 @@ describe('Beschädigte oder fehlende Dateien', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('nennt auf dem Sperrbildschirm eine zurückgenommene Wiederherstellung', async () => {
+    const lockedState: AppState = { ...unlockedState, locked: true, settings: null, vaults: [] };
+    window.vaulta = createApi({ ...lockedState, restoreRolledBack: true });
+    render(<App />);
+
+    expect(await screen.findByRole('button', { name: 'Kryptris entsperren' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Die letzte Wiederherstellung wurde zurückgenommen, weil die wiederhergestellten Daten nicht vollständig geprüft werden konnten.',
+    );
+  });
+
   it('nennt eine nicht abschließbare Dateiänderung beim Start', async () => {
     const api = createApi({
       ...unlockedState,

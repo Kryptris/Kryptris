@@ -1087,7 +1087,11 @@ export class BackupService {
    * Bringt einen durch einen Prozessabbruch oder Stromausfall unterbrochenen
    * Restore deterministisch in den letzten eindeutig sicheren Zustand zurück.
    */
-  public async recoverInterruptedRestore(targetRoot: string = this.rootDir): Promise<boolean> {
+  /** `onRolledBack` hears when the previous profile came back because a restore was not verified. */
+  public async recoverInterruptedRestore(
+    targetRoot: string = this.rootDir,
+    onRolledBack?: () => void,
+  ): Promise<boolean> {
     const resolvedTarget = path.resolve(targetRoot);
     const { stageRoot, rollbackRoot, discardRoot } = this.restorePaths(resolvedTarget);
     const [targetExists, stageExists, rollbackExists, discardExists] = await Promise.all([
@@ -1120,6 +1124,7 @@ export class BackupService {
       await rm(resolvedTarget, { recursive: true, force: true });
       await rename(rollbackRoot, resolvedTarget);
       reportDiagnostic('storage.damaged', undefined, { reason: 'restore-rolled-back' });
+      onRolledBack?.();
       recovered = true;
     } else if (rollbackExists) {
       if (targetExists) {
@@ -1134,6 +1139,7 @@ export class BackupService {
       }
       await rename(rollbackRoot, resolvedTarget);
       reportDiagnostic('storage.damaged', undefined, { reason: 'restore-rolled-back' });
+      onRolledBack?.();
       recovered = true;
     }
 

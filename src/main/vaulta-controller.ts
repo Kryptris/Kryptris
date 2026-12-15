@@ -768,6 +768,8 @@ export class VaultaController {
   private activeVaultId: string | null = null;
   /** Damaged local data found at startup; until a restore replaces it, nothing may open it. */
   private startupProblem: StartupProblem | null = null;
+  /** Startup undid a restore that was never verified; the lock screen says so until an unlock. */
+  private restoreRolledBack = false;
   private readonly pendingVaultNames = new Map<string, string>();
   private readonly dataQualityFindings = new Map<string, DataQualityFinding>();
   private readonly pendingDataQualityFixes = new Map<string, PendingDataQualityFix>();
@@ -939,7 +941,9 @@ export class VaultaController {
       await this.cleanupBreachImportStaging();
       await this.cleanupVaultPackageImportStaging();
       await this.duplicateMerges.recoverOrphanedStaging();
-      await this.backups.recoverInterruptedRestore();
+      await this.backups.recoverInterruptedRestore(undefined, () => {
+        this.restoreRolledBack = true;
+      });
       await this.migrations.recoverInterruptedWrites();
       recovering = false;
       await this.migrations.inspect();
@@ -1091,6 +1095,7 @@ export class VaultaController {
       version: this.version,
       platform: this.platform,
       trayAvailable: this.isTrayAvailable(),
+      ...(locked && this.restoreRolledBack ? { restoreRolledBack: true as const } : {}),
     };
   }
 
@@ -2695,6 +2700,7 @@ export class VaultaController {
             replaceExisting: true,
           });
           this.startupProblem = null;
+          this.restoreRolledBack = false;
           this.pendingRestoredAuditEvent = true;
           this.settings = cloneSettings();
           this.activeVaultId = null;
@@ -4392,6 +4398,7 @@ export class VaultaController {
   private startAuthenticatedServices(): void {
     if (!this.authentication.isAuthenticated(this.profile.isUnlocked())) return;
     this.backgroundWarnings.resetSession();
+    this.restoreRolledBack = false;
     this.reportMissingAttachmentsAfterRestore();
     this.autoLock.start(this.settings.autoLockSeconds);
     this.configureAutomaticBackups();

@@ -969,6 +969,8 @@ export interface AppState {
   trayAvailable: boolean;
   /** Set when startup found damaged local data; only a backup restore leads back. */
   profileDamaged?: StartupProblem;
+  /** Set while locked after startup undid a restore whose data could not be fully verified. */
+  restoreRolledBack?: true;
 }
 
 export interface RecoverySetup {

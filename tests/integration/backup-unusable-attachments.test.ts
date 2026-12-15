@@ -178,6 +178,43 @@ describe('Restore eines Backups ohne unbrauchbaren Anhang', () => {
     expect(restoring.events.onBackgroundWarning).not.toHaveBeenCalled();
   });
 
+  it('nennt eine beim Start zurückgenommene Wiederherstellung auf dem Sperrbildschirm', async () => {
+    const harness = await createProfileWithTwoVaults();
+    const log = installLog(harness.base);
+    await damage(await addAttachment(harness));
+    const backup = await rawBackup(harness);
+    await harness.controller.createEntry({
+      vaultId: harness.privat,
+      entry: credentialInput('Nach dem Backup'),
+    });
+    await harness.controller.lock();
+    harness.controller.dispose();
+    const restoring = createController(harness.root);
+    await restoring.controller.initialize();
+    await restoreFrom(restoring.controller, backup, {
+      credential: { type: 'master', value: MASTER_PASSWORD },
+    });
+    expect((await restoring.controller.getState()).restoreRolledBack).toBeUndefined();
+    await expect(
+      restoring.controller.unlock({ masterPassword: MASTER_PASSWORD }),
+    ).rejects.toMatchObject({ code: 'CORRUPT_DATA' });
+    restoring.controller.dispose();
+
+    const next = createController(harness.root);
+    const state = await next.controller.initialize();
+
+    expect(state).toMatchObject({ locked: true, restoreRolledBack: true });
+    await log.flush();
+    expect(await readFile(path.join(harness.base, 'logs', ERROR_LOG_FILE), 'utf8')).toContain(
+      '"reason":"restore-rolled-back"',
+    );
+    await next.controller.unlock({ masterPassword: MASTER_PASSWORD });
+    const privat = await next.controller.listEntries(query(harness.privat));
+    expect(privat.map((entry) => entry.title)).toContain('Nach dem Backup');
+    await next.controller.lock();
+    expect((await next.controller.getState()).restoreRolledBack).toBeUndefined();
+  });
+
   it('meldet beim Entsperren eines Profils ohne Restore keinen fehlenden Anhang', async () => {
     const harness = await createProfileWithTwoVaults();
     await rm(await addAttachment(harness));

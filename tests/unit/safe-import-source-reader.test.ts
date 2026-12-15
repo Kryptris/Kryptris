@@ -1,4 +1,4 @@
-import { constants, type Stats } from 'node:fs';
+import { constants, readFileSync, type Stats } from 'node:fs';
 import type * as FsPromises from 'node:fs/promises';
 import path from 'node:path';
 
@@ -14,6 +14,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return { ...actual, lstat: fsMocks.lstat, open: fsMocks.open };
 });
 
+import { ImportService } from '../../src/main/services/import-service';
 import { SafeImportSourceReader } from '../../src/main/services/safe-import-source-reader';
 
 const SOURCE_PATH = path.resolve(process.cwd(), 'synthetischer-import.csv');
@@ -40,6 +41,67 @@ describe('SafeImportSourceReader', () => {
     );
     expect(handle.read).toHaveBeenCalled();
     expect(handle.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('liest eine UTF-16-Datei mit Byte Order Mark (Excel „Unicode-Text“) als Text', async () => {
+    const littleEndian = readFileSync(
+      path.join(process.cwd(), 'tests', 'fixtures', 'import', 'excel-unicode-text-utf16le.csv'),
+    );
+    const expected = littleEndian.toString('utf16le', 2);
+    const bigEndian = Buffer.concat([
+      Buffer.from([0xfe, 0xff]),
+      Buffer.from(littleEndian.subarray(2)).swap16(),
+    ]);
+    const reader = new SafeImportSourceReader();
+
+    for (const content of [littleEndian, bigEndian]) {
+      const stable = regularFile(111, content.length);
+      fsMocks.lstat.mockResolvedValue(stable);
+      fsMocks.open.mockResolvedValue(handleFor(content, [stable, stable]));
+      const text = await reader.readUtf8(SOURCE_PATH);
+
+      expect(text).toBe(expected);
+      const service = new ImportService();
+      const format = service.detectFormat('excel.csv', text);
+      expect(format).toBe('chrome-csv');
+      const preview = await service.preview({
+        format: format!,
+        content: text,
+        sourceName: 'x.csv',
+      });
+      expect(preview.errors).toEqual([]);
+      expect(preview.candidates.map((candidate) => candidate.username)).toEqual([
+        'jörg@example.invalid',
+        'änne@example.invalid',
+      ]);
+    }
+  });
+
+  it('lehnt Dateien mit NUL- oder binären Steuerzeichen als „keine Textdatei“ ab', async () => {
+    const reader = new SafeImportSourceReader();
+    const binary = Buffer.from(Array.from({ length: 4096 }, (_, index) => (index * 37) % 256));
+    const cases = [
+      binary,
+      Buffer.from('name,url\nA\u0000,https://a.invalid\n', 'utf8'),
+      Buffer.from('name,url\nA\u0007,https://a.invalid\n', 'utf8'),
+    ];
+    for (const content of cases) {
+      const stable = regularFile(121, content.length);
+      fsMocks.lstat.mockResolvedValue(stable);
+      fsMocks.open.mockResolvedValue(handleFor(content, [stable, stable]));
+
+      await expect(reader.readUtf8(SOURCE_PATH)).rejects.toMatchObject({
+        code: 'UNSUPPORTED_FORMAT',
+        message: 'Die Datei ist keine Textdatei.',
+      });
+    }
+
+    const text = 'name,url\r\nA\t\fB\u001b,https://a.invalid\n';
+    const content = Buffer.from(text, 'utf8');
+    const stable = regularFile(122, content.length);
+    fsMocks.lstat.mockResolvedValue(stable);
+    fsMocks.open.mockResolvedValue(handleFor(content, [stable, stable]));
+    await expect(reader.readUtf8(SOURCE_PATH)).resolves.toBe(text);
   });
 
   it('lehnt einen Austausch zwischen lstat und open über die Handle-Identität ab', async () => {

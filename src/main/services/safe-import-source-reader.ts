@@ -7,6 +7,10 @@ import { VaultaError } from '../../shared/errors';
 /** Matches the import parser limit while keeping the descriptor read bounded. */
 export const MAX_IMPORT_SOURCE_BYTES = 50 * 1024 * 1024;
 
+/** C0 controls other than tab, line breaks, form feed and escape do not occur in text exports. */
+// eslint-disable-next-line no-control-regex -- the pattern is meant to find control characters
+const BINARY_CONTROL_CHARACTER = /[\u0000-\u0008\u000E-\u001A\u001C-\u001F]/u;
+
 export interface SafeImportSourceReaderOptions {
   readonly maxBytes?: number;
   /**
@@ -96,7 +100,7 @@ export class SafeImportSourceReader {
         throw this.sourceChanged('Die Importquelle wurde während des Einlesens verändert.');
       }
       await assertAuthorized?.();
-      return content.toString('utf8');
+      return decodeImportText(content);
     } finally {
       content?.fill(0);
       await handle?.close().catch(() => undefined);
@@ -179,6 +183,35 @@ export class SafeImportSourceReader {
   private sourceChanged(message: string, cause?: unknown): VaultaError {
     return new VaultaError('CONFLICT', message, null, cause === undefined ? undefined : { cause });
   }
+}
+
+/**
+ * Decodes UTF-8, or UTF-16 with a byte order mark (Excel saves "Unicode-Text" that way). A file
+ * with NUL or other binary control characters is no export and is refused instead of being
+ * previewed as rows of garbage.
+ */
+function decodeImportText(content: Buffer): string {
+  let text: string;
+  if (content.length >= 2 && content[0] === 0xff && content[1] === 0xfe) {
+    text = content.toString('utf16le', 2);
+  } else if (content.length >= 2 && content[0] === 0xfe && content[1] === 0xff) {
+    const swapped = Buffer.from(content.subarray(2, content.length - (content.length % 2)));
+    try {
+      text = swapped.swap16().toString('utf16le');
+    } finally {
+      swapped.fill(0);
+    }
+  } else {
+    text = content.toString('utf8');
+  }
+  if (BINARY_CONTROL_CHARACTER.test(text)) {
+    throw new VaultaError(
+      'UNSUPPORTED_FORMAT',
+      'Die Datei ist keine Textdatei.',
+      'Wähle die CSV- oder JSON-Datei, die dein bisheriger Passwortmanager exportiert hat.',
+    );
+  }
+  return text;
 }
 
 function sameFileIdentity(left: Stats, right: Stats): boolean {

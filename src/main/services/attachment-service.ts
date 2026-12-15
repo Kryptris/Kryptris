@@ -135,6 +135,18 @@ export interface AttachmentIntegrityOptions {
   readonly yieldEveryChunks?: number;
 }
 
+/** An attachment that an entry references, named so a failure can point the user to it. */
+export interface ExpectedAttachment {
+  vaultId: string;
+  attachmentId: string;
+  entryTitle: string;
+  vaultName: string;
+}
+
+function attachmentAction({ entryTitle, vaultName }: ExpectedAttachment): string {
+  return `Entferne den Anhang von „${entryTitle}“ im Tresor „${vaultName}“ oder stelle ihn aus einer Sicherung wieder her.`;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -1002,17 +1014,17 @@ export class AttachmentService {
   }
 
   public async validateStorageConsistency(
-    expected: readonly { vaultId: string; attachmentId: string }[],
+    expected: readonly ExpectedAttachment[],
     assertAuthorized: () => void = () => undefined,
   ): Promise<void> {
-    const expectedIds = new Set(
-      expected.map(({ vaultId, attachmentId }) => {
-        assertSafeIdentifier(vaultId, 'Tresor-ID');
-        assertSafeIdentifier(attachmentId, 'Anhangs-ID');
-        return `${vaultId}/${attachmentId}`;
+    const expectedById = new Map<string, ExpectedAttachment>(
+      expected.map((attachment) => {
+        assertSafeIdentifier(attachment.vaultId, 'Tresor-ID');
+        assertSafeIdentifier(attachment.attachmentId, 'Anhangs-ID');
+        return [`${attachment.vaultId}/${attachment.attachmentId}`, attachment] as const;
       }),
     );
-    if (expectedIds.size !== expected.length) {
+    if (expectedById.size !== expected.length) {
       throw new VaultaError('CORRUPT_DATA', 'Ein Anhang wird mehrfach referenziert.');
     }
 
@@ -1044,20 +1056,43 @@ export class AttachmentService {
         actualIds.add(`${directory.name}/${file.name.slice(0, -'.vatt'.length)}`);
       }
     }
-    if (JSON.stringify([...actualIds].sort()) !== JSON.stringify([...expectedIds].sort())) {
+    const missing = [...expectedById].find(([id]) => !actualIds.has(id))?.[1];
+    if (missing !== undefined) {
       throw new VaultaError(
         'CONFLICT',
-        'Anhangsdateien und Tresorreferenzen bilden keinen bestätigten gemeinsamen Stand.',
+        'Die Datei eines Anhangs fehlt.',
+        attachmentAction(missing),
+      );
+    }
+    if ([...actualIds].some((id) => !expectedById.has(id))) {
+      throw new VaultaError(
+        'CONFLICT',
+        'Im Anhangsordner liegt eine Datei, die zu keinem Eintrag gehört.',
+        'Öffne die Integritätsprüfung in der Sicherheitszentrale oder stelle eine geprüfte Sicherung wieder her.',
       );
     }
 
-    for (const id of [...expectedIds].sort()) {
+    for (const [, attachment] of [...expectedById].sort(([left], [right]) =>
+      left.localeCompare(right),
+    )) {
       assertAuthorized();
-      const [vaultId, attachmentId] = id.split('/');
-      if (vaultId === undefined || attachmentId === undefined) {
-        throw new VaultaError('CORRUPT_DATA', 'Eine Anhangsreferenz ist ungültig.');
+      try {
+        await this.inspectStoredFormatVersion(
+          attachment.vaultId,
+          attachment.attachmentId,
+          assertAuthorized,
+        );
+      } catch (error) {
+        if (!(error instanceof VaultaError) || error.code !== 'CORRUPT_DATA') throw error;
+        throw new VaultaError(
+          'CORRUPT_DATA',
+          'Ein Anhang ist beschädigt.',
+          attachmentAction(attachment),
+          {
+            cause: error,
+          },
+        );
       }
-      await this.inspectStoredFormatVersion(vaultId, attachmentId, assertAuthorized);
     }
     assertAuthorized();
   }

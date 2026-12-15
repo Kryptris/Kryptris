@@ -7,10 +7,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type * as ProfileServiceModule from '../../src/main/services/profile-service';
 
+const dialogMock = vi.hoisted(() => ({
+  showMessageBox: vi.fn(),
+  showOpenDialog: vi.fn(),
+  showSaveDialog: vi.fn(),
+}));
+
 vi.mock('electron', () => ({
   clipboard: { writeText: vi.fn(), readText: vi.fn(() => ''), clear: vi.fn() },
   desktopCapturer: { getSources: vi.fn(() => Promise.resolve([])) },
-  dialog: { showMessageBox: vi.fn(), showOpenDialog: vi.fn(), showSaveDialog: vi.fn() },
+  dialog: dialogMock,
   nativeImage: { createFromPath: vi.fn() },
 }));
 
@@ -201,6 +207,77 @@ describe('VaultaController: ein beschädigtes Aktivitätsprotokoll', () => {
     expect(await sha256(auditFile)).toBe(before);
   });
 });
+
+describe('VaultaController: eine Sicherung über beschädigte oder fehlende Dateien', () => {
+  it('sagt bei einem fehlenden Tresor, welcher es ist und was zu tun ist', async () => {
+    const harness = await createProfileWithTwoVaults();
+    await harness.controller.lock();
+    await rm(harness.vaultFile(harness.arbeit));
+    await harness.controller.unlock({ masterPassword: MASTER_PASSWORD });
+
+    const target = backupTarget(harness.root);
+    await expect(harness.controller.createBackup()).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: 'Die Datei eines Tresors fehlt.',
+      action:
+        'Der Tresor erscheint in der Tresorliste als „Tresor nicht lesbar“. Stelle ihn aus einer geprüften Sicherung wieder her.',
+    });
+    expect(await readdir(path.dirname(target))).not.toContain(path.basename(target));
+  });
+
+  it('nennt bei einem fehlenden Anhang den Eintrag und den Tresor', async () => {
+    const harness = await createProfileWithTwoVaults();
+    const attachmentFile = await addAttachment(harness);
+    await rm(attachmentFile);
+
+    backupTarget(harness.root);
+    await expect(harness.controller.createBackup()).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: 'Die Datei eines Anhangs fehlt.',
+      action:
+        'Entferne den Anhang von „Dienstlich“ im Tresor „Arbeit“ oder stelle ihn aus einer Sicherung wieder her.',
+    });
+  });
+
+  it('nennt bei einem beschädigten Anhang den Eintrag und den Tresor', async () => {
+    const harness = await createProfileWithTwoVaults();
+    const attachmentFile = await addAttachment(harness);
+    const bytes = await readFile(attachmentFile);
+    bytes.writeUInt8(bytes.readUInt8(bytes.length - 40) ^ 0xff, bytes.length - 40);
+    await writeFile(attachmentFile, bytes);
+
+    backupTarget(harness.root);
+    await expect(harness.controller.createBackup()).rejects.toMatchObject({
+      code: 'CORRUPT_DATA',
+      message: 'Ein Anhang ist beschädigt.',
+      action:
+        'Entferne den Anhang von „Dienstlich“ im Tresor „Arbeit“ oder stelle ihn aus einer Sicherung wieder her.',
+    });
+  });
+});
+
+/** The next save dialog answers with a backup file next to the profile folder. */
+function backupTarget(root: string): string {
+  const target = path.join(root, '..', `${path.basename(root)}.vaulta-backup`);
+  dialogMock.showSaveDialog.mockResolvedValueOnce({ canceled: false, filePath: target });
+  return target;
+}
+
+/** Adds a small attachment to the entry 'Dienstlich' in Arbeit; returns its stored file. */
+async function addAttachment(harness: Awaited<ReturnType<typeof createProfileWithTwoVaults>>) {
+  const source = path.join(harness.root, 'anhang.txt');
+  await writeFile(source, 'synthetischer Anhang');
+  const entries = await harness.controller.listEntries(query(harness.arbeit));
+  const entryId = entries[0]?.id;
+  if (entryId === undefined) throw new Error('Der Eintrag Dienstlich fehlt.');
+  dialogMock.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [source] });
+  await harness.controller.addAttachment({ vaultId: harness.arbeit, entryId });
+  await rm(source);
+  const directory = path.join(harness.root, 'attachments', harness.arbeit);
+  const [file] = await readdir(directory);
+  if (file === undefined) throw new Error('Die Anhangsdatei fehlt.');
+  return path.join(directory, file);
+}
 
 function vaultsOf(state: AppState) {
   return state.vaults.map(({ id, name, entryCount, unavailable }) => ({

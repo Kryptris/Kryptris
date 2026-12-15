@@ -172,8 +172,20 @@ describe('Gestreamte Anhänge und native Sicherungen', () => {
     });
     await attachments.remove(vault.id, orphan.id);
     await expect(
-      attachments.validateStorageConsistency([{ vaultId: vault.id, attachmentId: orphan.id }]),
-    ).rejects.toMatchObject({ code: 'CONFLICT' });
+      attachments.validateStorageConsistency([
+        {
+          vaultId: vault.id,
+          attachmentId: orphan.id,
+          entryTitle: 'Vertrag',
+          vaultName: 'Konsistenz',
+        },
+      ]),
+    ).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: 'Die Datei eines Anhangs fehlt.',
+      action:
+        'Entferne den Anhang von „Vertrag“ im Tresor „Konsistenz“ oder stelle ihn aus einer Sicherung wieder her.',
+    });
   });
 
   it('erstellt ein verschlüsseltes Streaming-Backup und stellt es erst nach Vollprüfung wieder her', async () => {

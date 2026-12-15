@@ -182,7 +182,7 @@ describe('VaultaController: Anhänge beim Entsperren', () => {
 
     await expect(harness.controller.createBackup()).rejects.toMatchObject({
       code: 'CORRUPT_DATA',
-      message: 'Die verschlüsselten Daten wurden verändert oder sind beschädigt.',
+      message: 'Ein Anhang ist beschädigt.',
     });
     await expect(stat(target)).rejects.toMatchObject({ code: 'ENOENT' });
   });

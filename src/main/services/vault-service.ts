@@ -216,6 +216,10 @@ function parseVaultKeyRegistry(value: ProtectedMetadataValue | null): VaultKeyRe
   return registry;
 }
 
+/** What to do about a vault that a check over all vaults found damaged or missing. */
+const UNAVAILABLE_VAULT_IN_LIST_ACTION =
+  'Der Tresor erscheint in der Tresorliste als „Tresor nicht lesbar“. Stelle ihn aus einer geprüften Sicherung wieder her.';
+
 /** A vault read that failed because its file is missing or damaged; null for other failures. */
 function unavailableReason(error: unknown): 'damaged' | 'missing' | null {
   if (!(error instanceof VaultaError) || error.action !== UNAVAILABLE_VAULT_ACTION) return null;
@@ -377,16 +381,35 @@ export class VaultService {
     assertAuthorized();
     const registryIds = Object.keys(await this.readKeyRegistry()).sort();
     assertAuthorized();
-    if (JSON.stringify(fileIds) !== JSON.stringify(registryIds)) {
+    if (fileIds.some((id) => !registryIds.includes(id))) {
       throw new VaultaError(
         'CONFLICT',
-        'Tresordateien und Schlüsselverzeichnis bilden keinen bestätigten gemeinsamen Stand.',
+        'Im Tresorordner liegt eine Datei, die zu keinem Tresor gehört.',
+        'Öffne die Integritätsprüfung in der Sicherheitszentrale oder stelle eine geprüfte Sicherung wieder her.',
+      );
+    }
+    // Such a vault is listed as 'Tresor nicht lesbar'; its own name is inside the lost file.
+    if (registryIds.some((id) => !fileIds.includes(id))) {
+      throw new VaultaError(
+        'CONFLICT',
+        'Die Datei eines Tresors fehlt.',
+        UNAVAILABLE_VAULT_IN_LIST_ACTION,
       );
     }
     const documents: VaultDocument[] = [];
     for (const id of fileIds) {
       assertAuthorized();
-      documents.push(await this.readVault(id));
+      try {
+        documents.push(await this.readVault(id));
+      } catch (error) {
+        if (unavailableReason(error) === null) throw error;
+        throw new VaultaError(
+          'CORRUPT_DATA',
+          'Ein Tresor ist beschädigt und kann nicht gelesen werden.',
+          UNAVAILABLE_VAULT_IN_LIST_ACTION,
+          { cause: error },
+        );
+      }
     }
     assertAuthorized();
     return documents;

@@ -3,7 +3,7 @@ import { Component, Fragment, type ReactNode } from 'react';
 
 import type { Notify, ToastMessage } from '../types';
 import { type ErrorDetail, runDetached } from '../utils';
-import { Brand, Button, InlineNotice, Modal, WindowControls } from './ui';
+import { Button, FramelessShell, InlineNotice, Modal } from './ui';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -95,13 +95,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     );
     if (this.props.variant === 'window') {
       return (
-        <main className="auth-shell">
-          <header className="auth-titlebar drag-region">
-            <Brand />
-            <WindowControls notify={this.notify} />
-          </header>
-          {content}
-        </main>
+        <FramelessShell notify={this.notify}>
+          <main className="frameless-shell__center">{content}</main>
+        </FramelessShell>
       );
     }
     if (this.props.variant === 'modal') {

@@ -443,6 +443,27 @@ export function InlineNotice({
   );
 }
 
+/**
+ * A screen without the workspace's top bar (start, failure, no vault). The window is frameless,
+ * so it still needs a bar to drag and the window controls.
+ */
+export function FramelessShell({
+  notify,
+  actions,
+  children,
+}: PropsWithChildren<{ notify: Notify; actions?: ReactNode }>) {
+  return (
+    <div className="frameless-shell">
+      <header className="frameless-shell__bar drag-region">
+        <Brand />
+        {actions && <div className="frameless-shell__actions">{actions}</div>}
+        <WindowControls notify={notify} />
+      </header>
+      {children}
+    </div>
+  );
+}
+
 export function LoadingState({ label = 'Kryptris wird geladen …' }: { label?: string }) {
   return (
     <div className="loading-state" role="status">

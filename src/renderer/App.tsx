@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 
 import { AuthScreen } from './components/AuthScreen';
 import { OnboardingModal } from './components/OnboardingModal';
-import { ActionHint, Button, LoadingState, ToastRegion } from './components/ui';
+import { ActionHint, Button, FramelessShell, LoadingState, ToastRegion } from './components/ui';
 import { VaultWorkspace } from './components/VaultWorkspace';
 import { useToasts, useVaultaState } from './hooks/useVaulta';
 import { describeError } from './utils';
@@ -23,24 +23,40 @@ export function App() {
     };
   }, [state?.settings?.reducedMotion]);
 
+  const toasts = <ToastRegion messages={messages} onDismiss={dismiss} onHoldChange={hold} />;
+
   if (fatalError) {
     return (
-      <main className="fatal-screen">
-        <span className="fatal-screen__icon" aria-hidden="true">
-          <AlertTriangle />
-        </span>
-        <h1>Kryptris konnte nicht gestartet werden</h1>
-        <p>{fatalError.message}</p>
-        <ActionHint action={fatalError.action} />
-        <Button icon={<RotateCcw />} variant="primary" onClick={() => window.location.reload()}>
-          Erneut versuchen
-        </Button>
-      </main>
+      <>
+        <FramelessShell notify={notify}>
+          <main className="fatal-screen">
+            <span className="fatal-screen__icon" aria-hidden="true">
+              <AlertTriangle />
+            </span>
+            <h1>Kryptris konnte nicht gestartet werden</h1>
+            <p>{fatalError.message}</p>
+            <ActionHint action={fatalError.action} />
+            <Button icon={<RotateCcw />} variant="primary" onClick={() => window.location.reload()}>
+              Erneut versuchen
+            </Button>
+          </main>
+        </FramelessShell>
+        {toasts}
+      </>
     );
   }
 
   if (!state) {
-    return <LoadingState />;
+    return (
+      <>
+        <FramelessShell notify={notify}>
+          <main className="frameless-shell__center">
+            <LoadingState />
+          </main>
+        </FramelessShell>
+        {toasts}
+      </>
+    );
   }
 
   const completeOnboarding = async () => {
@@ -78,7 +94,7 @@ export function App() {
         open={state.hasProfile && !state.locked && state.settings?.onboardingCompleted === false}
         onComplete={completeOnboarding}
       />
-      <ToastRegion messages={messages} onDismiss={dismiss} onHoldChange={hold} />
+      {toasts}
     </>
   );
 }

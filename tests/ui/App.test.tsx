@@ -7287,3 +7287,57 @@ describe('Dialogebenen: ein Escape schließt eine Ebene', () => {
     expect(newEntry).toHaveFocus();
   });
 });
+
+describe('Rahmenlose Bildschirme: Fenstersteuerung ohne Arbeitsbereich', () => {
+  const expectWindowBar = () => {
+    const controls = screen.getByLabelText('Fenstersteuerung');
+    expect(controls.closest('.drag-region')).not.toBeNull();
+    expect(within(controls).getByRole('button', { name: 'Minimieren' })).toBeInTheDocument();
+    expect(
+      within(controls).getByRole('button', { name: 'Maximieren oder wiederherstellen' }),
+    ).toBeInTheDocument();
+    expect(
+      within(controls).getByRole('button', { name: 'Kryptris schließen' }),
+    ).toBeInTheDocument();
+  };
+
+  it('zeigt sie beim Startfehler und meldet ein gescheitertes Schließen', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.system.getState).mockRejectedValue(mainError('Die Profildatei ist gesperrt.'));
+    vi.mocked(api.window.close).mockRejectedValue(mainError('Das Fenster antwortet nicht.'));
+    window.vaulta = api;
+    render(<App />);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Kryptris konnte nicht gestartet werden' }),
+    ).toBeInTheDocument();
+    expectWindowBar();
+    fireEvent.click(screen.getByRole('button', { name: 'Kryptris schließen' }));
+    expect(
+      (await screen.findByText('Kryptris konnte nicht geschlossen werden')).closest('.toast'),
+    ).toHaveTextContent('Das Fenster antwortet nicht.');
+  });
+
+  it('zeigt sie, solange Kryptris lädt', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.system.getState).mockReturnValue(new Promise(() => undefined));
+    window.vaulta = api;
+    render(<App />);
+
+    expect(await screen.findByText('Kryptris wird geladen …')).toBeInTheDocument();
+    expectWindowBar();
+    fireEvent.click(screen.getByRole('button', { name: 'Minimieren' }));
+    await waitFor(() => expect(api.window.minimize).toHaveBeenCalledTimes(1));
+  });
+
+  it('zeigt sie ohne Tresor und bietet dort Sperren an', async () => {
+    const api = createApi({ ...unlockedState, activeVaultId: null, vaults: [] });
+    window.vaulta = api;
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: 'Noch kein Tresor' })).toBeInTheDocument();
+    expectWindowBar();
+    fireEvent.click(screen.getByRole('button', { name: 'Sperren' }));
+    await waitFor(() => expect(api.system.lock).toHaveBeenCalledTimes(1));
+  });
+});

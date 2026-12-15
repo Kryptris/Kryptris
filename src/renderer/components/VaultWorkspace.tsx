@@ -82,7 +82,16 @@ import { SecurityView } from './SecurityView';
 import { SettingsView, type SettingsTab } from './SettingsView';
 import { Sidebar } from './Sidebar';
 import { ExportView, ImportView } from './TransferViews';
-import { Brand, Button, EmptyState, Field, IconButton, Modal, WindowControls } from './ui';
+import {
+  Brand,
+  Button,
+  EmptyState,
+  Field,
+  FramelessShell,
+  IconButton,
+  Modal,
+  WindowControls,
+} from './ui';
 import { VaultManager } from './VaultManager';
 import { FolderManager } from './FolderManager';
 import { HelpView } from './HelpView';
@@ -1154,25 +1163,33 @@ export function VaultWorkspace({
 
   if (!activeVault) {
     return (
-      <main className="empty-workspace">
-        <Brand />
-        <EmptyState
-          title="Noch kein Tresor"
-          description="Erstelle einen lokalen Tresor, um sichere Einträge anzulegen."
-          action={
-            <Button variant="primary" icon={<Plus />} onClick={() => setVaultManagerOpen(true)}>
-              Tresor erstellen
-            </Button>
-          }
-        />
-        <VaultManager
-          open={vaultManagerOpen}
-          state={state}
-          notify={notify}
-          onClose={() => setVaultManagerOpen(false)}
-          onRefreshState={onRefreshState}
-        />
-      </main>
+      <FramelessShell
+        notify={notify}
+        actions={
+          <Button variant="ghost" icon={<LockKeyhole />} onClick={() => lockNow(notify)}>
+            Sperren
+          </Button>
+        }
+      >
+        <main className="empty-workspace">
+          <EmptyState
+            title="Noch kein Tresor"
+            description="Erstelle einen lokalen Tresor, um sichere Einträge anzulegen."
+            action={
+              <Button variant="primary" icon={<Plus />} onClick={() => setVaultManagerOpen(true)}>
+                Tresor erstellen
+              </Button>
+            }
+          />
+          <VaultManager
+            open={vaultManagerOpen}
+            state={state}
+            notify={notify}
+            onClose={() => setVaultManagerOpen(false)}
+            onRefreshState={onRefreshState}
+          />
+        </main>
+      </FramelessShell>
     );
   }
 

@@ -39,7 +39,13 @@ import type {
 } from '../../shared/models';
 import { useVaultData } from '../hooks/useVaultData';
 import type { EntryFilters, Notify, WorkspaceSection } from '../types';
-import { createEntryFromTemplate, describeError, lockNow, toEntryInput } from '../utils';
+import {
+  createEntryFromTemplate,
+  describeError,
+  lockNow,
+  refreshAfterWrite,
+  toEntryInput,
+} from '../utils';
 import {
   activeConstraints,
   entryQueryKey,
@@ -603,11 +609,12 @@ export function VaultWorkspace({
   const chooseVault = async (vaultId: string) => {
     try {
       await window.vaulta.vaults.select(vaultId);
-      await onRefreshState();
-      closeVaultPicker(true);
     } catch (error: unknown) {
       notify('error', 'Tresor konnte nicht gewechselt werden', describeError(error));
+      return;
     }
+    await refreshAfterWrite(onRefreshState, notify);
+    closeVaultPicker(true);
   };
 
   const handleVaultPickerOptionKeyDown = (

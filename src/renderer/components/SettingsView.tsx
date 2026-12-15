@@ -26,7 +26,13 @@ import {
 } from '../../shared/models';
 import { isSecurityWeakeningSettingsChange } from '../../shared/settings-security';
 import type { Notify } from '../types';
-import { type ErrorDetail, describeError, formatDate, runDetached } from '../utils';
+import {
+  type ErrorDetail,
+  describeError,
+  formatDate,
+  refreshAfterWrite,
+  runDetached,
+} from '../utils';
 import {
   Button,
   Field,
@@ -126,11 +132,12 @@ export function SettingsView({
     };
   }, [notify, state.settings]);
 
-  const refreshFactors = async () => {
-    const next = await window.vaulta.factors.status();
-    setFactors(next);
-    await onRefreshState();
-  };
+  /** After a factor write. Never rejects: a failure only warns, the write itself is done. */
+  const refreshFactors = () =>
+    refreshAfterWrite(async () => {
+      setFactors(await window.vaulta.factors.status());
+      await onRefreshState();
+    }, notify);
 
   const save = async (masterPassword?: string): Promise<boolean> => {
     setBusy(true);
@@ -375,15 +382,16 @@ export function SettingsView({
               setupId: totpSetup.setupId,
               code: totpCode.replace(/\s/gu, ''),
             });
-            await refreshFactors();
-            setTotpSetup(null);
-            setTotpCode('');
-            notify('success', 'TOTP-Zugangssperre aktiviert');
           } catch (error: unknown) {
             notify('error', 'Code konnte nicht bestätigt werden', describeError(error));
+            return;
           } finally {
             setBusy(false);
           }
+          setTotpSetup(null);
+          setTotpCode('');
+          notify('success', 'TOTP-Zugangssperre aktiviert');
+          await refreshFactors();
         }}
       />
       <PasswordConfirm
@@ -396,12 +404,13 @@ export function SettingsView({
         onConfirm={async (masterPassword) => {
           try {
             await window.vaulta.factors.removeTotp({ masterPassword });
-            await refreshFactors();
-            setTotpRemoveOpen(false);
-            notify('success', 'TOTP entfernt');
           } catch (error: unknown) {
             notify('error', 'TOTP konnte nicht entfernt werden', describeError(error));
+            return;
           }
+          setTotpRemoveOpen(false);
+          notify('success', 'TOTP entfernt');
+          await refreshFactors();
         }}
       />
       <SecurityKeySetup
@@ -409,8 +418,8 @@ export function SettingsView({
         notify={notify}
         onClose={() => setKeySetupOpen(false)}
         onComplete={async () => {
-          await refreshFactors();
           setKeySetupOpen(false);
+          await refreshFactors();
         }}
       />
       <PasswordConfirm
@@ -424,12 +433,13 @@ export function SettingsView({
           if (!keyRemoveId) return;
           try {
             await window.vaulta.factors.removeSecurityKey({ id: keyRemoveId, masterPassword });
-            await refreshFactors();
-            setKeyRemoveId(null);
-            notify('success', 'Sicherheitsschlüssel entfernt');
           } catch (error: unknown) {
             notify('error', 'Schlüssel konnte nicht entfernt werden', describeError(error));
+            return;
           }
+          setKeyRemoveId(null);
+          notify('success', 'Sicherheitsschlüssel entfernt');
+          await refreshFactors();
         }}
       />
       <RecoveryRotateDialog
@@ -456,12 +466,13 @@ export function SettingsView({
               pendingId: recovery.pendingId,
               confirmation,
             });
-            await refreshFactors();
-            setRecovery(null);
-            notify('success', 'Neuer Wiederherstellungsschlüssel aktiviert');
           } catch (error: unknown) {
             notify('error', 'Gruppenbestätigung fehlgeschlagen', describeError(error));
+            return;
           }
+          setRecovery(null);
+          notify('success', 'Neuer Wiederherstellungsschlüssel aktiviert');
+          await refreshFactors();
         }}
       />
     </section>

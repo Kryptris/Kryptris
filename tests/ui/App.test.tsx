@@ -5296,4 +5296,83 @@ describe('Fehler sichtbar machen', () => {
       (await screen.findByText('Zwischenablage konnte nicht geleert werden')).closest('.toast'),
     ).toHaveTextContent('Die Zwischenablage ist belegt.');
   });
+
+  const secondVault: VaultSummary = {
+    id: 'vault-2',
+    name: 'Arbeit',
+    color: '#8b5cf6',
+    entryCount: 0,
+    deletedCount: 0,
+    updatedAt: '2026-07-14T02:00:00.000Z',
+  };
+  const titles = (kind: string) =>
+    Array.from(document.querySelectorAll(`.toast--${kind} strong`)).map(
+      (title) => title.textContent,
+    );
+
+  it('meldet ein entferntes TOTP als Erfolg, auch wenn die Anzeige danach nicht lädt', async () => {
+    const api = createApi({
+      ...unlockedState,
+      factorStatus: { ...unlockedState.factorStatus, totpEnabled: true },
+    });
+    vi.mocked(api.factors.removeTotp).mockImplementation(async () => {
+      vi.mocked(api.factors.status).mockRejectedValue(mainError('Der Status ist nicht lesbar.'));
+    });
+    window.vaulta = api;
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Einstellungen öffnen' }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Zugang & Faktoren/u }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Entfernen' }));
+    const dialog = screen.getByRole('dialog', { name: 'TOTP-Zugangssperre entfernen?' });
+    fireEvent.change(within(dialog).getByLabelText('Master-Passwort'), {
+      target: { value: 'Master-Passwort' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'TOTP entfernen' }));
+
+    await waitFor(() =>
+      expect(titles('warning')).toContain('Anzeige konnte nicht aktualisiert werden'),
+    );
+    expect(titles('success')).toContain('TOTP entfernt');
+    expect(titles('error')).toEqual([]);
+    expect(screen.queryByRole('dialog', { name: 'TOTP-Zugangssperre entfernen?' })).toBeNull();
+  });
+
+  it('meldet einen gelöschten Tresor als Erfolg, auch wenn der neue Stand nicht lädt', async () => {
+    const api = createApi({ ...unlockedState, vaults: [...unlockedState.vaults, secondVault] });
+    vi.mocked(api.vaults.delete).mockImplementation(async () => {
+      vi.mocked(api.system.getState).mockRejectedValue(mainError('Der Stand ist nicht lesbar.'));
+    });
+    window.vaulta = api;
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Tresore verwalten' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Arbeit löschen' }));
+    const dialog = screen.getByRole('dialog', { name: 'Tresor endgültig löschen?' });
+    fireEvent.change(within(dialog).getByLabelText('Master-Passwort'), {
+      target: { value: 'Master-Passwort' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tresor endgültig löschen' }));
+
+    await waitFor(() =>
+      expect(titles('warning')).toContain('Anzeige konnte nicht aktualisiert werden'),
+    );
+    expect(titles('success')).toContain('Tresor gelöscht');
+    expect(titles('error')).toEqual([]);
+  });
+
+  it('wechselt den Tresor ohne Fehlermeldung, wenn nur das Nachladen des Stands scheitert', async () => {
+    const api = createApi({ ...unlockedState, vaults: [...unlockedState.vaults, secondVault] });
+    vi.mocked(api.vaults.select).mockImplementation(async () => {
+      vi.mocked(api.system.getState).mockRejectedValue(mainError('Der Stand ist nicht lesbar.'));
+    });
+    window.vaulta = api;
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Aktiven Tresor wählen' }));
+    fireEvent.click(await screen.findByRole('option', { name: /Arbeit/u }));
+
+    await waitFor(() =>
+      expect(titles('warning')).toContain('Anzeige konnte nicht aktualisiert werden'),
+    );
+    expect(api.vaults.select).toHaveBeenCalledWith('vault-2');
+    expect(titles('error')).toEqual([]);
+  });
 });

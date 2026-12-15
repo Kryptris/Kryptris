@@ -140,6 +140,18 @@ export const runDetached = (
   );
 };
 
+/** The refresh after a write that succeeded. Its failure only warns: the write is done. */
+export const refreshAfterWrite = async (
+  refresh: () => Promise<unknown>,
+  notify: Notify,
+): Promise<void> => {
+  try {
+    await refresh();
+  } catch (error: unknown) {
+    notify('warning', 'Anzeige konnte nicht aktualisiert werden', describeError(error));
+  }
+};
+
 export const lockNow = (notify: Notify): void =>
   runDetached(() => window.vaulta.system.lock(), notify, 'Kryptris konnte nicht gesperrt werden');
 

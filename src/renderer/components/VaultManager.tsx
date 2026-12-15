@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 
 import type { AppState, VaultSummary } from '../../shared/models';
 import type { Notify } from '../types';
-import { describeError, formatDate } from '../utils';
+import { describeError, formatDate, refreshAfterWrite } from '../utils';
 import { Button, Field, IconButton, InlineNotice, Modal, PasswordConfirm } from './ui';
 
 const COLORS = ['#25d2c8', '#6f5cf4', '#4f8df7', '#73d86c', '#f2b92f', '#eb7fa7', '#a780f2'];
@@ -51,13 +51,14 @@ export function VaultManager({
         await window.vaulta.vaults.update({ id: editing.id, name: name.trim(), color });
         notify('success', 'Tresor aktualisiert', name.trim());
       }
-      await onRefreshState();
-      setEditing(null);
     } catch (error: unknown) {
       notify('error', 'Tresor konnte nicht gespeichert werden', describeError(error));
+      return;
     } finally {
       setBusy(false);
     }
+    setEditing(null);
+    await refreshAfterWrite(onRefreshState, notify);
   };
 
   return (
@@ -170,14 +171,15 @@ export function VaultManager({
           setBusy(true);
           try {
             await window.vaulta.vaults.delete({ id: deleteVault.id, masterPassword });
-            notify('success', 'Tresor gelöscht', deleteVault.name);
-            setDeleteVault(null);
-            await onRefreshState();
           } catch (error: unknown) {
             notify('error', 'Tresor konnte nicht gelöscht werden', describeError(error));
+            return;
           } finally {
             setBusy(false);
           }
+          notify('success', 'Tresor gelöscht', deleteVault.name);
+          setDeleteVault(null);
+          await refreshAfterWrite(onRefreshState, notify);
         }}
       />
     </>

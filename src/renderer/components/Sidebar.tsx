@@ -82,9 +82,6 @@ export function Sidebar({
   sidebarRef,
   onDismiss,
 }: SidebarProps) {
-  const autoLockSeconds = state.settings?.autoLockSeconds ?? 300;
-  const seconds = useAutoLockSeconds(state.autoLockAt, autoLockSeconds);
-
   return (
     <aside
       ref={sidebarRef}
@@ -279,29 +276,11 @@ export function Sidebar({
       </nav>
 
       <div className="sidebar__footer">
-        <button
-          type="button"
-          className="auto-lock"
-          onClick={onLock}
-          aria-label={`Jetzt sperren. Automatische Sperre in ${formatCountdown(seconds)}`}
-        >
-          <span
-            className="auto-lock__ring"
-            style={
-              {
-                '--progress': `${String(
-                  Math.max(0, Math.min(360, (seconds / Math.max(1, autoLockSeconds)) * 360)),
-                )}deg`,
-              } as CSSProperties
-            }
-          >
-            <LockKeyhole />
-          </span>
-          <span>
-            <small>Tresor automatisch gesperrt in</small>
-            <strong>{formatCountdown(seconds)}</strong>
-          </span>
-        </button>
+        <AutoLockCountdown
+          autoLockAt={state.autoLockAt}
+          autoLockSeconds={state.settings?.autoLockSeconds ?? 300}
+          onLock={onLock}
+        />
         <button
           type="button"
           className={`sidebar-settings ${section === 'settings' ? 'is-active' : ''}`}
@@ -335,6 +314,47 @@ function NavItem({
     >
       {icon}
       <span>{label}</span>
+    </button>
+  );
+}
+
+/**
+ * The countdown owns its one-second tick, so only this button renders every
+ * second, not the whole sidebar.
+ */
+function AutoLockCountdown({
+  autoLockAt,
+  autoLockSeconds,
+  onLock,
+}: {
+  autoLockAt: string | null;
+  autoLockSeconds: number;
+  onLock: () => void;
+}) {
+  const seconds = useAutoLockSeconds(autoLockAt, autoLockSeconds);
+  return (
+    <button
+      type="button"
+      className="auto-lock"
+      onClick={onLock}
+      aria-label={`Jetzt sperren. Automatische Sperre in ${formatCountdown(seconds)}`}
+    >
+      <span
+        className="auto-lock__ring"
+        style={
+          {
+            '--progress': `${String(
+              Math.max(0, Math.min(360, (seconds / Math.max(1, autoLockSeconds)) * 360)),
+            )}deg`,
+          } as CSSProperties
+        }
+      >
+        <LockKeyhole />
+      </span>
+      <span>
+        <small>Tresor automatisch gesperrt in</small>
+        <strong>{formatCountdown(seconds)}</strong>
+      </span>
     </button>
   );
 }

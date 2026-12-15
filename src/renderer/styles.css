@@ -1529,6 +1529,7 @@ input[type='range'] {
   color: var(--text-soft);
   background: transparent;
   text-align: left;
+  contain: layout;
 }
 
 .auto-lock__ring {
@@ -1567,6 +1568,7 @@ input[type='range'] {
 }
 
 .auto-lock strong {
+  width: 5ch;
   color: var(--teal);
   font-family: 'Cascadia Mono', Consolas, monospace;
   font-size: 14px;

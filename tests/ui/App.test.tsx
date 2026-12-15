@@ -21,6 +21,7 @@ import { SavedViewManager, TagManager } from '../../src/renderer/components/Prod
 import { TemplatesView } from '../../src/renderer/components/ReportsTemplatesViews';
 import { SecretGenerator } from '../../src/renderer/components/SecretGenerator';
 import { SettingsView } from '../../src/renderer/components/SettingsView';
+import { Sidebar } from '../../src/renderer/components/Sidebar';
 import { ImportView } from '../../src/renderer/components/TransferViews';
 import { useToasts, useVaultaState } from '../../src/renderer/hooks/useVaulta';
 import { useVaultData } from '../../src/renderer/hooks/useVaultData';
@@ -5983,7 +5984,7 @@ describe('Beschädigte oder fehlende Dateien', () => {
   });
 });
 
-describe('Große Listen ohne Hänger', () => {
+describe('Ohne Hänger bei großen Listen und Takten', () => {
   it('zeigt eine große Importvorschau in Schritten und wählt trotzdem alle Zeilen aus', async () => {
     const api = createApi(unlockedState);
     const candidates = Array.from({ length: 450 }, (_, sourceIndex) => ({
@@ -6038,5 +6039,73 @@ describe('Große Listen ohne Hänger', () => {
     expect(vi.mocked(api.transfer.executeImport).mock.calls[0]?.[0].selectedRows).toEqual(
       candidates.map((candidate) => candidate.sourceIndex).filter((index) => index !== 1),
     );
+  });
+
+  it('rendert jede Sekunde nur den Countdown, nicht die ganze Seitenleiste', async () => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'setInterval', 'clearInterval'],
+      now: new Date('2026-07-14T10:00:00.000Z'),
+    });
+    try {
+      window.vaulta = createApi(unlockedState);
+      // The sidebar reads the name of every saved view once per render.
+      let sidebarRenders = 0;
+      const savedView: SavedView = {
+        id: 'view-1',
+        vaultId: 'vault-1',
+        get name() {
+          sidebarRenders += 1;
+          return 'Arbeit';
+        },
+        filters: {
+          search: '',
+          view: 'all',
+          types: [],
+          tags: [],
+          folderId: null,
+          security: [],
+          smartView: null,
+        },
+        order: 0,
+        createdAt: '2026-07-14T02:00:00.000Z',
+        updatedAt: '2026-07-14T02:00:00.000Z',
+        invalidReferences: { folder: false, tags: [] },
+      };
+      render(
+        <Sidebar
+          state={{ ...unlockedState, autoLockAt: '2026-07-14T10:05:00.000Z' }}
+          section="all"
+          selectedTypes={[]}
+          savedViews={[savedView]}
+          activeSavedViewId={null}
+          activeSmartView={null}
+          onSectionChange={vi.fn()}
+          onTypeSelect={vi.fn()}
+          onSavedViewSelect={vi.fn()}
+          onSmartViewSelect={vi.fn()}
+          onSaveCurrentView={vi.fn()}
+          onManageSavedViews={vi.fn()}
+          onManageTags={vi.fn()}
+          onShowShortcuts={vi.fn()}
+          onManageFolders={vi.fn()}
+          onManageVaults={vi.fn()}
+          onLock={vi.fn()}
+        />,
+      );
+      const lock = screen.getByRole('button', { name: /^Jetzt sperren/u });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      const rendersBefore = sidebarRenders;
+      act(() => {
+        vi.advanceTimersByTime(3_000);
+      });
+
+      expect(lock).toHaveAccessibleName('Jetzt sperren. Automatische Sperre in 04:57');
+      expect(screen.getByText('04:57')).toBeInTheDocument();
+      expect(sidebarRenders).toBe(rendersBefore);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

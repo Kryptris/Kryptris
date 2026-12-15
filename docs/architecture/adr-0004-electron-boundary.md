@@ -83,11 +83,13 @@ zurückgesetzt, und offene Hinweismeldungen werden geschlossen.
 IPC-Handler antworten mit `IpcResult`. Bei einem Fehler weist der Preload das Promise mit einem
 einfachen, serialisierbaren Objekt `{ name: 'KryptrisError', code, message, action }` ab
 (`IpcErrorObject` in `src/shared/errors.ts`), nie mit einem `Error`: `contextBridge` übernimmt von
-einem `Error` nur die Meldung und verwirft `code` und `action`. `message` und `action` sind feste
-deutsche Texte des Main-Prozesses. Dateisystemfehler werden in `toVaultaError` anhand des errno-Codes
-(auch in der `cause`-Kette) auf feste Texte abgebildet (voller Datenträger, gesperrte Datei,
-schreibgeschützter Ort, zu langer Pfad); Pfade, Stack, Dateiinhalte und interne Meldungen gelangen
-nie in den Renderer.
+einem `Error` nur die Meldung und verwirft `code` und `action`. `message` und `action` sind deutsche
+Texte des Main-Prozesses. Dateisystemfehler werden in `toVaultaError` anhand des errno-Codes (auch in
+der `cause`-Kette) auf feste Texte abgebildet (voller Datenträger, gesperrte Datei,
+schreibgeschützter Ort, zu langer Pfad); absolute Pfade, Stack, Dateiinhalte und interne Meldungen
+gelangen nie in den Renderer. Einzelne Meldungen nennen einen Dateinamen relativ zum Datenordner.
+Ein Eintragstitel erscheint in einer Fehlermeldung höchstens für den geöffneten Tresor, etwa beim
+fehlenden Anhang einer Sicherung; für andere Tresore wird nur der Tresorname genannt.
 
 Der Renderer liest Fehler ausschließlich über `describeError` (`src/renderer/utils.ts`). Ein
 `IpcErrorObject` wird wörtlich gezeigt, DOM- und WebAuthn-Fehler werden anhand ihres Namens auf
@@ -98,13 +100,17 @@ Meldungen nehmen außer ihrer Schließen-Schaltfläche keine Mausereignisse an.
 
 ## Hintergrundwarnungen
 
-`vaulta:event:background-warning` trägt genau `{ message, action }`, feste deutsche Texte ohne
-Tresorinhalt. Der Main-Prozess meldet über einen einzigen `BackgroundWarnings`-Melder jede Art
+`vaulta:event:background-warning` trägt genau `{ message, action }`, deutsche Texte ohne
+Tresorinhalt; die Warnungen zum Nutzungszeitpunkt und zum Aktivitätsprotokoll hängen die deutsche
+Meldung des Main-Prozesses an. Der Main-Prozess meldet über einen einzigen `BackgroundWarnings`-Melder jede Art
 (automatische Sicherung, Papierkorbfristen, Erinnerungen, Infobereich, Tresorpaket, Zustandsmeldung,
 Nutzungszeitpunkt, Aktivitätsprotokoll, Sperren, interner Fehler) höchstens einmal je Sitzung; die
 Sperre gegen Wiederholung fällt beim Entsperren und beim nächsten Erfolg dieser Art. Fehler mit
 `LOCKED` oder `CANCELLED` und Arbeit einer beendeten Sitzung werden nicht gemeldet. Warnungen werden
-bis zum `did-finish-load` des Fensters zurückgehalten und nach einem Neuladen einmal erneut gesendet.
+bis zum `did-finish-load` des Hauptrahmens zurückgehalten (ein Unterrahmen wie die PDF-Vorschau zählt
+nicht) und nach einem Neuladen einmal erneut gesendet; eine Sperre verwirft die Warnungen der
+beendeten Sitzung. Der Preload hört den Kanal ab dem Laden ab und gibt Warnungen, die vor dem ersten
+Abonnenten eintreffen (höchstens acht), an diesen weiter; eine Sperre verwirft auch sie.
 
 ## Sperren, Absturz und Hänger der Anzeige
 
@@ -130,8 +136,11 @@ oder eingefrorene Anzeige weder eine Sitzung offen lässt noch Daten einer gespe
 - Ereignisse an einen abgestürzten Renderer werden nicht gesendet.
 
 Ein nicht abgefangener Fehler im Main-Prozess (`uncaughtException`) sperrt und meldet danach die
-Hintergrundwarnung „Ein interner Fehler ist aufgetreten; Kryptris wurde gesperrt.“; der Prozess
-läuft weiter. Eine nicht behandelte Ablehnung wird protokolliert und einmal je Sitzung gemeldet.
+Hintergrundwarnung „Ein interner Fehler ist aufgetreten; Kryptris wurde gesperrt.“ als eigene Art,
+sodass eine frühere Warnung zu einer Ablehnung sie nicht unterdrückt; der Prozess läuft weiter.
+Vor dem Anlegen des Controllers beendet er den Start mit der deutschen Startfehlermeldung, weil
+dieser Listener Electrons eigene Fehlermeldung ersetzt. Eine nicht behandelte Ablehnung sperrt
+nicht; sie wird protokolliert und einmal je Sitzung gemeldet.
 Protokollzeilen enthalten nur Fehlername, Code und Stack, nie die Fehlermeldung, weil diese
 Dateiinhalte zitieren kann.
 

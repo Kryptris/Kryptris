@@ -56,7 +56,8 @@ Windows-11-Benutzerprofilen wiederholt.
 | Renderer       | Absturz der Anzeige                                    | erst Sperre, dann Neuladen auf den Sperrbildschirm               | Unit `renderer-recovery`; E2E            |
 | Renderer       | Hänger; keine Antwort 3 s nach einer Sperre            | sofortige Sperre; Neustart der Anzeige nach 5 s bzw. 3 s         | Unit `renderer-recovery`                 |
 | Renderer       | Anzeigefehler in einer Ansicht                         | Ersatzansicht ohne Daten der Ansicht; „Sperren“ möglich          | UI `App` (Anzeigefehler)                 |
-| Main           | nicht abgefangene Ausnahme/Ablehnung                   | Sperre und Warnung; Log ohne Fehlermeldungstext                  | Unit `process-failures`                  |
+| Main           | nicht abgefangene Ausnahme                             | Sperre und Warnung; Log ohne Fehlermeldungstext                  | Unit `process-failures`                  |
+| Main           | nicht behandelte Ablehnung                             | Warnung einmal je Sitzung, keine Sperre; Log ohne Meldungstext   | Unit `process-failures`                  |
 | IPC            | Fehler über `contextBridge`                            | nur `name`/`code`/`message`/`action`; kein Stack, kein Pfad      | Unit `preload-invoke`                    |
 | Fehlertexte    | errno ENOSPC/EBUSY/EPERM/EACCES/EROFS/ENAMETOOLONG     | feste deutsche Meldung mit Rat; kein Pfad, keine Systemmeldung   | Unit `to-vaulta-error`                   |
 | Tresor         | eine Tresordatei beschädigt oder fehlend               | andere Tresore nutzbar; Datei unverändert; kein neuer Tresor     | Integration Controller-Dateischäden      |

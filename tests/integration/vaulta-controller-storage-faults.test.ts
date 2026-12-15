@@ -1,0 +1,160 @@
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type * as ProfileServiceModule from '../../src/main/services/profile-service';
+
+vi.mock('node:fs/promises', async (importOriginal) =>
+  (await import('./fs-faults')).wrapFsPromises(await importOriginal<object>()),
+);
+
+vi.mock('electron', () => ({
+  clipboard: { writeText: vi.fn(), readText: vi.fn(() => ''), clear: vi.fn() },
+  desktopCapturer: { getSources: vi.fn(() => Promise.resolve([])) },
+  dialog: { showMessageBox: vi.fn(), showOpenDialog: vi.fn(), showSaveDialog: vi.fn() },
+  nativeImage: { createFromPath: vi.fn() },
+}));
+
+/** Real ProfileService with the small, test-only Argon2id parameters of the storage suites. */
+vi.mock('../../src/main/services/profile-service', async (importOriginal) => {
+  const original = await importOriginal<typeof ProfileServiceModule>();
+  const { KeyDerivationService } = await import('../../src/main/security/key-derivation');
+
+  class TestProfileService extends original.ProfileService {
+    public constructor(options: ConstructorParameters<typeof original.ProfileService>[0]) {
+      super({
+        ...options,
+        keyDerivation: new KeyDerivationService({
+          parameters: {
+            algorithm: 'argon2id',
+            memorySizeKiB: 64,
+            iterations: 1,
+            parallelism: 1,
+            hashLength: 32,
+          },
+          allowUnsafeParametersForTests: true,
+        }),
+      });
+    }
+  }
+
+  return { ...original, ProfileService: TestProfileService };
+});
+
+import type {
+  AppState,
+  BackgroundWarningEvent,
+  EntryInput,
+  EntryListQuery,
+} from '../../src/shared/models';
+import { setTransientRetryPolicy } from '../../src/main/storage/fs-retry';
+import { VaultaController } from '../../src/main/vaulta-controller';
+import { faults } from './fs-faults';
+
+const MASTER_PASSWORD = 'Synthetisches-Speicher-Masterpasswort!123';
+const roots: string[] = [];
+const controllers: VaultaController[] = [];
+
+afterEach(async () => {
+  faults.length = 0;
+  setTransientRetryPolicy(null);
+  for (const controller of controllers.splice(0)) controller.dispose();
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  vi.restoreAllMocks();
+});
+
+describe('VaultaController: Aufräumfehler nach dem Speichern', () => {
+  it('zeigt einen gespeicherten Eintrag, auch wenn der alte Dateistand nicht gelöscht werden konnte', async () => {
+    const harness = await createUnlockedProfile();
+    const vaultFile = new RegExp(`${harness.vaultId}\\.vaulta\\.previous$`, 'u');
+    faults.push({ op: 'rm', match: vaultFile, code: 'EBUSY', skip: 1, times: 1 });
+
+    const created = await harness.controller.createEntry({
+      vaultId: harness.vaultId,
+      entry: credentialInput('Nach dem Austausch gespeichert'),
+    });
+
+    expect(faults[0]?.hits).toBe(2);
+    const listed = await harness.controller.listEntries(query(harness.vaultId));
+    expect(listed.map((entry) => entry.id)).toContain(created.id);
+    expect(await readdir(path.join(harness.root, 'vaults'))).toContain(
+      `${harness.vaultId}.vaulta.previous`,
+    );
+  });
+});
+
+async function createUnlockedProfile() {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'kryptris-speicherfehler-'));
+  roots.push(root);
+  const { controller, events } = createController(root);
+  await controller.initialize();
+  const pending = await controller.beginSetup({
+    masterPassword: MASTER_PASSWORD,
+    enableRecovery: false,
+    vaultName: 'Synthetischer Tresor',
+  });
+  const state = await controller.completeSetup({ pendingId: pending.pendingId, confirmation: {} });
+  const vaultId = state.activeVaultId;
+  if (vaultId === null) throw new Error('Die Einrichtung hat keinen aktiven Tresor geliefert.');
+  return { root, controller, vaultId, events };
+}
+
+function createController(root: string) {
+  const events = {
+    onStateChanged: vi.fn<(state: AppState) => void>(),
+    onLocked: vi.fn<() => void>(),
+    onBackgroundWarning: vi.fn<(warning: BackgroundWarningEvent) => void>(),
+  };
+  const controller = new VaultaController({
+    rootDir: root,
+    version: 'test',
+    getWindow: () =>
+      ({
+        isDestroyed: () => false,
+        setContentProtection: vi.fn(),
+        webContents: { send: vi.fn() },
+      }) as never,
+    getOrigin: () => 'https://vaulta.invalid',
+    onStateChanged: events.onStateChanged,
+    onLocked: events.onLocked,
+    onClipboardCleared: vi.fn(),
+    onBackgroundWarning: events.onBackgroundWarning,
+  });
+  controllers.push(controller);
+  return { controller, events };
+}
+
+function query(vaultId: string): EntryListQuery {
+  return {
+    vaultId,
+    search: '',
+    view: 'all',
+    types: [],
+    tags: [],
+    folderId: null,
+    security: [],
+    smartView: null,
+  };
+}
+
+function credentialInput(title: string): EntryInput {
+  return {
+    title,
+    folderId: null,
+    tags: [],
+    favorite: false,
+    note: '',
+    customFields: [],
+    data: {
+      type: 'credential',
+      value: {
+        username: 'synthetisch@example.invalid',
+        password: 'Synthetisches-Geheimnis-7!xQ#42',
+        websites: ['https://example.invalid'],
+        appNames: [],
+      },
+    },
+  };
+}

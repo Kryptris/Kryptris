@@ -25,6 +25,9 @@ export interface AtomicRecoveryResult {
 
 const ATOMIC_TEMPORARY_NAME =
   /^\.(.+)\.vaulta-tmp-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
+/** A previous generation that could not be deleted and was moved aside (see removePrevious). */
+const STALE_PREVIOUS_NAME =
+  /^(.+)\.previous\.[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.stale$/iu;
 
 function managedTarget(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate).split(path.sep).join('/');
@@ -90,19 +93,22 @@ export class AtomicFileWriter {
         },
       );
       if (targetExists) {
-        await retryTransient(async () => rm(previousPath, { force: true }));
+        await this.removePrevious(previousPath);
         await retryTransient(async () => rename(targetPath, previousPath));
         previousCreated = true;
         await this.syncDirectory(directory);
       }
       await retryTransient(async () => rename(temporaryPath, targetPath));
       committed = true;
-      await this.syncDirectory(directory);
+      // The new generation is installed and readable. Failing cleanup no longer makes the write
+      // fail: a previous generation left behind is removed before the next write of this file
+      // or by the recovery at the next start.
+      await this.syncDirectory(directory).catch(() => undefined);
       await this.hooks.afterReplace?.(targetPath);
       if (previousCreated) {
-        await retryTransient(async () => rm(previousPath, { force: true }));
         previousCreated = false;
-        await this.syncDirectory(directory);
+        await retryTransient(async () => rm(previousPath, { force: true })).catch(() => undefined);
+        await this.syncDirectory(directory).catch(() => undefined);
       }
     } catch (error) {
       if (!committed && previousCreated) {
@@ -182,6 +188,17 @@ export class AtomicFileWriter {
           continue;
         }
         if (!entry.isFile()) continue;
+        const staleMatch = STALE_PREVIOUS_NAME.exec(entry.name);
+        if (staleMatch !== null) {
+          const targetName = staleMatch[1];
+          if (targetName === undefined || !managedTarget(root, path.join(directory, targetName))) {
+            continue;
+          }
+          // Leftover of an older write; a file that still cannot be deleted must not stop the start.
+          await retryTransient(async () => rm(entryPath, { force: true })).catch(() => undefined);
+          touchedDirectories.add(directory);
+          continue;
+        }
         const temporaryMatch = ATOMIC_TEMPORARY_NAME.exec(entry.name);
         if (temporaryMatch !== null) {
           const targetName = temporaryMatch[1];
@@ -218,6 +235,22 @@ export class AtomicFileWriter {
     await walk(root);
     for (const directory of touchedDirectories) await this.syncDirectory(directory);
     return { restoredPrevious, removedStalePrevious, removedTemporary };
+  }
+
+  /**
+   * Deletes the previous generation before a new one is made. A file that stays undeletable
+   * (Windows: read-only attribute) is renamed aside in the same directory instead, so it cannot
+   * block every later write; recoverInterruptedWrites removes it at the next start.
+   */
+  private async removePrevious(previousPath: string): Promise<void> {
+    try {
+      await retryTransient(async () => rm(previousPath, { force: true }));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+      await retryTransient(async () =>
+        rename(previousPath, `${previousPath}.${randomUUID()}.stale`),
+      );
+    }
   }
 
   private async syncDirectory(directory: string): Promise<void> {

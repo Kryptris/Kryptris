@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -76,5 +76,42 @@ describe('Speichern bei kurz gesperrten Dateien', () => {
       restoredPrevious: 1,
     });
     await expect(readFile(target, 'utf8')).resolves.toBe('bestätigt');
+  });
+});
+
+describe('Aufräumen nach dem Austausch einer Datei', () => {
+  it('meldet einen installierten Stand als gespeichert, auch wenn der alte Stand bleibt', async () => {
+    const target = path.join(await dataRoot(), 'vault.vaulta');
+    await writeFile(target, 'alt');
+    faults.push({ op: 'rm', match: /vault\.vaulta\.previous$/u, code: 'EBUSY', skip: 1, times: 1 });
+
+    await new AtomicFileWriter().writeFile(target, Buffer.from('neu'));
+
+    await expect(readFile(target, 'utf8')).resolves.toBe('neu');
+    await expect(readFile(`${target}.previous`, 'utf8')).resolves.toBe('alt');
+
+    await new AtomicFileWriter().writeFile(target, Buffer.from('neuer'));
+
+    await expect(readFile(target, 'utf8')).resolves.toBe('neuer');
+    await expect(readFile(`${target}.previous`)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('legt einen nicht löschbaren alten Stand beiseite und entfernt ihn beim nächsten Start', async () => {
+    const root = await dataRoot();
+    const target = path.join(root, 'audit.vaulta');
+    await writeFile(target, 'neu');
+    await writeFile(`${target}.previous`, 'schreibgeschützt');
+    faults.push({ op: 'rm', match: /audit\.vaulta\.previous$/u, code: 'EPERM', times: 1 });
+
+    await new AtomicFileWriter().writeFile(target, Buffer.from('neuer'));
+
+    await expect(readFile(target, 'utf8')).resolves.toBe('neuer');
+    const stale = (await readdir(root)).filter((name) => name.endsWith('.stale'));
+    expect(stale).toHaveLength(1);
+    expect(stale[0]).toMatch(/^audit\.vaulta\.previous\.[0-9a-f-]{36}\.stale$/u);
+
+    await new AtomicFileWriter().recoverInterruptedWrites(root);
+
+    expect(await readdir(root)).toEqual(['audit.vaulta']);
   });
 });

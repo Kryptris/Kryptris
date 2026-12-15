@@ -141,7 +141,7 @@ test('hält das Setup in der minimalen Fenstergröße vollständig bedienbar', a
   });
 });
 
-test('hält die Sicherheitszentrale bei 200-Prozent-äquivalenter Breite bedienbar', async ({
+test('hält die Sicherheit bei 200-Prozent-äquivalenter Breite bedienbar', async ({
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 720, height: 800 });
@@ -152,7 +152,7 @@ test('hält die Sicherheitszentrale bei 200-Prozent-äquivalenter Breite bedienb
   expect(response?.ok()).toBe(true);
 
   await page.getByRole('button', { name: 'Navigation öffnen' }).click();
-  await page.getByRole('button', { name: 'Sicherheitszentrale' }).click();
+  await page.getByRole('button', { name: /^Sicherheit(,|$)/u }).click();
 
   await expect(page.getByRole('heading', { level: 1, name: 'Sicherheit' })).toBeVisible();
   await expect(page.getByText(/keine Aussage über Malware/u)).toBeVisible();
@@ -193,7 +193,8 @@ test('durchläuft die lokale Dubletten- und Datenqualitätsprüfung', async ({ p
   const response = await page.goto(rendererOrigin, { waitUntil: 'networkidle' });
   expect(response?.ok()).toBe(true);
 
-  await page.getByRole('button', { name: 'Datenpflege' }).click();
+  await page.getByRole('button', { name: /^Sicherheit(,|$)/u }).click();
+  await page.getByRole('tab', { name: /^Dubletten/u }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Sicherheit' })).toBeVisible();
   await expect(page.getByRole('tab', { name: /^Dubletten/u })).toHaveAttribute(
     'aria-selected',

@@ -18,6 +18,7 @@ import type {
   EntrySummary,
   EntryType,
   EntryView,
+  Folder,
   LocalJobProgressEvent,
   LocalReport,
   SavedView,
@@ -190,6 +191,8 @@ export function VaultWorkspace({
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [vaultManagerOpen, setVaultManagerOpen] = useState(false);
   const [folderManagerOpen, setFolderManagerOpen] = useState(false);
+  // The folder manager opens with the form for a new folder ('+' in the navigation).
+  const [folderManagerCreate, setFolderManagerCreate] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [vaultPickerOpen, setVaultPickerOpen] = useState(false);
   const [localReport, setLocalReport] = useState<LocalReport | null>(null);
@@ -822,7 +825,7 @@ export function VaultWorkspace({
         setVaultManagerOpen(true);
         break;
       case 'folders':
-        setFolderManagerOpen(true);
+        openFolderManager(false);
         break;
       case 'tags':
         setTagManagerOpen(true);
@@ -874,13 +877,15 @@ export function VaultWorkspace({
     setSmartView(null);
   };
 
-  const selectType = (type: EntryType) => {
-    setReveal(null);
-    setSection('all');
-    setFilters({ ...EMPTY_FILTERS, types: [type] });
-    setActiveSavedViewId(null);
-    setSmartView(null);
-    setSidebarOpen(false);
+  /** A folder of the navigation: all entries of that folder, no other filter. */
+  const selectFolder = (folder: Folder) => {
+    changeSection('all');
+    setFilters({ ...EMPTY_FILTERS, folderId: folder.id });
+  };
+
+  const openFolderManager = (create: boolean) => {
+    setFolderManagerCreate(create);
+    setFolderManagerOpen(true);
   };
 
   // While another list is loading, the open entry keeps the summary of the list it was picked
@@ -1494,27 +1499,18 @@ export function VaultWorkspace({
           onDismiss={() => closeSidebar(true)}
           state={state}
           section={section}
-          selectedTypes={filters.types}
-          savedViews={savedViews}
+          folders={folders}
+          activeFolderId={filters.folderId}
           loadFailures={[
             ...(data.foldersError === null ? [] : ['Ordner']),
             ...(data.tagsError === null ? [] : ['Tags']),
             ...(data.savedViewsError === null ? [] : ['Ansichten']),
           ]}
           onRetryLoad={data.retryLookups}
-          activeSavedViewId={activeSavedViewId}
-          activeSmartView={smartView}
           securityBadge={securityBadge}
           onSectionChange={changeSection}
-          onTypeSelect={selectType}
-          onSavedViewSelect={applySavedView}
-          onSmartViewSelect={applySmartView}
-          onSaveCurrentView={() => setSaveViewOpen(true)}
-          onManageSavedViews={() => setSavedViewManagerOpen(true)}
-          onManageTags={() => setTagManagerOpen(true)}
-          onShowShortcuts={() => setShortcutHelpOpen(true)}
-          onManageFolders={() => setFolderManagerOpen(true)}
-          onManageVaults={() => setVaultManagerOpen(true)}
+          onFolderSelect={selectFolder}
+          onManageFolders={openFolderManager}
           onLock={() => lockNow(notify)}
         />
         {isOffCanvasSidebar && sidebarOpen && (
@@ -1892,6 +1888,7 @@ export function VaultWorkspace({
       />
       <FolderManager
         open={folderManagerOpen}
+        createOnOpen={folderManagerCreate}
         vaultId={activeVault.id}
         folders={folders}
         notify={notify}

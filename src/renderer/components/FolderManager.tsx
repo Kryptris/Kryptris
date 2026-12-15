@@ -10,6 +10,7 @@ const COLORS = ['#25d2c8', '#6f5cf4', '#4f8df7', '#73d86c', '#f2b92f', '#eb7fa7'
 
 export function FolderManager({
   open,
+  createOnOpen = false,
   vaultId,
   folders,
   notify,
@@ -18,6 +19,8 @@ export function FolderManager({
   onClose,
 }: {
   open: boolean;
+  /** Opens with the form for a new folder. */
+  createOnOpen?: boolean;
   vaultId: string;
   folders: Folder[];
   notify: Notify;
@@ -32,8 +35,14 @@ export function FolderManager({
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!open) setEditing(null);
-  }, [open]);
+    if (!open) {
+      setEditing(null);
+    } else if (createOnOpen) {
+      setEditing('new');
+      setName('');
+      setColor(COLORS[0] ?? '#25d2c8');
+    }
+  }, [createOnOpen, open]);
 
   const begin = (folder: Folder | 'new') => {
     setEditing(folder);

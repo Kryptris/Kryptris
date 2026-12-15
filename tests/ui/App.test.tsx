@@ -36,6 +36,7 @@ import {
   openSecurity,
   openSettings,
   openTool,
+  savedViewNames,
   setTypes,
   trashFromDetail,
 } from './helpers/navigation';
@@ -1071,11 +1072,16 @@ describe('Vaulta Renderer', () => {
 
     await screen.findByRole('option', { name: /^GitHub/u });
     const icons = [...container.querySelectorAll('.entry-icon')];
-    expect(icons.length).toBeGreaterThan(9);
+    expect(icons.length).toBeGreaterThan(0);
     for (const icon of icons) expect(icon).not.toHaveAttribute('style');
-    const categories = [...container.querySelectorAll('.category-list > button')];
-    expect(categories).toHaveLength(9);
-    for (const category of categories) expect(category).not.toHaveAttribute('style');
+    // One icon per entry type, in the type picker of a new entry.
+    fireEvent.click(screen.getByRole('button', { name: 'Neuer Eintrag' }));
+    const editor = await screen.findByRole('dialog', { name: 'Neuen Eintrag anlegen' });
+    const typeIcons = [...editor.querySelectorAll('fieldset .entry-icon')];
+    expect(typeIcons).toHaveLength(9);
+    for (const icon of typeIcons) expect(icon).not.toHaveAttribute('style');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     await openTool('Eigene Vorlagen');
     await screen.findByRole('heading', { name: 'Serverzugang' });
@@ -2866,7 +2872,7 @@ describe('Vaulta Renderer', () => {
     await openSecurity();
     expect(
       screen.getByRole('button', {
-        name: 'Sicherheitszentrale, 1 Eintrag mit Handlungsbedarf',
+        name: 'Sicherheit, 1 Eintrag mit Handlungsbedarf',
       }),
     ).toHaveAttribute('aria-current', 'page');
   });
@@ -2979,7 +2985,7 @@ describe('Vaulta Renderer', () => {
   it('lädt nach einer Meldung über geänderte Ansichten nur die gespeicherten Ansichten neu', async () => {
     const api = createApi(unlockedState);
     await renderSettledWorkspace(api);
-    expect(screen.getByText('Noch keine gespeicherte Ansicht')).toBeInTheDocument();
+    expect(await savedViewNames()).toEqual([]);
     const before = vaultDataCalls(api);
 
     vi.mocked(api.productivity.listSavedViews).mockResolvedValue([bankView]);
@@ -2987,7 +2993,9 @@ describe('Vaulta Renderer', () => {
       main(api).vaultChanged('vault-1', 'views');
     });
 
-    expect(await screen.findByRole('button', { name: 'Bankansicht' })).toBeInTheDocument();
+    await waitFor(() => expect(vaultDataCalls(api).savedViews).toBe(before.savedViews + 1));
+    await settle();
+    expect(await savedViewNames()).toEqual(['Bankansicht']);
     expect(vaultDataCalls(api)).toEqual({ ...before, savedViews: before.savedViews + 1 });
   });
 
@@ -3193,7 +3201,7 @@ describe('Vaulta Renderer', () => {
     await expectViewCount('Ohne Zwei-Faktor-Schutz', 1);
     // Exactly one check per mount generation answered: nothing is left loading.
     expect(api.security.scan).toHaveBeenCalled();
-    expect(await screen.findByRole('button', { name: 'Bankansicht' })).toBeInTheDocument();
+    await waitFor(async () => expect(await savedViewNames()).toEqual(['Bankansicht']));
     await manageInList('Ordner verwalten');
     const folderDialog = await screen.findByRole('dialog', { name: 'Ordner verwalten' });
     expect(await within(folderDialog).findByText('Bank')).toBeInTheDocument();
@@ -5313,7 +5321,7 @@ describe('Vaulta Renderer', () => {
     vi.mocked(api.productivity.listSavedViews).mockResolvedValue([privateBankView]);
     window.vaulta = api;
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Private Banken' }));
+    await chooseView('Private Banken');
     await waitFor(() =>
       expect(api.entries.list).toHaveBeenLastCalledWith(
         expect.objectContaining({ search: 'Bank', tags: ['Privat'] }),
@@ -5653,7 +5661,7 @@ describe('Vaulta Renderer', () => {
     );
     window.vaulta = api;
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Privates' }));
+    await chooseView('Privates');
     await waitFor(() =>
       expect(api.entries.list).toHaveBeenLastCalledWith(
         expect.objectContaining({ tags: ['Privat'] }),
@@ -7317,49 +7325,28 @@ describe('Ohne Hänger bei großen Listen und Takten', () => {
     });
     try {
       window.vaulta = createApi(unlockedState);
-      // The sidebar reads the name of every saved view once per render.
+      // The sidebar reads the name of every folder once per render.
       let sidebarRenders = 0;
-      const savedView: SavedView = {
-        id: 'view-1',
-        vaultId: 'vault-1',
+      const folder: Folder = {
+        id: 'folder-1',
         get name() {
           sidebarRenders += 1;
           return 'Arbeit';
         },
-        filters: {
-          search: '',
-          view: 'all',
-          types: [],
-          tags: [],
-          folderId: null,
-          security: [],
-          smartView: null,
-        },
-        order: 0,
+        color: '#25d2c8',
         createdAt: '2026-07-14T02:00:00.000Z',
-        updatedAt: '2026-07-14T02:00:00.000Z',
-        invalidReferences: { folder: false, tags: [] },
       };
       render(
         <Sidebar
           state={{ ...unlockedState, autoLockAt: '2026-07-14T10:05:00.000Z' }}
           section="all"
-          selectedTypes={[]}
-          savedViews={[savedView]}
+          folders={[folder]}
+          activeFolderId={null}
           loadFailures={[]}
           onRetryLoad={vi.fn()}
-          activeSavedViewId={null}
-          activeSmartView={null}
           onSectionChange={vi.fn()}
-          onTypeSelect={vi.fn()}
-          onSavedViewSelect={vi.fn()}
-          onSmartViewSelect={vi.fn()}
-          onSaveCurrentView={vi.fn()}
-          onManageSavedViews={vi.fn()}
-          onManageTags={vi.fn()}
-          onShowShortcuts={vi.fn()}
+          onFolderSelect={vi.fn()}
           onManageFolders={vi.fn()}
-          onManageVaults={vi.fn()}
           onLock={vi.fn()}
         />,
       );
@@ -7373,7 +7360,8 @@ describe('Ohne Hänger bei großen Listen und Takten', () => {
       });
 
       expect(lock).toHaveAccessibleName('Jetzt sperren. Automatische Sperre in 04:57');
-      expect(screen.getByText('04:57')).toBeInTheDocument();
+      expect(screen.getByText('Sperrt in 4:57')).toBeInTheDocument();
+      expect(sidebarRenders).toBeGreaterThan(0);
       expect(sidebarRenders).toBe(rendersBefore);
     } finally {
       vi.useRealTimers();
@@ -7427,7 +7415,8 @@ describe('Ein Fehler sieht nie wie Daten aus', () => {
     const notice = await screen.findByText(
       /Ordner, Tags und Ansichten konnten nicht geladen werden\./u,
     );
-    expect(screen.queryByText('Noch keine gespeicherte Ansicht')).not.toBeInTheDocument();
+    // No empty state stands in for what could not be loaded.
+    expect(screen.queryByText('Noch keine Ordner')).not.toBeInTheDocument();
     const failureToasts = () =>
       Array.from(document.querySelectorAll('.toast')).filter((toast) =>
         (toast.textContent ?? '').includes('nicht geladen'),
@@ -7452,7 +7441,7 @@ describe('Ein Fehler sieht nie wie Daten aus', () => {
     vi.mocked(api.productivity.listTags).mockResolvedValue([]);
     vi.mocked(api.productivity.listSavedViews).mockResolvedValue([]);
     fireEvent.click(within(notice).getByRole('button', { name: 'Erneut versuchen' }));
-    expect(await screen.findByText('Noch keine gespeicherte Ansicht')).toBeInTheDocument();
+    expect(await screen.findByText('Noch keine Ordner')).toBeInTheDocument();
     expect(screen.queryByText(/konnten nicht geladen werden/u)).not.toBeInTheDocument();
 
     // A new failure after a success is reported again.
@@ -8186,5 +8175,119 @@ describe('Werkzeuge', () => {
       'aria-current',
       'page',
     );
+  });
+});
+
+describe('Seitenleiste', () => {
+  const bank: Folder = {
+    id: 'folder-bank',
+    name: 'Bank',
+    color: '#25d2c8',
+    createdAt: '2026-07-14T02:00:00.000Z',
+  };
+  const navigation = () => document.querySelector<HTMLElement>('aside.sidebar')!;
+
+  it('zeigt oben vier Bereiche, Ordner eingeklappt und unten Werkzeuge, Einstellungen und Sperre', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.vaults.listFolders).mockResolvedValue([bank]);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für GitHub');
+
+    const items = within(navigation())
+      .getAllByRole('button')
+      .map((button) => button.getAttribute('aria-label') ?? button.textContent);
+    expect(items).toEqual([
+      'Alle Einträge',
+      'Favoriten',
+      'Sicherheit',
+      'Papierkorb',
+      'Ordner',
+      'Ordner anlegen',
+      'Ordner verwalten',
+      'Werkzeuge',
+      'Einstellungen',
+      expect.stringMatching(/^Jetzt sperren\. Automatische Sperre in 0\d:\d\d$/u),
+    ]);
+    expect(within(navigation()).getByRole('button', { name: 'Ordner' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(within(navigation()).getByText(/^Sperrt in \d:\d\d$/u)).toBeInTheDocument();
+    expect(within(navigation()).getByRole('button', { name: 'Alle Einträge' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
+
+  it('zeigt mit einem Ordner nur dessen Einträge, ohne weitere Filter', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.vaults.listFolders).mockResolvedValue([bank]);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für GitHub');
+    await setTypes('Zugangsdaten');
+
+    fireEvent.click(within(navigation()).getByRole('button', { name: 'Ordner' }));
+    const row = await within(navigation()).findByRole('button', { name: 'Bank' });
+    fireEvent.click(row);
+
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ view: 'all', folderId: bank.id, types: [], tags: [] }),
+      ),
+    );
+    expect(row).toHaveAttribute('aria-current', 'page');
+    expect(within(navigation()).getByRole('button', { name: 'Alle Einträge' })).not.toHaveAttribute(
+      'aria-current',
+    );
+    expect(screen.getByRole('button', { name: /^Ansicht: Bank/u })).toBeInTheDocument();
+
+    fireEvent.click(within(navigation()).getByRole('button', { name: 'Alle Einträge' }));
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ folderId: null }),
+      ),
+    );
+    expect(row).not.toHaveAttribute('aria-current');
+  });
+
+  it('öffnet die Ordnerverwaltung mit „+“ gleich mit dem Formular für einen neuen Ordner', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für GitHub');
+
+    fireEvent.click(within(navigation()).getByRole('button', { name: 'Ordner anlegen' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Ordner verwalten' });
+    expect(within(dialog).getByLabelText('Ordnername')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(within(navigation()).getByRole('button', { name: 'Ordner verwalten' }));
+    const manager = await screen.findByRole('dialog', { name: 'Ordner verwalten' });
+    expect(within(manager).queryByLabelText('Ordnername')).toBeNull();
+  });
+
+  it('markiert Sicherheit auf jedem ihrer Tabs und warnt in der letzten Minute vor der Sperre', async () => {
+    const api = createApi({
+      ...unlockedState,
+      autoLockAt: new Date(Date.now() + 45_000).toISOString(),
+    });
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für GitHub');
+
+    for (const tab of ['Dubletten', 'Datenqualität', 'Bericht'] as const) {
+      await openSecurity(tab);
+      expect(within(navigation()).getByRole('button', { name: 'Sicherheit' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+    }
+    const lock = within(navigation()).getByRole('button', { name: /^Jetzt sperren/u });
+    expect(lock).toHaveClass('auto-lock--soon');
+    fireEvent.click(lock);
+    await waitFor(() => expect(api.system.lock).toHaveBeenCalledTimes(1));
   });
 });

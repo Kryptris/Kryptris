@@ -1,40 +1,20 @@
 import {
-  Activity,
-  ArchiveRestore,
-  Blocks,
-  Bookmark,
-  BookmarkPlus,
-  CircleHelp,
-  Clock3,
-  Download,
-  FileBarChart,
-  FolderClosed,
-  Heart,
-  Import,
-  Keyboard,
+  ChevronRight,
   LayoutGrid,
-  ListChecks,
   LockKeyhole,
+  Plus,
   Settings,
   ShieldCheck,
-  Sparkles,
-  Tags,
+  SlidersHorizontal,
+  Star,
   Trash2,
-  Upload,
   Wrench,
 } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
-import {
-  ENTRY_TYPE_LABELS,
-  ENTRY_TYPES,
-  SMART_VIEW_KINDS,
-  SMART_VIEW_LABELS,
-} from '../../shared/models';
-import type { AppState, EntryType, SavedView, SmartViewKind } from '../../shared/models';
+import type { AppState, Folder } from '../../shared/models';
 import type { WorkspaceSection } from '../types';
-import { EntryIcon } from './EntryIcon';
 import { IconButton } from './ui';
 
 /** The sections reached through the Werkzeuge page; Werkzeuge is marked while one is open. */
@@ -48,29 +28,24 @@ const TOOL_SECTIONS: readonly WorkspaceSection[] = [
   'templates',
   'help',
 ];
+/** The tabs of the Sicherheit page. */
+const SECURITY_SECTIONS: readonly WorkspaceSection[] = ['security', 'quality', 'reports'];
 
 interface SidebarProps {
   state: AppState;
   section: WorkspaceSection;
-  selectedTypes: EntryType[];
-  savedViews: SavedView[];
+  folders: Folder[];
+  /** The folder the list is filtered by, null without one. */
+  activeFolderId: string | null;
   /** What could not be loaded ('Ordner', 'Tags', 'Ansichten'); empty while everything is there. */
   loadFailures: string[];
   onRetryLoad: () => void;
-  activeSavedViewId: string | null;
-  activeSmartView: SmartViewKind | null;
   /** Entries with critical or warning findings; null shows no badge. */
   securityBadge?: { count: number; critical: boolean } | null;
   onSectionChange: (section: WorkspaceSection) => void;
-  onTypeSelect: (type: EntryType) => void;
-  onSavedViewSelect: (view: SavedView) => void;
-  onSmartViewSelect: (view: SmartViewKind) => void;
-  onSaveCurrentView: () => void;
-  onManageSavedViews: () => void;
-  onManageTags: () => void;
-  onShowShortcuts: () => void;
-  onManageFolders: () => void;
-  onManageVaults: () => void;
+  onFolderSelect: (folder: Folder) => void;
+  /** Opens the folder manager, with the form for a new folder when `create` is set. */
+  onManageFolders: (create: boolean) => void;
   onLock: () => void;
   offCanvas?: boolean;
   sidebarRef?: Ref<HTMLElement>;
@@ -80,28 +55,24 @@ interface SidebarProps {
 export function Sidebar({
   state,
   section,
-  selectedTypes,
-  savedViews,
+  folders,
+  activeFolderId,
   loadFailures,
   onRetryLoad,
-  activeSavedViewId,
-  activeSmartView,
   securityBadge = null,
   onSectionChange,
-  onTypeSelect,
-  onSavedViewSelect,
-  onSmartViewSelect,
-  onSaveCurrentView,
-  onManageSavedViews,
-  onManageTags,
-  onShowShortcuts,
+  onFolderSelect,
   onManageFolders,
-  onManageVaults,
   onLock,
   offCanvas = false,
   sidebarRef,
   onDismiss,
 }: SidebarProps) {
+  const [foldersOpen, setFoldersOpen] = useState(false);
+  const folderListId = useId();
+  const folderActive = (folder: Folder) => section === 'all' && activeFolderId === folder.id;
+  const anyFolderActive = folders.some(folderActive);
+
   return (
     <aside
       ref={sidebarRef}
@@ -117,87 +88,54 @@ export function Sidebar({
         }
       }}
     >
-      <nav className="sidebar__scroll">
-        <div className="nav-group nav-group--primary">
+      <nav className="sidebar__nav">
+        <div className="nav-group">
           <NavItem
             label="Alle Einträge"
             icon={<LayoutGrid />}
-            active={
-              section === 'all' &&
-              selectedTypes.length === 0 &&
-              activeSavedViewId === null &&
-              activeSmartView === null
-            }
+            active={(section === 'all' || section === 'recent') && !anyFolderActive}
             onClick={() => onSectionChange('all')}
           />
           <NavItem
             label="Favoriten"
-            icon={<Heart />}
-            active={
-              section === 'favorites' && activeSavedViewId === null && activeSmartView === null
-            }
+            icon={<Star />}
+            active={section === 'favorites'}
             onClick={() => onSectionChange('favorites')}
           />
           <NavItem
-            label="Zuletzt verwendet"
-            icon={<Clock3 />}
-            active={section === 'recent' && activeSavedViewId === null && activeSmartView === null}
-            onClick={() => onSectionChange('recent')}
-          />
-          <NavItem
-            label="Ordner"
-            icon={<FolderClosed />}
-            active={false}
-            onClick={onManageFolders}
-          />
-          <NavItem
-            label="Sicherheitszentrale"
+            label="Sicherheit"
             icon={<ShieldCheck />}
-            active={section === 'security'}
+            active={SECURITY_SECTIONS.includes(section)}
             badge={securityBadge}
             onClick={() => onSectionChange('security')}
           />
           <NavItem
-            label="Datenpflege"
-            icon={<ListChecks />}
-            active={section === 'quality'}
-            onClick={() => onSectionChange('quality')}
-          />
-          <NavItem
             label="Papierkorb"
             icon={<Trash2 />}
-            active={section === 'trash' && activeSavedViewId === null && activeSmartView === null}
+            active={section === 'trash'}
             onClick={() => onSectionChange('trash')}
           />
         </div>
 
-        <div className="nav-heading">
-          <span>Intelligente Ansichten</span>
-        </div>
-        <div className="nav-group nav-group--compact">
-          {SMART_VIEW_KINDS.map((view) => (
-            <NavItem
-              key={view}
-              label={SMART_VIEW_LABELS[view]}
-              icon={<Sparkles />}
-              active={activeSmartView === view && activeSavedViewId === null}
-              onClick={() => onSmartViewSelect(view)}
-            />
-          ))}
-        </div>
-
-        <div className="nav-heading nav-heading--actions">
-          <span>Gespeicherte Ansichten</span>
-          <span className="nav-heading__actions">
-            <IconButton label="Aktuelle Ansicht speichern" onClick={onSaveCurrentView}>
-              <BookmarkPlus />
+        <section className="nav-folders" aria-label="Ordner">
+          <div className="nav-folders__header">
+            <button
+              type="button"
+              className="nav-folders__toggle"
+              aria-expanded={foldersOpen}
+              aria-controls={folderListId}
+              onClick={() => setFoldersOpen((open) => !open)}
+            >
+              <ChevronRight aria-hidden="true" />
+              <span>Ordner</span>
+            </button>
+            <IconButton label="Ordner anlegen" onClick={() => onManageFolders(true)}>
+              <Plus />
             </IconButton>
-            <IconButton label="Gespeicherte Ansichten verwalten" onClick={onManageSavedViews}>
-              <Settings />
+            <IconButton label="Ordner verwalten" onClick={() => onManageFolders(false)}>
+              <SlidersHorizontal />
             </IconButton>
-          </span>
-        </div>
-        <div className="nav-group nav-group--compact saved-view-nav">
+          </div>
           {loadFailures.length > 0 && (
             <p className="sidebar__load-error" role="alert">
               {joinNames(loadFailures)} konnten nicht geladen werden.{' '}
@@ -206,45 +144,31 @@ export function Sidebar({
               </button>
             </p>
           )}
-          {loadFailures.includes('Ansichten') ? null : savedViews.length === 0 ? (
-            <p>Noch keine gespeicherte Ansicht</p>
-          ) : (
-            savedViews.map((view) => (
-              <NavItem
-                key={view.id}
-                label={view.name}
-                icon={<Bookmark />}
-                active={activeSavedViewId === view.id}
-                onClick={() => onSavedViewSelect(view)}
-              />
-            ))
-          )}
-        </div>
+          <div id={folderListId} className="nav-folders__list" hidden={!foldersOpen}>
+            {folders.length === 0 && !loadFailures.includes('Ordner') ? (
+              <p className="nav-folders__empty">Noch keine Ordner</p>
+            ) : (
+              folders.map((folder) => (
+                <button
+                  type="button"
+                  key={folder.id}
+                  className={`nav-folder ${folderActive(folder) ? 'is-active' : ''}`}
+                  aria-current={folderActive(folder) ? 'page' : undefined}
+                  onClick={() => onFolderSelect(folder)}
+                >
+                  <span
+                    className="nav-folder__dot"
+                    style={{ background: folder.color }}
+                    aria-hidden="true"
+                  />
+                  <span>{folder.name}</span>
+                </button>
+              ))
+            )}
+          </div>
+        </section>
 
-        <div className="nav-heading">
-          <span>Kategorien</span>
-          <button type="button" onClick={() => onSectionChange('all')}>
-            Alle
-          </button>
-        </div>
-        <div className="category-list">
-          {ENTRY_TYPES.map((type) => (
-            <button
-              type="button"
-              key={type}
-              className={selectedTypes.includes(type) && section === 'all' ? 'is-active' : ''}
-              onClick={() => onTypeSelect(type)}
-            >
-              <EntryIcon type={type} size="small" />
-              <span>{ENTRY_TYPE_LABELS[type]}</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="nav-heading">
-          <span>Werkzeuge</span>
-        </div>
-        <div className="nav-group nav-group--tools">
+        <div className="nav-group sidebar__footer">
           <NavItem
             label="Werkzeuge"
             icon={<Wrench />}
@@ -252,78 +176,18 @@ export function Sidebar({
             onClick={() => onSectionChange('tools')}
           />
           <NavItem
-            label="Backups & Wiederherstellung"
-            icon={<ArchiveRestore />}
-            active={section === 'backup'}
-            onClick={() => onSectionChange('backup')}
+            label="Einstellungen"
+            icon={<Settings />}
+            active={section === 'settings'}
+            onClick={() => onSectionChange('settings')}
           />
-          <NavItem
-            label="Import"
-            icon={<Import />}
-            active={section === 'import'}
-            onClick={() => onSectionChange('import')}
-          />
-          <NavItem
-            label="Export"
-            icon={<Upload />}
-            active={section === 'export'}
-            onClick={() => onSectionChange('export')}
-          />
-          <NavItem
-            label="Aktivitätsprotokoll"
-            icon={<Activity />}
-            active={section === 'audit'}
-            onClick={() => onSectionChange('audit')}
-          />
-          <NavItem
-            label="Eigene Vorlagen"
-            icon={<Blocks />}
-            active={section === 'templates'}
-            onClick={() => onSectionChange('templates')}
-          />
-          <NavItem
-            label="Lokale Berichte"
-            icon={<FileBarChart />}
-            active={section === 'reports'}
-            onClick={() => onSectionChange('reports')}
-          />
-          <NavItem
-            label="Tresore verwalten"
-            icon={<Download />}
-            active={false}
-            onClick={onManageVaults}
-          />
-          <NavItem label="Tags verwalten" icon={<Tags />} active={false} onClick={onManageTags} />
-          <NavItem
-            label="Tastaturhilfe"
-            icon={<Keyboard />}
-            active={false}
-            onClick={onShowShortcuts}
-          />
-          <NavItem
-            label="Hilfe & Datenschutz"
-            icon={<CircleHelp />}
-            active={section === 'help'}
-            onClick={() => onSectionChange('help')}
+          <AutoLockCountdown
+            autoLockAt={state.autoLockAt}
+            autoLockSeconds={state.settings?.autoLockSeconds ?? 300}
+            onLock={onLock}
           />
         </div>
       </nav>
-
-      <div className="sidebar__footer">
-        <AutoLockCountdown
-          autoLockAt={state.autoLockAt}
-          autoLockSeconds={state.settings?.autoLockSeconds ?? 300}
-          onLock={onLock}
-        />
-        <button
-          type="button"
-          className={`sidebar-settings ${section === 'settings' ? 'is-active' : ''}`}
-          onClick={() => onSectionChange('settings')}
-        >
-          <Settings />
-          Einstellungen
-        </button>
-      </div>
     </aside>
   );
 }
@@ -385,17 +249,12 @@ function AutoLockCountdown({
   return (
     <button
       type="button"
-      className="auto-lock"
+      className={`auto-lock ${seconds < 60 ? 'auto-lock--soon' : ''}`}
       onClick={onLock}
       aria-label={`Jetzt sperren. Automatische Sperre in ${formatCountdown(seconds)}`}
     >
-      <span className="auto-lock__ring">
-        <LockKeyhole />
-      </span>
-      <span>
-        <small>Tresor automatisch gesperrt in</small>
-        <strong>{formatCountdown(seconds)}</strong>
-      </span>
+      <LockKeyhole aria-hidden="true" />
+      <span aria-hidden="true">Sperrt in {formatShortCountdown(seconds)}</span>
     </button>
   );
 }
@@ -440,6 +299,11 @@ function useAutoLockSeconds(autoLockAt: string | null, timeoutSeconds: number): 
   // A deadline that came with the application state meets a clock up to one tick
   // old; the countdown still never starts above the configured duration.
   return Math.max(0, Math.min(timeoutSeconds, remaining));
+}
+
+/** 'M:SS' for the compact row, e.g. '4:31'. */
+function formatShortCountdown(seconds: number): string {
+  return `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
 function formatCountdown(seconds: number): string {

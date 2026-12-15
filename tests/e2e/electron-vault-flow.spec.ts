@@ -275,7 +275,7 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
 
     await openSidebarNavigation(page);
     // The name goes on with the count of entries that need attention, when there are any.
-    await page.getByRole('button', { name: /^Sicherheitszentrale(,|$)/u }).click();
+    await page.getByRole('button', { name: /^Sicherheit(,|$)/u }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Sicherheit' })).toBeVisible();
     await expect(page.getByLabel(/Lokaler Vorsorgewert \d+ von 100/u)).toBeVisible({
       timeout: 30_000,
@@ -291,7 +291,8 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
     );
 
     await openSidebarNavigation(page);
-    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    await page.getByRole('button', { name: 'Werkzeuge', exact: true }).click();
+    await page.getByRole('button', { name: 'Importieren', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Daten importieren' })).toBeVisible();
     await page.getByRole('button', { name: /Google Chrome/u }).click();
     await page.getByRole('button', { name: 'Datei auswählen und lokal prüfen' }).click();
@@ -340,8 +341,8 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
         { timeout: 30_000 },
       )
       .toBe(true);
-    await openSidebarNavigation(page);
-    await page.getByRole('button', { name: 'Zuletzt verwendet', exact: true }).first().click();
+    await page.getByRole('button', { name: /^Ansicht:/u }).click();
+    await page.getByRole('menuitemradio', { name: 'Zuletzt verwendet', exact: true }).click();
     await expect
       .poll(
         async () =>
@@ -360,7 +361,8 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
     await page.getByRole('button', { name: 'Sortierung ändern' }).click();
 
     await openSidebarNavigation(page);
-    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    await page.getByRole('button', { name: 'Werkzeuge', exact: true }).click();
+    await page.getByRole('button', { name: 'Sichern & Exportieren: Export', exact: true }).click();
     await expect(
       page.getByRole('heading', { level: 1, name: 'Sichern & Exportieren' }),
     ).toBeVisible();

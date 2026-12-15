@@ -59,7 +59,7 @@ export async function manageInList(manager: 'Ordner verwalten' | 'Tags verwalten
     await click('Tags verwalten', await openFilters());
     return;
   }
-  await click('Ordner', await sidebar());
+  await click('Ordner verwalten', await sidebar());
 }
 
 /** The Sicherheit page, optionally on one tab: 'Übersicht', 'Dubletten', 'Datenqualität', 'Bericht'. */
@@ -67,7 +67,7 @@ export async function openSecurity(
   tab: 'Übersicht' | 'Dubletten' | 'Datenqualität' | 'Bericht' = 'Übersicht',
 ): Promise<void> {
   if (screen.queryByRole('tablist', { name: 'Sicherheit' }) === null) {
-    await click(/^Sicherheitszentrale/u, await sidebar());
+    await click(/^Sicherheit(,|$)/u, await sidebar());
   }
   const tablist = await screen.findByRole('tablist', { name: 'Sicherheit' });
   fireEvent.click(within(tablist).getByRole('tab', { name: new RegExp(`^${tab}(,|$)`, 'u') }));
@@ -90,16 +90,36 @@ export async function chooseView(name: string): Promise<void> {
   if (screen.queryByRole('button', { name: /^Ansicht:/u }) === null) {
     await goTo('Alle Einträge');
   }
-  const menu = await openMenu(/^Ansicht:/u);
-  const item = [
-    ...within(menu).queryAllByRole('menuitemradio'),
-    ...within(menu).queryAllByRole('menuitem'),
-  ].find((candidate) => {
-    const text = candidate.textContent ?? '';
-    return text === name || text.startsWith(`${name} `);
+  // A saved view may still be loading: the menu is opened again until it lists the item.
+  const item = await waitFor(async () => {
+    const menu = await openMenu(/^Ansicht:/u);
+    const found = [
+      ...within(menu).queryAllByRole('menuitemradio'),
+      ...within(menu).queryAllByRole('menuitem'),
+    ].find((candidate) => {
+      const text = candidate.textContent ?? '';
+      return text === name || text.startsWith(`${name} `);
+    });
+    if (found === undefined) {
+      fireEvent.keyDown(document.activeElement ?? document, { key: 'Escape' });
+      throw new Error(`Ansicht nicht im Menü: ${name}`);
+    }
+    return found;
   });
-  if (item === undefined) throw new Error(`Ansicht nicht im Menü: ${name}`);
   fireEvent.click(item);
+}
+
+/** The names of the saved views in the Ansicht menu; the menu is closed again. */
+export async function savedViewNames(): Promise<string[]> {
+  const menu = await openMenu(/^Ansicht:/u);
+  const items = within(menu).queryAllByRole('menuitemradio');
+  const label = within(menu).getByText('Gespeicherte Ansichten');
+  const names = items
+    .filter((item) => label.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING)
+    .map((item) => item.textContent ?? '');
+  fireEvent.keyDown(document.activeElement ?? document, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  return names;
 }
 
 /** The menu of a list header button, opened when it is closed. */
@@ -178,14 +198,14 @@ export async function expectSecurityBadge(count: number): Promise<void> {
   await waitFor(() => {
     const aside = document.querySelector<HTMLElement>('aside.sidebar');
     if (!aside) throw new Error('Hauptnavigation fehlt');
-    const item = within(aside).getByRole('button', { name: /^Sicherheitszentrale/u });
+    const item = within(aside).getByRole('button', { name: /^Sicherheit(,|$)/u });
     const badge = item.querySelector('.nav-item__badge');
     if (count === 0) {
-      expect(item).toHaveAccessibleName('Sicherheitszentrale');
+      expect(item).toHaveAccessibleName('Sicherheit');
       expect(badge).toBeNull();
     } else {
       expect(item).toHaveAccessibleName(
-        `Sicherheitszentrale, ${String(count)} ${count === 1 ? 'Eintrag' : 'Einträge'} mit Handlungsbedarf`,
+        `Sicherheit, ${String(count)} ${count === 1 ? 'Eintrag' : 'Einträge'} mit Handlungsbedarf`,
       );
       expect(badge).toHaveTextContent(String(count));
     }

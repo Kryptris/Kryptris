@@ -16,7 +16,15 @@ import {
   X,
 } from 'lucide-react';
 import type { ButtonHTMLAttributes, FormEvent, PropsWithChildren, ReactNode } from 'react';
-import { forwardRef, useId, useLayoutEffect, useRef, useState } from 'react';
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import { restoreFocus, trapTab, useLayer } from '../layer-stack';
 import type { Notify, ToastMessage } from '../types';
@@ -465,30 +473,169 @@ export function EmptyState({
   );
 }
 
+const TOAST_ICONS = {
+  success: <Check aria-hidden="true" />,
+  info: <Info aria-hidden="true" />,
+  warning: <AlertTriangle aria-hidden="true" />,
+  error: <CircleAlert aria-hidden="true" />,
+};
+
+function Toast({
+  message,
+  onDismiss,
+  onFocusGone,
+}: {
+  message: ToastMessage;
+  onDismiss: (id: number) => void;
+  onFocusGone: () => void;
+}) {
+  const node = useRef<HTMLDivElement>(null);
+  const [running, setRunning] = useState(false);
+  const button = message.actionButton;
+
+  // A toast that leaves with the focus in it (closed, run, pushed out) gives the focus up, so
+  // its region does not hold the other toasts' timers for ever.
+  useLayoutEffect(() => {
+    const element = node.current;
+    return () => {
+      const active = document.activeElement;
+      if (element && active instanceof HTMLElement && element.contains(active)) {
+        active.blur();
+        onFocusGone();
+      }
+    };
+  }, [onFocusGone]);
+
+  const runAction = () => {
+    if (!button || running) return;
+    setRunning(true);
+    // The action reports its own failure; the toast then stays so it can be tried again.
+    void new Promise<void>((resolve) => resolve(button.run())).then(
+      () => onDismiss(message.id),
+      () => setRunning(false),
+    );
+  };
+  return (
+    <div
+      ref={node}
+      className={`toast toast--${message.kind}`}
+      role={message.kind === 'error' || message.kind === 'warning' ? 'alert' : 'status'}
+    >
+      <span className="toast__icon">{TOAST_ICONS[message.kind]}</span>
+      <div className="toast__text">
+        <strong>{message.title}</strong>
+        {message.message && <p>{message.message}</p>}
+        <ActionHint action={message.action} />
+      </div>
+      {button && (
+        <Button
+          variant="ghost"
+          className="toast__action"
+          disabled={running}
+          aria-busy={running || undefined}
+          onClick={runAction}
+        >
+          {button.label}
+        </Button>
+      )}
+      <IconButton
+        className="toast__close"
+        label="Meldung schließen"
+        onClick={() => onDismiss(message.id)}
+      >
+        <X />
+      </IconButton>
+    </div>
+  );
+}
+
+/** Is the point on a toast? Toasts take no pointer events, so hover is found by position. */
+function pointOnToast(region: HTMLElement, x: number, y: number): boolean {
+  for (const toast of region.querySelectorAll('.toast')) {
+    const rect = toast.getBoundingClientRect();
+    if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) return true;
+  }
+  return false;
+}
+
 export function ToastRegion({
   messages,
   onDismiss,
+  onHoldChange,
 }: {
   messages: ToastMessage[];
   onDismiss: (id: number) => void;
+  /** True while the pointer rests on a toast or focus is inside one: timers pause. */
+  onHoldChange?: ((held: boolean) => void) | undefined;
 }) {
+  const region = useRef<HTMLDivElement>(null);
+  const hovered = useRef(false);
+  const focused = useRef(false);
+  const holdChange = useRef(onHoldChange);
+  useLayoutEffect(() => {
+    holdChange.current = onHoldChange;
+  });
+  const sync = useCallback(() => holdChange.current?.(hovered.current || focused.current), []);
+  const onFocusGone = useCallback(() => {
+    focused.current = false;
+    sync();
+  }, [sync]);
+  const anyShown = messages.length > 0;
+
+  useEffect(() => {
+    const element = region.current;
+    if (!anyShown || !element) return;
+    let frame = 0;
+    let point: { x: number; y: number } | null = null;
+    const check = () => {
+      frame = 0;
+      const next = point !== null && pointOnToast(element, point.x, point.y);
+      if (next === hovered.current) return;
+      hovered.current = next;
+      sync();
+    };
+    const schedule = () => {
+      if (frame === 0) frame = window.requestAnimationFrame(check);
+    };
+    const onMove = (event: PointerEvent) => {
+      point = { x: event.clientX, y: event.clientY };
+      schedule();
+    };
+    const onLeave = () => {
+      point = null;
+      schedule();
+    };
+    document.addEventListener('pointermove', onMove, { passive: true });
+    document.documentElement.addEventListener('pointerleave', onLeave);
+    return () => {
+      if (frame !== 0) window.cancelAnimationFrame(frame);
+      document.removeEventListener('pointermove', onMove);
+      document.documentElement.removeEventListener('pointerleave', onLeave);
+      if (hovered.current) {
+        hovered.current = false;
+        sync();
+      }
+    };
+  }, [anyShown, sync]);
+
   return (
-    <div className="toast-region" aria-live="polite" aria-atomic="false">
+    <div
+      ref={region}
+      className="toast-region"
+      aria-live="polite"
+      aria-atomic="false"
+      onFocus={() => {
+        focused.current = true;
+        sync();
+      }}
+      onBlur={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget)) return;
+        focused.current = false;
+        sync();
+      }}
+    >
       {messages.map((message) => (
-        <div
-          className={`toast toast--${message.kind}`}
-          key={message.id}
-          role={message.kind === 'error' || message.kind === 'warning' ? 'alert' : 'status'}
-        >
-          <div>
-            <strong>{message.title}</strong>
-            {message.message && <p>{message.message}</p>}
-            <ActionHint action={message.action} />
-          </div>
-          <IconButton label="Meldung schließen" onClick={() => onDismiss(message.id)}>
-            <X />
-          </IconButton>
-        </div>
+        <Toast key={message.id} message={message} onDismiss={onDismiss} onFocusGone={onFocusGone} />
       ))}
     </div>
   );

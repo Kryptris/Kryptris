@@ -28,10 +28,18 @@ export interface ToastMessage {
   message?: string;
   /** What the user can do, as main says it. */
   action?: string;
+  /** One follow-up the toast offers as a button, e.g. "Rückgängig". */
+  actionButton?: ToastAction;
+}
+
+export interface ToastAction {
+  label: string;
+  run: () => void | Promise<void>;
 }
 
 export type Notify = (
   kind: ToastMessage['kind'],
   title: string,
   detail?: string | ErrorDetail,
+  options?: { action?: ToastAction },
 ) => void;

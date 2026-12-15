@@ -102,6 +102,7 @@
   /* stacking */
   --z-popover: 500;
   --z-modal: 1000;
+  --z-toast: 2000;
 
   font-family: var(--font-sans);
   font-synthesis: none;
@@ -892,41 +893,111 @@ input[type='range'] {
 
 .toast-region {
   position: fixed;
-  z-index: 2000;
-  right: 24px;
-  bottom: 24px;
+  z-index: var(--z-toast);
+  bottom: var(--space-4);
+  left: var(--space-4);
   display: flex;
-  width: min(390px, calc(100vw - 48px));
+  width: min(360px, calc(100vw - 32px));
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-2);
   pointer-events: none;
 }
 
+/* Next to the sidebar, not over it. */
+body:has(.workspace) .toast-region {
+  left: calc(var(--sidebar-width) + var(--space-4));
+}
+
 .toast {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px 12px 14px 16px;
+  position: relative;
+  display: grid;
+  align-items: start;
+  grid-template-columns: 16px minmax(0, 1fr) auto auto;
+  column-gap: var(--space-3);
+  padding: 12px 12px 12px 16px;
+  overflow: hidden;
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-lg);
   background: var(--color-surface-3);
   box-shadow: var(--elevation-2);
+  animation: layer-enter var(--duration-normal) var(--ease-decelerate);
   /* A toast never takes a click meant for the window below it (e.g. the editor's save button). */
   pointer-events: none;
 }
 
-.toast .icon-button {
+/* The kind, also without colour: a bar on the leading edge plus its own icon. */
+.toast::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: var(--toast-color);
+  content: '';
+}
+
+.toast--success {
+  --toast-color: var(--color-brand);
+}
+
+.toast--info {
+  --toast-color: var(--color-accent);
+}
+
+.toast--warning {
+  --toast-color: var(--color-warning);
+}
+
+.toast--error {
+  --toast-color: var(--color-danger);
+}
+
+.toast__icon {
+  display: inline-flex;
+  height: 20px;
+  align-items: center;
+  color: var(--toast-color);
+}
+
+.toast__icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.toast__text {
+  min-width: 0;
+  padding-top: 1px;
+}
+
+.toast .icon-button,
+.toast .button {
   pointer-events: auto;
+}
+
+.toast .toast__action {
+  min-height: 28px;
+  margin-top: -4px;
+  padding: 0 var(--space-2);
+  font-size: var(--font-size-small);
+}
+
+.toast .toast__close {
+  width: 32px;
+  height: 32px;
+  margin: -6px -4px 0 0;
 }
 
 .toast strong {
   display: block;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  line-height: 20px;
 }
 
 .toast p {
-  margin: 3px 0 0;
+  margin: 2px 0 0;
   color: var(--color-text-secondary);
+  font-size: var(--font-size-small);
 }
 
 /* Menus and popovers: one floating layer at an anchor (Menu.tsx). */
@@ -5157,6 +5228,11 @@ input[type='range'] {
 @media (max-width: 1180px) {
   :root {
     --list-width: 360px;
+  }
+
+  /* The sidebar is off-canvas here. */
+  body:has(.workspace) .toast-region {
+    left: var(--space-4);
   }
 
   .workspace {

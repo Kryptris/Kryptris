@@ -73,7 +73,15 @@ export function useVaultaState() {
   return { state, applyState, refreshState, patchSettings, fatalError };
 }
 
-const MAX_TOASTS = 4;
+const MAX_TOASTS = 3;
+
+/** How long a toast stays on its own; null: until the user closes it. */
+function toastDuration(message: ToastMessage): number | null {
+  // An error or warning stays until the user closes it.
+  if (message.kind === 'error' || message.kind === 'warning') return null;
+  if (message.actionButton) return 8000;
+  return message.kind === 'success' ? 4000 : 6000;
+}
 
 /** Room for one more toast: the oldest success or info goes first, an error or warning last. */
 function withRoomForOne(messages: ToastMessage[]): ToastMessage[] {
@@ -85,41 +93,115 @@ function withRoomForOne(messages: ToastMessage[]): ToastMessage[] {
   return messages.filter((_message, index) => index !== dropped);
 }
 
+function sameToast(a: ToastMessage, b: ToastMessage): boolean {
+  return (
+    a.kind === b.kind &&
+    a.title === b.title &&
+    a.message === b.message &&
+    a.action === b.action &&
+    a.actionButton?.label === b.actionButton?.label
+  );
+}
+
+interface ToastTimer {
+  handle: number | null;
+  remaining: number;
+  startedAt: number;
+}
+
 export function useToasts() {
   const [messages, setMessages] = useState<ToastMessage[]>([]);
+  // The list as last committed: notify decides on it synchronously, also twice in one tick.
+  const shown = useRef<ToastMessage[]>([]);
+  const timers = useRef(new Map<number, ToastTimer>());
+  const held = useRef(false);
   const nextId = useRef(1);
 
-  const dismiss = useCallback((id: number) => {
-    setMessages((current) => current.filter((message) => message.id !== id));
+  const commit = useCallback((next: ToastMessage[]) => {
+    for (const [id, timer] of timers.current) {
+      if (next.some((message) => message.id === id)) continue;
+      if (timer.handle !== null) window.clearTimeout(timer.handle);
+      timers.current.delete(id);
+    }
+    shown.current = next;
+    setMessages(next);
   }, []);
 
-  const notify: Notify = useCallback((kind, title, detail) => {
-    const id = nextId.current++;
-    const message = typeof detail === 'string' ? detail : detail?.message;
-    const action = typeof detail === 'string' ? null : (detail?.action ?? null);
-    const next: ToastMessage = {
-      id,
-      kind,
-      title,
-      ...(message ? { message } : {}),
-      ...(action ? { action } : {}),
+  const dismiss = useCallback(
+    (id: number) => {
+      commit(shown.current.filter((message) => message.id !== id));
+    },
+    [commit],
+  );
+
+  const start = useCallback(
+    (id: number, remaining: number) => {
+      const handle = window.setTimeout(() => dismiss(id), remaining);
+      timers.current.set(id, { handle, remaining, startedAt: Date.now() });
+    },
+    [dismiss],
+  );
+
+  /** Holds every timer while the pointer rests on a toast or focus is inside one. */
+  const hold = useCallback(
+    (next: boolean) => {
+      if (held.current === next) return;
+      held.current = next;
+      for (const [id, timer] of [...timers.current]) {
+        if (next && timer.handle !== null) {
+          window.clearTimeout(timer.handle);
+          const remaining = Math.max(0, timer.remaining - (Date.now() - timer.startedAt));
+          timers.current.set(id, { handle: null, remaining, startedAt: 0 });
+        } else if (!next && timer.handle === null) {
+          start(id, timer.remaining);
+        }
+      }
+    },
+    [start],
+  );
+
+  const notify: Notify = useCallback(
+    (kind, title, detail, options) => {
+      const message = typeof detail === 'string' ? detail : detail?.message;
+      const action = typeof detail === 'string' ? null : (detail?.action ?? null);
+      const next: ToastMessage = {
+        id: nextId.current,
+        kind,
+        title,
+        ...(message ? { message } : {}),
+        ...(action ? { action } : {}),
+        ...(options?.action ? { actionButton: options.action } : {}),
+      };
+      // The same message twice (e.g. one warning pushed twice) is shown once.
+      if (shown.current.some((current) => sameToast(current, next))) return;
+      nextId.current += 1;
+      commit([...withRoomForOne(shown.current), next]);
+      const duration = toastDuration(next);
+      if (duration === null) return;
+      if (held.current)
+        timers.current.set(next.id, { handle: null, remaining: duration, startedAt: 0 });
+      else start(next.id, duration);
+    },
+    [commit, start],
+  );
+
+  useEffect(() => {
+    const pending = timers.current;
+    return () => {
+      for (const timer of pending.values()) {
+        if (timer.handle !== null) window.clearTimeout(timer.handle);
+      }
+      pending.clear();
     };
-    setMessages((current) => [...withRoomForOne(current), next]);
-    // An error or warning stays until the user closes it.
-    if (kind === 'success' || kind === 'info') {
-      window.setTimeout(() => {
-        setMessages((current) => current.filter((item) => item.id !== id));
-      }, 4200);
-    }
   }, []);
 
   // A message can name an entry or a vault of the session that ended.
   useEffect(
     () =>
       window.vaulta.events.onLocked(() => {
-        setMessages([]);
+        commit([]);
       }),
-    [],
+    [commit],
   );
 
   useEffect(
@@ -138,5 +220,5 @@ export function useToasts() {
     [notify],
   );
 
-  return { messages, notify, dismiss };
+  return { messages, notify, dismiss, hold };
 }

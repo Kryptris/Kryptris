@@ -5693,6 +5693,29 @@ describe('Fehler sichtbar machen', () => {
     }
   });
 
+  it('zeigt eine zweimal gemeldete Hintergrundwarnung nur einmal', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByRole('button', { name: 'Neuer Eintrag' });
+    const warning = {
+      message: 'Das automatische Backup ist fehlgeschlagen.',
+      action: 'Prüfe Zielordner und freien Speicherplatz.',
+    };
+    act(() => {
+      main(api).emit('onBackgroundWarning', warning);
+      main(api).emit('onBackgroundWarning', warning);
+    });
+    await screen.findByText('Hintergrundaktion fehlgeschlagen');
+    act(() => {
+      main(api).emit('onBackgroundWarning', warning);
+    });
+    await waitFor(() =>
+      expect(screen.getAllByText('Hintergrundaktion fehlgeschlagen')).toHaveLength(1),
+    );
+    expect(document.querySelectorAll('.toast--warning')).toHaveLength(1);
+  });
+
   it('zeigt Meldung und Handlungshinweis von main in der Fehlermeldung', async () => {
     const api = createApi(unlockedState);
     vi.mocked(api.entries.moveToTrash).mockRejectedValue(
@@ -5787,18 +5810,17 @@ describe('Fehler sichtbar machen', () => {
       result.current.notify('error', 'Fehler 1');
       result.current.notify('success', 'Erfolg 1');
       result.current.notify('success', 'Erfolg 2');
-      result.current.notify('error', 'Fehler 2');
       result.current.notify('info', 'Neu');
     });
+    // At most three toasts.
     expect(result.current.messages.map((message) => message.title)).toEqual([
       'Fehler 1',
       'Erfolg 2',
-      'Fehler 2',
       'Neu',
     ]);
   });
 
-  it('nimmt Erfolgsmeldungen nach 4,2 s weg und verdrängt zuerst sie, nie still einen Fehler', () => {
+  it('nimmt Erfolgsmeldungen nach 4 s weg und verdrängt zuerst sie, nie still einen Fehler', () => {
     vi.useFakeTimers();
     try {
       window.vaulta = createApi(unlockedState);
@@ -5808,37 +5830,159 @@ describe('Fehler sichtbar machen', () => {
         result.current.notify('error', 'Fehler 1');
         result.current.notify('warning', 'Warnung 2');
         result.current.notify('error', 'Fehler 3');
-        result.current.notify('error', 'Fehler 4');
       });
       // The success went first; the errors and the warning are kept.
       expect(result.current.messages.map((message) => message.title)).toEqual([
         'Fehler 1',
         'Warnung 2',
         'Fehler 3',
-        'Fehler 4',
       ]);
       act(() => {
-        result.current.notify('error', 'Fehler 5');
+        result.current.notify('error', 'Fehler 4');
       });
-      // Only errors on screen: the oldest one makes room.
+      // Only errors and warnings on screen: the oldest one makes room.
       expect(result.current.messages.map((message) => message.title)).toEqual([
         'Warnung 2',
         'Fehler 3',
         'Fehler 4',
-        'Fehler 5',
       ]);
       act(() => {
         result.current.dismiss(result.current.messages[0]!.id);
-        result.current.notify('info', 'Hinweis');
+        result.current.notify('success', 'Kopiert');
       });
       act(() => {
-        vi.advanceTimersByTime(4_200);
+        vi.advanceTimersByTime(3_999);
+      });
+      expect(result.current.messages.map((message) => message.title)).toContain('Kopiert');
+      act(() => {
+        vi.advanceTimersByTime(1);
       });
       expect(result.current.messages.map((message) => message.title)).toEqual([
         'Fehler 3',
         'Fehler 4',
-        'Fehler 5',
       ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('lässt Hinweise 6 s und Meldungen mit Aktion 8 s stehen, Warnungen und Fehler bis zum Schließen', () => {
+    vi.useFakeTimers();
+    try {
+      window.vaulta = createApi(unlockedState);
+      const { result } = renderHook(() => useToasts());
+      const titles = () => result.current.messages.map((message) => message.title);
+      act(() => {
+        result.current.notify('info', 'Hinweis');
+        result.current.notify('success', 'Gelöscht', undefined, {
+          action: { label: 'Rückgängig', run: () => undefined },
+        });
+        result.current.notify('warning', 'Warnung');
+      });
+      act(() => {
+        vi.advanceTimersByTime(5_999);
+      });
+      expect(titles()).toEqual(['Hinweis', 'Gelöscht', 'Warnung']);
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(titles()).toEqual(['Gelöscht', 'Warnung']);
+      act(() => {
+        vi.advanceTimersByTime(1_999);
+      });
+      expect(titles()).toEqual(['Gelöscht', 'Warnung']);
+      act(() => {
+        vi.advanceTimersByTime(1);
+        result.current.notify('error', 'Fehler');
+      });
+      expect(titles()).toEqual(['Warnung', 'Fehler']);
+      act(() => {
+        vi.advanceTimersByTime(600_000);
+      });
+      expect(titles()).toEqual(['Warnung', 'Fehler']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('zeigt dieselbe Meldung nur einmal, solange sie sichtbar ist', () => {
+    window.vaulta = createApi(unlockedState);
+    const { result } = renderHook(() => useToasts());
+    act(() => {
+      result.current.notify(
+        'warning',
+        'Hintergrundaktion fehlgeschlagen',
+        'Backup fehlgeschlagen.',
+      );
+      result.current.notify(
+        'warning',
+        'Hintergrundaktion fehlgeschlagen',
+        'Backup fehlgeschlagen.',
+      );
+      // Another detail or kind is another message.
+      result.current.notify(
+        'warning',
+        'Hintergrundaktion fehlgeschlagen',
+        'Export fehlgeschlagen.',
+      );
+      result.current.notify('error', 'Hintergrundaktion fehlgeschlagen', 'Backup fehlgeschlagen.');
+    });
+    expect(result.current.messages.map((message) => [message.kind, message.message])).toEqual([
+      ['warning', 'Backup fehlgeschlagen.'],
+      ['warning', 'Export fehlgeschlagen.'],
+      ['error', 'Backup fehlgeschlagen.'],
+    ]);
+    act(() => {
+      result.current.dismiss(result.current.messages[0]!.id);
+      result.current.notify(
+        'warning',
+        'Hintergrundaktion fehlgeschlagen',
+        'Backup fehlgeschlagen.',
+      );
+    });
+    // Once closed, the same message can come again.
+    expect(result.current.messages).toHaveLength(3);
+  });
+
+  it('hält die Zeit an, solange eine Meldung gehalten wird, und leert alles beim Sperren', () => {
+    vi.useFakeTimers();
+    try {
+      const api = createApi(unlockedState);
+      window.vaulta = api;
+      const { result } = renderHook(() => useToasts());
+      act(() => {
+        result.current.notify('success', 'Gespeichert');
+      });
+      act(() => {
+        vi.advanceTimersByTime(3_000);
+        result.current.hold(true);
+      });
+      act(() => {
+        result.current.notify('info', 'Hinweis');
+        vi.advanceTimersByTime(60_000);
+      });
+      expect(result.current.messages.map((message) => message.title)).toEqual([
+        'Gespeichert',
+        'Hinweis',
+      ]);
+      act(() => {
+        result.current.hold(false);
+        vi.advanceTimersByTime(999);
+      });
+      expect(result.current.messages.map((message) => message.title)).toEqual([
+        'Gespeichert',
+        'Hinweis',
+      ]);
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(result.current.messages.map((message) => message.title)).toEqual(['Hinweis']);
+
+      act(() => {
+        main(api).emit('onLocked');
+      });
+      expect(result.current.messages).toEqual([]);
+      expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
     }
@@ -6008,20 +6152,32 @@ describe('Fehler sichtbar machen', () => {
     await screen.findByRole('heading', { name: 'GitHub' });
     const lockFailures = () => screen.queryAllByText('Kryptris konnte nicht gesperrt werden');
 
+    // The same failure is shown once while visible; each path reports it again once closed.
+    const closeFailure = () =>
+      fireEvent.click(
+        within(lockFailures()[0]!.closest('.toast') as HTMLElement).getByRole('button', {
+          name: 'Meldung schließen',
+        }),
+      );
+
     fireEvent.click(screen.getByRole('button', { name: 'Kryptris jetzt sperren' }));
     await waitFor(() => expect(lockFailures()).toHaveLength(1));
+    expect(lockFailures()[0]!.closest('.toast')).toHaveTextContent(
+      'Was du tun kannst: Versuche es erneut.',
+    );
+    closeFailure();
+    expect(lockFailures()).toHaveLength(0);
     const sidebarLock = screen
       .getAllByRole('button')
       .find((button) => (button.getAttribute('aria-label') ?? '').startsWith('Jetzt sperren'));
     fireEvent.click(sidebarLock!);
-    await waitFor(() => expect(lockFailures()).toHaveLength(2));
+    await waitFor(() => expect(lockFailures()).toHaveLength(1));
+    expect(api.system.lock).toHaveBeenCalledTimes(2);
+    closeFailure();
     fireEvent.keyDown(window, { key: 'l', ctrlKey: true });
-    await waitFor(() => expect(lockFailures()).toHaveLength(3));
+    await waitFor(() => expect(lockFailures()).toHaveLength(1));
 
     expect(api.system.lock).toHaveBeenCalledTimes(3);
-    expect(lockFailures()[0]!.closest('.toast')).toHaveTextContent(
-      'Was du tun kannst: Versuche es erneut.',
-    );
   });
 
   it('meldet eine gescheiterte Fenster- oder Zwischenablage-Aktion', async () => {

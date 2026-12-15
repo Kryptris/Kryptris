@@ -10,7 +10,7 @@ import { describeError } from './utils';
 
 export function App() {
   const { state, applyState, refreshState, patchSettings, fatalError } = useVaultaState();
-  const { messages, notify, dismiss } = useToasts();
+  const { messages, notify, dismiss, hold } = useToasts();
 
   useEffect(() => {
     if (state?.settings?.reducedMotion) {
@@ -78,7 +78,7 @@ export function App() {
         open={state.hasProfile && !state.locked && state.settings?.onboardingCompleted === false}
         onComplete={completeOnboarding}
       />
-      <ToastRegion messages={messages} onDismiss={dismiss} />
+      <ToastRegion messages={messages} onDismiss={dismiss} onHoldChange={hold} />
     </>
   );
 }

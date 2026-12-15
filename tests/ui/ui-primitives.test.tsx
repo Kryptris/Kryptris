@@ -11,7 +11,8 @@ import {
   MenuSeparator,
   Popover,
 } from '../../src/renderer/components/Menu';
-import { Modal } from '../../src/renderer/components/ui';
+import { Modal, ToastRegion } from '../../src/renderer/components/ui';
+import type { ToastMessage } from '../../src/renderer/types';
 
 afterEach(() => {
   cleanup();
@@ -392,5 +393,106 @@ describe('Popover', () => {
     expect(screen.getByRole('dialog', { name: 'Filter' })).toBeInTheDocument();
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Danach' }));
     expect(screen.queryByRole('dialog', { name: 'Filter' })).toBeNull();
+  });
+});
+
+describe('Meldungen', () => {
+  it('unterscheidet die vier Arten durch Klasse, Rolle und eigenes Symbol', () => {
+    render(
+      <ToastRegion
+        messages={[
+          { id: 1, kind: 'success', title: 'Gespeichert' },
+          { id: 2, kind: 'info', title: 'Zwischenablage geleert' },
+          { id: 3, kind: 'warning', title: 'Hintergrundaktion fehlgeschlagen' },
+          { id: 4, kind: 'error', title: 'Kopieren fehlgeschlagen' },
+        ]}
+        onDismiss={() => undefined}
+      />,
+    );
+    const shown = Array.from(document.querySelectorAll('.toast')).map((toast) => [
+      toast.className,
+      toast.getAttribute('role'),
+      toast.querySelector('.toast__icon svg')?.getAttribute('class'),
+    ]);
+    expect(shown).toEqual([
+      ['toast toast--success', 'status', 'lucide lucide-check'],
+      ['toast toast--info', 'status', 'lucide lucide-info'],
+      ['toast toast--warning', 'alert', 'lucide lucide-triangle-alert'],
+      ['toast toast--error', 'alert', 'lucide lucide-circle-alert'],
+    ]);
+  });
+
+  it('führt die Aktion einmal aus, sperrt den Knopf dabei und schließt danach', async () => {
+    let finish = () => undefined as void;
+    const run = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const onDismiss = vi.fn();
+    render(
+      <ToastRegion
+        messages={[
+          {
+            id: 7,
+            kind: 'success',
+            title: 'Eintrag gelöscht',
+            actionButton: { label: 'Rückgängig', run },
+          },
+        ]}
+        onDismiss={onDismiss}
+      />,
+    );
+    const undo = screen.getByRole('button', { name: 'Rückgängig' });
+    fireEvent.click(undo);
+    fireEvent.click(undo);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(undo).toBeDisabled();
+    expect(onDismiss).not.toHaveBeenCalled();
+    await act(async () => {
+      finish();
+      await Promise.resolve();
+    });
+    await vi.waitFor(() => expect(onDismiss).toHaveBeenCalledWith(7));
+  });
+
+  it('lässt die Meldung nach einer fehlgeschlagenen Aktion stehen und gibt den Knopf frei', async () => {
+    const run = vi.fn(() => Promise.reject(new Error('belegt')));
+    const onDismiss = vi.fn();
+    render(
+      <ToastRegion
+        messages={[
+          { id: 8, kind: 'info', title: 'Archiviert', actionButton: { label: 'Rückgängig', run } },
+        ]}
+        onDismiss={onDismiss}
+      />,
+    );
+    const undo = screen.getByRole('button', { name: 'Rückgängig' });
+    fireEvent.click(undo);
+    await vi.waitFor(() => expect(undo).toBeEnabled());
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+
+  it('hält die Zeit an, solange der Zeiger auf einer Meldung ruht oder der Fokus in ihr ist', async () => {
+    const onHoldChange = vi.fn();
+    const messages: ToastMessage[] = [{ id: 1, kind: 'success', title: 'Gespeichert' }];
+    const { rerender } = render(
+      <ToastRegion messages={messages} onDismiss={() => undefined} onHoldChange={onHoldChange} />,
+    );
+    const toast = document.querySelector('.toast') as HTMLElement;
+    toast.getBoundingClientRect = () => DOMRect.fromRect({ x: 16, y: 600, width: 360, height: 60 });
+
+    fireEvent.pointerMove(document, { clientX: 100, clientY: 620 });
+    await vi.waitFor(() => expect(onHoldChange).toHaveBeenLastCalledWith(true));
+    fireEvent.pointerMove(document, { clientX: 600, clientY: 620 });
+    await vi.waitFor(() => expect(onHoldChange).toHaveBeenLastCalledWith(false));
+
+    const close = screen.getByRole('button', { name: 'Meldung schließen' });
+    act(() => close.focus());
+    expect(onHoldChange).toHaveBeenLastCalledWith(true);
+    act(() => close.blur());
+    expect(onHoldChange).toHaveBeenLastCalledWith(false);
+
+    // A toast that leaves with the focus in it does not keep the others on hold.
+    act(() => close.focus());
+    expect(onHoldChange).toHaveBeenLastCalledWith(true);
+    rerender(<ToastRegion messages={[]} onDismiss={() => undefined} onHoldChange={onHoldChange} />);
+    expect(onHoldChange).toHaveBeenLastCalledWith(false);
   });
 });

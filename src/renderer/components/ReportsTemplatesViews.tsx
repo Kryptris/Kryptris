@@ -330,20 +330,22 @@ export function TemplatesView({
             <Field label="Vorlagenname">
               <input
                 value={draft.name}
-                onChange={(event) =>
-                  setDraft((current) => ({ ...current, name: event.currentTarget.value }))
-                }
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  setDraft((current) => ({ ...current, name: value }));
+                }}
               />
             </Field>
             <Field label="Basistyp">
               <select
                 value={draft.entryType}
-                onChange={(event) =>
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
                   setDraft((current) => ({
                     ...current,
-                    entryType: event.currentTarget.value as EntryType,
-                  }))
-                }
+                    entryType: value as EntryType,
+                  }));
+                }}
               >
                 {ENTRY_TYPES.map((type) => (
                   <option value={type} key={type}>
@@ -377,16 +379,15 @@ export function TemplatesView({
                 <Field label="Bezeichnung">
                   <input
                     value={field.label}
-                    onChange={(event) =>
+                    onChange={(event) => {
+                      const value = event.currentTarget.value;
                       setDraft((current) => ({
                         ...current,
                         fields: current.fields.map((item, currentIndex) =>
-                          currentIndex === index
-                            ? { ...item, label: event.currentTarget.value }
-                            : item,
+                          currentIndex === index ? { ...item, label: value } : item,
                         ),
-                      }))
-                    }
+                      }));
+                    }}
                   />
                 </Field>
                 <Field label="Typ">

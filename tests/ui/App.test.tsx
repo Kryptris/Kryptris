@@ -16,6 +16,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../src/renderer/App';
 import { EntryList } from '../../src/renderer/components/EntryList';
+import { SavedViewManager, TagManager } from '../../src/renderer/components/ProductivityViews';
+import { TemplatesView } from '../../src/renderer/components/ReportsTemplatesViews';
+import { SecretGenerator } from '../../src/renderer/components/SecretGenerator';
+import { SettingsView } from '../../src/renderer/components/SettingsView';
+import { ImportView } from '../../src/renderer/components/TransferViews';
 import { useToasts, useVaultaState } from '../../src/renderer/hooks/useVaulta';
 import { useVaultData } from '../../src/renderer/hooks/useVaultData';
 import type { IpcErrorObject, VaultaErrorCode } from '../../src/shared/errors';
@@ -5521,5 +5526,162 @@ describe('Fehler sichtbar machen', () => {
     );
     expect(api.vaults.select).toHaveBeenCalledWith('vault-2');
     expect(titles('error')).toEqual([]);
+  });
+});
+
+describe('Eingaben, deren Wert ein State-Updater übernimmt', () => {
+  /** Changes in one batch: React runs every updater after the first only while it renders. */
+  const inOneBatch = (...changes: (() => void)[]) =>
+    act(() => {
+      for (const change of changes) change();
+    });
+  const typeThree = (field: HTMLElement) =>
+    inOneBatch(
+      ...['A', 'Ab', 'Abc'].map((value) => () => fireEvent.change(field, { target: { value } })),
+    );
+  const view = (id: string, name: string, order: number): SavedView => ({
+    id,
+    vaultId: 'vault-1',
+    name,
+    filters: {
+      search: '',
+      view: 'all',
+      types: [],
+      tags: [],
+      folderId: null,
+      security: [],
+      smartView: null,
+    },
+    order,
+    createdAt: '2026-07-14T02:00:00.000Z',
+    updatedAt: '2026-07-14T02:00:00.000Z',
+    invalidReferences: { folder: false, tags: [] },
+  });
+
+  it('bleibt beim Ändern der Generatoroptionen sichtbar', async () => {
+    window.vaulta = createApi(unlockedState);
+    render(<SecretGenerator open notify={vi.fn()} onClose={vi.fn()} onUse={vi.fn()} />);
+    const symbols = await screen.findByRole('checkbox', { name: 'Sonderzeichen' });
+    inOneBatch(
+      () => fireEvent.click(symbols),
+      () => fireEvent.click(screen.getByRole('checkbox', { name: 'Zahlen' })),
+    );
+    const length = screen.getByRole('slider');
+    inOneBatch(
+      () => fireEvent.change(length, { target: { value: '40' } }),
+      () => fireEvent.change(length, { target: { value: '41' } }),
+    );
+    typeThree(screen.getByLabelText('Zeichen ausschließen'));
+
+    expect(screen.getByRole('checkbox', { name: 'Sonderzeichen' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Zahlen' })).not.toBeChecked();
+    expect(screen.getByText('Länge: 41')).toBeInTheDocument();
+    expect(screen.getByLabelText('Zeichen ausschließen')).toHaveValue('Abc');
+  });
+
+  it('bleibt beim Abwählen von Zeilen der Importvorschau sichtbar', async () => {
+    const api = createApi(unlockedState);
+    const candidate = (sourceIndex: number, title: string) => ({
+      sourceIndex,
+      title,
+      username: 'synthetisch@example.test',
+      website: 'https://example.test',
+      type: 'credential' as const,
+      duplicateOf: null,
+      warnings: [],
+      selected: true,
+    });
+    vi.mocked(api.transfer.previewImport).mockResolvedValue({
+      token: '00000000-0000-4000-8000-000000000716',
+      format: 'chrome-csv',
+      sourceName: 'synthetischer-export.csv',
+      candidates: [candidate(0, 'Zugang Eins'), candidate(1, 'Zugang Zwei')],
+      errors: [],
+      detectedColumns: [],
+      mapping: null,
+    });
+    window.vaulta = api;
+    render(
+      <ImportView
+        vaultId="vault-1"
+        notify={vi.fn()}
+        onImported={vi.fn()}
+        onOpenDuplicates={vi.fn()}
+        onPackageImported={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Datei auswählen und lokal prüfen' }));
+    const first = await screen.findByRole('checkbox', { name: /^Zugang Eins/u });
+    inOneBatch(
+      () => fireEvent.click(first),
+      () => fireEvent.click(screen.getByRole('checkbox', { name: /^Zugang Zwei/u })),
+    );
+
+    expect(screen.getByRole('checkbox', { name: /^Zugang Eins/u })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /^Zugang Zwei/u })).not.toBeChecked();
+  });
+
+  it('bleibt beim Tippen eines Vorlagennamens sichtbar', async () => {
+    window.vaulta = createApi(unlockedState);
+    render(<TemplatesView notify={vi.fn()} onUseTemplate={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Neue Vorlage' }));
+    typeThree(screen.getByLabelText('Vorlagenname'));
+
+    expect(screen.getByLabelText('Vorlagenname')).toHaveValue('Abc');
+  });
+
+  it('bleibt beim Umbenennen eines Tags und einer gespeicherten Ansicht sichtbar', () => {
+    const resolved = vi.fn(async () => undefined);
+    render(
+      <>
+        <TagManager
+          open
+          tags={[{ name: 'Privat', normalizedName: 'privat', usageCount: 2 }]}
+          onClose={vi.fn()}
+          onRename={resolved}
+          onMerge={resolved}
+          onDelete={resolved}
+        />
+        <SavedViewManager
+          open
+          views={[view('view-a', 'Ansicht A', 0)]}
+          onClose={vi.fn()}
+          onRename={resolved}
+          onReorder={resolved}
+          onDelete={resolved}
+        />
+      </>,
+    );
+    typeThree(screen.getByLabelText('Tag Privat umbenennen'));
+    typeThree(screen.getByLabelText('Name von Ansicht A'));
+
+    expect(screen.getByLabelText('Tag Privat umbenennen')).toHaveValue('Abc');
+    expect(screen.getByLabelText('Name von Ansicht A')).toHaveValue('Abc');
+  });
+
+  it('bleibt beim Ändern von Sperrzeit und Zwischenablagedauer sichtbar', () => {
+    window.vaulta = createApi(unlockedState);
+    render(
+      <SettingsView
+        state={unlockedState}
+        notify={vi.fn()}
+        onRefreshState={vi.fn(async () => undefined)}
+        onSettingsSaved={vi.fn()}
+      />,
+    );
+    const autoLock = screen.getByLabelText('Sperren nach Inaktivität');
+    inOneBatch(
+      () => fireEvent.change(autoLock, { target: { value: '60' } }),
+      () => fireEvent.change(autoLock, { target: { value: '300' } }),
+    );
+    expect(screen.getByLabelText('Sperren nach Inaktivität')).toHaveValue('300');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Zwischenablage' }));
+    const clearAfter = screen.getByRole('slider');
+    inOneBatch(
+      () => fireEvent.change(clearAfter, { target: { value: '45' } }),
+      () => fireEvent.change(clearAfter, { target: { value: '50' } }),
+    );
+    expect(screen.getByText('Zwischenablage nach 50 Sekunden leeren')).toBeInTheDocument();
   });
 });

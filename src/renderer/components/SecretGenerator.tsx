@@ -101,12 +101,13 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
                 min={8}
                 max={128}
                 value={options.length}
-                onChange={(event) =>
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
                   setOptions((current) => ({
                     ...current,
-                    length: Number(event.currentTarget.value),
-                  }))
-                }
+                    length: Number(value),
+                  }));
+                }}
               />
             </Field>
             <div className="generator-checks">
@@ -123,9 +124,10 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
                   <input
                     type="checkbox"
                     checked={options[key]}
-                    onChange={(event) =>
-                      setOptions((current) => ({ ...current, [key]: event.currentTarget.checked }))
-                    }
+                    onChange={(event) => {
+                      const checked = event.currentTarget.checked;
+                      setOptions((current) => ({ ...current, [key]: checked }));
+                    }}
                   />
                   <span>{label}</span>
                 </label>
@@ -135,23 +137,25 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
               <Field label="Zeichen ausschließen">
                 <input
                   value={options.excludedCharacters}
-                  onChange={(event) =>
+                  onChange={(event) => {
+                    const value = event.currentTarget.value;
                     setOptions((current) => ({
                       ...current,
-                      excludedCharacters: event.currentTarget.value,
-                    }))
-                  }
+                      excludedCharacters: value,
+                    }));
+                  }}
                 />
               </Field>
               <Field label="Zwingend enthalten">
                 <input
                   value={options.requiredCharacters}
-                  onChange={(event) =>
+                  onChange={(event) => {
+                    const value = event.currentTarget.value;
                     setOptions((current) => ({
                       ...current,
-                      requiredCharacters: event.currentTarget.value,
-                    }))
-                  }
+                      requiredCharacters: value,
+                    }));
+                  }}
                 />
               </Field>
             </div>
@@ -194,33 +198,36 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
                 min={3}
                 max={12}
                 value={options.wordCount}
-                onChange={(event) =>
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
                   setOptions((current) => ({
                     ...current,
-                    wordCount: Number(event.currentTarget.value),
-                  }))
-                }
+                    wordCount: Number(value),
+                  }));
+                }}
               />
             </Field>
             <Field label="Trennzeichen">
               <input
                 value={options.separator}
                 maxLength={4}
-                onChange={(event) =>
-                  setOptions((current) => ({ ...current, separator: event.currentTarget.value }))
-                }
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  setOptions((current) => ({ ...current, separator: value }));
+                }}
               />
             </Field>
             <label className="check-row check-row--compact">
               <input
                 type="checkbox"
                 checked={options.capitalizeWords}
-                onChange={(event) =>
+                onChange={(event) => {
+                  const checked = event.currentTarget.checked;
                   setOptions((current) => ({
                     ...current,
-                    capitalizeWords: event.currentTarget.checked,
-                  }))
-                }
+                    capitalizeWords: checked,
+                  }));
+                }}
               />
               <span>Wörter großschreiben</span>
             </label>
@@ -228,12 +235,13 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
               <input
                 type="checkbox"
                 checked={options.includeNumber}
-                onChange={(event) =>
+                onChange={(event) => {
+                  const checked = event.currentTarget.checked;
                   setOptions((current) => ({
                     ...current,
-                    includeNumber: event.currentTarget.checked,
-                  }))
-                }
+                    includeNumber: checked,
+                  }));
+                }}
               />
               <span>Zahl ergänzen</span>
             </label>

@@ -364,9 +364,10 @@ export function SavedViewManager({
               <input
                 aria-label={`Name von ${view.name}`}
                 value={names[view.id] ?? view.name}
-                onChange={(event) =>
-                  setNames((current) => ({ ...current, [view.id]: event.currentTarget.value }))
-                }
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  setNames((current) => ({ ...current, [view.id]: value }));
+                }}
               />
               <IconButton
                 label="Nach oben"
@@ -450,12 +451,13 @@ export function TagManager({
             <input
               aria-label={`Tag ${tag.name} umbenennen`}
               value={names[tag.normalizedName] ?? tag.name}
-              onChange={(event) =>
+              onChange={(event) => {
+                const value = event.currentTarget.value;
                 setNames((current) => ({
                   ...current,
-                  [tag.normalizedName]: event.currentTarget.value,
-                }))
-              }
+                  [tag.normalizedName]: value,
+                }));
+              }}
             />
             <span>{String(tag.usageCount)} Einträge</span>
             <Button onClick={() => void onRename(tag, names[tag.normalizedName] ?? tag.name)}>

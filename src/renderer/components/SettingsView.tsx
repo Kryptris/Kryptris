@@ -542,12 +542,13 @@ function SecuritySettings({
       <Field label="Sperren nach Inaktivität">
         <select
           value={draft.autoLockSeconds}
-          onChange={(event) =>
+          onChange={(event) => {
+            const value = event.currentTarget.value;
             setDraft((current) => ({
               ...current,
-              autoLockSeconds: Number(event.currentTarget.value),
-            }))
-          }
+              autoLockSeconds: Number(value),
+            }));
+          }}
         >
           <option value={0}>Sofort beim Verlassen der App</option>
           <option value={60}>1 Minute</option>
@@ -622,12 +623,13 @@ function ClipboardSettings({ draft, setDraft, notify }: DraftProps & { notify: N
           max={120}
           step={5}
           value={draft.clipboardClearSeconds}
-          onChange={(event) =>
+          onChange={(event) => {
+            const value = event.currentTarget.value;
             setDraft((current) => ({
               ...current,
-              clipboardClearSeconds: Number(event.currentTarget.value),
-            }))
-          }
+              clipboardClearSeconds: Number(value),
+            }));
+          }}
         />
       </Field>
       <Button
@@ -1493,12 +1495,13 @@ function RecoveryKeyModal({
                     value={answers[String(index)] ?? ''}
                     autoComplete="off"
                     spellCheck={false}
-                    onChange={(event) =>
+                    onChange={(event) => {
+                      const value = event.currentTarget.value;
                       setAnswers((current) => ({
                         ...current,
-                        [String(index)]: event.currentTarget.value.trim().toUpperCase(),
-                      }))
-                    }
+                        [String(index)]: value.trim().toUpperCase(),
+                      }));
+                    }}
                   />
                 </Field>
               ))}

@@ -597,9 +597,10 @@ export function ImportView({
                   >
                     <select
                       value={mapping[key]}
-                      onChange={(event) =>
-                        setMapping((current) => ({ ...current, [key]: event.currentTarget.value }))
-                      }
+                      onChange={(event) => {
+                        const value = event.currentTarget.value;
+                        setMapping((current) => ({ ...current, [key]: value }));
+                      }}
                     >
                       <option value="">Nicht importieren</option>
                       {preview.detectedColumns.map((column) => (
@@ -703,13 +704,14 @@ export function ImportView({
                     <input
                       type="checkbox"
                       checked={selected.includes(candidate.sourceIndex)}
-                      onChange={(event) =>
+                      onChange={(event) => {
+                        const checked = event.currentTarget.checked;
                         setSelected((current) =>
-                          event.currentTarget.checked
+                          checked
                             ? [...current, candidate.sourceIndex]
                             : current.filter((value) => value !== candidate.sourceIndex),
-                        )
-                      }
+                        );
+                      }}
                     />
                     <strong>{candidate.title || 'Ohne Titel'}</strong>
                     <span>{candidate.username || '—'}</span>
@@ -863,13 +865,14 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
                     <input
                       type="checkbox"
                       checked={selectedVaults.includes(vault.id)}
-                      onChange={(event) =>
+                      onChange={(event) => {
+                        const checked = event.currentTarget.checked;
                         setSelectedVaults((current) =>
-                          event.currentTarget.checked
+                          checked
                             ? [...current, vault.id]
                             : current.filter((id) => id !== vault.id),
-                        )
-                      }
+                        );
+                      }}
                     />
                     <span>
                       <strong>{vault.name}</strong>

@@ -112,7 +112,14 @@ export function ImportView({
 
   useEffect(() => {
     return window.vaulta.transfer.onDroppedImport((drop) => {
-      if (busy || preview !== null) return;
+      if (busy || preview !== null) {
+        notify(
+          'info',
+          'Ein Import läuft bereits',
+          'Schließe zuerst die offene Importvorschau und lege die Datei dann erneut ab.',
+        );
+        return;
+      }
       setBusy(true);
       void window.vaulta.transfer
         .previewDroppedImport({ token: drop.token, vaultId, format, mapping })

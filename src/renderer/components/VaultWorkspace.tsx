@@ -442,6 +442,16 @@ export function VaultWorkspace({
       setReveal({ ...intent, cleared: true, probe: null });
     },
   );
+  // A probe failed: it is unknown what hides the entry. The view and the selection stay.
+  const endUncheckedReveal = useEffectEvent((intent: RevealIntent, view: ListView) => {
+    if (data.current().queryKey !== entryQueryKey(toListQuery(intent.vaultId, view))) return;
+    setReveal(null);
+    notify(
+      'info',
+      'Eintrag ist in dieser Ansicht ausgeblendet',
+      'Kryptris konnte nicht prüfen, welcher Filter ihn ausblendet. Setze Suche und Filter zurück, um ihn in der Liste zu sehen.',
+    );
+  });
   useEffect(() => {
     if (reveal === null || reveal.probe === null) return;
     const intent = reveal;
@@ -464,7 +474,7 @@ export function VaultWorkspace({
         );
       },
       () => {
-        if (!cancelled) clearHiders(intent, view, []);
+        if (!cancelled) endUncheckedReveal(intent, view);
       },
     );
     return () => {

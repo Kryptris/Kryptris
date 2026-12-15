@@ -1265,6 +1265,37 @@ describe('Vaulta Renderer', () => {
     ).toBeInTheDocument();
   });
 
+  it('meldet eine abgelegte Datei, solange schon eine Importvorschau offen ist', async () => {
+    const api = createApi(unlockedState);
+    let droppedImportListener: ((drop: { token: string }) => void) | undefined;
+    vi.mocked(api.transfer.onDroppedImport).mockImplementation((listener) => {
+      droppedImportListener = listener;
+      return vi.fn();
+    });
+    vi.mocked(api.transfer.previewDroppedImport).mockResolvedValue({
+      token: '00000000-0000-4000-8000-000000000713',
+      format: 'bitwarden-json',
+      sourceName: 'synthetic-import.csv',
+      candidates: [],
+      errors: [],
+      detectedColumns: [],
+      mapping: null,
+    });
+    window.vaulta = api;
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Import' }));
+    await screen.findByRole('heading', { name: 'Daten importieren' });
+    await waitFor(() => expect(droppedImportListener).toBeDefined());
+    act(() => droppedImportListener?.({ token: '00000000-0000-4000-8000-000000000712' }));
+    await screen.findByRole('heading', { name: 'synthetic-import.csv' });
+
+    act(() => droppedImportListener?.({ token: '00000000-0000-4000-8000-000000000714' }));
+
+    expect(await screen.findByText('Ein Import läuft bereits')).toBeInTheDocument();
+    expect(api.transfer.previewDroppedImport).toHaveBeenCalledTimes(1);
+  });
+
   it('oeffnet frisch importierte Eintraege beim direkten Wechsel zu Alle Eintraege', async () => {
     const api = createApi(unlockedState);
     const importedEntry: EntrySummary = {
@@ -4252,6 +4283,46 @@ describe('Vaulta Renderer', () => {
     expect(screen.getByLabelText('Tresor durchsuchen')).toHaveValue('Neu');
     expect(listQueries(api).at(-1)).toMatchObject({ search: 'Neu', tags: ['Privat'] });
     expect(screen.getByRole('button', { name: 'Einträge filtern' })).toHaveTextContent('1');
+  });
+
+  it('meldet einmal, wenn die Rückfragen scheitern, und lässt Ansicht und Auswahl stehen', async () => {
+    const api = createApi(unlockedState);
+    const vault = await renderPrivateBanks(api);
+    const answer = vi.mocked(api.entries.list).getMockImplementation()!;
+    vi.mocked(api.entries.list).mockImplementation((query) =>
+      isProbe(query)
+        ? Promise.reject(new Error('Der Tresor ist gerade nicht lesbar.'))
+        : answer(query),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neuer Eintrag' }));
+    const editor = await screen.findByRole('dialog', { name: 'Neuen Eintrag anlegen' });
+    fireEvent.change(within(editor).getByLabelText('Titel'), { target: { value: 'Neues Konto' } });
+    vi.mocked(api.entries.create).mockImplementationOnce(async ({ vaultId, entry }) => {
+      const saved: EntrySummary = {
+        ...entrySummary,
+        id: 'entry-new',
+        vaultId,
+        title: entry.title,
+        tags: ['Privat'],
+        updatedAt: '2026-07-20T00:00:00.000Z',
+      };
+      vault.entries = [...vault.entries, saved];
+      return saved;
+    });
+    fireEvent.click(
+      within(editor).getByRole('button', { name: 'Eintrag verschlüsselt speichern' }),
+    );
+    await waitFor(() => expect(listQueries(api).filter(isProbe)).toHaveLength(2));
+    await settle();
+    await settle();
+
+    expect(screen.getAllByText('Eintrag ist in dieser Ansicht ausgeblendet')).toHaveLength(1);
+    expect(screen.getByLabelText('Tresor durchsuchen')).toHaveValue('Bank');
+    expect(screen.getByRole('button', { name: 'Einträge filtern' })).toHaveTextContent('1');
+    // The saved entry stays open although the view hides it; nothing else is picked for it.
+    expect(screen.getByLabelText('Details für Neues Konto')).toBeInTheDocument();
+    expect(currentOption()).toEqual([]);
   });
 
   it('rollt einen gespeicherten Eintrag einmal in den sichtbaren Bereich und nach einer Werkzeugansicht nicht noch einmal', async () => {

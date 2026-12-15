@@ -5,6 +5,11 @@ import path from 'node:path';
 
 import { _electron as electron, expect, type Page, test } from '@playwright/test';
 
+import {
+  KRYPTRIS_TRAY_ICON_2X_DATA_URL,
+  KRYPTRIS_TRAY_ICON_DATA_URL,
+} from '../../src/main/tray-icon';
+
 type VaultaElectronApp = Awaited<ReturnType<typeof electron.launch>>;
 
 interface DialogTargets {
@@ -94,6 +99,25 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
       'lock',
       'openErrorLog',
     ]);
+
+    // RA-6: Electron's nativeImage must decode the embedded tray icon (an SVG gave an empty
+    // image), so the tray exists and no tray warning reaches the start screen.
+    const trayIcon = await sourceApp.evaluate(
+      ({ nativeImage }, urls) => ({
+        empty: nativeImage.createFromDataURL(urls.base).isEmpty(),
+        emptyAt2x: nativeImage.createFromDataURL(urls.doubled).isEmpty(),
+      }),
+      { base: KRYPTRIS_TRAY_ICON_DATA_URL, doubled: KRYPTRIS_TRAY_ICON_2X_DATA_URL },
+    );
+    expect(trayIcon).toEqual({ empty: false, emptyAt2x: false });
+    const startState = await page.evaluate(() => window.vaulta.system.getState());
+    expect(startState.trayAvailable).toBe(true);
+    expect(startState.platform).toBe(
+      process.platform === 'win32' || process.platform === 'darwin' ? process.platform : 'linux',
+    );
+    // Background warnings are delivered once the page has loaded; give a late one time to show.
+    await page.waitForTimeout(1_000);
+    await expect(page.locator('.toast', { hasText: 'Hintergrundaktion' })).toHaveCount(0);
 
     await fillInitialSetup(page, masterPassword);
     await page.getByRole('button', { name: 'Profil sicher einrichten' }).click();

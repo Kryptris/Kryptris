@@ -2777,6 +2777,16 @@ input[type='range'] {
   transform: translateX(19px);
 }
 
+/* An unusable option keeps its value visible but looks and acts inert. */
+.switch input:disabled + i {
+  background: #252c35;
+  cursor: not-allowed;
+}
+
+.switch input:disabled + i::after {
+  background: #5d6672;
+}
+
 .vault-manager,
 .folder-manager {
   display: flex;

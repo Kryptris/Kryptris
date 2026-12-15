@@ -299,6 +299,8 @@ function installSyntheticVaultaApi(mode: string) {
     settings,
     autoLockAt: new Date(Date.now() + 5 * 60_000).toISOString(),
     version: '1.0.0-smoke',
+    platform: 'win32',
+    trayAvailable: true,
   };
   const initialState =
     mode === 'setup'

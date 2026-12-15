@@ -19,6 +19,7 @@ import { IPC_CHANNELS, type VaultaApi } from '../shared/ipc';
 import {
   createDefaultEntryLifecycleMetadata,
   DEFAULT_SETTINGS,
+  type AppPlatform,
   type AppState,
   type StartupProblem,
   type AttachmentMetadata,
@@ -483,6 +484,8 @@ export interface VaultaControllerOptions {
    * and login-item policy. It deliberately is not part of the IPC API.
    */
   desktopSettingsPolicy?: DesktopSettingsPolicy;
+  /** Defaults to the running platform; tests pass one to check platform-specific state. */
+  platform?: NodeJS.Platform;
 }
 
 /**
@@ -492,6 +495,12 @@ export interface VaultaControllerOptions {
  */
 export interface DesktopSettingsPolicy {
   apply(settings: Readonly<VaultaSettings>): Promise<void> | void;
+  /** Whether a tray icon exists that a hidden window can be brought back from. */
+  isTrayAvailable?(): boolean;
+}
+
+function toAppPlatform(platform: NodeJS.Platform): AppPlatform {
+  return platform === 'win32' || platform === 'darwin' ? platform : 'linux';
 }
 
 function protectedValue(value: unknown): ProtectedMetadataValue {
@@ -712,6 +721,7 @@ export class VaultaController {
   private readonly onLocked: () => void;
   private readonly backgroundWarnings: BackgroundWarnings;
   private readonly desktopSettingsPolicy: DesktopSettingsPolicy | null;
+  private readonly platform: AppPlatform;
   private readonly profile: ProfileService;
   private readonly vaults: VaultService;
   private readonly attachments: AttachmentService;
@@ -800,6 +810,7 @@ export class VaultaController {
     this.onLocked = options.onLocked;
     this.backgroundWarnings = new BackgroundWarnings(options.onBackgroundWarning);
     this.desktopSettingsPolicy = options.desktopSettingsPolicy ?? null;
+    this.platform = toAppPlatform(options.platform ?? process.platform);
     this.transactions = new MultiFileTransactionService({
       rootDir: this.rootDir,
       onRollbackFailed: (recovered) => this.handleFailedRollback(recovered),
@@ -1041,6 +1052,8 @@ export class VaultaController {
         settings: null,
         autoLockAt: null,
         version: this.version,
+        platform: this.platform,
+        trayAvailable: this.isTrayAvailable(),
         profileDamaged: this.startupProblem,
       };
     }
@@ -1070,7 +1083,13 @@ export class VaultaController {
       settings: locked ? null : structuredClone(this.settings),
       autoLockAt: locked ? null : this.autoLock.getDeadline(),
       version: this.version,
+      platform: this.platform,
+      trayAvailable: this.isTrayAvailable(),
     };
+  }
+
+  private isTrayAvailable(): boolean {
+    return this.desktopSettingsPolicy?.isTrayAvailable?.() === true;
   }
 
   public activity(): void {

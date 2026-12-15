@@ -301,7 +301,13 @@ export function SettingsView({
           {tab === 'clipboard' && (
             <ClipboardSettings draft={draft} setDraft={setDraft} notify={notify} />
           )}
-          {tab === 'windows' && <WindowsPrivacySettings draft={draft} setDraft={setDraft} />}
+          {tab === 'windows' && (
+            <WindowsPrivacySettings
+              draft={draft}
+              setDraft={setDraft}
+              trayAvailable={state.trayAvailable}
+            />
+          )}
           {tab === 'backup' && (
             <BackupSettings
               draft={draft}
@@ -649,7 +655,14 @@ function ClipboardSettings({ draft, setDraft, notify }: DraftProps & { notify: N
   );
 }
 
-function WindowsPrivacySettings({ draft, setDraft }: DraftProps) {
+const NO_TRAY_REASON =
+  'Nicht verfügbar: Kryptris konnte kein Symbol im Infobereich anlegen. Ein verborgenes Fenster ließe sich sonst nicht wieder öffnen.';
+
+function WindowsPrivacySettings({
+  draft,
+  setDraft,
+  trayAvailable,
+}: DraftProps & { trayAvailable: boolean }) {
   return (
     <section className="settings-section settings-section--windows">
       <header>
@@ -670,12 +683,14 @@ function WindowsPrivacySettings({ draft, setDraft }: DraftProps) {
             label="Beim Minimieren in den Infobereich ausblenden"
             description="Das Fenster wird verborgen; die Sitzung bleibt nur gemäß deiner Sperrregel geöffnet."
             checked={draft.minimizeToTray}
+            disabledReason={trayAvailable ? undefined : NO_TRAY_REASON}
             onChange={(value) => setDraft((current) => ({ ...current, minimizeToTray: value }))}
           />
           <Toggle
             label="Beim Schließen in den Infobereich ausblenden"
             description="Beenden bleibt über das Kryptris-Menü im Infobereich möglich."
             checked={draft.closeToTray}
+            disabledReason={trayAvailable ? undefined : NO_TRAY_REASON}
             onChange={(value) => setDraft((current) => ({ ...current, closeToTray: value }))}
           />
           <Toggle
@@ -1118,23 +1133,27 @@ function Toggle({
   label,
   description,
   checked,
+  disabledReason,
   onChange,
 }: {
   label: string;
   description: string;
   checked: boolean;
+  /** Shown instead of the description while the option cannot be used. */
+  disabledReason?: string | undefined;
   onChange: (value: boolean) => void;
 }) {
   return (
     <label className="toggle-row">
       <span>
         <strong>{label}</strong>
-        <small>{description}</small>
+        <small>{disabledReason ?? description}</small>
       </span>
       <span className="switch">
         <input
           type="checkbox"
           checked={checked}
+          disabled={disabledReason !== undefined}
           onChange={(event) => onChange(event.currentTarget.checked)}
         />
         <i />

@@ -373,6 +373,36 @@ function failDerivations(controller: VaultaController) {
     );
 }
 
+describe('VaultaController: Plattform und Infobereich im Zustand', () => {
+  it('meldet die Plattform und ob ein Tray-Symbol existiert, auch vor dem Entsperren', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'kryptris-plattform-'));
+    roots.push(root);
+    let trayAvailable = false;
+    const desktopSettingsPolicy = { apply: vi.fn(), isTrayAvailable: () => trayAvailable };
+    const linux = createController(root, { platform: 'linux', desktopSettingsPolicy }).controller;
+    await linux.initialize();
+
+    await expect(linux.getState()).resolves.toMatchObject({
+      locked: true,
+      platform: 'linux',
+      trayAvailable: false,
+    });
+    trayAvailable = true;
+    await expect(linux.getState()).resolves.toMatchObject({ trayAvailable: true });
+
+    const windows = createController(root, { platform: 'win32' }).controller;
+    await windows.initialize();
+    // Without a desktop policy there is no tray to bring a hidden window back from.
+    await expect(windows.getState()).resolves.toMatchObject({
+      platform: 'win32',
+      trayAvailable: false,
+    });
+    const other = createController(root, { platform: 'freebsd' }).controller;
+    await other.initialize();
+    await expect(other.getState()).resolves.toMatchObject({ platform: 'linux' });
+  });
+});
+
 async function createUnlockedProfile() {
   const root = await mkdtemp(path.join(os.tmpdir(), 'kryptris-robustheit-'));
   roots.push(root);
@@ -389,7 +419,13 @@ async function createUnlockedProfile() {
   return { root, controller, vaultId, events };
 }
 
-function createController(root: string) {
+function createController(
+  root: string,
+  extra: Pick<
+    ConstructorParameters<typeof VaultaController>[0],
+    'platform' | 'desktopSettingsPolicy'
+  > = {},
+) {
   const events = {
     onStateChanged: vi.fn<(state: AppState) => void>(),
     onLocked: vi.fn<() => void>(),
@@ -409,6 +445,7 @@ function createController(root: string) {
     onLocked: events.onLocked,
     onClipboardCleared: vi.fn(),
     onBackgroundWarning: events.onBackgroundWarning,
+    ...extra,
   });
   controllers.push(controller);
   return { controller, events };

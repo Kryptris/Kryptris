@@ -949,6 +949,9 @@ export interface FactorStatus {
   recoveryEnabled: boolean;
 }
 
+/** Platforms Kryptris runs on; the renderer shows Windows-only options only on win32. */
+export type AppPlatform = 'win32' | 'darwin' | 'linux';
+
 /** Local data that startup could not open: the profile itself, or an unfinishable file change. */
 export type StartupProblem = 'profile' | 'interrupted-change';
 
@@ -961,6 +964,9 @@ export interface AppState {
   settings: VaultaSettings | null;
   autoLockAt: string | null;
   version: string;
+  platform: AppPlatform;
+  /** False when no tray icon exists, so hiding to the notification area would lose the window. */
+  trayAvailable: boolean;
   /** Set when startup found damaged local data; only a backup restore leads back. */
   profileDamaged?: StartupProblem;
 }

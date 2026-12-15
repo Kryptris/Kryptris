@@ -31,6 +31,7 @@ import { RendererServer } from './renderer-server';
 import { BackgroundWarningDelivery } from './services/background-warnings';
 import { LocalReminderService } from './services/local-reminder-service';
 import {
+  createDesktopIntegrationErrorReporter,
   WindowsIntegrationService,
   wasStartedMinimized,
 } from './services/windows-integration-service';
@@ -113,17 +114,20 @@ function resolveTrayIcon() {
   return createKryptrisTrayIcon(nativeImage);
 }
 
-function reportTrayError(error: unknown): void {
-  controller?.reportBackgroundWarning(
-    'tray',
-    {
-      message:
-        'Die Windows-Integration (Infobereich oder Autostart) konnte nicht vollständig ausgeführt werden.',
-      action: 'Starte Kryptris neu, falls das Symbol im Infobereich oder der Autostart fehlt.',
-    },
-    error,
-  );
-}
+const reportTrayError = createDesktopIntegrationErrorReporter({
+  platform: process.platform,
+  warn: (error) =>
+    controller?.reportBackgroundWarning(
+      'tray',
+      {
+        message:
+          'Die Windows-Integration (Infobereich oder Autostart) konnte nicht vollständig ausgeführt werden.',
+        action: 'Starte Kryptris neu, falls das Symbol im Infobereich oder der Autostart fehlt.',
+      },
+      error,
+    ),
+  log: (error) => reportDiagnostic('background.tray', error),
+});
 
 function reportReminderError(error: unknown): void {
   controller?.reportBackgroundWarning(

@@ -2,6 +2,7 @@ import type { Menu, MenuItemConstructorOptions, Tray } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  createDesktopIntegrationErrorReporter,
   START_MINIMIZED_ARGUMENT,
   WindowsIntegrationService,
   wasStartedMinimized,
@@ -73,6 +74,7 @@ describe('WindowsIntegrationService', () => {
 
     expect(() => service.initialize()).not.toThrow();
     expect(onError).toHaveBeenCalledWith(expect.any(Error));
+    expect(service.isTrayAvailable()).toBe(false);
 
     const settings = {
       ...DEFAULT_SETTINGS,
@@ -288,5 +290,39 @@ describe('WindowsIntegrationService', () => {
     expect(wasStartedMinimized(['electron', 'app', START_MINIMIZED_ARGUMENT])).toBe(true);
     expect(wasStartedMinimized(['electron', 'app', '--start-minimized-extra'])).toBe(false);
     expect(wasStartedMinimized(['electron', 'app'])).toBe(false);
+  });
+
+  it('meldet ein vorhandenes Tray-Symbol als verfügbar', () => {
+    const harness = createTrayHarness();
+    const service = new WindowsIntegrationService({
+      app: { setLoginItemSettings: vi.fn() },
+      createTray: () => harness.tray,
+      buildMenu: () => ({}) as Menu,
+      onOpen: () => undefined,
+      onLock: () => undefined,
+      onQuit: () => undefined,
+    });
+
+    expect(service.isTrayAvailable()).toBe(false);
+    service.initialize();
+    expect(service.isTrayAvailable()).toBe(true);
+  });
+});
+
+describe('createDesktopIntegrationErrorReporter', () => {
+  it('warnt nur unter Windows sichtbar und schreibt sonst nur eine Protokollzeile', () => {
+    const error = new Error('Tray fehlt');
+    for (const platform of ['linux', 'darwin'] as const) {
+      const warn = vi.fn();
+      const log = vi.fn();
+      createDesktopIntegrationErrorReporter({ platform, warn, log })(error);
+      expect(warn).not.toHaveBeenCalled();
+      expect(log).toHaveBeenCalledWith(error);
+    }
+    const warn = vi.fn();
+    const log = vi.fn();
+    createDesktopIntegrationErrorReporter({ platform: 'win32', warn, log })(error);
+    expect(warn).toHaveBeenCalledWith(error);
+    expect(log).not.toHaveBeenCalled();
   });
 });

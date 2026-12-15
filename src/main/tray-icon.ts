@@ -1,13 +1,20 @@
-const KRYPTRIS_TRAY_ICON_SVG = String.raw`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Kryptris"><defs><linearGradient id="background" x1="128" y1="96" x2="896" y2="928" gradientUnits="userSpaceOnUse"><stop stop-color="#111A35"/><stop offset="1" stop-color="#090E20"/></linearGradient><linearGradient id="shield" x1="250" y1="178" x2="780" y2="846" gradientUnits="userSpaceOnUse"><stop stop-color="#32D8C5"/><stop offset="0.56" stop-color="#5FA8FF"/><stop offset="1" stop-color="#9A6CFF"/></linearGradient><filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="28"/></filter></defs><rect width="1024" height="1024" rx="224" fill="url(#background)"/><path d="M512 132 804 246v225c0 199-119 344-292 421C339 815 220 670 220 471V246Z" fill="#31D7C5" opacity="0.2" filter="url(#glow)"/><path d="M512 146 790 254v214c0 187-111 323-278 399-167-76-278-212-278-399V254Z" fill="url(#shield)"/><path d="M512 232 708 309v158c0 131-72 231-196 297-124-66-196-166-196-297V309Z" fill="#0B1126"/><path d="M414 473v-54c0-58 42-105 98-105s98 47 98 105v54" fill="none" stroke="url(#shield)" stroke-linecap="round" stroke-width="48"/><rect x="372" y="451" width="280" height="214" rx="52" fill="url(#shield)"/><circle cx="512" cy="548" r="31" fill="#0B1126"/><path d="M512 575v38" stroke="#0B1126" stroke-linecap="round" stroke-width="30"/></svg>`;
+// Rendered from build/icon.svg by scripts/generate-tray-icon.mjs. Electron's nativeImage decodes
+// PNG and JPEG only; an SVG data URL gives an empty image on every platform.
+// <generated-tray-icon>
+const TRAY_ICON_16_PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAACoElEQVR4nFyTS0hUURjHf+feefqYxnc+MCXTMqmFr6QUwWgX0aaijRuFaNUqcNmqlbhoUdAD6bGKEkpQA+lJtQgixChz1BzzlcqQOqPOzD2de+/MNHbh3u/c853v+//P//s+ByByShouI8UlNGqkYTiF2pRSgmWNhJUI5TAMI6rMpJTxO+srX/uEv7jhihCij1SQNBek/1vBprV8JKz19uheX2m/OpVvIgk7CqlpeKrLKe48h7+5iejaKjtrIYTpM8+JBCM4IPwlDVsqodvMq2V48J1qIbf9BNmV1RjL6zhiTry+QsKTARbevmDx1QhGJGwDIbcdauFO8MXX0Uxp50VWn40yf+M+nrxCdWmIrqyyt/EkR85eRdsWzI0+sa8ncGvJYJOBiAvEhkHw5m28uYW4Mv14svLw+ov49qAXNqJoUksTWLFOF8p0OqIuhK6Tc6ieX0NPCQ4/prDmGELTcUadaDEL2dZCxTlEIjjJwBVz4VHo5S2nqTp+wdKASJzA4D3cW6Abu0vrSKcTDkzhdeaSWVyBS2Sx+GZEIepU1Z/Bl1+JX/OxNjuO/dhxDlIMIBwMIkMRiupacUXdZOdU4tyReBRyxf42dlYWCC0FUpqlGJj1NxQtI7zJ7MsBatu6mRi4ZdHVYxAae09TYzfvPvQSU2esPjBsLbRUmybs9PN+QlNfONraRWR5jvDvOZobulie/8zYx0eIXR2qhMwuqJP/974zI4u289c5WNaBaxt+TA4zNNhDbGtDIRt2FQx7NoQv//CMCt2XnAErjamyrlFW22rWmZ/jryFupGYgORPq8113ZhT4VaL25DVIlkgh/VmaUaJNp2YA8W8qrQyCu/qezIJPMSl1tZOjvLnKarunMO16NqySVU4o+zDi3rz2FwAA//9myghmAAAABklEQVQDANaHeZa2tnTgAAAAAElFTkSuQmCC';
+const TRAY_ICON_32_PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAHqElEQVR4nHxXa2wc1RX+7p3ZXT+y9j78WhPHCWkcjBViGpNaKW2TtoBKoyqiaqGVaKSqldo/oEqVSlUqtepDICG16o9KiFCpraqilKoVggIioqFyCSTIMcGEhwPYJLbxrhPvrh/7mpnLuXcee3d2xdire+feuXPOd853HmNCuxI7xxOoRn7EwSYdiHEG9AkhwGiiRvoTwoG3oM7o+5Cjoz1PE+Go57M0maHxFV41fpfPz+R9mcyfJAcmvgLOTtB0sK6S8P6FtiS0XRFa05Sq36F+XJ4QS6TW94q5i88GCqQyB+8QTDynGQONyH2ErgWkJRy5zpm77v1aIHf3Qu9hSqq4UyrBunfcmuRW5U1ayYRRNiOkqTzNacK5pi0JI4GO7YAL0RK5D0q7X2JV7DNZrXycVMp8EnLB3SOcGwo1i9AYMdF1YFxtFKfPw67UYJACTq3mCvK50MCJuhI0DrIovmOSuSZ15EzT1KEbRkiZwcANE8LkiPSlkT7yWaQ+fyui3Slwx4B1tYBrU1PInn4RlVwWrGZDkDKwLRerdAcahCs5tDrJkpmJeVJtOKwhERIgpDAN8EgEnQfGkP7S57Bt7EYYLAJmcxjC0EZSkub52dexMnUKqzNnwawa7GqN9mw4lq1xIODSAksO3iLCPhfSzWRisz+FxG2HkDh8CLF0DxihNRyuxuriCrLPPAtGDw/e8TV09g3ROilDe3KsruawdOYFLE49g8rqinINsx2dEeqfJTITgnnCA/OTqRGLYuhnP0D85n3KzJxeipqDwivnkSPB+enpIIblC1P7b8HQbXeh96ZDZLi2wDLZN85g+rEHYG+VSTHh5hHUo8NsQB5YAjCk3yERk++3LCz9/SRyz70Aa20NXaNj2P/rRxAfHiHWG9i4NIcPnngcFx75KfEijaEvHMPI0e+Dm1F6g6kixze7zzUPLRS/mbboWoKpW4la+tW+VsQyKSCFt28fwv7f/B7J0U9j/eJFFN+cRc+NB3Hw54+ic2AHqoWreO+px1Fdu6YsJ93BmB7SCPKCvMxW7PRHeZiTBZT5vWv70a+TaU3MPHg/8m9dUGvJveOYfPAx7Lr925j9y0NqTXKB267rhBZl4WjjQiOgi1wECZoL1wIGvci/OghlZfGjQLi81t6ZQSWbRdfA7mBNnjNteT6EHI01hDcRUNPUZXWjBWIdSWx9uIDwtTE/h1h7sq6APGtJS0AlpTByXwlTF+4Spb7pcoDMKEz3pWYEHalBJK8bReavZ4OQU3nAovpQKsOIxGDXKjBrlEakAjY8i7aonvAtIEK5Wmkq4GyWlZD27n560kBq7AChTCilfB8HIykZjXShb89BmT7R1ZWBQUrYpQ3XAqK1HLOxQDCPgELlcGutoHzJKWm3JXsR6+5xOeEhf/ffj9LIMHb0PlpnMMnc7dt60dUzjCg9YxL6UiGrBKnMx0KEZwy8LtxHTqb0EkZpZdmNAhIaH96rsp7ihO3mh/mXnsT81D/J1wwREiYRc1IinRmFKc1Pv/W1ywTGdotaiybGrCN3Ag4wuUS5u/DOhcDMu27/Fpan/uNZwFTI9xw5TgKFEs5JmLSAPDs2cY9SRt4vLpzzXNAsXII1W7OTlKEKVsouo7R0GV2916N/7yTW5972LMAVQXuG9qkwMzyyyTGV2oXhHZ9R92u5SyjmF6kyWp4bmqPAiHX2/0IhD8gqgswlS7EswwMjh1RW6+wexPL5/8Le3KCyu0gEkn7nKK8uorR6Bdn3X8PO6w9jG5FRKnNu+gSWr8xA1CxVkhszotthma2iwG0o6J/K6ZWXn8bOiWNI9O1BPDkEDNXw0h+Oo1zMQb8k+Y7d+2ek49cp4dmVWVyYfVK5UnVKIfYHtUBHXq8FcJsIOmyXy5h54leqmpnE9HTPbtx5/0lqYkcC4en+EXzzuycxkNqtyCfKm3j+f7+EUylTTrDA3WZUk1PPN8oF0EKxySL0q24VsJF7H8MjX0SEkk67GccN43dhq7CCnv5RHP3GHxGPJRVyTgKfOv0AFq9Qm1auuj2AaO4tma9LvHdfUz9Qj1cKSaK1QR0RYhEMUJI5/NXfojPa7bJeY78UXisX8a8Xf4zLl89RVqxAWLQoFWA6cieoOVKO0dbZ/0MSvq2hFmjfAYzWHBUVApvFZSy8dxqZ/pvQHetVCqgfyVnJvoF/nLoP2Y/eglP2hDua8BByb7JCLuj7Ms0/Va+CWkb0okMSxZEsprVKqYi5ueextZVDomMA5c2rODNzAqfOPIzS+lVXuG0FjWirPoOxIPT/Ty4Ye4j2ftKAXABo+B7ycrnskg3ic9RUPSMz3DIt0Trke6cik78N6J2P9g4R+k6g4WGWGLhhp2MZ52k70ZQRfbdo3wnyi4jLnlGWMSpQ6nnpJooYhdoRms/hfRewpipIV57ajZuN8sZqPtre8y7t3g3/LEKa+gTVQlR+erm9v4xzW6VkQDT5vPGFOrdwT6k4/6qyYbW0+nZbrPcsOfsICYkzrWsNRwfqTV0Q11yzFHSL+b5mmhaCPk4Z7t5aX3ha3ga9VqWcu9QR3f4nx7Cq9GyFVIzT2Okjb2Iz0xJaaF8pzRoez0rC0e3f2gx273phYdbf+BgAAP//U8sXrwAAAAZJREFUAwAzTNwpQkNa+gAAAABJRU5ErkJggg==';
+// </generated-tray-icon>
 
-/** Embedded local copy of build/icon.svg so packaged tray startup has no file-system dependency. */
-export const KRYPTRIS_TRAY_ICON_DATA_URL = `data:image/svg+xml;base64,${Buffer.from(
-  KRYPTRIS_TRAY_ICON_SVG,
-  'utf8',
-).toString('base64')}`;
+/** Embedded so packaged tray startup has no file-system dependency: 16 px at scale factor 1. */
+export const KRYPTRIS_TRAY_ICON_DATA_URL = `data:image/png;base64,${TRAY_ICON_16_PNG_BASE64}`;
+/** The same mark at 32 px for 200 % display scaling. */
+export const KRYPTRIS_TRAY_ICON_2X_DATA_URL = `data:image/png;base64,${TRAY_ICON_32_PNG_BASE64}`;
 
 export interface TrayIconImage {
   isEmpty(): boolean;
+  addRepresentation(options: { scaleFactor: number; dataURL: string }): void;
 }
 
 export interface NativeImageFactory<T extends TrayIconImage> {
@@ -19,5 +26,6 @@ export function createKryptrisTrayIcon<T extends TrayIconImage>(factory: NativeI
   const icon = factory.createFromDataURL(KRYPTRIS_TRAY_ICON_DATA_URL);
   if (icon.isEmpty())
     throw new Error('Das lokale Kryptris-Tray-Symbol konnte nicht geladen werden.');
+  icon.addRepresentation({ scaleFactor: 2, dataURL: KRYPTRIS_TRAY_ICON_2X_DATA_URL });
   return icon;
 }

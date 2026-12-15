@@ -77,6 +77,8 @@ const unlockedState: AppState = {
   settings: EXISTING_PROFILE_SETTINGS,
   autoLockAt: '2099-01-01T00:05:00.000Z',
   version: '1.0.0',
+  platform: 'win32',
+  trayAvailable: true,
 };
 
 const entrySummary: EntrySummary = {
@@ -1553,6 +1555,40 @@ describe('Vaulta Renderer', () => {
     await waitFor(() =>
       expect(document.documentElement).toHaveAttribute('data-reduced-motion', 'true'),
     );
+  });
+
+  it('sperrt die Infobereich-Optionen mit Begründung, wenn kein Tray-Symbol existiert', async () => {
+    const api = createApi({ ...unlockedState, trayAvailable: false });
+    window.vaulta = api;
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Einstellungen öffnen' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Windows & Sichtschutz' }));
+
+    for (const name of [
+      /^Beim Minimieren in den Infobereich ausblenden/u,
+      /^Beim Schließen in den Infobereich ausblenden/u,
+    ]) {
+      const option = await screen.findByRole('checkbox', { name });
+      expect(option).toBeDisabled();
+      expect(option.closest('label')).toHaveTextContent(/Nicht verfügbar: Kryptris konnte kein/u);
+    }
+    // Autostart needs no tray icon and stays usable.
+    expect(screen.getByRole('checkbox', { name: /^Mit Windows starten/u })).toBeEnabled();
+  });
+
+  it('lässt die Infobereich-Optionen bedienbar, solange ein Tray-Symbol existiert', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Einstellungen öffnen' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Windows & Sichtschutz' }));
+
+    expect(
+      await screen.findByRole('checkbox', { name: /^Beim Minimieren in den Infobereich/u }),
+    ).toBeEnabled();
+    expect(screen.queryByText(/Nicht verfügbar: Kryptris konnte kein/u)).not.toBeInTheDocument();
   });
 
   it('blendet Fokusmodus-Metadaten und Vorschau-Aktionen aus dem Renderbaum aus', async () => {

@@ -49,6 +49,8 @@ const state: AppState = {
   settings: DEFAULT_SETTINGS,
   autoLockAt: '2099-01-01T00:00:00.000Z',
   version: '1.0.0',
+  platform: 'win32',
+  trayAvailable: true,
 };
 
 interface TestApi {

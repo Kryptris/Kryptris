@@ -32,6 +32,18 @@ export interface WindowsIntegrationServiceOptions {
   readonly onError?: (error: unknown) => void;
 }
 
+/**
+ * Tray and login item are part of the Windows experience. Elsewhere (Linux test and development
+ * runs) a failure is not something the user can act on, so it only becomes an error-log line.
+ */
+export function createDesktopIntegrationErrorReporter(options: {
+  readonly platform: NodeJS.Platform;
+  readonly warn: (error: unknown) => void;
+  readonly log: (error: unknown) => void;
+}): (error: unknown) => void {
+  return options.platform === 'win32' ? options.warn : options.log;
+}
+
 function loginItemSignature(settings: WindowsIntegrationSettings): string {
   return JSON.stringify({
     openAtLogin: settings.startWithWindows,
@@ -130,6 +142,10 @@ export class WindowsIntegrationService {
 
   public shouldHideOnClose(): boolean {
     return this.settings?.closeToTray === true && this.hasTray();
+  }
+
+  public isTrayAvailable(): boolean {
+    return this.hasTray();
   }
 
   private hasTray(): boolean {

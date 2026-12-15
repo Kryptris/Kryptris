@@ -142,6 +142,7 @@ import {
 import { SecurityCheckService } from './services/security-check-service';
 import { SafeImportSourceReader } from './services/safe-import-source-reader';
 import { TemplateService } from './services/template-service';
+import { createTimeSlicer } from './services/time-slice';
 import { TotpService } from './services/totp-service';
 import {
   TrashRetentionService,
@@ -2795,11 +2796,13 @@ export class VaultaController {
     const importedEntryIds: string[] = [];
     const imported = await this.mutateVaultWithAudit(
       input.vaultId,
-      (document) => {
+      async (document) => {
         const now = new Date().toISOString();
         const foldersByName = new Map(
           document.folders.map((folder) => [folder.name.toLocaleLowerCase('de'), folder.id]),
         );
+        const entryIds = new Set(document.entries.map((entry) => entry.id));
+        const slice = createTimeSlicer();
         for (const candidate of prepared) {
           const folderName = candidate.folderName.trim().slice(0, 200);
           let folderId: string | null = null;
@@ -2819,9 +2822,10 @@ export class VaultaController {
           }
           const { id: requestedId, ...source } = candidate.entry;
           const entryId = requestedId ?? randomUUID();
-          if (document.entries.some((entry) => entry.id === entryId)) {
+          if (entryIds.has(entryId)) {
             throw new VaultaError('CONFLICT', 'Ein zu importierender Eintrag existiert bereits.');
           }
+          entryIds.add(entryId);
           document.entries.push({
             ...structuredClone(source),
             tags: normalizeTags(source.tags),
@@ -2841,6 +2845,7 @@ export class VaultaController {
             deletedAt: null,
           });
           importedEntryIds.push(entryId);
+          if (await slice()) this.assertAuthenticated(epoch);
         }
         return prepared.length;
       },
@@ -5800,7 +5805,7 @@ export class VaultaController {
 
   private async mutateVaultWithAudit<T>(
     vaultId: string,
-    mutation: (document: VaultDocument) => T,
+    mutation: (document: VaultDocument) => T | Promise<T>,
     auditType: AuditEventType,
     epoch: number,
     entryIdsOf: (result: T) => readonly string[],
@@ -5809,7 +5814,7 @@ export class VaultaController {
       this.audit.withExclusiveWrite(async () => {
         this.assertAuthenticated(epoch);
         const document = await this.vaults.readVault(vaultId);
-        const result = mutation(document);
+        const result = await mutation(document);
         const entryIds = [...entryIdsOf(result)];
         if (entryIds.length === 0) return result;
         document.updatedAt = new Date().toISOString();

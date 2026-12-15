@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -44,6 +44,7 @@ import type { AppState, BackgroundWarningEvent, EntryInput } from '../../src/sha
 import { VaultaError } from '../../src/shared/errors';
 import type { KeyDerivationService } from '../../src/main/security/key-derivation';
 import type { BackupService } from '../../src/main/services/backup-service';
+import type { EntryLifecycleService } from '../../src/main/services/entry-lifecycle-service';
 import type { ProfileService } from '../../src/main/services/profile-service';
 import type { VaultService } from '../../src/main/services/vault-service';
 import { VaultaController } from '../../src/main/vaulta-controller';
@@ -275,6 +276,45 @@ describe('VaultaController: Zeitangaben aus der Zukunft', () => {
  * Turns automatic backups on in memory and starts the scheduler the way every unlock starts it.
  * The settings API is not used: it accepts only a Windows path as backup folder.
  */
+describe('VaultaController: Import ohne Hänger', () => {
+  it('legt importierte Einträge in Zeitscheiben an und hört bei einer Sperre dazwischen auf', async () => {
+    const { root, controller, vaultId } = await createUnlockedProfile();
+    const rows = ['name,url,username,password'];
+    for (let index = 0; index < 30; index += 1) {
+      rows.push(
+        `Import ${String(index)},https://i${String(index)}.invalid,u${String(index)},P!${String(index)}x`,
+      );
+    }
+    const file = path.join(root, 'import.csv');
+    await writeFile(file, rows.join('\n'));
+    const preview = await controller.previewDroppedImport({
+      vaultId,
+      sourcePath: file,
+      format: 'generic-csv',
+    });
+    if (preview === null) throw new Error('Die Importvorschau fehlt.');
+    const lifecycle = Reflect.get(controller, 'lifecycle') as EntryLifecycleService;
+    const afterSecretChange = lifecycle.afterSecretChange.bind(lifecycle);
+    let materialized = 0;
+    vi.spyOn(lifecycle, 'afterSecretChange').mockImplementation((...args) => {
+      materialized += 1;
+      if (materialized === 5) setImmediate(() => void controller.lock());
+      return afterSecretChange(...args);
+    });
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (now += 20));
+
+    await expect(
+      controller.executeImport({
+        token: preview.token,
+        vaultId,
+        selectedRows: preview.candidates.map((candidate) => candidate.sourceIndex),
+      }),
+    ).rejects.toMatchObject({ code: 'LOCKED' });
+    expect(materialized).toBeLessThan(30);
+  });
+});
+
 function startAutomaticBackups(controller: VaultaController, backupFolder: string): void {
   const settings = Reflect.get(controller, 'settings') as {
     automaticBackups: boolean;

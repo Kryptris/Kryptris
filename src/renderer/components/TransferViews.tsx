@@ -12,11 +12,12 @@ import {
   Upload,
 } from 'lucide-react';
 import type { FormEvent, ReactNode } from 'react';
-import { useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 
 import type {
   AppState,
   ExportFormat,
+  ImportCandidate,
   ImportFormat,
   ImportMapping,
   ImportMappingProfile,
@@ -44,6 +45,10 @@ const IMPORT_FORMATS: Array<{ value: ImportFormat; label: string; description: s
   { value: 'generic-json', label: 'Generisches JSON', description: 'Felder selbst zuordnen' },
 ];
 
+// Rows of the import preview are rendered in steps, so a large export never
+// builds thousands of rows at once.
+const IMPORT_PREVIEW_STEP = 200;
+
 const EMPTY_MAPPING: ImportMapping = {
   title: '',
   username: '',
@@ -70,7 +75,8 @@ export function ImportView({
   const [format, setFormat] = useState<ImportFormat>('bitwarden-json');
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [mapping, setMapping] = useState<ImportMapping>(EMPTY_MAPPING);
-  const [selected, setSelected] = useState<number[]>([]);
+  const [selected, setSelected] = useState<ReadonlySet<number>>(() => new Set());
+  const [visibleRows, setVisibleRows] = useState(IMPORT_PREVIEW_STEP);
   const [busy, setBusy] = useState(false);
   const [mappingProfiles, setMappingProfiles] = useState<ImportMappingProfile[]>([]);
   const [mappingProfileName, setMappingProfileName] = useState('');
@@ -102,12 +108,18 @@ export function ImportView({
   const applyImportPreview = useCallback((result: ImportPreview) => {
     setPreview(result);
     setMapping(result.mapping ?? EMPTY_MAPPING);
-    setSelected(
-      result.candidates
-        .filter((candidate) => candidate.selected)
-        .map((candidate) => candidate.sourceIndex),
-    );
+    setSelected(preselectedRows(result));
+    setVisibleRows(IMPORT_PREVIEW_STEP);
     setCompletedSummary(null);
+  }, []);
+
+  const toggleRow = useCallback((sourceIndex: number, checked: boolean) => {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (checked) next.add(sourceIndex);
+      else next.delete(sourceIndex);
+      return next;
+    });
   }, []);
 
   useEffect(() => {
@@ -153,11 +165,8 @@ export function ImportView({
     try {
       const result = await window.vaulta.transfer.remapImport({ token: preview.token, mapping });
       setPreview(result);
-      setSelected(
-        result.candidates
-          .filter((candidate) => candidate.selected)
-          .map((candidate) => candidate.sourceIndex),
-      );
+      setSelected(preselectedRows(result));
+      setVisibleRows(IMPORT_PREVIEW_STEP);
       notify('success', 'Felder neu zugeordnet');
     } catch (error: unknown) {
       notify('error', 'Zuordnung fehlgeschlagen', describeError(error));
@@ -173,7 +182,9 @@ export function ImportView({
       const result = await window.vaulta.transfer.executeImport({
         token: preview.token,
         vaultId,
-        selectedRows: selected,
+        selectedRows: preview.candidates
+          .filter((candidate) => selected.has(candidate.sourceIndex))
+          .map((candidate) => candidate.sourceIndex),
       });
       notify(
         'success',
@@ -673,12 +684,12 @@ export function ImportView({
               <label className="check-row check-row--tiny">
                 <input
                   type="checkbox"
-                  checked={selected.length === preview.candidates.length && selected.length > 0}
+                  checked={selected.size === preview.candidates.length && selected.size > 0}
                   onChange={(event) =>
                     setSelected(
                       event.currentTarget.checked
-                        ? preview.candidates.map((candidate) => candidate.sourceIndex)
-                        : [],
+                        ? new Set(preview.candidates.map((candidate) => candidate.sourceIndex))
+                        : new Set(),
                     )
                   }
                 />
@@ -691,53 +702,49 @@ export function ImportView({
                 description="Prüfe Format und Feldzuordnung."
               />
             ) : (
-              <div className="data-table" role="table">
-                <div className="data-table__head" role="row">
-                  <span />
-                  <span>Titel</span>
-                  <span>Benutzername</span>
-                  <span>Webseite</span>
-                  <span>Status</span>
-                </div>
-                {preview.candidates.map((candidate) => (
-                  <label className="data-table__row" role="row" key={candidate.sourceIndex}>
-                    <input
-                      type="checkbox"
-                      checked={selected.includes(candidate.sourceIndex)}
-                      onChange={(event) => {
-                        const checked = event.currentTarget.checked;
-                        setSelected((current) =>
-                          checked
-                            ? [...current, candidate.sourceIndex]
-                            : current.filter((value) => value !== candidate.sourceIndex),
-                        );
-                      }}
+              <>
+                <div className="data-table" role="table">
+                  <div className="data-table__head" role="row">
+                    <span />
+                    <span>Titel</span>
+                    <span>Benutzername</span>
+                    <span>Webseite</span>
+                    <span>Status</span>
+                  </div>
+                  {preview.candidates.slice(0, visibleRows).map((candidate) => (
+                    <ImportPreviewRow
+                      key={candidate.sourceIndex}
+                      candidate={candidate}
+                      checked={selected.has(candidate.sourceIndex)}
+                      onToggle={toggleRow}
                     />
-                    <strong>{candidate.title || 'Ohne Titel'}</strong>
-                    <span>{candidate.username || '—'}</span>
-                    <span>{candidate.website || '—'}</span>
+                  ))}
+                </div>
+                {visibleRows < preview.candidates.length && (
+                  <div className="data-table__more">
                     <span>
-                      {candidate.duplicateOf ? (
-                        <em className="status-pill status-pill--warning">Mögliche Dublette</em>
-                      ) : (
-                        <em className="status-pill status-pill--good">Bereit</em>
-                      )}
-                      {candidate.warnings.map((warning) => (
-                        <small key={warning}>{warning}</small>
-                      ))}
+                      {String(visibleRows)} von {String(preview.candidates.length)} Zeilen angezeigt
                     </span>
-                  </label>
-                ))}
-              </div>
+                    <Button
+                      variant="ghost"
+                      onClick={() => setVisibleRows((current) => current + IMPORT_PREVIEW_STEP)}
+                    >
+                      {`Weitere ${String(
+                        Math.min(IMPORT_PREVIEW_STEP, preview.candidates.length - visibleRows),
+                      )} Zeilen anzeigen`}
+                    </Button>
+                  </div>
+                )}
+              </>
             )}
             <footer className="card-actions">
               <span>
-                {String(selected.length)} von {String(preview.candidates.length)} ausgewählt
+                {String(selected.size)} von {String(preview.candidates.length)} ausgewählt
               </span>
               <Button
                 variant="primary"
                 busy={busy}
-                disabled={selected.length === 0}
+                disabled={selected.size === 0}
                 icon={<Import />}
                 onClick={() => void execute()}
               >
@@ -750,6 +757,47 @@ export function ImportView({
     </section>
   );
 }
+
+function preselectedRows(preview: ImportPreview): Set<number> {
+  return new Set(
+    preview.candidates
+      .filter((candidate) => candidate.selected)
+      .map((candidate) => candidate.sourceIndex),
+  );
+}
+
+const ImportPreviewRow = memo(function ImportPreviewRow({
+  candidate,
+  checked,
+  onToggle,
+}: {
+  candidate: ImportCandidate;
+  checked: boolean;
+  onToggle: (sourceIndex: number, checked: boolean) => void;
+}) {
+  return (
+    <label className="data-table__row" role="row">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onToggle(candidate.sourceIndex, event.currentTarget.checked)}
+      />
+      <strong>{candidate.title || 'Ohne Titel'}</strong>
+      <span>{candidate.username || '—'}</span>
+      <span>{candidate.website || '—'}</span>
+      <span>
+        {candidate.duplicateOf ? (
+          <em className="status-pill status-pill--warning">Mögliche Dublette</em>
+        ) : (
+          <em className="status-pill status-pill--good">Bereit</em>
+        )}
+        {candidate.warnings.map((warning) => (
+          <small key={warning}>{warning}</small>
+        ))}
+      </span>
+    </label>
+  );
+});
 
 export function ExportView({ state, notify }: { state: AppState; notify: Notify }) {
   const [format, setFormat] = useState<ExportFormat>('vaulta-backup');

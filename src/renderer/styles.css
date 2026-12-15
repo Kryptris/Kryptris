@@ -3444,6 +3444,21 @@ input[type='range'] {
   gap: 3px;
 }
 
+.import-table-card .data-table {
+  contain: content;
+}
+
+.data-table__more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-soft);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
 .status-pill {
   display: inline-flex;
   width: fit-content;

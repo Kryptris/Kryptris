@@ -5982,3 +5982,61 @@ describe('Beschädigte oder fehlende Dateien', () => {
     expect(screen.queryByRole('button', { name: 'Weitere laden' })).not.toBeInTheDocument();
   });
 });
+
+describe('Große Listen ohne Hänger', () => {
+  it('zeigt eine große Importvorschau in Schritten und wählt trotzdem alle Zeilen aus', async () => {
+    const api = createApi(unlockedState);
+    const candidates = Array.from({ length: 450 }, (_, sourceIndex) => ({
+      sourceIndex,
+      title: `Zugang ${String(sourceIndex).padStart(3, '0')}`,
+      username: 'synthetisch@example.test',
+      website: 'https://example.test',
+      type: 'credential' as const,
+      duplicateOf: null,
+      warnings: [],
+      selected: sourceIndex % 2 === 0,
+    }));
+    vi.mocked(api.transfer.previewImport).mockResolvedValue({
+      token: '00000000-0000-4000-8000-000000000717',
+      format: 'chrome-csv',
+      sourceName: 'grosser-export.csv',
+      candidates,
+      errors: [],
+      detectedColumns: [],
+      mapping: null,
+    });
+    window.vaulta = api;
+    render(
+      <ImportView
+        vaultId="vault-1"
+        notify={vi.fn()}
+        onImported={vi.fn()}
+        onOpenDuplicates={vi.fn()}
+        onPackageImported={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Datei auswählen und lokal prüfen' }));
+    await screen.findByRole('heading', { name: 'grosser-export.csv' });
+    const rowBoxes = () => screen.getAllByRole('checkbox', { name: /^Zugang \d{3}/u });
+
+    expect(rowBoxes()).toHaveLength(200);
+    expect(screen.getByText('225 von 450 ausgewählt')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Alle auswählen' }));
+    expect(screen.getByText('450 von 450 ausgewählt')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Zugang 001/u }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Weitere 200 Zeilen anzeigen' }));
+    expect(rowBoxes()).toHaveLength(400);
+    fireEvent.click(screen.getByRole('button', { name: 'Weitere 50 Zeilen anzeigen' }));
+    expect(rowBoxes()).toHaveLength(450);
+    expect(screen.queryByRole('button', { name: /^Weitere/u })).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /^Zugang 449/u })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /^Zugang 001/u })).not.toBeChecked();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Auswahl verschlüsselt importieren' }));
+    await waitFor(() => expect(api.transfer.executeImport).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.transfer.executeImport).mock.calls[0]?.[0].selectedRows).toEqual(
+      candidates.map((candidate) => candidate.sourceIndex).filter((index) => index !== 1),
+    );
+  });
+});

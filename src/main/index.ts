@@ -13,6 +13,7 @@ import {
   Tray,
 } from 'electron';
 
+import { toVaultaError } from '../shared/errors';
 import { IPC_CHANNELS } from '../shared/ipc';
 import type { AppState } from '../shared/models';
 import { registerIpcHandlers } from './ipc/register-handlers';
@@ -455,7 +456,10 @@ if (ownsInstance) {
       await createWindow();
     })
     .catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : 'Unbekannter Startfehler';
+      // Raw file-system errors carry paths; show the German message and action instead.
+      const reason = toVaultaError(error);
+      const message =
+        reason.action === null ? reason.message : `${reason.message}\n\n${reason.action}`;
       dialog.showErrorBox('Kryptris konnte nicht gestartet werden', message);
       app.exit(1);
     });

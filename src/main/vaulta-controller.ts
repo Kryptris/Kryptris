@@ -874,25 +874,30 @@ export class VaultaController {
   }
 
   public async initialize(): Promise<AppState> {
-    await mkdir(this.rootDir, { recursive: true, mode: 0o700 });
-    await this.entryTransactions.recoverInterruptedTransaction();
-    await this.cleanupBreachImportStaging();
-    await this.cleanupVaultPackageImportStaging();
-    await this.duplicateMerges.recoverOrphanedStaging();
-    await this.backups.recoverInterruptedRestore();
-    await this.migrations.recoverInterruptedWrites();
-    await this.migrations.inspect();
-    if ((await this.profile.hasProfile()) && this.profile.isUnlocked()) {
-      const epoch = this.authentication.begin();
-      try {
-        await this.loadUnlockedData(epoch);
-        this.authentication.complete(this.profile.isUnlocked(), epoch);
-        this.startAuthenticatedServices();
-      } catch (error) {
-        this.authentication.reset();
-        this.factors.clearPending();
-        throw error;
+    try {
+      await mkdir(this.rootDir, { recursive: true, mode: 0o700 });
+      await this.entryTransactions.recoverInterruptedTransaction();
+      await this.cleanupBreachImportStaging();
+      await this.cleanupVaultPackageImportStaging();
+      await this.duplicateMerges.recoverOrphanedStaging();
+      await this.backups.recoverInterruptedRestore();
+      await this.migrations.recoverInterruptedWrites();
+      await this.migrations.inspect();
+      if ((await this.profile.hasProfile()) && this.profile.isUnlocked()) {
+        const epoch = this.authentication.begin();
+        try {
+          await this.loadUnlockedData(epoch);
+          this.authentication.complete(this.profile.isUnlocked(), epoch);
+          this.startAuthenticatedServices();
+        } catch (error) {
+          this.authentication.reset();
+          this.factors.clearPending();
+          throw error;
+        }
       }
+    } catch (error) {
+      // A raw file-system error names the path; startup shows the mapped German text instead.
+      throw toVaultaError(error);
     }
     return this.getState();
   }

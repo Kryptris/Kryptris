@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rename, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -52,6 +52,7 @@ import type {
   VaultChangedEvent,
 } from '../../src/shared/models';
 import { setTransientRetryPolicy } from '../../src/main/storage/fs-retry';
+import { VaultaError } from '../../src/shared/errors';
 import { VaultaController } from '../../src/main/vaulta-controller';
 import { faults } from './fs-faults';
 
@@ -207,6 +208,44 @@ describe('VaultaController: Aktivitätsprotokoll beim Entsperren', () => {
       );
     });
     expect(events.onBackgroundWarning).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('VaultaController: Wiederherstellung beim Start', () => {
+  it('stellt eine unterbrochene Speicherung trotz kurz gesperrter Datei wieder her', async () => {
+    const harness = await createUnlockedProfile();
+    harness.controller.dispose();
+    await rename(
+      path.join(harness.root, 'audit.vaulta'),
+      path.join(harness.root, 'audit.vaulta.previous'),
+    );
+    setTransientRetryPolicy({ attempts: 10, initialDelayMs: 1, maxDelayMs: 4, totalMs: 2000 });
+    faults.push({ op: 'rename:dest', match: /audit\.vaulta$/u, code: 'EBUSY', times: 1 });
+
+    const restarted = createController(harness.root).controller;
+    await expect(restarted.initialize()).resolves.toMatchObject({ locked: true });
+    expect(await readdir(harness.root)).toContain('audit.vaulta');
+    expect(await readdir(harness.root)).not.toContain('audit.vaulta.previous');
+  });
+
+  it('meldet eine dauerhaft gesperrte Datei auf Deutsch und ohne Pfad', async () => {
+    const harness = await createUnlockedProfile();
+    harness.controller.dispose();
+    await rename(
+      path.join(harness.root, 'audit.vaulta'),
+      path.join(harness.root, 'audit.vaulta.previous'),
+    );
+    faults.push({ op: 'rename:dest', match: /audit\.vaulta$/u, code: 'EBUSY' });
+
+    const restarted = createController(harness.root).controller;
+    const failure: unknown = await restarted.initialize().catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(VaultaError);
+    expect(failure).toMatchObject({
+      message:
+        'Eine Datei von Kryptris wird gerade von einem anderen Programm verwendet oder ist gesperrt (z. B. Virenscanner, OneDrive).',
+      action: 'Warte einen Moment und versuche es erneut.',
+    });
+    expect((failure as VaultaError).message).not.toContain(harness.root);
   });
 });
 

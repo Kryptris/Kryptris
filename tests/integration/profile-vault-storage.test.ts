@@ -435,7 +435,9 @@ describe('Profil- und Tresorpersistenz', () => {
     await import('node:fs/promises').then(({ writeFile }) =>
       writeFile(profilePath, JSON.stringify(stored)),
     );
-    expect(await profile.verifyMasterPassword('Richtig langes Master-Passwort!')).toBe(false);
+    await expect(
+      profile.verifyMasterPassword('Richtig langes Master-Passwort!'),
+    ).rejects.toMatchObject({ code: 'CORRUPT_DATA' });
     await expect(profile.getPublicFactorData()).rejects.toBeInstanceOf(VaultaError);
   });
 

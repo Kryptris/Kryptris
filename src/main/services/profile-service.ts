@@ -562,8 +562,11 @@ export class ProfileService {
       gate = await this.unwrapMasterGateKey(header, masterPassword);
       this.verifyPublicFactorData(header, gate);
       return true;
-    } catch {
-      return false;
+    } catch (error) {
+      // Only a password that does not open the gate is a mismatch. A derivation that could not
+      // run or damaged data keeps its own code and action and is not a wrong password.
+      if (error instanceof VaultaError && error.code === 'AUTH_FAILED') return false;
+      throw error;
     } finally {
       this.crypto.erase(gate);
     }

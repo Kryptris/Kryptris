@@ -23,6 +23,7 @@ const BANNED_TERMS: ReadonlyArray<{ readonly pattern: RegExp; readonly use: stri
   { pattern: /Tresorübersicht/u, use: 'Übersicht' },
   { pattern: /Kategorie/u, use: 'Typ' },
   { pattern: /Tastaturhilfe/u, use: 'Tastenkürzel' },
+  { pattern: /Befehlspalette/u, use: 'Schnellzugriff' },
 ];
 
 interface Literal {

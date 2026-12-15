@@ -61,6 +61,10 @@ export interface VaultData {
   overview: SecurityReport | null;
   /** No report for the current vault yet. A refresh of the same vault is NOT loading. */
   overviewLoading: boolean;
+  /** Set while the current answer for the overview is a failure; `overview` may be an older one. */
+  overviewError: ErrorDetail | null;
+  /** Asks again for the overview (its "Erneut versuchen"). */
+  retryOverview: () => void;
   /** Asks again for the list and the open entry (the user's own "Aktualisieren"). */
   refresh: () => void;
   /** The view as of the last commit, for a handler that continues after an await. */
@@ -118,6 +122,20 @@ function valueFor<Value>(
   return slot !== null && target !== null && slot.key === target.key ? slot.value : undefined;
 }
 
+/** The failure that answers the target's key and token, if its current answer is one. */
+function currentError(
+  slot: Slot<unknown>,
+  target: ResourceTarget<unknown> | null,
+): ErrorDetail | null {
+  return slot !== null &&
+    target !== null &&
+    slot.key === target.key &&
+    slot.token === target.token &&
+    slot.error !== null
+    ? describeError(slot.error)
+    : null;
+}
+
 /**
  * The one refresh path for what the workspace reads from a vault. Every resource follows a target
  * that is derived from the current view state and from the revisions main announced; no handler
@@ -130,6 +148,7 @@ export function useVaultData(input: VaultDataInput): VaultData {
   // an answer requested before that change would pass as current after switching back to it.
   const [revisions, setRevisions] = useState<ReadonlyMap<string, Revisions>>(() => new Map());
   const [manual, setManual] = useState(0);
+  const [overviewRetry, setOverviewRetry] = useState(0);
   const [list, setList] = useState<Slot<EntrySummary[]>>(null);
   const [detail, setDetail] = useState<Slot<EntryDetail>>(null);
   const [folders, setFolders] = useState<Slot<Folder[]>>(null);
@@ -179,7 +198,9 @@ export function useVaultData(input: VaultDataInput): VaultData {
     // Saved views are profile data: their own writes are announced as `views`, and a content
     // change can invalidate the folder or the tags a view refers to.
     savedViews: vaultScoped(`${String(revision.content)}|${String(revision.views)}`),
-    overview: overviewVisible ? vaultScoped(String(revision.content)) : null,
+    overview: overviewVisible
+      ? vaultScoped(`${String(revision.content)}|${String(overviewRetry)}`)
+      : null,
   };
 
   const targetsRef = useRef(targets);
@@ -279,6 +300,7 @@ export function useVaultData(input: VaultDataInput): VaultData {
   }, []);
 
   const refresh = useCallback(() => setManual((value) => value + 1), []);
+  const retryOverview = useCallback(() => setOverviewRetry((value) => value + 1), []);
   const current = (): ReturnType<VaultData['current']> => ({
     vaultId: targetsRef.current.vaultId,
     detailEntryId: targetsRef.current.detailEntryId,
@@ -328,6 +350,8 @@ export function useVaultData(input: VaultDataInput): VaultData {
     savedViews: valueFor(savedViews, targets.savedViews) ?? EMPTY_VIEWS,
     overview: overviewValue ?? null,
     overviewLoading: targets.overview !== null && overview?.key !== targets.overview.key,
+    overviewError: currentError(overview, targets.overview),
+    retryOverview,
     refresh,
     current,
     holdRefresh,

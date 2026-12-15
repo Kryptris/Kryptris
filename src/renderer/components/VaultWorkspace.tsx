@@ -43,6 +43,7 @@ import type { EntryFilters, Notify, WorkspaceSection } from '../types';
 import {
   createEntryFromTemplate,
   describeError,
+  type ErrorDetail,
   lockNow,
   refreshAfterWrite,
   toEntryInput,
@@ -1394,6 +1395,8 @@ export function VaultWorkspace({
                     <LifecycleOverview
                       report={overview}
                       loading={overviewLoading}
+                      error={data.overviewError}
+                      onRetry={data.retryOverview}
                       onShowRotation={() => applySmartView('rotation-due')}
                       onShowMissingTwoFactor={() => applySmartView('without-two-factor')}
                       onOpenSecurity={() => changeSection('security')}
@@ -1708,39 +1711,52 @@ export function VaultWorkspace({
 function LifecycleOverview({
   report,
   loading,
+  error,
+  onRetry,
   onShowRotation,
   onShowMissingTwoFactor,
   onOpenSecurity,
 }: {
   report: SecurityReport | null;
   loading: boolean;
+  /** The last check failed: without a report nothing is counted, and no count reads as zero. */
+  error: ErrorDetail | null;
+  onRetry: () => void;
   onShowRotation: () => void;
   onShowMissingTwoFactor: () => void;
   onOpenSecurity: () => void;
 }) {
-  const rotationDue =
-    report?.findings.filter((finding) => finding.kind === 'rotation-due').length ?? 0;
-  const expiryDue =
-    report?.findings.filter((finding) => finding.kind === 'expiry-reminder-due').length ?? 0;
-  const missingTwoFactor =
-    report?.findings.filter((finding) => finding.kind === 'two-factor-missing').length ?? 0;
+  const count = (kind: SecurityReport['findings'][number]['kind']): string =>
+    report === null
+      ? '–'
+      : String(report.findings.filter((finding) => finding.kind === kind).length);
+  const rotationDue = count('rotation-due');
+  const expiryDue = count('expiry-reminder-due');
+  const missingTwoFactor = count('two-factor-missing');
 
   return (
     <section className="lifecycle-overview" aria-labelledby="lifecycle-overview-title">
       <div>
         <strong id="lifecycle-overview-title">Lebenszyklus im Blick</strong>
         <span aria-live="polite">
-          {loading && report === null
-            ? 'Lokale Fälligkeiten werden geprüft.'
-            : `${String(rotationDue)} Rotation fällig, ${String(expiryDue)} Ablaufhinweise, ${String(missingTwoFactor)} ohne markierten Zwei-Faktor-Schutz.`}
+          {error !== null
+            ? 'Fälligkeiten konnten nicht geprüft werden.'
+            : loading && report === null
+              ? 'Lokale Fälligkeiten werden geprüft.'
+              : `${rotationDue} Rotation fällig, ${expiryDue} Ablaufhinweise, ${missingTwoFactor} ohne markierten Zwei-Faktor-Schutz.`}
         </span>
       </div>
       <div className="lifecycle-overview__actions">
+        {error !== null && (
+          <Button variant="ghost" onClick={onRetry}>
+            Erneut versuchen
+          </Button>
+        )}
         <button type="button" onClick={onShowRotation}>
-          Rotation fällig: {String(rotationDue)}
+          Rotation fällig: {rotationDue}
         </button>
         <button type="button" onClick={onShowMissingTwoFactor}>
-          Ohne 2FA: {String(missingTwoFactor)}
+          Ohne 2FA: {missingTwoFactor}
         </button>
         <Button variant="ghost" onClick={onOpenSecurity}>
           Sicherheitscheck öffnen

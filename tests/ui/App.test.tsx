@@ -6336,3 +6336,31 @@ describe('Ohne Hänger bei großen Listen und Takten', () => {
     }
   });
 });
+
+describe('Ein Fehler sieht nie wie Daten aus', () => {
+  it('zeigt eine fehlgeschlagene Fälligkeitsprüfung nicht als „0 Rotation fällig“', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.security.scan).mockRejectedValueOnce(
+      mainError('Die Prüfung ist fehlgeschlagen.'),
+    );
+    window.vaulta = api;
+    render(<App />);
+    expect(
+      await screen.findByText('Fälligkeiten konnten nicht geprüft werden.'),
+    ).toBeInTheDocument();
+
+    const overview = document.querySelector('.lifecycle-overview');
+    expect(overview?.textContent).not.toMatch(/0 Rotation fällig/u);
+    expect(screen.getByRole('button', { name: 'Rotation fällig: –' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ohne 2FA: –' })).toBeInTheDocument();
+
+    fireEvent.click(
+      within(overview as HTMLElement).getByRole('button', { name: 'Erneut versuchen' }),
+    );
+    expect(await screen.findByRole('button', { name: 'Ohne 2FA: 0' })).toBeInTheDocument();
+    expect(
+      screen.queryByText('Fälligkeiten konnten nicht geprüft werden.'),
+    ).not.toBeInTheDocument();
+    expect(api.security.scan).toHaveBeenCalledTimes(2);
+  });
+});

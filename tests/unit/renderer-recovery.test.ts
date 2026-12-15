@@ -54,11 +54,12 @@ describe('RendererRecovery nach einem Absturz der Anzeige', () => {
     expect(steps).toEqual(['lock', 'reload']);
   });
 
-  it('übergeht ein reguläres Ende des Prozesses', async () => {
+  it('sperrt bei einem regulären Ende des Prozesses, ohne neu zu laden oder es zu zählen', async () => {
     const { recovery, options } = setup();
-    await recovery.onRenderProcessGone('clean-exit');
-    expect(options.lock).not.toHaveBeenCalled();
+    for (let index = 0; index < 4; index += 1) await recovery.onRenderProcessGone('clean-exit');
+    expect(options.lock).toHaveBeenCalledTimes(4);
     expect(options.reload).not.toHaveBeenCalled();
+    expect(options.askAfterRepeatedCrashes).not.toHaveBeenCalled();
   });
 
   it('fragt beim dritten Absturz innerhalb einer Minute, ob neu geladen oder beendet wird', async () => {

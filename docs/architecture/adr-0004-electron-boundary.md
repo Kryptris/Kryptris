@@ -116,9 +116,10 @@ Hintergrundwarnung gemeldet. Der Infobereich zeigt „gesperrt“ erst nach abge
 `RendererRecovery` (`src/main/renderer-recovery.ts`) sorgt dafür, dass eine abgestürzte, hängende
 oder eingefrorene Anzeige weder eine Sitzung offen lässt noch Daten einer gesperrten Sitzung zeigt:
 
-- `render-process-gone` (außer `clean-exit`): erst `lock()` abwarten, dann die eigene Seite neu
-  laden; die neu geladene Seite zeigt wegen des gesperrten Zustands den Sperrbildschirm. Mehr als
-  zwei Abstürze innerhalb von 60 s führen zu einem deutschen Dialog mit „Neu laden“ und „Beenden“.
+- `render-process-gone`: erst `lock()` abwarten, dann die eigene Seite neu laden; die neu geladene
+  Seite zeigt wegen des gesperrten Zustands den Sperrbildschirm. Mehr als zwei Abstürze innerhalb
+  von 60 s führen zu einem deutschen Dialog mit „Neu laden“ und „Beenden“. Ein reguläres Ende
+  (`clean-exit`) sperrt nur; es wird weder neu geladen noch als Absturz gezählt.
 - `unresponsive` (WebContents oder Fenster): sofort sperren. Kommt innerhalb von 5 s kein
   `responsive`, wird der Renderer mit `forcefullyCrashRenderer()` beendet und über den Absturzpfad
   neu geladen.

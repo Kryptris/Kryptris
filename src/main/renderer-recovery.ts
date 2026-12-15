@@ -40,7 +40,9 @@ export class RendererRecovery {
 
   /** webContents 'render-process-gone'. */
   public async onRenderProcessGone(reason: string): Promise<void> {
-    if (reason === 'clean-exit' || this.disposed) return;
+    if (this.disposed) return;
+    // A regular end is no crash to count or restart, but no session may stay open behind it.
+    if (reason === 'clean-exit') return this.options.lock();
     this.clearUnresponsiveTimer();
     const now = this.now();
     this.crashes.push(now);

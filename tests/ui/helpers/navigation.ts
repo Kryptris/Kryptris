@@ -54,9 +54,12 @@ const TOOL_TARGETS: Record<string, string> = {
 };
 const TOOL_SUB_TARGETS: Record<string, string> = {
   'Sichern & Exportieren/Backup': 'Backups & Wiederherstellung',
-  'Sichern & Exportieren/Export': 'Export',
+  'Sichern & Exportieren/Export': 'Backups & Wiederherstellung',
+  'Sichern & Exportieren/Tresor-Paket': 'Backups & Wiederherstellung',
   'Hilfe & Datenschutz/Tastenkürzel': 'Tastaturhilfe',
 };
+/** Sub-links that are tabs of the page their card opens. */
+const PAGE_TABS: Record<string, string> = { 'Sichern & Exportieren': 'Sichern & Exportieren' };
 
 /** A tool of the Werkzeuge page, or one of its direct sub-links ('Sichern & Exportieren', 'Export'). */
 export async function openTool(card: string, subLink?: string): Promise<void> {
@@ -64,6 +67,11 @@ export async function openTool(card: string, subLink?: string): Promise<void> {
     subLink === undefined ? TOOL_TARGETS[card] : TOOL_SUB_TARGETS[`${card}/${subLink}`];
   if (target === undefined) throw new Error(`Unbekanntes Werkzeug: ${card} ${subLink ?? ''}`);
   await click(target, await sidebar());
+  const page = PAGE_TABS[card];
+  if (subLink !== undefined && page !== undefined) {
+    const tablist = await screen.findByRole('tablist', { name: page });
+    fireEvent.click(within(tablist).getByRole('tab', { name: subLink }));
+  }
 }
 
 /** The Sicherheit page, optionally on one tab: 'Übersicht', 'Dubletten', 'Datenqualität', 'Bericht'. */

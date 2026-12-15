@@ -8,6 +8,7 @@ export type WorkspaceSection =
   | 'backup'
   | 'import'
   | 'export'
+  | 'package'
   | 'audit'
   | 'help'
   | 'settings'

@@ -885,18 +885,9 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
   };
 
   return (
-    <section className="tool-view transfer-view" aria-labelledby="export-title">
+    <section className="tool-view transfer-view">
       <header className="tool-view__header">
-        <div>
-          <span className="tool-view__icon">
-            <Upload />
-          </span>
-          <div>
-            <p className="eyebrow">Bewusster Datentransfer</p>
-            <h1 id="export-title">Daten exportieren</h1>
-            <p>Das verschlüsselte Kryptris-Format ist immer die sicherste Wahl.</p>
-          </div>
-        </div>
+        <p>Das verschlüsselte Kryptris-Format ist immer die sicherste Wahl.</p>
       </header>
       <form className="stack" onSubmit={(event) => void execute(event)}>
         <section className="tool-card">
@@ -1049,12 +1040,12 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
         )}
       </form>
       {manualBackup.dialog}
-      <VaultPackageExportPanel state={state} notify={notify} />
     </section>
   );
 }
 
-function VaultPackageExportPanel({ state, notify }: { state: AppState; notify: Notify }) {
+/** Exports one vault as a portable package (the Tresor-Paket tab). */
+export function VaultPackageExportPanel({ state, notify }: { state: AppState; notify: Notify }) {
   const [vaultId, setVaultId] = useState(state.vaults[0]?.id ?? '');
   const [includeAttachments, setIncludeAttachments] = useState(true);
   const [password, setPassword] = useState('');

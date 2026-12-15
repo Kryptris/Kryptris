@@ -361,7 +361,13 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
 
     await openSidebarNavigation(page);
     await page.getByRole('button', { name: 'Export', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Daten exportieren' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Sichern & Exportieren' }),
+    ).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Export' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     await page.getByRole('button', { name: 'Exportziel wählen' }).click();
     await expect(page.getByText('Verschlüsseltes Backup exportiert')).toBeVisible();
     await expect.poll(async () => (await stat(backupPath)).size).toBeGreaterThan(0);

@@ -8009,8 +8009,9 @@ describe('Sicherheit: eine Seite mit Tabs', () => {
     await openSecurity();
     fireEvent.click(await screen.findByRole('button', { name: 'Backups öffnen' }));
     expect(
-      await screen.findByRole('heading', { name: 'Backups & Wiederherstellung' }),
+      await screen.findByRole('heading', { level: 1, name: 'Sichern & Exportieren' }),
     ).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Backup' })).toHaveAttribute('aria-selected', 'true');
 
     await openSecurity();
     fireEvent.click(await screen.findByRole('button', { name: 'Faktoren verwalten' }));
@@ -8082,5 +8083,43 @@ describe('Sicherheit: eine Seite mit Tabs', () => {
       await screen.findByRole('heading', { level: 1, name: 'Sicherheit' }),
     ).toBeInTheDocument();
     expect(tab('Dubletten')).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
+describe('Sichern & Exportieren: eine Seite mit Tabs', () => {
+  it('zeigt Backup, Export und Tresor-Paket als Tabs und behält Eingaben beim Wechsel', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    render(<App />);
+
+    await openTool('Sichern & Exportieren', 'Backup');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Sichern & Exportieren' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Jetzt sichern' })).toBeVisible();
+
+    await openTool('Sichern & Exportieren', 'Export');
+    expect(screen.getByRole('tab', { name: 'Export' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: 'Exportziel wählen' })).toBeVisible();
+    // The package has its own tab now; Export no longer shows it.
+    expect(
+      screen.queryByRole('heading', { name: 'Einzelnen Tresor als Paket exportieren' }),
+    ).toBeNull();
+
+    await openTool('Sichern & Exportieren', 'Tresor-Paket');
+    const packageForm = await screen.findByRole('form', {
+      name: 'Einzelnen Tresor als Paket exportieren',
+    });
+    // The first of the two fields; its label goes on with the hint.
+    const [password] = within(packageForm).getAllByLabelText(/^Exportpasswort/u);
+    fireEvent.change(password!, { target: { value: 'nur-ein-testwert' } });
+
+    // Backup and back: what was typed in the package form is still there.
+    fireEvent.click(screen.getByRole('tab', { name: 'Backup' }));
+    expect(packageForm).not.toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: 'Tresor-Paket' }));
+    expect(within(packageForm).getAllByLabelText(/^Exportpasswort/u)[0]).toHaveValue(
+      'nur-ein-testwert',
+    );
   });
 });

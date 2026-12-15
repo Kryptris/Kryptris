@@ -271,18 +271,9 @@ export function BackupView({
   const rotation = state.settings?.backupRotation ?? { daily: 7, weekly: 4, monthly: 6 };
 
   return (
-    <section className="tool-view" aria-labelledby="backup-title">
+    <section className="tool-view">
       <header className="tool-view__header">
-        <div>
-          <span className="tool-view__icon">
-            <DatabaseBackup />
-          </span>
-          <div>
-            <p className="eyebrow">Verschlüsselt und versioniert</p>
-            <h1 id="backup-title">Backups & Wiederherstellung</h1>
-            <p>Sichere alle Tresore und Anhänge in einem integritätsgeschützten nativen Format.</p>
-          </div>
-        </div>
+        <p>Sichere alle Tresore und Anhänge in einem integritätsgeschützten nativen Format.</p>
         <Button
           variant="primary"
           icon={<DatabaseBackup />}

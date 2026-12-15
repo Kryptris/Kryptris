@@ -72,7 +72,7 @@ import { ReportsView, TemplatesView } from './ReportsTemplatesViews';
 import { SecurityView } from './SecurityView';
 import { SettingsView, type SettingsTab } from './SettingsView';
 import { Sidebar } from './Sidebar';
-import { ExportView, ImportView } from './TransferViews';
+import { ExportView, ImportView, VaultPackageExportPanel } from './TransferViews';
 import {
   Brand,
   Button,
@@ -139,7 +139,9 @@ const NO_QUALITY_COUNTS: QualityCounts = { duplicates: null, findings: null };
 const pageOf = (section: WorkspaceSection): string =>
   section === 'security' || section === 'quality' || section === 'reports'
     ? 'security-page'
-    : section;
+    : section === 'backup' || section === 'export' || section === 'package'
+      ? 'transfer-page'
+      : section;
 
 const countBadge = (count: number | null, one: string, many: string) =>
   count === null
@@ -246,6 +248,8 @@ export function VaultWorkspace({
     setReconciled({ version: null, queryKey: null, rows: [] });
   }
   const isEntrySection = ENTRY_SECTIONS.includes(section);
+  const transferTab =
+    section === 'backup' || section === 'export' || section === 'package' ? section : null;
   const securityTab: SecurityTab | null =
     section === 'security'
       ? 'overview'
@@ -1742,12 +1746,41 @@ export function VaultWorkspace({
                   ]}
                 />
               )}
-              {section === 'backup' && (
-                <BackupView
-                  state={state}
-                  notify={notify}
-                  onStateChange={onStateChange}
-                  onSettingsSaved={onSettingsSaved}
+              {transferTab !== null && (
+                <TabbedPage
+                  title="Sichern & Exportieren"
+                  description="Backups anlegen und wiederherstellen, Daten exportieren, Tresore als Paket weitergeben."
+                  tabs={[
+                    { id: 'backup', label: 'Backup' },
+                    { id: 'export', label: 'Export' },
+                    { id: 'package', label: 'Tresor-Paket' },
+                  ]}
+                  active={transferTab}
+                  onSelect={changeSection}
+                  panels={[
+                    {
+                      id: 'backup',
+                      tabs: ['backup'],
+                      content: (
+                        <BackupView
+                          state={state}
+                          notify={notify}
+                          onStateChange={onStateChange}
+                          onSettingsSaved={onSettingsSaved}
+                        />
+                      ),
+                    },
+                    {
+                      id: 'export',
+                      tabs: ['export'],
+                      content: <ExportView state={state} notify={notify} />,
+                    },
+                    {
+                      id: 'package',
+                      tabs: ['package'],
+                      content: <VaultPackageExportPanel state={state} notify={notify} />,
+                    },
+                  ]}
                 />
               )}
               {section === 'import' && (
@@ -1764,7 +1797,6 @@ export function VaultWorkspace({
                   }}
                 />
               )}
-              {section === 'export' && <ExportView state={state} notify={notify} />}
               {section === 'audit' && <AuditView notify={notify} />}
               {section === 'help' && (
                 <HelpView

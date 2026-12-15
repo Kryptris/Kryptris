@@ -1476,6 +1476,8 @@ export function VaultWorkspace({
                 setFilters(next);
                 setActiveSavedViewId(null);
               }}
+              onSaveView={() => setSaveViewOpen(true)}
+              onManageTags={() => setTagManagerOpen(true)}
               onSortChange={section === 'recent' ? setRecentSort : setListSort}
               onSelectionChange={changeSelection}
               onNew={() => setEditor({ type: filters.types[0] ?? 'credential' })}

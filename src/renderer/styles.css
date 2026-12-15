@@ -2177,6 +2177,56 @@ body:has(.workspace) .toast-region {
   font-variant-numeric: tabular-nums;
 }
 
+/* The type menu of the list header: a ghost button with the chosen types. */
+.list-type-button {
+  display: inline-flex;
+  height: 32px;
+  min-width: 0;
+  max-width: 160px;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
+  background: transparent;
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+}
+
+.list-type-button:hover:not(:disabled),
+.list-type-button[aria-expanded='true'] {
+  color: var(--color-text-primary);
+  background: var(--color-fill-hover);
+}
+
+.list-type-button > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.list-type-button > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A text action that reads as a link (e.g. "Tags verwalten"). */
+.link-button {
+  padding: 0;
+  border: 0;
+  color: var(--color-accent);
+  background: transparent;
+  font-size: var(--font-size-small);
+  text-align: left;
+}
+
+.link-button:hover {
+  text-decoration: underline;
+}
+
 .select-visible {
   padding: var(--space-1);
   border: 0;
@@ -2417,53 +2467,33 @@ body:has(.workspace) .toast-region {
   background: var(--color-danger);
 }
 
-.popover-anchor {
-  position: relative;
-}
-
-.filter-popover {
-  position: absolute;
-  z-index: 80;
-  top: calc(100% + 8px);
-  right: 0;
-  width: 360px;
-  padding: 15px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-3);
-  box-shadow: var(--elevation-2);
-}
-
-.filter-popover {
+.filter-popover .popover__body {
   display: flex;
-  max-height: min(650px, calc(100vh - 190px));
   flex-direction: column;
-  gap: 15px;
-  overflow: auto;
-}
-
-.filter-popover > header,
-.filter-popover > header > div,
-.filter-popover > footer {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-
-.filter-popover > header {
-  justify-content: space-between;
+  gap: var(--space-4);
 }
 
 .filter-popover fieldset {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
   padding: 0;
   border: 0;
 }
 
 .filter-popover legend {
-  margin-bottom: 8px;
+  margin-bottom: var(--space-2);
+  padding: 0;
   color: var(--color-text-secondary);
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-semibold);
+}
+
+.filter-popover select {
+  width: 100%;
 }
 
 .filter-chip-grid {
@@ -2486,12 +2516,6 @@ body:has(.workspace) .toast-region {
   border-color: var(--color-accent);
   color: var(--color-accent);
   background: var(--color-selected);
-}
-
-.filter-popover > footer {
-  justify-content: space-between;
-  padding-top: 12px;
-  border-top: 1px solid var(--color-border-subtle);
 }
 
 .sidebar-scrim {

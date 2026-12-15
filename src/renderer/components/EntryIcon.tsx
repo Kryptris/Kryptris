@@ -38,3 +38,9 @@ export function EntryIcon({
     </span>
   );
 }
+
+/** The bare type icon, without the tile: for menus and other monochrome places. */
+export function EntryTypeGlyph({ type }: { type: EntryType }) {
+  const Icon = icons[type];
+  return <Icon aria-hidden="true" />;
+}

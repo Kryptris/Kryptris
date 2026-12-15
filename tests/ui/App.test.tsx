@@ -33,6 +33,7 @@ import {
   openSecurity,
   openSettings,
   openTool,
+  setTypes,
   trashFromDetail,
 } from './helpers/navigation';
 import type { IpcErrorObject, VaultaErrorCode } from '../../src/shared/errors';
@@ -2281,6 +2282,8 @@ describe('Vaulta Renderer', () => {
         knownFolders={[]}
         focusMode={false}
         onFiltersChange={vi.fn()}
+        onSaveView={vi.fn()}
+        onManageTags={vi.fn()}
         onSortChange={vi.fn()}
         onSelectionChange={vi.fn()}
         onNew={vi.fn()}
@@ -3492,6 +3495,140 @@ describe('Vaulta Renderer', () => {
     fireEvent.pointerDown(screen.getByRole('listbox', { name: 'Tresoreinträge' }));
     expect(screen.queryByRole('menu', { name: 'Sortierung ändern' })).toBeNull();
     expect(shownTitles()).toEqual(['Beta', 'Gamma', 'Alpha']);
+  });
+
+  it('wählt im Typ-Menü mehrere Typen zugleich und benennt die Auswahl', async () => {
+    const api = createApi(unlockedState);
+    fakeVault(api, [alpha, beta, gamma]);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für Beta');
+    await settle();
+
+    const trigger = screen.getByRole('button', { name: 'Typ: Alle Typen' });
+    expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+    fireEvent.click(trigger);
+    const menu = screen.getByRole('menu', { name: 'Typ: Alle Typen' });
+    expect(within(menu).getAllByRole('menuitemcheckbox')).toHaveLength(9);
+    fireEvent.click(within(menu).getByRole('menuitemcheckbox', { name: 'Zugangsdaten' }));
+    // A checkbox item keeps the menu open for the next type.
+    fireEvent.click(within(menu).getByRole('menuitemcheckbox', { name: 'WLAN' }));
+    expect(within(menu).getByRole('menuitemcheckbox', { name: 'Zugangsdaten' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(within(menu).getByRole('menuitemcheckbox', { name: 'WLAN' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(within(menu).getByRole('menuitemradio', { name: 'Alle Typen' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ types: ['credential', 'wifi'] }),
+      ),
+    );
+    fireEvent.keyDown(document.activeElement ?? document, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Typ: 2 Typen' })).toHaveFocus();
+
+    await setTypes('WLAN');
+    expect(screen.getByRole('button', { name: 'Typ: WLAN' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ types: ['wifi'] }),
+      ),
+    );
+    await setTypes();
+    expect(screen.getByRole('button', { name: 'Typ: Alle Typen' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(expect.objectContaining({ types: [] })),
+    );
+  });
+
+  it('zeigt die Filter in einem Popover mit Zurücksetzen und Ansicht speichern statt Anwenden', async () => {
+    const api = createApi(unlockedState);
+    fakeVault(
+      api,
+      [alpha, beta, gamma].map((entry) => ({ ...entry, tags: ['Privat'] })),
+    );
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für Beta');
+    await settle();
+
+    const trigger = screen.getByRole('button', { name: 'Einträge filtern' });
+    expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+    const popover = await openFilters();
+    expect(trigger).toHaveAttribute('aria-controls', popover.id);
+    // Rendered in a portal, not inside the list panel.
+    expect(screen.getByRole('region', { name: 'Eintragsliste' })).not.toContainElement(popover);
+    expect(within(popover).queryByRole('button', { name: 'Anwenden' })).toBeNull();
+    expect(within(popover).queryByRole('button', { name: 'Zugangsdaten' })).toBeNull();
+
+    fireEvent.click(within(popover).getByRole('button', { name: 'Privat' }));
+    fireEvent.click(within(popover).getByRole('button', { name: 'Kritisch' }));
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ security: ['critical'], tags: ['Privat'] }),
+      ),
+    );
+    expect(trigger).toHaveTextContent('2');
+    fireEvent.click(within(popover).getByRole('button', { name: 'Zurücksetzen' }));
+    await waitFor(() =>
+      expect(api.entries.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ security: [], tags: [] }),
+      ),
+    );
+    expect(trigger.querySelector('.icon-button__badge')).toBeNull();
+
+    // Escape closes it and gives the focus back to its button.
+    fireEvent.keyDown(document.activeElement ?? document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Filter' })).toBeNull();
+    expect(trigger).toHaveFocus();
+    expect(screen.getByLabelText('Details für Beta')).toBeInTheDocument();
+
+    fireEvent.click(
+      within(await openFilters()).getByRole('button', { name: 'Ansicht speichern …' }),
+    );
+    expect(screen.queryByRole('dialog', { name: 'Filter' })).toBeNull();
+    expect(
+      await screen.findByRole('dialog', { name: 'Aktuelle Ansicht speichern' }),
+    ).toBeInTheDocument();
+  });
+
+  it('hält das Filter-Popover bei 1080 × 680 im Fenster', async () => {
+    const api = createApi(unlockedState);
+    fakeVault(api, [alpha, beta, gamma]);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für Beta');
+    await settle();
+    const size = { width: window.innerWidth, height: window.innerHeight };
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1080 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 680 });
+    const trigger = screen.getByRole('button', { name: 'Einträge filtern' });
+    // The button at the right end of a list header near the right window edge.
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 1040, y: 120, width: 32, height: 32 }),
+    );
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(320);
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(900);
+    try {
+      const popover = await openFilters();
+      const left = Number.parseFloat(popover.style.left);
+      const top = Number.parseFloat(popover.style.top);
+      expect(left).toBeGreaterThanOrEqual(8);
+      expect(left + 320).toBeLessThanOrEqual(1080 - 8);
+      expect(top).toBeGreaterThanOrEqual(8);
+      expect(top + Number.parseFloat(popover.style.maxHeight)).toBeLessThanOrEqual(680 - 8);
+    } finally {
+      width.mockRestore();
+      height.mockRestore();
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: size.width });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: size.height });
+    }
   });
 
   it('behält die Sortierung der anderen Listen, wenn in „Zuletzt verwendet“ anders sortiert wird', async () => {

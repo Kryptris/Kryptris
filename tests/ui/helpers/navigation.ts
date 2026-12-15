@@ -93,10 +93,29 @@ export async function chooseView(name: string): Promise<void> {
   await click(name, await sidebar());
 }
 
-/** Restricts the list to these entry types (their labels, e.g. 'Zugangsdaten'). */
+/** The menu of a list header button, opened when it is closed. */
+async function openMenu(name: Name): Promise<HTMLElement> {
+  const trigger = await button(name);
+  if (trigger.getAttribute('aria-expanded') !== 'true') fireEvent.click(trigger);
+  return screen.findByRole('menu', { name: trigger.getAttribute('aria-label') ?? name });
+}
+
+/**
+ * Restricts the list to exactly these entry types (their labels, e.g. 'Zugangsdaten') through the
+ * Typ menu of the list header; no type shows all of them. The menu is closed again.
+ */
 export async function setTypes(...types: string[]): Promise<void> {
-  if (types.length !== 1) throw new Error('Die Seitenleiste wählt genau einen Typ.');
-  await click(types[0]!, await sidebar());
+  const menu = await openMenu(/^Typ:/u);
+  if (types.length === 0) {
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Alle Typen' }));
+    return;
+  }
+  for (const item of within(menu).getAllByRole('menuitemcheckbox')) {
+    const wanted = types.includes(item.textContent ?? '');
+    if ((item.getAttribute('aria-checked') === 'true') !== wanted) fireEvent.click(item);
+  }
+  fireEvent.keyDown(document.activeElement ?? document, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
 }
 
 /** Opens the filter popover of the list and returns it. */

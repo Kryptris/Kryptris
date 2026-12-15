@@ -1,15 +1,6 @@
-import {
-  ArrowUpDown,
-  ChevronDown,
-  Filter,
-  ListFilter,
-  Plus,
-  SlidersHorizontal,
-  Star,
-  X,
-} from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import { ArrowUpDown, ChevronDown, ListFilter, Plus, Shapes, Star } from 'lucide-react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode, RefObject } from 'react';
 
 import {
   ENTRY_TYPE_LABELS,
@@ -22,8 +13,8 @@ import {
 import type { EntryFilters, WorkspaceSection } from '../types';
 import { type ErrorDetail, SECURITY_STATE_LABELS } from '../utils';
 import type { SortMode } from '../view-policy';
-import { EntryIcon } from './EntryIcon';
-import { MenuButton, MenuItemRadio } from './Menu';
+import { EntryIcon, EntryTypeGlyph } from './EntryIcon';
+import { MenuButton, MenuItemCheckbox, MenuItemRadio, MenuSeparator, Popover } from './Menu';
 import { Button, EmptyState, IconButton, InlineNotice, LoadingState } from './ui';
 
 interface EntryListProps {
@@ -48,6 +39,9 @@ interface EntryListProps {
   focusMode: boolean;
   toolbar?: ReactNode;
   onFiltersChange: (filters: EntryFilters) => void;
+  /** Opens the dialog that saves the current view. */
+  onSaveView: () => void;
+  onManageTags: () => void;
   onSortChange: (sort: SortMode) => void;
   onSelectionChange: (entryIds: string[], primaryEntryId: string | null) => void;
   onNew: () => void;
@@ -81,6 +75,8 @@ export function EntryList({
   focusMode,
   toolbar,
   onFiltersChange,
+  onSaveView,
+  onManageTags,
   onSortChange,
   onSelectionChange,
   onNew,
@@ -89,6 +85,8 @@ export function EntryList({
   onToggleFavorite,
 }: EntryListProps) {
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterButtonRef = useRef<HTMLButtonElement>(null);
+  const filterPopoverId = useId();
   const [selectionAnchorId, setSelectionAnchorId] = useState<string | null>(null);
   const [focusedEntryId, setFocusedEntryId] = useState<string | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -112,11 +110,23 @@ export function EntryList({
           ),
     [entries, focusMode],
   );
-  const filterCount =
-    filters.types.length +
-    filters.tags.length +
-    filters.security.length +
-    (filters.folderId ? 1 : 0);
+  // The popover holds every constraint but the types, which have their own menu.
+  const popoverFilterCount =
+    filters.tags.length + filters.security.length + (filters.folderId ? 1 : 0);
+  const filterCount = filters.types.length + popoverFilterCount;
+  const typeLabel =
+    filters.types.length === 0
+      ? 'Alle Typen'
+      : filters.types.length === 1
+        ? ENTRY_TYPE_LABELS[filters.types[0] as EntryType]
+        : `${String(filters.types.length)} Typen`;
+  const toggleType = (type: EntryType) =>
+    onFiltersChange({
+      ...filters,
+      types: filters.types.includes(type)
+        ? filters.types.filter((value) => value !== type)
+        : [...filters.types, type],
+    });
   const selectedSet = useMemo(() => new Set(selectedEntryIds), [selectedEntryIds]);
   const allVisibleSelected =
     entries.length > 0 && entries.every((entry) => selectedSet.has(entry.id));
@@ -297,26 +307,66 @@ export function EntryList({
           )}
         </div>
         <div className="entry-list-panel__tools">
-          <div className="popover-anchor">
-            <IconButton
-              label="Einträge filtern"
-              active={filterCount > 0 || filtersOpen}
-              aria-expanded={filtersOpen}
-              onClick={() => setFiltersOpen((current) => !current)}
+          <MenuButton
+            label={`Typ: ${typeLabel}`}
+            className="list-type-button"
+            trigger={
+              <>
+                <Shapes aria-hidden="true" />
+                <span>{typeLabel}</span>
+              </>
+            }
+          >
+            <MenuItemRadio
+              checked={filters.types.length === 0}
+              onSelect={() => onFiltersChange({ ...filters, types: [] })}
             >
-              <SlidersHorizontal />
-              {filterCount > 0 && <span className="icon-button__badge">{filterCount}</span>}
-            </IconButton>
-            {filtersOpen && (
-              <FilterPopover
-                filters={filters}
-                knownTags={knownTags}
-                knownFolders={knownFolders}
-                onChange={onFiltersChange}
-                onClose={() => setFiltersOpen(false)}
-              />
+              Alle Typen
+            </MenuItemRadio>
+            <MenuSeparator />
+            {ENTRY_TYPES.map((type) => (
+              <MenuItemCheckbox
+                key={type}
+                checked={filters.types.includes(type)}
+                icon={<EntryTypeGlyph type={type} />}
+                onSelect={() => toggleType(type)}
+              >
+                {ENTRY_TYPE_LABELS[type]}
+              </MenuItemCheckbox>
+            ))}
+          </MenuButton>
+          <IconButton
+            ref={filterButtonRef}
+            label="Einträge filtern"
+            active={popoverFilterCount > 0 || filtersOpen}
+            aria-haspopup="dialog"
+            aria-expanded={filtersOpen}
+            aria-controls={filtersOpen ? filterPopoverId : undefined}
+            onClick={() => setFiltersOpen((current) => !current)}
+          >
+            <ListFilter aria-hidden="true" />
+            {popoverFilterCount > 0 && (
+              <span className="icon-button__badge">{popoverFilterCount}</span>
             )}
-          </div>
+          </IconButton>
+          <FilterPopover
+            open={filtersOpen}
+            id={filterPopoverId}
+            anchorRef={filterButtonRef}
+            filters={filters}
+            knownTags={knownTags}
+            knownFolders={knownFolders}
+            onChange={onFiltersChange}
+            onClose={() => setFiltersOpen(false)}
+            onSaveView={() => {
+              setFiltersOpen(false);
+              onSaveView();
+            }}
+            onManageTags={() => {
+              setFiltersOpen(false);
+              onManageTags();
+            }}
+          />
           <MenuButton
             iconOnly
             label="Sortierung ändern"
@@ -483,26 +533,28 @@ export function EntryList({
 }
 
 function FilterPopover({
+  open,
+  id,
+  anchorRef,
   filters,
   knownTags,
   knownFolders,
   onChange,
   onClose,
+  onSaveView,
+  onManageTags,
 }: {
+  open: boolean;
+  id: string;
+  anchorRef: RefObject<HTMLButtonElement | null>;
   filters: EntryFilters;
   knownTags: string[];
   knownFolders: Folder[];
   onChange: (filters: EntryFilters) => void;
   onClose: () => void;
+  onSaveView: () => void;
+  onManageTags: () => void;
 }) {
-  const toggleType = (type: EntryType) => {
-    onChange({
-      ...filters,
-      types: filters.types.includes(type)
-        ? filters.types.filter((value) => value !== type)
-        : [...filters.types, type],
-    });
-  };
   const toggleSecurity = (security: SecuritySeverity) => {
     onChange({
       ...filters,
@@ -521,32 +573,27 @@ function FilterPopover({
   };
 
   return (
-    <div className="filter-popover" role="dialog" aria-label="Filter">
-      <header>
-        <div>
-          <Filter />
-          <strong>Einträge filtern</strong>
-        </div>
-        <IconButton label="Filter schließen" onClick={onClose}>
-          <X />
-        </IconButton>
-      </header>
-      <fieldset>
-        <legend>Typ</legend>
-        <div className="filter-chip-grid">
-          {ENTRY_TYPES.map((type) => (
-            <button
-              type="button"
-              aria-pressed={filters.types.includes(type)}
-              className={filters.types.includes(type) ? 'is-active' : ''}
-              key={type}
-              onClick={() => toggleType(type)}
-            >
-              {ENTRY_TYPE_LABELS[type]}
-            </button>
-          ))}
-        </div>
-      </fieldset>
+    <Popover
+      open={open}
+      id={id}
+      anchorRef={anchorRef}
+      onClose={onClose}
+      label="Filter"
+      className="filter-popover"
+      footer={
+        <>
+          <Button
+            variant="ghost"
+            onClick={() => onChange({ ...filters, tags: [], folderId: null, security: [] })}
+          >
+            Zurücksetzen
+          </Button>
+          <Button variant="ghost" onClick={onSaveView}>
+            Ansicht speichern …
+          </Button>
+        </>
+      }
+    >
       <fieldset>
         <legend>Sicherheitszustand</legend>
         <div className="filter-chip-grid">
@@ -567,6 +614,7 @@ function FilterPopover({
         <fieldset>
           <legend>Ordner</legend>
           <select
+            aria-label="Ordner"
             value={filters.folderId ?? ''}
             onChange={(event) =>
               onChange({ ...filters, folderId: event.currentTarget.value || null })
@@ -581,9 +629,9 @@ function FilterPopover({
           </select>
         </fieldset>
       )}
-      {knownTags.length > 0 && (
-        <fieldset>
-          <legend>Tags</legend>
+      <fieldset>
+        <legend>Tags</legend>
+        {knownTags.length > 0 && (
           <div className="filter-chip-grid">
             {knownTags.map((tag) => (
               <button
@@ -597,20 +645,11 @@ function FilterPopover({
               </button>
             ))}
           </div>
-        </fieldset>
-      )}
-      <footer>
-        <Button
-          variant="ghost"
-          icon={<ListFilter />}
-          onClick={() => onChange({ types: [], tags: [], folderId: null, security: [] })}
-        >
-          Zurücksetzen
-        </Button>
-        <Button variant="primary" onClick={onClose}>
-          Anwenden
-        </Button>
-      </footer>
-    </div>
+        )}
+        <button type="button" className="link-button" onClick={onManageTags}>
+          Tags verwalten
+        </button>
+      </fieldset>
+    </Popover>
   );
 }

@@ -2803,14 +2803,20 @@ body:has(.workspace) .toast-region {
   justify-content: center;
 }
 
+/* The actions wrap below the title when the panel is too narrow for both (1080 px window). */
 .detail-header {
-  display: grid;
+  display: flex;
   min-height: 162px;
-  grid-template-columns: 100px minmax(0, 1fr) auto;
+  flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 26px;
+  gap: 12px 26px;
   padding: 24px 34px;
   border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.detail-header > .entry-icon {
+  flex: none;
 }
 
 .detail-back {
@@ -2819,6 +2825,7 @@ body:has(.workspace) .toast-region {
 
 .detail-header__title {
   min-width: 0;
+  flex: 1 1 200px;
 }
 
 .detail-header__title > div {
@@ -2845,8 +2852,10 @@ body:has(.workspace) .toast-region {
 
 .detail-header__actions {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 12px;
+  margin-left: auto;
 }
 
 .detail-scroll {

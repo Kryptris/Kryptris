@@ -109,6 +109,44 @@ test('lädt das Produktionsbundle im dreispaltigen Workspace', async ({ page }, 
   });
 });
 
+test('dockt die Navigation im kleinsten Fenster und zeigt den Titel des Eintrags', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1080, height: 680 });
+  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
+  await page.addInitScript(installSyntheticVaultaApi, 'workspace');
+
+  const response = await page.goto(rendererOrigin, { waitUntil: 'networkidle' });
+  expect(response?.ok()).toBe(true);
+
+  const sidebar = page.locator('.sidebar');
+  const entryList = page.locator('.entry-list-panel');
+  const detailPanel = page.getByRole('region', { name: 'Details für GitHub' });
+  const title = detailPanel.getByRole('heading', { level: 1, name: 'GitHub' });
+
+  await expect(title).toBeVisible();
+  await expect(sidebar).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Navigation öffnen' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Werkzeuge', exact: true })).toBeInViewport();
+
+  const [sidebarBox, entryListBox, detailBox, titleBox] = await Promise.all([
+    sidebar.boundingBox(),
+    entryList.boundingBox(),
+    detailPanel.boundingBox(),
+    detailPanel.locator('.detail-header__title').boundingBox(),
+  ]);
+  expect(sidebarBox!.x + sidebarBox!.width).toBeLessThanOrEqual(entryListBox!.x + 1);
+  expect(entryListBox!.x + entryListBox!.width).toBeLessThanOrEqual(detailBox!.x + 1);
+  expect(detailBox!.x + detailBox!.width).toBeLessThanOrEqual(1080 + 1);
+
+  // The title keeps real width and is not clipped by the header actions.
+  expect(titleBox!.width).toBeGreaterThanOrEqual(200);
+  const overflow = await title.evaluate((element) => element.scrollWidth - element.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+  const actions = await detailPanel.locator('.detail-header__actions').boundingBox();
+  expect(actions!.x + actions!.width).toBeLessThanOrEqual(detailBox!.x + detailBox!.width + 1);
+});
+
 test('hält das Setup in der minimalen Fenstergröße vollständig bedienbar', async ({
   page,
 }, testInfo) => {

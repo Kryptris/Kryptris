@@ -16,6 +16,13 @@ const OLD_PRODUCT_NAME = /\bVaulta\b/u;
 const BANNED_TERMS: ReadonlyArray<{ readonly pattern: RegExp; readonly use: string }> = [
   // "Versicherung" (insurance) is a different word.
   { pattern: /(?<![A-Za-zÄÖÜäöüß])Sicherung/u, use: 'Backup' },
+  { pattern: /Sicherheitszentrale/u, use: 'Sicherheit' },
+  { pattern: /Sicherheitscheck/u, use: 'Sicherheit' },
+  { pattern: /Datenpflege/u, use: 'Dubletten oder Datenqualität' },
+  { pattern: /Lokalen? Bericht/u, use: 'Bericht' },
+  { pattern: /Tresorübersicht/u, use: 'Übersicht' },
+  { pattern: /Kategorie/u, use: 'Typ' },
+  { pattern: /Tastaturhilfe/u, use: 'Tastenkürzel' },
 ];
 
 interface Literal {

@@ -406,7 +406,7 @@ export class VaultService {
       throw new VaultaError(
         'CONFLICT',
         'Im Tresorordner liegt eine Datei, die zu keinem Tresor gehört.',
-        'Öffne die Integritätsprüfung in der Sicherheitszentrale oder stelle ein geprüftes Backup wieder her.',
+        'Öffne die Integritätsprüfung unter „Sicherheit“ oder stelle ein geprüftes Backup wieder her.',
       );
     }
     // Such a vault is listed as 'Tresor nicht lesbar'; its own name is inside the lost file.

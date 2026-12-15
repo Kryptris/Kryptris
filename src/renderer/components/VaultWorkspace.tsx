@@ -1251,7 +1251,7 @@ export function VaultWorkspace({
     },
     {
       id: 'shortcuts',
-      label: 'Tastaturhilfe öffnen',
+      label: 'Tastenkürzel anzeigen',
       keywords: 'shortcuts kürzel',
       run: () => setShortcutHelpOpen(true),
     },

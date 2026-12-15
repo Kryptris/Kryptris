@@ -853,7 +853,7 @@ describe('Vaulta Renderer', () => {
 
     expect(await screen.findByLabelText('Master-Passwort')).toBeInTheDocument();
     expect(screen.queryByText('Einträge konnten nicht geladen werden')).not.toBeInTheDocument();
-    expect(screen.queryByText('Sicherheitscheck fehlgeschlagen')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sicherheit konnte nicht geprüft werden')).not.toBeInTheDocument();
     lockedView.unmount();
 
     const failing = pendingApi(false);
@@ -867,7 +867,7 @@ describe('Vaulta Renderer', () => {
     });
 
     expect(await screen.findByText('Einträge konnten nicht geladen werden')).toBeInTheDocument();
-    expect(await screen.findByText('Sicherheitscheck fehlgeschlagen')).toBeInTheDocument();
+    expect(await screen.findByText('Sicherheit konnte nicht geprüft werden')).toBeInTheDocument();
   });
 
   it('maskiert Geheimnisse und kopiert sie ohne Wert-Rückgabe', async () => {
@@ -1224,13 +1224,13 @@ describe('Vaulta Renderer', () => {
     const paletteSearch = within(palette).getByPlaceholderText('Navigation oder Aktion suchen');
     expect(paletteSearch).toHaveFocus();
     expect(within(palette).queryByText('nicht-protokolliertes-geheimnis')).not.toBeInTheDocument();
-    fireEvent.change(paletteSearch, { target: { value: 'Tastaturhilfe' } });
+    fireEvent.change(paletteSearch, { target: { value: 'Tastenkürzel' } });
     expect(
-      within(palette).getByRole('option', { name: 'Tastaturhilfe öffnen' }),
+      within(palette).getByRole('option', { name: 'Tastenkürzel anzeigen' }),
     ).toBeInTheDocument();
     fireEvent.keyDown(paletteSearch, { key: 'Enter' });
 
-    const help = await screen.findByRole('dialog', { name: 'Tastaturhilfe' });
+    const help = await screen.findByRole('dialog', { name: 'Tastenkürzel' });
     expect(within(help).getByText('Strg + S')).toBeInTheDocument();
     fireEvent.click(within(help).getByRole('button', { name: 'Verstanden' }));
 
@@ -3180,7 +3180,7 @@ describe('Vaulta Renderer', () => {
 
     expect(screen.getByLabelText('Master-Passwort')).toBeInTheDocument();
     expect(countBridgeCalls(api)).toBe(calls);
-    expect(screen.queryByText('Sicherheitscheck fehlgeschlagen')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sicherheit konnte nicht geprüft werden')).not.toBeInTheDocument();
   });
 
   it('lädt im StrictMode Ordner, Tags, Ansichten und Übersicht, ohne dass etwas hängen bleibt', async () => {
@@ -7103,7 +7103,7 @@ describe('Beschädigte oder fehlende Dateien', () => {
     unavailable: 'damaged',
   };
   const restoreAction =
-    'Stelle den Tresor aus einem geprüften Backup wieder her oder öffne die Integritätsprüfung in der Sicherheitszentrale.';
+    'Stelle den Tresor aus einem geprüften Backup wieder her oder öffne die Integritätsprüfung unter „Sicherheit“.';
 
   it('zeigt einen nicht lesbaren Tresor im Tresorwähler gesperrt mit dem Ausweg', async () => {
     const api = createApi({ ...unlockedState, vaults: [...unlockedState.vaults, damagedVault] });
@@ -8164,7 +8164,7 @@ describe('Werkzeuge', () => {
     fireEvent.click(
       within(page).getByRole('button', { name: 'Hilfe & Datenschutz: Tastenkürzel' }),
     );
-    expect(await screen.findByRole('dialog', { name: 'Tastaturhilfe' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Tastenkürzel' })).toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 

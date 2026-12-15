@@ -277,7 +277,7 @@ export function useVaultData(input: VaultDataInput): VaultData {
       createLatestResource({
         target: () => targetsRef.current.overview,
         fetch: (id: string) => window.vaulta.security.scan(id),
-        commit: settle(setOverview, 'Sicherheitscheck fehlgeschlagen'),
+        commit: settle(setOverview, 'Sicherheit konnte nicht geprüft werden'),
       }),
     ];
     resourcesRef.current = resources;

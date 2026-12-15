@@ -59,7 +59,7 @@ export function ReportsView({
         </Button>
       </header>
       {loading && !report ? (
-        <LoadingState label="Lokalen Bericht berechnen …" />
+        <LoadingState label="Bericht wird berechnet …" />
       ) : report ? (
         <>
           <div className="metric-grid">

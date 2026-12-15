@@ -235,7 +235,7 @@ describe('VaultaController: Zustandsmeldung nach einer Änderung', () => {
       timeout: 3_000,
     });
     expect(harness.events.onBackgroundWarning.mock.calls[0]?.[0]).toEqual({
-      message: 'Die Anzahl der Einträge in der Tresorübersicht konnte nicht aktualisiert werden.',
+      message: 'Die Anzahl der Einträge konnte nicht aktualisiert werden.',
       action: 'Sperre Kryptris und entsperre es erneut, falls die Zahlen veraltet wirken.',
     });
   });

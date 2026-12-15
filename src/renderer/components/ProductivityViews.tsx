@@ -639,7 +639,7 @@ export function ShortcutHelp({ open, onClose }: { open: boolean; onClose: () => 
   return (
     <Modal
       open={open}
-      title="Tastaturhilfe"
+      title="Tastenkürzel"
       description="Alle Kürzel gelten nur im entsperrten Kryptris-Fenster."
       size="medium"
       dismissOnBackdrop

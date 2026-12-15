@@ -1102,7 +1102,7 @@ export class AttachmentService {
       throw new VaultaError(
         'CONFLICT',
         'Im Anhangsordner liegt eine Datei, die zu keinem Eintrag gehört.',
-        'Öffne die Integritätsprüfung in der Sicherheitszentrale oder stelle ein geprüftes Backup wieder her.',
+        'Öffne die Integritätsprüfung unter „Sicherheit“ oder stelle ein geprüftes Backup wieder her.',
       );
     }
 

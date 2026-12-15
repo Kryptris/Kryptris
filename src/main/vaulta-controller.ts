@@ -4596,8 +4596,7 @@ export class VaultaController {
         this.backgroundWarnings.report(
           'state-push',
           {
-            message:
-              'Die Anzahl der Einträge in der Tresorübersicht konnte nicht aktualisiert werden.',
+            message: 'Die Anzahl der Einträge konnte nicht aktualisiert werden.',
             action: 'Sperre Kryptris und entsperre es erneut, falls die Zahlen veraltet wirken.',
           },
           error,
@@ -6331,7 +6330,7 @@ export class VaultaController {
           ? {
               message:
                 'Das automatische Backup ist fehlgeschlagen, weil beschädigte Daten gefunden wurden.',
-              action: 'Starte die Integritätsprüfung in der Sicherheitszentrale.',
+              action: 'Starte die Integritätsprüfung unter „Sicherheit“.',
             }
           : {
               message: 'Das automatische Backup ist fehlgeschlagen.',

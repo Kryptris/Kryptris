@@ -53,7 +53,7 @@ import { VaultaError } from '../../src/shared/errors';
 
 const MASTER_PASSWORD = 'Synthetisches-Schaden-Masterpasswort!123';
 const UNAVAILABLE_ACTION =
-  'Stelle den Tresor aus einem geprüften Backup wieder her oder öffne die Integritätsprüfung in der Sicherheitszentrale.';
+  'Stelle den Tresor aus einem geprüften Backup wieder her oder öffne die Integritätsprüfung unter „Sicherheit“.';
 const roots: string[] = [];
 const controllers: VaultaController[] = [];
 

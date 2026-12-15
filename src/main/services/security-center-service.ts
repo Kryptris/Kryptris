@@ -91,7 +91,10 @@ export class SecurityCenterService {
   ): SecurityCenterReportDto {
     const now = options.now ?? new Date();
     if (Number.isNaN(now.getTime())) {
-      throw new VaultaError('INVALID_INPUT', 'Der Zeitpunkt der Sicherheitszentrale ist ungültig.');
+      throw new VaultaError(
+        'INVALID_INPUT',
+        'Der Zeitpunkt der Sicherheitsbewertung ist ungültig.',
+      );
     }
     if (!Number.isSafeInteger(input.dataQualityFindingCount) || input.dataQualityFindingCount < 0) {
       throw new VaultaError('INVALID_INPUT', 'Die Anzahl der Datenqualitätsbefunde ist ungültig.');

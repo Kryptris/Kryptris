@@ -15,7 +15,7 @@ export type VaultaErrorCode =
 
 /** What the user can do about a vault whose file is damaged or missing (main and renderer). */
 export const UNAVAILABLE_VAULT_ACTION =
-  'Stelle den Tresor aus einem geprüften Backup wieder her oder öffne die Integritätsprüfung in der Sicherheitszentrale.';
+  'Stelle den Tresor aus einem geprüften Backup wieder her oder öffne die Integritätsprüfung unter „Sicherheit“.';
 
 export interface SerializedVaultaError {
   code: VaultaErrorCode;

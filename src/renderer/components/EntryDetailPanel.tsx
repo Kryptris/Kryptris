@@ -24,8 +24,8 @@ import {
   Wifi,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
+import { memo, useCallback, useEffect, useState } from 'react';
+import ReactMarkdown, { type Components } from 'react-markdown';
 
 import type {
   AppState,
@@ -952,18 +952,16 @@ export function EntryDetailPanel({
   );
 }
 
-function SafeMarkdown({ value }: { value: string }) {
-  return (
-    <ReactMarkdown
-      components={{
-        a: ({ children }) => <span className="markdown-link">{children}</span>,
-        img: ({ alt }) => <span>[Bild entfernt: {alt ?? 'ohne Beschreibung'}]</span>,
-      }}
-    >
-      {value}
-    </ReactMarkdown>
-  );
-}
+// Links are shown, never followed; images are never loaded.
+const MARKDOWN_COMPONENTS: Components = {
+  a: ({ children }) => <span className="markdown-link">{children}</span>,
+  img: ({ alt }) => <span>[Bild entfernt: {alt ?? 'ohne Beschreibung'}]</span>,
+};
+
+/** Parsing a long note costs tens of milliseconds: only a changed note is parsed again (RS-7). */
+const SafeMarkdown = memo(function SafeMarkdown({ value }: { value: string }) {
+  return <ReactMarkdown components={MARKDOWN_COMPONENTS}>{value}</ReactMarkdown>;
+});
 
 function formatDateOnly(value: string): string {
   const [year, month, day] = value.split('-').map(Number);

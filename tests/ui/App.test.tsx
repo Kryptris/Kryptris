@@ -7848,12 +7848,13 @@ describe('Beschädigte oder fehlende Dateien', () => {
     window.vaulta = api;
     render(<App />);
 
-    expect(await screen.findByText('Unterbrochene Dateiänderung')).toBeInTheDocument();
+    // The heading names the problem; there is no eyebrow above it any more.
     expect(
-      screen.getByRole('heading', {
+      await screen.findByRole('heading', {
         name: 'Eine unterbrochene Dateiänderung lässt sich nicht abschließen.',
       }),
     ).toBeInTheDocument();
+    expect(screen.queryByText('Unterbrochene Dateiänderung')).toBeNull();
     expect(screen.getByRole('button', { name: 'Backup wiederherstellen' })).toBeInTheDocument();
   });
 

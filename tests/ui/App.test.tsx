@@ -7119,7 +7119,7 @@ describe('Fehler sichtbar machen', () => {
     window.vaulta = api;
     render(<App />);
     await openTool('Sichern & Exportieren', 'Backup');
-    fireEvent.click(await screen.findByRole('button', { name: 'Jetzt sichern' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Backup jetzt erstellen' }));
 
     const toast = (await screen.findByText('Backup fehlgeschlagen')).closest('.toast');
     expect(toast).toHaveTextContent('Auf dem Datenträger ist kein Speicherplatz mehr frei.');
@@ -9202,7 +9202,7 @@ describe('Sichern & Exportieren: eine Seite mit Tabs', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Sichern & Exportieren' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Jetzt sichern' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Backup jetzt erstellen' })).toBeVisible();
 
     await openTool('Sichern & Exportieren', 'Export');
     expect(screen.getByRole('tab', { name: 'Export' })).toHaveAttribute('aria-selected', 'true');

@@ -275,7 +275,7 @@ export function BackupView({
           busy={busy}
           onClick={() => void createBackup()}
         >
-          Jetzt sichern
+          Backup jetzt erstellen
         </Button>
       </header>
       <div className="dashboard-grid dashboard-grid--two">

@@ -365,7 +365,7 @@ describe('Backup ohne unbrauchbare Anhänge', () => {
     const { notify } = renderBackupView(create, createSkipping);
     await screen.findByText('Backup-Ziel erreichbar');
 
-    const start = screen.getByRole('button', { name: 'Jetzt sichern' });
+    const start = screen.getByRole('button', { name: 'Backup jetzt erstellen' });
     act(() => start.focus());
     fireEvent.click(start);
     const dialog = await screen.findByRole('dialog', {
@@ -405,7 +405,7 @@ describe('Backup ohne unbrauchbare Anhänge', () => {
     const { notify } = renderBackupView(create, createSkipping);
     await screen.findByText('Backup-Ziel erreichbar');
 
-    const start = screen.getByRole('button', { name: 'Jetzt sichern' });
+    const start = screen.getByRole('button', { name: 'Backup jetzt erstellen' });
     act(() => start.focus());
     fireEvent.click(start);
     const dialog = await screen.findByRole('dialog', {
@@ -448,7 +448,7 @@ describe('Backup ohne unbrauchbare Anhänge', () => {
     renderBackupView(create, createSkipping);
     await screen.findByText('Backup-Ziel erreichbar');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Jetzt sichern' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Backup jetzt erstellen' }));
     fireEvent.click(
       within(
         await screen.findByRole('dialog', { name: 'Backup ohne unbrauchbare Anhänge erstellen?' }),

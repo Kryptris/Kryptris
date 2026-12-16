@@ -1,5 +1,7 @@
 # Vaulta – Konzept für einen lokalen Passwort-Manager
 
+> Historisches Dokument: Dies ist das Ausgangskonzept von Kryptris aus der Zeit, als das Projekt den Arbeitstitel „Vaulta“ trug. Es wird nicht mehr fortgeschrieben. Den aktuellen Stand beschreiben das [README](../README.md), das [CHANGELOG](../CHANGELOG.md) und die Architekturentscheidungen unter [architecture](architecture/).
+
 **Status:** Fachliches und technisches Ausgangskonzept  
 **Version:** 1.0  
 **Stand:** 14. Juli 2026  
@@ -550,4 +552,4 @@ Version 1.0 gilt als produktionsbereit, wenn:
 
 ## 17. Visueller Prototyp
 
-Der erste visuelle Entwurf liegt unter [`assets/vaulta-ui-prototype.png`](assets/vaulta-ui-prototype.png). Er zeigt die geplante Drei-Spalten-Ansicht, dunkle Farbwelt, Tresorauswahl, Navigation, Eintragsliste und Detailansicht. Das Bild definiert Stil und Informationshierarchie, aber noch keine pixelgenaue Implementierung.
+Der erste visuelle Entwurf (ein Bild, das mit Version 2.0.0 aus dem Repository entfernt wurde) zeigte die geplante Drei-Spalten-Ansicht, dunkle Farbwelt, Tresorauswahl, Navigation, Eintragsliste und Detailansicht. Das Bild definierte Stil und Informationshierarchie, aber noch keine pixelgenaue Implementierung. Die heutige Oberfläche weicht davon ab.

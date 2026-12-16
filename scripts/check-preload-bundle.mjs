@@ -31,7 +31,7 @@ if (removedGlobals.length > 0) {
   );
 }
 if (!source.includes('exposeInMainWorld')) {
-  throw new Error('Das Preload-Bundle exponiert die Vaulta-API nicht.');
+  throw new Error('Das Preload-Bundle exponiert die window.vaulta-API nicht.');
 }
 
 let exposedApi;
@@ -59,7 +59,7 @@ if (
   typeof exposedApi !== 'object' ||
   typeof exposedApi.system?.getState !== 'function'
 ) {
-  throw new Error('Das gebaute Preload-Bundle exponiert keine gültige Vaulta-API.');
+  throw new Error('Das gebaute Preload-Bundle exponiert keine gültige window.vaulta-API.');
 }
 
 process.stdout.write(

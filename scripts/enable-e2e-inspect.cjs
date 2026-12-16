@@ -10,13 +10,13 @@ const {
 
 async function main() {
   const argument = process.argv[2];
-  if (!argument) throw new Error('Der Pfad zur kopierten E2E-Vaulta.exe fehlt.');
+  if (!argument) throw new Error('Der Pfad zur kopierten E2E-Kryptris.exe fehlt.');
   const executable = path.resolve(argument);
   await access(path.join(path.dirname(executable), '.vaulta-e2e-copy'));
 
   const before = await getCurrentFuseWire(executable);
   if (before[FuseV1Options.EnableNodeCliInspectArguments] !== FuseState.DISABLE) {
-    throw new Error('Die E2E-Kopie stammt nicht aus einem gehärteten Vaulta-Build.');
+    throw new Error('Die E2E-Kopie stammt nicht aus einem gehärteten Kryptris-Build.');
   }
   await flipFuses(executable, {
     version: FuseVersion.V1,

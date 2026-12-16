@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 import { describe, expect, it } from 'vitest';
@@ -51,5 +51,16 @@ describe('release metadata', () => {
       'app-builder-lib/out/targets/nsis/nsisLang',
     ) as { LangConfigurator: new (options: unknown) => { langs: string[] } };
     expect(new LangConfigurator(nsis).langs).toEqual(['de_DE']);
+  });
+});
+
+describe('build and packaging scripts', () => {
+  it('name the product Kryptris, not Vaulta, in their messages', () => {
+    // Identifiers such as window.vaulta, VAULTA_* and .vaulta-e2e-copy stay; they are lower or
+    // upper case and do not match.
+    const offenders = readdirSync('scripts')
+      .filter((file) => /\.(?:cjs|mjs)$/u.test(file))
+      .filter((file) => /\bVaulta\b/u.test(readFileSync(`scripts/${file}`, 'utf8')));
+    expect(offenders).toEqual([]);
   });
 });

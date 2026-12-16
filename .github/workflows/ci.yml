@@ -54,3 +54,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install chromium
       - run: pnpm test:e2e
+      - name: E2E-Läufe ließen den echten AppData-Ordner unberührt
+        shell: pwsh
+        run: |
+          # Electron resolves AppData through the shell folder API, not through $env:APPDATA.
+          # The e2e runs use KRYPTRIS_E2E_DATA_DIR and must never create or move a real data folder
+          # (NTFS compares case-insensitively, so -in also covers 'kryptris').
+          $realAppData = [Environment]::GetFolderPath('ApplicationData')
+          $found = @(Get-ChildItem -LiteralPath $realAppData -Directory -Force | Where-Object { $_.Name -in @('Vaulta', 'Kryptris') })
+          if ($found.Count -ne 0) {
+            throw "Die E2E-Läufe haben im echten AppData-Ordner angelegt: $($found.Name -join ', ')"
+          }

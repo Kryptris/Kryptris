@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: GitHub Release nach erfolgreichem Windows-Build veröffentlichen
+        description: Release-Entwurf nach erfolgreichem Windows-Build anlegen (der Tag muss auf GitHub existieren)
         required: true
         default: false
         type: boolean
@@ -63,10 +63,83 @@ jobs:
       - run: pnpm audit:prod
       - run: pnpm licenses:prod
       - run: pnpm test:e2e
+      - name: Echten AppData-Ordner prüfen und Datenordner einer 1.x anlegen
+        shell: pwsh
+        run: |
+          # Electron and NSIS resolve AppData through the shell folder API, not through $env:APPDATA.
+          # The runner is ephemeral, so the data-folder checks use its real roaming AppData. No data
+          # folder may exist yet: this also proves that the unit and e2e runs above stayed isolated
+          # (NTFS compares case-insensitively, so -in also covers 'kryptris').
+          $realAppData = [Environment]::GetFolderPath('ApplicationData')
+          "APPDATA-Variable: $env:APPDATA / Shell-Ordner: $realAppData"
+          $found = @(Get-ChildItem -LiteralPath $realAppData -Directory -Force | Where-Object { $_.Name -in @('Vaulta', 'Kryptris') })
+          if ($found.Count -ne 0) {
+            throw "Unerwarteter Datenordner im echten AppData-Ordner: $($found.Name -join ', ')"
+          }
+          $legacy = Join-Path $realAppData 'Vaulta'
+          New-Item -ItemType Directory -Path $legacy | Out-Null
+          Set-Content -LiteralPath (Join-Path $legacy 'preserve.sentinel') -Value 'Nutzerdaten müssen erhalten bleiben.' -Encoding utf8
+          "KRYPTRIS_REAL_APPDATA=$realAppData" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
       - run: pnpm make
       - run: pnpm security:check-fuses
       - run: pnpm security:check-asar
       - run: pnpm security:check-notices
+      - name: Windows-Metadaten, WER-Hilfsdatei und NSIS-Nutzlast prüfen
+        shell: pwsh
+        run: |
+          $package = Get-Content package.json -Raw | ConvertFrom-Json
+          $version = $package.version
+          function Assert-VersionInfo([string]$file, [string]$description) {
+            $info = (Get-Item -LiteralPath $file).VersionInfo
+            $expected = [ordered]@{
+              ProductName = 'Kryptris'
+              CompanyName = 'Kryptris'
+              FileDescription = $description
+              LegalCopyright = $package.build.copyright
+            }
+            foreach ($key in $expected.Keys) {
+              if ($info.$key -cne $expected[$key]) {
+                throw "${file}: $key ist '$($info.$key)', erwartet '$($expected[$key])'."
+              }
+            }
+            foreach ($key in @('FileVersion', 'ProductVersion')) {
+              if ($info.$key -notin @($version, "$version.0")) {
+                throw "${file}: $key ist '$($info.$key)', erwartet $version."
+              }
+            }
+          }
+          # electron-builder 26.18.1 renames Electron's WER helper after the product.
+          foreach ($tree in @('release/win-unpacked', 'release/win-arm64-unpacked')) {
+            if (!(Test-Path -LiteralPath (Join-Path $tree 'Kryptris_wer.dll') -PathType Leaf)) {
+              throw "$tree enthält kein Kryptris_wer.dll."
+            }
+            if (Test-Path -LiteralPath (Join-Path $tree 'electron_wer.dll')) {
+              throw "$tree enthält noch electron_wer.dll."
+            }
+            Assert-VersionInfo (Join-Path $tree 'Kryptris.exe') 'Kryptris'
+          }
+          $sevenZip = (Get-Command 7z -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+          foreach ($arch in @('x64', 'arm64')) {
+            $setup = "release/Kryptris-$version-$arch-Setup.exe"
+            # The Setup exe's FileDescription is the package.json description (electron-builder).
+            Assert-VersionInfo $setup $package.description
+            # The installer's Nsis7z extractor decodes only LZMA2/Copy plus single-stream BCJ; with
+            # BCJ2 or ARM64 it silently drops the exe and the native binaries (electron-builder #9983).
+            $payloadDir = Join-Path $env:RUNNER_TEMP "kryptris-nsis-payload-$arch"
+            & $sevenZip e $setup "-o$payloadDir" 'app-*.7z' -r -y | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "7-Zip konnte $setup nicht lesen." }
+            $payload = @(Get-ChildItem -LiteralPath $payloadDir -File -Filter 'app-*.7z')
+            if ($payload.Count -ne 1) { throw "$setup enthält nicht genau ein App-Paket: $($payload.Name -join ', ')" }
+            $listing = & $sevenZip l -slt $payload[0].FullName
+            if ($LASTEXITCODE -ne 0) { throw "7-Zip konnte $($payload[0].Name) nicht lesen." }
+            $methods = @($listing | Where-Object { $_ -like 'Method = ?*' } | ForEach-Object { $_ -replace '^Method = ', '' })
+            $filters = @($methods | ForEach-Object { $_ -split ' ' } | Sort-Object -Unique)
+            $unsupported = @($filters | Where-Object { $_ -notmatch '^(BCJ|Copy|LZMA2(:\S+)?)$' })
+            if ($methods.Count -eq 0 -or $unsupported.Count -ne 0) {
+              throw "$setup packt die App mit Filtern, die der Installer nicht entpacken kann: $($filters -join ', ')"
+            }
+            "$setup`: $($filters -join ', ')"
+          }
       - name: NSIS installieren, installierte App prüfen und E2E-Kopie vorbereiten
         shell: pwsh
         run: |
@@ -74,19 +147,12 @@ jobs:
           $installer = (Resolve-Path "release/Kryptris-$version-x64-Setup.exe").Path
           $installRoot = Join-Path $env:RUNNER_TEMP 'vaulta-nsis'
           $installDir = Join-Path $installRoot 'Kryptris'
-          $appData = Join-Path $env:RUNNER_TEMP 'vaulta-nsis-appdata'
           $e2eCopy = Join-Path $env:RUNNER_TEMP 'vaulta-installed-e2e-copy'
           if ($installDir -match '\s') {
             throw "Der stille NSIS-Installationspfad darf keine Leerzeichen enthalten: $installDir"
           }
-          New-Item -ItemType Directory -Path $installRoot, $appData, $e2eCopy -Force | Out-Null
-          $sentinel = Join-Path $appData 'Vaulta\preserve.sentinel'
-          New-Item -ItemType Directory -Path (Split-Path $sentinel) -Force | Out-Null
-          Set-Content -LiteralPath $sentinel -Value 'Nutzerdaten müssen erhalten bleiben.' -Encoding utf8
+          New-Item -ItemType Directory -Path $installRoot, $e2eCopy -Force | Out-Null
           "VAULTA_E2E_INSTALL_DIR=$installDir" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-          "VAULTA_E2E_APPDATA=$appData" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-          "VAULTA_E2E_SENTINEL=$sentinel" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-          $env:APPDATA = $appData
           $process = Start-Process -FilePath $installer -ArgumentList @('/currentuser', '/S', "/D=$installDir") -Wait -PassThru
           if ($process.ExitCode -ne 0) {
             throw "Der NSIS-Installer wurde mit Exitcode $($process.ExitCode) beendet."
@@ -96,15 +162,92 @@ jobs:
           if (!(Test-Path -LiteralPath $installedExe -PathType Leaf) -or !(Test-Path -LiteralPath $uninstaller -PathType Leaf)) {
             throw 'Die erwartete installierte Kryptris-EXE oder der Uninstaller fehlt.'
           }
+          # The silent installer must not start Kryptris: the seeded 1.x folder stays untouched.
+          if (!(Test-Path -LiteralPath (Join-Path $env:KRYPTRIS_REAL_APPDATA 'Vaulta\preserve.sentinel') -PathType Leaf) -or (Test-Path -LiteralPath (Join-Path $env:KRYPTRIS_REAL_APPDATA 'Kryptris'))) {
+            throw 'Der Installer hat den Datenordner verändert.'
+          }
           node scripts/check-fuses.cjs $installedExe
+          if ($LASTEXITCODE -ne 0) { throw 'Die Fuses der installierten Kryptris.exe stimmen nicht.' }
           node scripts/scan-artifacts.mjs $installDir
+          if ($LASTEXITCODE -ne 0) { throw 'Der Artefakt-Scan des Installationsordners ist fehlgeschlagen.' }
           node scripts/check-shipped-notices.mjs $installDir
           if ($LASTEXITCODE -ne 0) { throw 'Lizenz- und Drittanbieter-Hinweise im Installationsordner sind unvollständig.' }
           Copy-Item -Path (Join-Path $installDir '*') -Destination $e2eCopy -Recurse -Force
           New-Item -ItemType File -Path (Join-Path $e2eCopy '.vaulta-e2e-copy') -Force | Out-Null
           $e2eExecutable = Join-Path $e2eCopy 'Kryptris.exe'
           node scripts/enable-e2e-inspect.cjs $e2eExecutable
+          if ($LASTEXITCODE -ne 0) { throw 'Die E2E-Kopie ließ sich nicht vorbereiten.' }
           "VAULTA_E2E_EXECUTABLE=$e2eExecutable" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Umzug des Datenordners mit der installierten App prüfen
+        shell: pwsh
+        run: |
+          $realAppData = $env:KRYPTRIS_REAL_APPDATA
+          $legacy = Join-Path $realAppData 'Vaulta'
+          $current = Join-Path $realAppData 'Kryptris'
+          $installedExe = Join-Path $env:VAULTA_E2E_INSTALL_DIR 'Kryptris.exe'
+          $sentinelText = 'Nutzerdaten müssen erhalten bleiben.'
+          # Production start path: without these variables the app resolves its real data folder.
+          Remove-Item -LiteralPath Env:VAULTA_E2E_MODE, Env:KRYPTRIS_E2E_DATA_DIR -ErrorAction SilentlyContinue
+          function Get-KryptrisProcess {
+            @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith("$env:VAULTA_E2E_INSTALL_DIR\", [StringComparison]::OrdinalIgnoreCase) })
+          }
+          function Wait-Until([scriptblock]$condition, [string]$message) {
+            for ($attempt = 0; $attempt -lt 240; $attempt += 1) {
+              if (& $condition) { return }
+              Start-Sleep -Milliseconds 250
+            }
+            throw $message
+          }
+          function Test-LogLine([string]$log, [string]$text) {
+            (Test-Path -LiteralPath $log -PathType Leaf) -and (Select-String -LiteralPath $log -SimpleMatch -Pattern $text -Quiet)
+          }
+          function Invoke-Kryptris([scriptblock]$ready, [string]$message) {
+            Start-Process -FilePath $installedExe | Out-Null
+            try {
+              Wait-Until $ready $message
+            } finally {
+              # Stop exactly the processes started from the installed Kryptris.exe.
+              Get-KryptrisProcess | Stop-Process -Force -ErrorAction SilentlyContinue
+              Wait-Until { (Get-KryptrisProcess).Count -eq 0 } 'Kryptris-Prozesse ließen sich nicht beenden.'
+            }
+          }
+
+          # B1: a file held open like Chromium holds its files (FILE_SHARE_READ only) blocks the
+          # rename. The app must keep using %APPDATA%\Vaulta for this session and log rename-failed.
+          $legacyLog = Join-Path $legacy 'logs\kryptris-fehler.jsonl'
+          $held = [System.IO.FileStream]::new((Join-Path $legacy 'held.bin'), [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::Read, 4096, [System.IO.FileOptions]::DeleteOnClose)
+          try {
+            Invoke-Kryptris {
+              (Test-LogLine $legacyLog '"area":"startup.data-folder","reason":"rename-failed"') -and (Test-Path -LiteralPath (Join-Path $legacy 'lockfile'))
+            } 'B1: Die App lief nicht im alten Datenordner oder protokollierte kein rename-failed.'
+          } finally {
+            $held.Dispose()
+          }
+          if (Test-Path -LiteralPath $current) { throw 'B1: Trotz offener Datei entstand %APPDATA%\Kryptris.' }
+          if (!(Test-Path -LiteralPath (Join-Path $legacy 'preserve.sentinel') -PathType Leaf)) { throw 'B1: Der alte Datenordner wurde verändert.' }
+          Wait-Until { !(Test-Path -LiteralPath (Join-Path $legacy 'lockfile')) } 'B1: Chromiums lockfile im alten Datenordner blieb nach dem Beenden liegen.'
+
+          # B2: nothing holds the folder any more, so the next start renames it exactly once.
+          $currentLog = Join-Path $current 'logs\kryptris-fehler.jsonl'
+          Invoke-Kryptris {
+            !(Test-Path -LiteralPath $legacy) -and (Test-LogLine $currentLog '"area":"startup.data-folder","reason":"moved"') -and (Test-Path -LiteralPath (Join-Path $current 'lockfile'))
+          } 'B2: %APPDATA%\Vaulta wurde nicht nach %APPDATA%\Kryptris umbenannt.'
+          if (Test-Path -LiteralPath $legacy) { throw 'B2: %APPDATA%\Vaulta entstand nach dem Umzug neu.' }
+          $sentinel = Join-Path $current 'preserve.sentinel'
+          if (!(Test-Path -LiteralPath $sentinel -PathType Leaf) -or (Get-Content -LiteralPath $sentinel -Raw).Trim() -cne $sentinelText) {
+            throw 'B2: Der Inhalt des alten Datenordners kam nicht unverändert in %APPDATA%\Kryptris an.'
+          }
+          $moved = @(Select-String -LiteralPath $currentLog -SimpleMatch -Pattern '"area":"startup.data-folder","reason":"moved"')
+          if ($moved.Count -ne 1) { throw "B2: $($moved.Count) statt genau einer moved-Zeile im Fehlerprotokoll." }
+          # The log holds tokens only: no path, also not in JSON-escaped form.
+          foreach ($path in @($realAppData, $env:USERPROFILE)) {
+            foreach ($form in @($path, $path.Replace('\', '\\'))) {
+              if (Select-String -LiteralPath $currentLog -SimpleMatch -Pattern $form -Quiet) { throw 'B2: Das Fehlerprotokoll enthält einen Pfad.' }
+            }
+          }
+          # Enumerate the real on-disk names: NTFS is case-insensitive, Get-Item would echo the query.
+          $names = @(Get-ChildItem -LiteralPath $realAppData -Directory -Force | Where-Object { $_.Name -in @('Vaulta', 'Kryptris') } | ForEach-Object Name)
+          if ($names.Count -ne 1 -or $names[0] -cne 'Kryptris') { throw "B2: Ordnername nicht exakt 'Kryptris': $($names -join ', ')" }
       - name: Installiertes x64-Paket offline durchtesten
         shell: pwsh
         env:
@@ -117,7 +260,6 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($env:VAULTA_E2E_INSTALL_DIR)) { exit 0 }
           $uninstaller = Join-Path $env:VAULTA_E2E_INSTALL_DIR 'Uninstall Kryptris.exe'
           if (Test-Path -LiteralPath $uninstaller -PathType Leaf) {
-            $env:APPDATA = $env:VAULTA_E2E_APPDATA
             $process = Start-Process -FilePath $uninstaller -ArgumentList @('/currentuser', '/S') -Wait -PassThru
             if ($process.ExitCode -ne 0) {
               throw "Der NSIS-Uninstaller wurde mit Exitcode $($process.ExitCode) beendet."
@@ -129,7 +271,9 @@ jobs:
           if (Test-Path -LiteralPath $env:VAULTA_E2E_INSTALL_DIR) {
             throw 'Der NSIS-Uninstaller hat das Installationsverzeichnis nicht entfernt.'
           }
-          if (!(Test-Path -LiteralPath $env:VAULTA_E2E_SENTINEL -PathType Leaf)) {
+          # deleteAppDataOnUninstall is false: %APPDATA%\Kryptris, the moved data folder, stays.
+          $sentinel = Join-Path $env:KRYPTRIS_REAL_APPDATA 'Kryptris\preserve.sentinel'
+          if (!(Test-Path -LiteralPath $sentinel -PathType Leaf)) {
             throw 'Der NSIS-Uninstaller hat trotz Produktentscheidung lokale Nutzerdaten entfernt.'
           }
       - run: pnpm security:scan-artifacts
@@ -155,7 +299,7 @@ jobs:
           $checksums | Set-Content -Encoding ascii release/SHA256SUMS.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: vaulta-windows-${{ steps.release-tag.outputs.release_tag }}
+          name: kryptris-windows-${{ steps.release-tag.outputs.release_tag }}
           path: |
             release/*.exe
             release/*.zip
@@ -169,9 +313,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: vaulta-windows-${{ needs.build.outputs.release_tag }}
+          name: kryptris-windows-${{ needs.build.outputs.release_tag }}
           path: release
       - name: Heruntergeladene Release-Artefakte verifizieren
         shell: bash
@@ -186,7 +333,7 @@ jobs:
           done
           test "$(find . -maxdepth 1 -type f | wc -l)" -eq 5
           sha256sum --check SHA256SUMS.txt
-      - name: GitHub Release veröffentlichen
+      - name: Release-Entwurf mit kuratierten Release Notes anlegen
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -195,10 +342,19 @@ jobs:
           set -euo pipefail
           tag="${{ needs.build.outputs.release_tag }}"
           version="${tag#v}"
+          notes="docs/release-notes/v$version.md"
+          test -s "$notes" || { echo "Release Notes fehlen: $notes" >&2; exit 1; }
+          # The binaries were built from GITHUB_SHA; the existing tag must name that commit.
+          if ! tag_commit="$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)"; then
+            echo "Der Tag $tag existiert nicht auf GitHub. Erst den Tag pushen." >&2
+            exit 1
+          fi
+          test "$tag_commit" = "$GITHUB_SHA" || { echo "Der Tag $tag zeigt auf $tag_commit, gebaut wurde $GITHUB_SHA." >&2; exit 1; }
+          # A draft only: the owner tests the draft's own assets and publishes it by hand.
           gh release create "$tag" \
             "release/Kryptris-$version-x64-Setup.exe" \
             "release/Kryptris-$version-arm64-Setup.exe" \
             "release/Kryptris-$version-x64.zip" \
             "release/Kryptris-$version-arm64.zip" \
             release/SHA256SUMS.txt \
-            --target "$GITHUB_SHA" --generate-notes
+            --verify-tag --draft --notes-file "$notes"

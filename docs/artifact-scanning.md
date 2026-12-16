@@ -32,5 +32,6 @@ NSIS-Staging, Symlinks, hohe Kompressionsraten und harte Größenlimits ab.
 `npm run security:check-fuses` prüft parallel die Electron-Fuses beider Architekturen: alle neun
 Fuses der Fuse-Leitung einzeln, und eine Leitung mit mehr oder weniger Fuses schlägt fehl.
 Der Release-Workflow verifiziert dieselben Fuses nochmals an der unveränderten installierten EXE,
-deinstalliert Vaulta anschließend still und prüft über ein Sentinel, dass lokale Nutzerdaten gemäß
-Produktentscheidung erhalten bleiben.
+lässt sie einen angelegten Ordner `%APPDATA%\Vaulta` mit Sentinel nach `%APPDATA%\Kryptris`
+umziehen (ADR-0009), deinstalliert Kryptris anschließend still und prüft über das Sentinel im
+echten `%APPDATA%\Kryptris`, dass lokale Nutzerdaten gemäß Produktentscheidung erhalten bleiben.

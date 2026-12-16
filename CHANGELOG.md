@@ -2,12 +2,107 @@
 
 Alle wesentlichen Änderungen an Kryptris werden in dieser Datei dokumentiert.
 
-Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Eine öffentliche
-Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenommen.
+Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionsnummern
+folgen [Semantic Versioning](https://semver.org/lang/de/). Veröffentlicht wird ausschließlich auf
+der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
 
 ## [Unreleased]
 
+## [2.0.0] – JJJJ-MM-TT
+
+Erste öffentliche Version für alle: Kryptris ist jetzt freie Software, schneller, robuster und
+übersichtlicher.
+
+### Vor dem Update lesen
+
+- **Neuer Datenordner.** Deine Daten liegen ab jetzt in `%APPDATA%\Kryptris` statt in
+  `%APPDATA%\Vaulta`. Kryptris benennt den alten Ordner beim ersten Start einmalig um; es wird
+  nichts kopiert und nichts gelöscht. Gelingt das nicht, weil ein anderes Programm gerade eine Datei
+  darin festhält, arbeitet Kryptris mit dem alten Ordner weiter und versucht es beim nächsten Start
+  erneut. Läuft noch die ältere Version, holt Kryptris deren Fenster nach vorn und beendet sich. Liegen in beiden Ordnern Tresordaten, nutzt Kryptris
+  den neuen und weist einmal mit „Älterer Datenordner gefunden“ auf den alten hin, ohne ihn
+  anzufassen. Ein Ordner für automatische Backups innerhalb von `%APPDATA%\Vaulta` zieht mit um.
+- **Keine Rückkehr zu 1.x.** Eine nach dem Update gestartete Version 1.x findet den alten Ordner
+  nicht mehr, legt einen leeren Ordner `Vaulta` an und bietet eine Ersteinrichtung an. Deine Daten
+  liegen dann unverändert in `%APPDATA%\Kryptris`; richte in der alten Version nichts ein. Den Weg
+  zurück beschreibt das README.
+- **Weiterhin unsigniert.** Windows SmartScreen warnt beim ersten Start mit „Unbekannter
+  Herausgeber“. Wie du den Download mit `SHA256SUMS.txt` prüfst, steht im README.
+- Erstelle vor dem Update ein Backup und schließe Kryptris vollständig, auch im Infobereich.
+
 ### Hinzugefügt
+
+- Kryptris steht unter der GNU General Public License Version 3 oder später. Lizenz und Hinweise zu
+  den enthaltenen Komponenten liegen dem Programm bei und sind unter Werkzeuge › Über Kryptris
+  ohne Internet lesbar, vor dem Entsperren über „Über Kryptris“ auf dem Startbildschirm.
+- Schnellzugriff mit Strg+K für Einträge, Befehle, Ordner, Tags und gespeicherte Ansichten; dort
+  kopieren Strg+C und Strg+B Passwort beziehungsweise Benutzernamen des markierten Eintrags.
+- „Rückgängig“ nach dem Verschieben in den Papierkorb, auch für mehrere Einträge.
+- Rückfrage, bevor ein Eintragseditor mit ungespeicherten Eingaben geschlossen wird.
+- Fehlen einem manuellen Backup Anhänge oder sind sie beschädigt, fragt Kryptris, ob das Backup
+  ohne sie erstellt werden soll, statt abzubrechen; ein solches Backup lässt sich wiederherstellen.
+- Lokales, inhaltsfreies Fehlerprotokoll unter Einstellungen › Erweitert › Fehlerprotokoll, das
+  nie gesendet wird.
+- Sperrbildschirm und Ersteinrichtung bieten „Backup wiederherstellen“ an; bei beschädigten Daten startet Kryptris
+  in eine Wiederherstellungsansicht, statt sich zu beenden.
+
+### Geändert
+
+- Neue Oberfläche: ruhiges dunkles Design, kompakte Liste mit mehr sichtbaren Einträgen, eine
+  Titelleiste mit Suche, „Neuer Eintrag“ und Sperren, eine Seitenleiste mit Alle Einträge,
+  Favoriten, Sicherheit, Papierkorb und Ordnern sowie die Seiten Werkzeuge und Sicherheit.
+- Einstellungen in vier Reitern, die jede Änderung sofort übernehmen; eine Änderung, die den Schutz
+  abschwächt, verlangt das Master-Passwort.
+- Entsperren deutlich schneller, und das Fenster reagiert währenddessen weiter: Der Schlüssel wird
+  nur noch einmal und in einem eigenen Thread abgeleitet, Anhänge werden erst beim Öffnen geprüft.
+- Eintragsliste, Suche, Sicherheitsprüfung und Importvorschau großer Tresore sind spürbar schneller
+  und halten das Fenster nicht mehr an.
+- Liste, geöffneter Eintrag, Zähler, Ordner, Tags und Ansichten zeigen nach jeder Änderung, auch
+  durch Hintergrundabläufe, sofort den neuen Stand.
+- Favoriten ändern das „Geändert“-Datum nicht mehr; „Zuletzt verwendet“ ist nach der letzten
+  Verwendung sortiert.
+- Die Passwortstärke wird genauer bewertet (zxcvbn-ts 4.3). Einzelne Passwörter können dadurch
+  schwächer oder stärker als bisher eingestuft werden.
+- Datenordner `%APPDATA%\Kryptris` statt `%APPDATA%\Vaulta` (siehe oben).
+- Aktualisiert auf Electron 45. Das Programm ist kleiner: Bibliotheken der Oberfläche sind nicht
+  mehr doppelt enthalten, und es liegen nur noch die deutschen und englischen Sprachdateien von
+  Chromium bei.
+- Der Installer spricht nur noch Deutsch. Die Dateieigenschaften nennen „Copyright © 2026 Kryptris
+  contributors“.
+
+### Behoben
+
+- Fehlermeldungen sagen, was passiert ist und was du tun kannst, ohne Dateipfade. Voller
+  Datenträger, von Virenscanner oder OneDrive gesperrte Dateien, schreibgeschützte Ordner und zu
+  lange Pfade werden als solche benannt; kurz gesperrte Dateien versucht Kryptris erneut zu
+  schreiben.
+- Ein beschädigter oder fehlender Tresor sperrt die anderen Tresore nicht mehr aus; ein
+  beschädigtes Aktivitätsprotokoll verhindert das Entsperren nicht mehr.
+- Ein Anzeigefehler leert nicht mehr das ganze Fenster; stürzt die Anzeige ab, sperrt Kryptris und
+  lädt sie neu.
+- Das Entsperren kann nicht mehr hängen bleiben, und ein Problem bei der Schlüsselableitung wird
+  nicht mehr als falsches Master-Passwort gemeldet.
+- Das Symbol im Infobereich erscheint wieder; lokale Erinnerungen werden tatsächlich angezeigt.
+- Der Passwortgenerator schlägt bei jedem Öffnen einen neuen Wert vor.
+- Echte Umlaute und einheitliche Begriffe in allen Texten.
+- Viele weitere Korrekturen an Auswahl, Scrollposition, Ladeanzeigen und Hinweisen.
+
+### Sicherheit
+
+- Wird Kryptris während einer Änderung des Master-Passworts gesperrt, wird die Änderung abgebrochen
+  und der dafür entpackte Schlüssel gelöscht; bisher konnte er im Speicher bleiben und die Änderung
+  nach der Sperre noch geschrieben werden.
+- Sperren löscht Schlüssel und Anmeldung immer zuerst, auch wenn ein Aufräumschritt scheitert.
+- Nach einem Absturz oder Hänger der Anzeige wird gesperrt, bevor sie neu geladen wird.
+- Eine nicht prüfbare Antwort des Sicherheitsschlüssels zählt als Fehlversuch.
+- Electron 45 mit aktuellen Chromium-Sicherheitskorrekturen; alle bisherigen Härtungen (Sandbox,
+  Fuses, ASAR-Integrität, CSP) bleiben bestehen.
+
+### Einzelheiten
+
+Die vollständige Liste der Änderungen seit 1.1.0, nach Art geordnet.
+
+#### Hinzugefügt
 
 - Lokales Fehlerprotokoll `kryptris-fehler.jsonl` im Ordner `logs` des Datenordners: Zeitpunkt,
   Version, Bereich und bereinigte Fehlerkette ohne Meldungstexte, Pfade, Titel oder Feldwerte,
@@ -27,42 +122,8 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
 - Seite Werkzeuge mit allen Werkzeugen als Karten und Seite Sicherheit mit den Reitern Übersicht,
   Dubletten, Datenqualität und Bericht.
 - Rückfrage „Änderungen verwerfen?“, bevor ein Eintragseditor mit Eingaben geschlossen wird.
-- Mehrfachauswahl mit atomaren Batch-, Cross-Vault- und Attachment-Aktionen.
-- Verschlüsselte gespeicherte Ansichten, intelligente Ansichten, zentrale Tagverwaltung,
-  Strg+K-Befehlsliste (heute Schnellzugriff) und lokale Tastaturhilfe.
-- Lokale Dubletten-Zentrale mit begründeten Kandidaten, feldweisem Merge und authentifizierter
-  Attachment-Revalidierung.
-- Lebenszyklusmetadaten für Rotation, lokale 2FA-Klassifizierung und Ablaufhinweise samt
-  Startübersicht.
-- Abbrechbare, revisionsgebundene Datenqualitätsprüfung mit bestätigten Einmal-Vorschautoken.
-- Optionale Papierkorbfristen, standardmäßig „nie“, mit sichtbarer Backup-Bestätigung.
-- VaultDocument-Format V2 mit Vorwärtsmigration, V1-/V2-Fixtures, Snapshot, Rollback und
-  Future-Version-Ablehnung.
-- Crash-fester Mehrdatei-Koordinator für fachliche Transaktionen.
-- Sicherheitszentrale mit acht lokalen Kacheln für Zugangsdaten, Datenqualität, Faktoren, Backups,
-  Recovery, KDF, Integrität und die optionale Offline-Datenleckliste.
-- Recovery-Bereitschaftstest mit gedrosselten Fehlversuchen, ohne Speicherung von Key-Material.
-- Abbrechbare vollständige Integritätsprüfung mit redigiertem Main-only-Exporttoken.
-- Optionaler, strikt strukturvalidierter Offline-Datenleckindex mit lokalem Passwortvergleich.
-- Backup-Gesundheitscenter mit pfadfreiem Status, Generationenübersicht, Laufwerkswarnung und
-  Zeitstempel für erfolgreiche semantische Restore-Probeläufe.
-- Isolierter, abbrechbarer Restore-Probelauf mit kontrolliert bereinigtem Staging-Bereich.
-- Portables `.kryptris-vault`-Paket mit eigenem Exportpasswort, Vorschau, Namenskonfliktprüfung,
-  optionalen Anhängen und atomarem Zielimport.
-- Inhaltsbasierte Dashlane-, NordPass- und RoboForm-Importer, wiederverwendbare CSV-Feldzuordnungen,
-  Importzusammenfassung und sicherer Drag-and-drop-Import.
-- Optionale Windows-Integration mit lokalem Sperrstatus im Tray, reversiblen Autostart-Einstellungen
-  und Sperren vor dem Ausblenden beim Schließen.
-- Optionale, allgemeine lokale Erinnerungen für Rotation, Ablaufdaten und Backup-Prüfungen sowie
-  Fokusmodus, lokale Hilfe und überspringbares Onboarding.
-- Virtualisierte Eintragsliste, 200-ms-Suchentprellung und Schutz vor veralteten Listenantworten für
-  große Tresore.
-- Reproduzierbarer Main-Prozess-Leistungsbenchmark mit ausschließlich synthetischen 1.000-, 5.000-
-  und 10.000-Eintragsdaten samt maschinenlesbarem Rohdatensatz.
-- Controller-Integrationstest für die echte V1→V2-Migration mehrerer Tresore mit Anhang, TOTP,
-  Idempotenz, Future-Version-Ablehnung und unterbrochenem Commit.
 
-### Geändert
+#### Geändert
 
 - Neue Optik: ein dunkles Farbschema aus festen Design-Tokens, eine Schriftgrößenskala mit sechs
   Stufen, zwei Schriftgewichte, vier Radien und zwei Schatten, ohne Verläufe und Leuchteffekte.
@@ -90,19 +151,10 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   Parametern im Hauptprozess ab, nach dem Hinweis „Die Schlüsselableitung läuft ausnahmsweise im
   Hauptprozess. Das Fenster kann kurz nicht reagieren.“. Zeitüberschreitung und Absturz während der
   Ableitung bleiben Fehler.
-- Import und Datenpflege verwenden dieselbe normalisierte, Main-only-Dublettenerkennung.
-- Schreibende Batch-, Cross-Vault-, Purge-, Merge-, Datenqualitäts- und Retention-Flows committen
-  den redigierten Auditdatensatz atomar mit dem fachlichen Zustand.
-- Integritätsstatus und Offline-Datenleckmanifest werden mit ihrem Audit atomar committed; der
-  Datenleckindex wird gemeinsam installiert oder entfernt.
-- Enpass wird absichtlich nur über den generischen CSV-Mapper verarbeitet, weil kein belastbar
-  dokumentiertes und anonymisiert testbares natives Exportlayout vorliegt.
-- Der Release-Artefaktscanner prüft zusätzlich Laufzeit-Caches, Berichte, Restore-/Import-Staging,
-  Transaktionsartefakte und verschachtelte ZIP-/ASAR-Inhalte.
 - Der Detailabruf wird bei Auswahl- und Tresorwechseln revisionsgebunden verworfen; die E2E-Prüfung
   bewertet Papierkorbmutationen anhand des dauerhaften Listenstatus statt eines kurzlebigen Toasts.
 - Die Passwortstärke-Prüfung verwendet `@zxcvbn-ts/core` 4.3.0 und bewertet realistische Passwörter
-  um ein Vielfaches schneller; Eintragsliste und Sicherheitscheck großer Tresore liegen dadurch
+  um ein Vielfaches schneller; Eintragsliste und Sicherheitsprüfung großer Tresore liegen dadurch
   deutlich früher vor. Tastaturmuster wie `yxcvbnm,.-` werden jetzt erkannt, sodass einzelne
   Passwörter neu als schwächer gelten und zusätzliche Befunde erscheinen können. Wenige Passwörter
   mit einem englischen Wort vom Anfang der Diceware-Wortliste werden dagegen etwas stärker bewertet;
@@ -114,9 +166,9 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   oder Ablauf der Abfrage.
 - Anhänge werden nicht mehr bei jedem Entsperren vollständig entschlüsselt und geprüft, sondern
   dann, wenn sie geöffnet, exportiert oder geprüft werden (Vorschau, Export, Integritäts- und
-  Datenqualitätsprüfung, vor jeder Sicherung); beim Entsperren wird nur noch ihr Header gelesen.
+  Datenqualitätsprüfung, vor jedem Backup); beim Entsperren wird nur noch ihr Header gelesen.
   Ein beschädigter Anhang verhindert das Entsperren dadurch nicht mehr, sondern wird an diesen
-  Stellen gemeldet. Scheitert daran eine automatische Sicherung, nennt der Hinweis jetzt die
+  Stellen gemeldet. Scheitert daran ein automatisches Backup, nennt der Hinweis jetzt die
   beschädigten Daten und verweist auf die Integritätsprüfung statt auf Zielordner und
   Speicherplatz.
 - Ein Entsperren, das nichts ändert, schreibt `profile.json` nicht mehr neu; der Auditeintrag zum
@@ -140,7 +192,7 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   auf einmal, ändert den Eintrag nicht mehr: Sein „Geändert“-Datum bleibt, und er behält seinen Platz
   unter „Zuletzt geändert“. Dublettenzusammenführung und Datenqualitätskorrekturen scheitern nicht
   mehr an einem zwischendurch gesetzten Favoriten und behalten ihn bei. Rotation, Altersbefunde,
-  Sicherungen und Exporte bleiben unverändert.
+  Backups und Exporte bleiben unverändert.
 - „Zuletzt verwendet“ ist nach der letzten Verwendung sortiert (Kopieren, Anzeigen, TOTP-Kopie),
   die jüngste zuerst. Das Sortiermenü bietet dort zusätzlich „Zuletzt verwendet“ an; eine Wahl dort
   gilt nur für diese Ansicht und lässt die Sortierung der anderen Ansichten unverändert. Wird ein
@@ -170,7 +222,7 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   unleserliche Vorschau zu erscheinen.
 - Fehlermeldungen des Hauptprozesses nennen Kryptris und verwenden echte Umlaute.
 
-### Behoben
+#### Behoben
 
 - Der Passwortgenerator bietet bei jedem Öffnen einen neuen Wert an; bisher schlug er für den
   nächsten Eintrag den gerade verwendeten Wert erneut vor.
@@ -221,7 +273,7 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   Tresor aus.
 - Der Countdown der automatischen Sperre in der Seitenleiste folgt der tatsächlichen Frist und läuft
   bei Aktivität nicht mehr auf 00:00.
-- Das Speichern der Einstellungen und die Wahl des Sicherungsordners überschreiben keinen neueren
+- Das Speichern der Einstellungen und die Wahl des Backup-Ordners überschreiben keinen neueren
   Anwendungszustand mehr, etwa die Eintragszahl.
 - Eine Eintragsliste, die durch eine gleichzeitige Änderung überholt wurde, wird neu aufgebaut, statt
   mit einem Fehler abzubrechen.
@@ -260,21 +312,21 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   3 s, wird sie neu gestartet, damit ein eingefrorenes Fenster keine Tresordaten mehr zeigt. Nach
   wiederholten Abstürzen fragt Kryptris, ob neu geladen oder beendet werden soll.
 - Ein beschädigter oder fehlender Tresor sperrt die anderen Tresore nicht mehr aus: Er erscheint als
-  „Tresor nicht lesbar“ mit dem Rat, ihn aus einer Sicherung wiederherzustellen, und seine Datei
+  „Tresor nicht lesbar“ mit dem Rat, ihn aus einem Backup wiederherzustellen, und seine Datei
   bleibt unverändert. Fehlen alle Tresordateien, legt Kryptris keinen leeren Tresor „Privat“ mehr an.
   Ein beschädigtes Aktivitätsprotokoll verhindert das Entsperren nicht mehr. Der Sperrbildschirm
-  bietet „Sicherung wiederherstellen“ an, und bei beschädigtem Profil oder einer nicht
+  bietet „Backup wiederherstellen“ an, und bei beschädigtem Profil oder einer nicht
   abschließbaren Dateiänderung startet Kryptris in eine Wiederherstellungsansicht, statt sich zu
   beenden. Eine Ersteinrichtung über vorhandenen Tresordaten ohne Profil wird abgelehnt, und eine
   abgebrochene Einrichtung hinterlässt kein halbes Profil.
-- Scheitert eine Sicherung an einem fehlenden oder beschädigten Anhang oder Tresor, nennt die Meldung
+- Scheitert ein Backup an einem fehlenden oder beschädigten Anhang oder Tresor, nennt die Meldung
   den betroffenen Tresor, im geöffneten Tresor auch den Eintrag, und was zu tun ist.
 - Lokale Erinnerungen werden jetzt tatsächlich als Benachrichtigung angezeigt.
-- Hintergrundfehler (automatische Sicherung, Papierkorbfristen, Erinnerungen, Infobereich,
+- Hintergrundfehler (automatisches Backup, Papierkorbfristen, Erinnerungen, Infobereich,
   Aktualisieren der Tresorzähler) erscheinen einmal je Sitzung als Warnung mit Rat, auch wenn sie vor
   dem Laden des Fensters auftreten, nach dem Öffnen einer PDF-Vorschau und nach einem Neuladen der
   Anzeige; Warnungen einer bereits gesperrten Sitzung kommen danach nicht zurück. Ein Sperren während
-  einer automatischen Sicherung meldet keinen falschen Fehler mehr, und ein echter Fehler in der
+  eines automatischen Backups meldet keinen falschen Fehler mehr, und ein echter Fehler in der
   nächsten Sitzung wird wieder gemeldet. Sperrt Kryptris nach einem internen Fehler, wird das immer
   erklärt.
 - Eine Datenqualitäts-Korrektur einer gespeicherten Ansicht erscheint sofort in der Seitenleiste.
@@ -282,7 +334,7 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   wählen. Eine Sperre direkt nach dem letzten Schritt der Einrichtung löscht das fertige Profil nicht
   mehr.
 - Ein fehlgeschlagener Fälligkeitscheck, nicht ladbare Ordner, Tags, gespeicherte Ansichten,
-  Vorlagen, Aktivitätsprotokoll, Sicherungsstatus und Feldzuordnungen sowie ein TOTP-Code, der nicht
+  Vorlagen, Aktivitätsprotokoll, Backup-Status und Feldzuordnungen sowie ein TOTP-Code, der nicht
   erzeugt werden kann, erscheinen als Fehler mit „Erneut versuchen“ statt als leere Liste, „0“ oder
   fehlender TOTP-Code.
 - Zurück aus einer Werkzeugansicht ist der ausgewählte Eintrag wieder in der Liste zu sehen. Zwei
@@ -293,21 +345,96 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
 - Die Sperre aus dem Infobereich und beim Ausblenden erscheint erst als „gesperrt“, wenn sie
   abgeschlossen ist; ohne Symbol im Infobereich wird das Fenster beim Schließen nicht mehr
   ausgeblendet. Eine zurückgestellte Systemuhr verlängert die Sperrfrist nach Fehlversuchen nicht
-  mehr und hält automatische Sicherungen nicht mehr an.
+  mehr und hält automatische Backups nicht mehr an.
 - Eine gescheiterte Argon2id-Kalibrierung wird beim nächsten Versuch wiederholt; bisher blieben
   Einrichtung, Passwortänderung, Wiederherstellung und Tresorpaket-Export danach bis zum Neustart
   blockiert. Konnte die Messung gar nicht ausgeführt werden, meldet Kryptris das wie beim Entsperren
   als „Die Schlüsselableitung konnte nicht ausgeführt werden.“ und zählt bei der Wiederherstellung
   keinen Fehlversuch mehr.
 
-### Sicherheit
+#### Sicherheit
 
-- Laufende lokale Auswertungen und revisionsgebundene Caches werden beim Sperren verworfen.
 - Ein Schreibvorgang, der erst nach dem Sperren abschließt, legt den entschlüsselten Tresor nicht
   mehr erneut im Speicher des Main-Prozesses ab; die Änderung selbst bleibt gespeichert.
 - Die neuen Änderungssignale an die Oberfläche enthalten keine Tresorinhalte und werden ohne
   angemeldete Sitzung nicht gesendet. Beim Sperren verwirft die Oberfläche geladene Tresordaten,
   laufende Anfragen und offene Hinweismeldungen sofort.
+- Wird Kryptris gesperrt, während eine Änderung des Master-Passworts das aktuelle Passwort prüft,
+  wird der dafür entpackte Profil-Gate-Key jetzt gelöscht; bisher blieb er in diesem Fall im
+  Speicher des Main-Prozesses stehen.
+- Wird Kryptris gesperrt, während eine Änderung des Master-Passworts das neue Passwort ableitet,
+  wird die Änderung jetzt abgebrochen und nichts geschrieben; bisher wurde das Passwort auch nach
+  der Sperre noch geändert. Während dieser Ableitung hält der Main-Prozess außerdem keine Kopie des
+  Profil-Gate-Keys mehr.
+- Sperren löscht Schlüssel und Anmeldung in jedem Fall zuerst und meldet die Sperre immer an die
+  Oberfläche, auch wenn ein Aufräumschritt scheitert; bisher konnte ein Fehler beim Leeren der
+  Zwischenablage die Schlüssel im Speicher lassen.
+- Nach einem Absturz oder Hänger der Anzeige und nach einem nicht abgefangenen Fehler im
+  Hauptprozess wird gesperrt, bevor die Anzeige neu geladen wird. Die Fehleransicht einer abgestürzten
+  Ansicht zeigt keine Inhalte dieser Ansicht.
+- Fehlerobjekte, die die Oberfläche erhält, tragen nur Code, deutsche Meldung und Rat, nie
+  Dateipfade, Stack oder Dateiinhalte. Protokollzeilen nicht abgefangener Fehler enthalten nur Name,
+  Code und Stack, nicht die Meldung.
+- Antworten, die erst nach einer Sperre eintreffen, erzeugen keine Meldungen mit Eintrags- oder
+  Anhangsnamen mehr auf dem Sperrbildschirm.
+- Eine Antwort des Sicherheitsschlüssels, die sich beim Entsperren nicht prüfen lässt (etwa eine
+  fehlerhaft aufgebaute Signatur), zählt jetzt wie eine abgelehnte Signatur als Fehlversuch und
+  erscheint im Audit; bisher wurde sie nicht gezählt.
+
+## [1.1.0] – 2026-08-13
+
+### Hinzugefügt
+
+- Mehrfachauswahl mit atomaren Batch-, Cross-Vault- und Attachment-Aktionen.
+- Verschlüsselte gespeicherte Ansichten, intelligente Ansichten, zentrale Tagverwaltung,
+  Strg+K-Befehlsliste und lokale Tastaturhilfe.
+- Lokale Dubletten-Zentrale mit begründeten Kandidaten, feldweisem Merge und authentifizierter
+  Attachment-Revalidierung.
+- Lebenszyklusmetadaten für Rotation, lokale 2FA-Klassifizierung und Ablaufhinweise samt
+  Startübersicht.
+- Abbrechbare, revisionsgebundene Datenqualitätsprüfung mit bestätigten Einmal-Vorschautoken.
+- Optionale Papierkorbfristen, standardmäßig „nie“, mit sichtbarer Backup-Bestätigung.
+- VaultDocument-Format V2 mit Vorwärtsmigration, V1-/V2-Fixtures, Snapshot, Rollback und
+  Future-Version-Ablehnung.
+- Crash-fester Mehrdatei-Koordinator für fachliche Transaktionen.
+- Sicherheitszentrale mit acht lokalen Kacheln für Zugangsdaten, Datenqualität, Faktoren, Backups,
+  Recovery, KDF, Integrität und die optionale Offline-Datenleckliste.
+- Recovery-Bereitschaftstest mit gedrosselten Fehlversuchen, ohne Speicherung von Key-Material.
+- Abbrechbare vollständige Integritätsprüfung mit redigiertem Main-only-Exporttoken.
+- Optionaler, strikt strukturvalidierter Offline-Datenleckindex mit lokalem Passwortvergleich.
+- Backup-Gesundheitscenter mit pfadfreiem Status, Generationenübersicht, Laufwerkswarnung und
+  Zeitstempel für erfolgreiche semantische Restore-Probeläufe.
+- Isolierter, abbrechbarer Restore-Probelauf mit kontrolliert bereinigtem Staging-Bereich.
+- Portables `.kryptris-vault`-Paket mit eigenem Exportpasswort, Vorschau, Namenskonfliktprüfung,
+  optionalen Anhängen und atomarem Zielimport.
+- Inhaltsbasierte Dashlane-, NordPass- und RoboForm-Importer, wiederverwendbare CSV-Feldzuordnungen,
+  Importzusammenfassung und sicherer Drag-and-drop-Import.
+- Optionale Windows-Integration mit lokalem Sperrstatus im Tray, reversiblen Autostart-Einstellungen
+  und Sperren vor dem Ausblenden beim Schließen.
+- Optionale, allgemeine lokale Erinnerungen für Rotation, Ablaufdaten und Backup-Prüfungen sowie
+  Fokusmodus, lokale Hilfe und überspringbares Onboarding.
+- Virtualisierte Eintragsliste, 200-ms-Suchentprellung und Schutz vor veralteten Listenantworten für
+  große Tresore.
+- Reproduzierbarer Main-Prozess-Leistungsbenchmark mit ausschließlich synthetischen 1.000-, 5.000-
+  und 10.000-Eintragsdaten samt maschinenlesbarem Rohdatensatz.
+- Controller-Integrationstest für die echte V1→V2-Migration mehrerer Tresore mit Anhang, TOTP,
+  Idempotenz, Future-Version-Ablehnung und unterbrochenem Commit.
+
+### Geändert
+
+- Import und Datenpflege verwenden dieselbe normalisierte, Main-only-Dublettenerkennung.
+- Schreibende Batch-, Cross-Vault-, Purge-, Merge-, Datenqualitäts- und Retention-Flows committen
+  den redigierten Auditdatensatz atomar mit dem fachlichen Zustand.
+- Integritätsstatus und Offline-Datenleckmanifest werden mit ihrem Audit atomar committed; der
+  Datenleckindex wird gemeinsam installiert oder entfernt.
+- Enpass wird absichtlich nur über den generischen CSV-Mapper verarbeitet, weil kein belastbar
+  dokumentiertes und anonymisiert testbares natives Exportlayout vorliegt.
+- Der Release-Artefaktscanner prüft zusätzlich Laufzeit-Caches, Berichte, Restore-/Import-Staging,
+  Transaktionsartefakte und verschachtelte ZIP-/ASAR-Inhalte.
+
+### Sicherheit
+
+- Laufende lokale Auswertungen und revisionsgebundene Caches werden beim Sperren verworfen.
 - Weder Migrationsjournal noch Rollback-Sidecars enthalten entschlüsselte Fachwerte.
 - Automatische Korrekturen sind ohne gültige Vorschau, aktuelle Revision und einmalig verwendbares
   Main-only-Token nicht ausführbar.
@@ -333,24 +460,15 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
 - Der Artefaktscanner akzeptiert in Rollback-Sidecars nur einen exakt strukturvalidierten
   `KRYBRCH1`-Header des öffentlichen Offline-Datenleckindexes, niemals beliebigen Klartext oder
   Fachwerte.
-- Wird Kryptris gesperrt, während eine Änderung des Master-Passworts das aktuelle Passwort prüft,
-  wird der dafür entpackte Profil-Gate-Key jetzt gelöscht; bisher blieb er in diesem Fall im
-  Speicher des Main-Prozesses stehen.
-- Wird Kryptris gesperrt, während eine Änderung des Master-Passworts das neue Passwort ableitet,
-  wird die Änderung jetzt abgebrochen und nichts geschrieben; bisher wurde das Passwort auch nach
-  der Sperre noch geändert. Während dieser Ableitung hält der Main-Prozess außerdem keine Kopie des
-  Profil-Gate-Keys mehr.
-- Sperren löscht Schlüssel und Anmeldung in jedem Fall zuerst und meldet die Sperre immer an die
-  Oberfläche, auch wenn ein Aufräumschritt scheitert; bisher konnte ein Fehler beim Leeren der
-  Zwischenablage die Schlüssel im Speicher lassen.
-- Nach einem Absturz oder Hänger der Anzeige und nach einem nicht abgefangenen Fehler im
-  Hauptprozess wird gesperrt, bevor die Anzeige neu geladen wird. Die Fehleransicht einer abgestürzten
-  Ansicht zeigt keine Inhalte dieser Ansicht.
-- Fehlerobjekte, die die Oberfläche erhält, tragen nur Code, deutsche Meldung und Rat, nie
-  Dateipfade, Stack oder Dateiinhalte. Protokollzeilen nicht abgefangener Fehler enthalten nur Name,
-  Code und Stack, nicht die Meldung.
-- Antworten, die erst nach einer Sperre eintreffen, erzeugen keine Meldungen mit Eintrags- oder
-  Anhangsnamen mehr auf dem Sperrbildschirm.
-- Eine Antwort des Sicherheitsschlüssels, die sich beim Entsperren nicht prüfen lässt (etwa eine
-  fehlerhaft aufgebaute Signatur), zählt jetzt wie eine abgelehnte Signatur als Fehlversuch und
-  erscheint im Audit; bisher wurde sie nicht gezählt.
+
+## [1.0.0] – 2026-07-16
+
+- Erste Veröffentlichung (damals mit dem Datenordner `%APPDATA%\Vaulta`): lokales Profil mit
+  mehreren verschlüsselten Tresoren, neun Eintragstypen, Anhänge, TOTP, Generator, lokale
+  Sicherheitsprüfung, Wiederherstellungsschlüssel, verschlüsselte Backups, Import und Export,
+  optionaler FIDO2-Sicherheitsschlüssel und TOTP-Sperre.
+
+[Unreleased]: https://github.com/Kryptris/Kryptris/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/Kryptris/Kryptris/compare/v1.1.0...v2.0.0
+[1.1.0]: https://github.com/Kryptris/Kryptris/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/Kryptris/Kryptris/releases/tag/v1.0.0

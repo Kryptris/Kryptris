@@ -115,6 +115,18 @@ function isLegacyDataFolder(literal: Literal): boolean {
   );
 }
 
+/** ADR-0009: the name of the data folder before 2.0, defined once for the move. */
+function isLegacyDataFolderName(literal: Literal): boolean {
+  const declaration = literal.node.parent as ts.Node | undefined;
+  return (
+    literal.file === 'src/main/data-folder.ts' &&
+    literal.text === 'Vaulta' &&
+    declaration !== undefined &&
+    ts.isVariableDeclaration(declaration) &&
+    declaration.name.getText() === 'LEGACY_DATA_FOLDER'
+  );
+}
+
 function allLiterals(): Literal[] {
   return SOURCE_ROOTS.flatMap((root) => sourceFiles(path.resolve(root))).flatMap(literals);
 }
@@ -143,7 +155,12 @@ describe('Texte in der Oberfläche und in Meldungen', () => {
 
   it('nennen das Produkt Kryptris', () => {
     const offending = all
-      .filter((literal) => OLD_PRODUCT_NAME.test(literal.text) && !isLegacyDataFolder(literal))
+      .filter(
+        (literal) =>
+          OLD_PRODUCT_NAME.test(literal.text) &&
+          !isLegacyDataFolder(literal) &&
+          !isLegacyDataFolderName(literal),
+      )
       .map(describeHit);
 
     expect(offending).toEqual([]);

@@ -8278,6 +8278,23 @@ describe('Passwortgenerator: jeder Wert frisch', () => {
     expect(within(dialog).queryByText('Generiert-1-xyz')).toBeNull();
   });
 
+  it('zeigt nach Schließen und erneutem Öffnen im selben Editor nie den alten Wert', async () => {
+    const api = createApi(unlockedState);
+    const generate = sequentialGenerator(api);
+    window.vaulta = api;
+    const props = { notify: vi.fn(), onClose: vi.fn(), onUse: vi.fn() };
+    const { rerender } = render(<SecretGenerator open {...props} />);
+    expect(await screen.findByText('Generiert-1-xyz')).toBeInTheDocument();
+
+    rerender(<SecretGenerator open={false} {...props} />);
+    rerender(<SecretGenerator open {...props} />);
+
+    // Before the new value arrives the old one is gone, not offered again.
+    expect(screen.queryByText('Generiert-1-xyz')).toBeNull();
+    expect(await screen.findByText('Generiert-2-xyz')).toBeInTheDocument();
+    expect(generate).toHaveBeenCalledTimes(2);
+  });
+
   it('erzeugt nach einer geänderten Option einen passenden Wert und sperrt bis dahin die Übernahme', async () => {
     const api = createApi(unlockedState);
     const generate = sequentialGenerator(api);

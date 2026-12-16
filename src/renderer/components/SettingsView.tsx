@@ -1,14 +1,16 @@
 import { startRegistration } from '@simplewebauthn/browser';
 import {
+  AppWindow,
   ArchiveRestore,
+  BellRing,
   Check,
   Clipboard,
+  EyeOff,
   FileText,
   Fingerprint,
   HardDrive,
   KeyRound,
   LockKeyhole,
-  Monitor,
   Plus,
   Save,
   Settings,
@@ -21,12 +23,20 @@ import { useEffect, useRef, useState } from 'react';
 import {
   DEFAULT_SETTINGS,
   type AppState,
+  type BackupRotation,
   type FactorStatus,
+  type LocalReminderSettings,
   type RecoveryRotationStarted,
   type VaultaSettings,
 } from '../../shared/models';
 import { isSecurityWeakeningSettingsChange } from '../../shared/settings-security';
-import { SETTINGS_TAB_LABELS, SETTINGS_TAB_ORDER, type SettingsTab } from '../settings-tabs';
+import {
+  SETTINGS_TAB_LABELS,
+  SETTINGS_TAB_ORDER,
+  settingsSectionId,
+  type SettingsSection,
+  type SettingsTab,
+} from '../settings-tabs';
 import type { Notify } from '../types';
 import {
   type ErrorDetail,
@@ -48,11 +58,35 @@ import {
 
 export type { SettingsTab };
 
-/** A place asked for from outside the page (Strg+K); each request object is shown once. */
+/** A place asked for from outside the page (Strg+K, links); each request object is shown once. */
 export interface SettingsRequest {
   tab: SettingsTab;
+  /** A section on the tab to scroll to. */
+  section?: SettingsSection;
   changePassword?: boolean;
 }
+
+/** A change of some settings; the nested groups change only the fields given. */
+type SettingsPatch = Partial<Omit<VaultaSettings, 'backupRotation' | 'localReminders'>> & {
+  backupRotation?: Partial<BackupRotation>;
+  localReminders?: Partial<LocalReminderSettings>;
+};
+
+function applySettingsPatch(base: VaultaSettings, patch: SettingsPatch): VaultaSettings {
+  return {
+    ...base,
+    ...patch,
+    backupRotation: { ...base.backupRotation, ...patch.backupRotation },
+    localReminders: { ...base.localReminders, ...patch.localReminders },
+  };
+}
+
+const TAB_ICONS: Record<SettingsTab, React.ReactNode> = {
+  security: <LockKeyhole />,
+  privacy: <EyeOff />,
+  backup: <ArchiveRestore />,
+  advanced: <HardDrive />,
+};
 
 interface TotpSetup {
   setupId: string;
@@ -78,6 +112,7 @@ export function SettingsView({
   request?: SettingsRequest | null;
 }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
+  const [scrollTarget, setScrollTarget] = useState<SettingsSection | null>(null);
   const [draft, setDraft] = useState<VaultaSettings>(state.settings ?? DEFAULT_SETTINGS);
   const [savedSettings, setSavedSettings] = useState<VaultaSettings>(
     state.settings ?? DEFAULT_SETTINGS,
@@ -98,6 +133,7 @@ export function SettingsView({
   const [recoveryPasswordOpen, setRecoveryPasswordOpen] = useState(false);
   const [recovery, setRecovery] = useState<RecoveryRotationStarted | null>(null);
   const tabRefs = useRef(new Map<SettingsTab, HTMLButtonElement>());
+  const windows = state.platform === 'win32';
 
   useEffect(() => {
     setTab(initialTab);
@@ -108,8 +144,15 @@ export function SettingsView({
     if (request === null || handledRequest.current === request) return;
     handledRequest.current = request;
     setTab(request.tab);
+    setScrollTarget(request.section ?? null);
     if (request.changePassword === true) setChangePasswordOpen(true);
   }, [request]);
+
+  useEffect(() => {
+    if (scrollTarget === null || loading) return;
+    document.getElementById(settingsSectionId(scrollTarget))?.scrollIntoView?.({ block: 'start' });
+    setScrollTarget(null);
+  }, [scrollTarget, tab, loading]);
 
   useEffect(() => {
     if (state.settings) {
@@ -147,6 +190,9 @@ export function SettingsView({
       setFactors(await window.vaulta.factors.status());
       await onRefreshState();
     }, notify);
+
+  const change = (patch: SettingsPatch) =>
+    setDraft((current) => applySettingsPatch(current, patch));
 
   const save = async (masterPassword?: string): Promise<boolean> => {
     setBusy(true);
@@ -222,7 +268,6 @@ export function SettingsView({
             <Settings />
           </span>
           <div>
-            <p className="eyebrow">Lokal auf diesem Gerät</p>
             <h1 id="settings-title">Einstellungen</h1>
             <p>Sperrverhalten, Zwischenablage, Backups und zusätzliche Faktoren verwalten.</p>
           </div>
@@ -238,60 +283,18 @@ export function SettingsView({
           aria-label="Einstellungsbereiche"
           aria-orientation="vertical"
         >
-          <SettingsTabButton
-            value="security"
-            current={tab}
-            icon={<LockKeyhole />}
-            label={SETTINGS_TAB_LABELS.security}
-            onSelect={selectTab}
-            onKeyDown={handleTabKeyDown}
-            tabRef={tabRefs}
-          />
-          <SettingsTabButton
-            value="clipboard"
-            current={tab}
-            icon={<Clipboard />}
-            label={SETTINGS_TAB_LABELS.clipboard}
-            onSelect={selectTab}
-            onKeyDown={handleTabKeyDown}
-            tabRef={tabRefs}
-          />
-          <SettingsTabButton
-            value="windows"
-            current={tab}
-            icon={<Monitor />}
-            label={SETTINGS_TAB_LABELS.windows}
-            onSelect={selectTab}
-            onKeyDown={handleTabKeyDown}
-            tabRef={tabRefs}
-          />
-          <SettingsTabButton
-            value="backup"
-            current={tab}
-            icon={<ArchiveRestore />}
-            label={SETTINGS_TAB_LABELS.backup}
-            onSelect={selectTab}
-            onKeyDown={handleTabKeyDown}
-            tabRef={tabRefs}
-          />
-          <SettingsTabButton
-            value="factors"
-            current={tab}
-            icon={<Fingerprint />}
-            label={SETTINGS_TAB_LABELS.factors}
-            onSelect={selectTab}
-            onKeyDown={handleTabKeyDown}
-            tabRef={tabRefs}
-          />
-          <SettingsTabButton
-            value="advanced"
-            current={tab}
-            icon={<HardDrive />}
-            label={SETTINGS_TAB_LABELS.advanced}
-            onSelect={selectTab}
-            onKeyDown={handleTabKeyDown}
-            tabRef={tabRefs}
-          />
+          {SETTINGS_TAB_ORDER.map((value) => (
+            <SettingsTabButton
+              key={value}
+              value={value}
+              current={tab}
+              icon={TAB_ICONS[value]}
+              label={SETTINGS_TAB_LABELS[value]}
+              onSelect={selectTab}
+              onKeyDown={handleTabKeyDown}
+              tabRef={tabRefs}
+            />
+          ))}
         </nav>
         <div
           className="settings-content"
@@ -300,26 +303,30 @@ export function SettingsView({
           aria-labelledby={`settings-tab-${tab}`}
         >
           {tab === 'security' && (
-            <SecuritySettings
-              draft={draft}
-              setDraft={setDraft}
-              onChangePassword={() => setChangePasswordOpen(true)}
-            />
+            <>
+              <SecuritySettings
+                settings={draft}
+                change={change}
+                windows={windows}
+                onChangePassword={() => setChangePasswordOpen(true)}
+              />
+              <FactorsSettings
+                factors={factors}
+                onAddTotp={() => setTotpPasswordOpen(true)}
+                onRemoveTotp={() => setTotpRemoveOpen(true)}
+                onAddKey={() => setKeySetupOpen(true)}
+                onRemoveKey={setKeyRemoveId}
+                onRotateRecovery={() => setRecoveryPasswordOpen(true)}
+              />
+            </>
           )}
-          {tab === 'clipboard' && (
-            <ClipboardSettings draft={draft} setDraft={setDraft} notify={notify} />
-          )}
-          {tab === 'windows' && (
-            <WindowsPrivacySettings
-              draft={draft}
-              setDraft={setDraft}
-              trayAvailable={state.trayAvailable}
-            />
+          {tab === 'privacy' && (
+            <PrivacySettings settings={draft} change={change} windows={windows} notify={notify} />
           )}
           {tab === 'backup' && (
             <BackupSettings
-              draft={draft}
-              setDraft={setDraft}
+              settings={draft}
+              change={change}
               notify={notify}
               confirmationRequired={
                 savedSettings.trashRetentionDays === null && draft.trashRetentionDays !== null
@@ -336,17 +343,14 @@ export function SettingsView({
               }}
             />
           )}
-          {tab === 'factors' && (
-            <FactorsSettings
-              factors={factors}
-              onAddTotp={() => setTotpPasswordOpen(true)}
-              onRemoveTotp={() => setTotpRemoveOpen(true)}
-              onAddKey={() => setKeySetupOpen(true)}
-              onRemoveKey={setKeyRemoveId}
-              onRotateRecovery={() => setRecoveryPasswordOpen(true)}
+          {tab === 'advanced' && (
+            <AdvancedSettings
+              settings={draft}
+              change={change}
+              windows={windows}
+              trayAvailable={state.trayAvailable}
             />
           )}
-          {tab === 'advanced' && <AdvancedSettings draft={draft} setDraft={setDraft} />}
         </div>
       </div>
 
@@ -533,16 +537,17 @@ function SettingsTabButton({
   );
 }
 
-type DraftProps = {
-  draft: VaultaSettings;
-  setDraft: React.Dispatch<React.SetStateAction<VaultaSettings>>;
+type SettingsProps = {
+  settings: VaultaSettings;
+  change: (patch: SettingsPatch) => void;
 };
 
 function SecuritySettings({
-  draft,
-  setDraft,
+  settings,
+  change,
+  windows,
   onChangePassword,
-}: DraftProps & { onChangePassword: () => void }) {
+}: SettingsProps & { windows: boolean; onChangePassword: () => void }) {
   return (
     <section className="settings-section">
       <header>
@@ -556,14 +561,8 @@ function SecuritySettings({
       </header>
       <Field label="Sperren nach Inaktivität">
         <select
-          value={draft.autoLockSeconds}
-          onChange={(event) => {
-            const value = event.currentTarget.value;
-            setDraft((current) => ({
-              ...current,
-              autoLockSeconds: Number(value),
-            }));
-          }}
+          value={settings.autoLockSeconds}
+          onChange={(event) => change({ autoLockSeconds: Number(event.currentTarget.value) })}
         >
           <option value={0}>Sofort beim Verlassen der App</option>
           <option value={60}>1 Minute</option>
@@ -573,7 +572,7 @@ function SecuritySettings({
           <option value={1800}>30 Minuten</option>
         </select>
       </Field>
-      {draft.autoLockSeconds === 0 && (
+      {settings.autoLockSeconds === 0 && (
         <InlineNotice kind="info">
           „Sofort“ sperrt Kryptris, sobald die App verlassen oder minimiert wird. Während du aktiv
           in Kryptris arbeitest, bleibt der Tresor geöffnet.
@@ -583,28 +582,28 @@ function SecuritySettings({
         <Toggle
           label="Beim Minimieren sperren"
           description="Empfohlen bei gemeinsam genutzten Geräten."
-          checked={draft.lockOnMinimize}
-          onChange={(value) => setDraft((current) => ({ ...current, lockOnMinimize: value }))}
+          checked={settings.lockOnMinimize}
+          onChange={(value) => change({ lockOnMinimize: value })}
         />
-        <Toggle
-          label="Bei Windows-Sitzungssperre sperren"
-          description="Reagiert auf Benutzerwechsel und Win + L."
-          checked={draft.lockOnSystemLock}
-          onChange={(value) => setDraft((current) => ({ ...current, lockOnSystemLock: value }))}
-        />
+        {windows && (
+          <Toggle
+            label="Bei Windows-Sitzungssperre sperren"
+            description="Reagiert auf Benutzerwechsel und Win + L."
+            checked={settings.lockOnSystemLock}
+            onChange={(value) => change({ lockOnSystemLock: value })}
+          />
+        )}
         <Toggle
           label="Bei Standby und Laptopdeckel sperren"
           description="Schützt Schlüssel bei Suspend-Ereignissen."
-          checked={draft.lockOnSuspend}
-          onChange={(value) => setDraft((current) => ({ ...current, lockOnSuspend: value }))}
+          checked={settings.lockOnSuspend}
+          onChange={(value) => change({ lockOnSuspend: value })}
         />
         <Toggle
           label="Master-Passwort zum Anzeigen verlangen"
           description="Kopieren bleibt möglich, ohne den Wert anzuzeigen."
-          checked={draft.requireMasterForReveal}
-          onChange={(value) =>
-            setDraft((current) => ({ ...current, requireMasterForReveal: value }))
-          }
+          checked={settings.requireMasterForReveal}
+          onChange={(value) => change({ requireMasterForReveal: value })}
         />
       </div>
       <div className="settings-action-row">
@@ -618,190 +617,105 @@ function SecuritySettings({
   );
 }
 
-function ClipboardSettings({ draft, setDraft, notify }: DraftProps & { notify: Notify }) {
+function PrivacySettings({
+  settings,
+  change,
+  windows,
+  notify,
+}: SettingsProps & { windows: boolean; notify: Notify }) {
   return (
-    <section className="settings-section">
-      <header>
-        <Clipboard />
-        <div>
-          <h2>Zwischenablage & Sichtschutz</h2>
-          <p>
-            Kryptris löscht nur Inhalte, die es selbst gesetzt hat und die noch unverändert
-            vorliegen.
-          </p>
+    <>
+      <section className="settings-section">
+        <header>
+          <Clipboard />
+          <div>
+            <h2>Zwischenablage</h2>
+            <p>
+              Kryptris löscht nur Inhalte, die es selbst gesetzt hat und die noch unverändert
+              vorliegen.
+            </p>
+          </div>
+        </header>
+        <Field
+          label={`Zwischenablage nach ${String(settings.clipboardClearSeconds)} Sekunden leeren`}
+        >
+          <input
+            type="range"
+            min={5}
+            max={120}
+            step={5}
+            value={settings.clipboardClearSeconds}
+            onChange={(event) =>
+              change({ clipboardClearSeconds: Number(event.currentTarget.value) })
+            }
+          />
+        </Field>
+        <Button
+          icon={<Trash2 />}
+          onClick={() =>
+            runDetached(
+              () => window.vaulta.system.clearClipboard(),
+              notify,
+              'Zwischenablage konnte nicht geleert werden',
+            )
+          }
+        >
+          Jetzt leeren
+        </Button>
+      </section>
+      <section className="settings-section">
+        <header>
+          <EyeOff />
+          <div>
+            <h2>Sichtschutz</h2>
+            <p>Lege fest, welche Inhalte und Bewegungen auf dem Bildschirm sichtbar sind.</p>
+          </div>
+        </header>
+        <div className="settings-toggle-list">
+          {windows && (
+            <Toggle
+              label="Windows-Inhaltsschutz"
+              description="Erschwert viele Bildschirmaufnahmen, kann sie aber nicht vollständig verhindern."
+              checked={settings.contentProtection}
+              onChange={(value) => change({ contentProtection: value })}
+            />
+          )}
+          <Toggle
+            label="Fokusmodus"
+            description="Blendet Listensubtitel, Tags und Vorschau-Aktionen aus. Dies ist kein kryptografischer Schutz."
+            checked={settings.focusMode}
+            onChange={(value) => change({ focusMode: value })}
+          />
+          <Toggle
+            label="Reduzierte Bewegung"
+            description="Deaktiviert nicht notwendige Übergänge und Animationen auch dann, wenn das System keine Präferenz meldet."
+            checked={settings.reducedMotion}
+            onChange={(value) => change({ reducedMotion: value })}
+          />
         </div>
-      </header>
-      <Field label={`Zwischenablage nach ${String(draft.clipboardClearSeconds)} Sekunden leeren`}>
-        <input
-          type="range"
-          min={5}
-          max={120}
-          step={5}
-          value={draft.clipboardClearSeconds}
-          onChange={(event) => {
-            const value = event.currentTarget.value;
-            setDraft((current) => ({
-              ...current,
-              clipboardClearSeconds: Number(value),
-            }));
-          }}
-        />
-      </Field>
-      <Button
-        icon={<Trash2 />}
-        onClick={() =>
-          runDetached(
-            () => window.vaulta.system.clearClipboard(),
-            notify,
-            'Zwischenablage konnte nicht geleert werden',
-          )
-        }
-      >
-        Jetzt leeren
-      </Button>
-    </section>
+        <InlineNotice kind="warning" title="Sichtbarkeit ist kein kryptografischer Schutz">
+          Schadsoftware mit Benutzer- oder Administratorrechten, Kameras und ein manipuliertes
+          Betriebssystem können Inhaltsschutz und Fokusmodus umgehen. Sperre Kryptris bei jeder
+          Abwesenheit.
+        </InlineNotice>
+      </section>
+    </>
   );
 }
 
 const NO_TRAY_REASON =
   'Nicht verfügbar: Kryptris konnte kein Symbol im Infobereich anlegen. Ein verborgenes Fenster ließe sich sonst nicht wieder öffnen.';
 
-function WindowsPrivacySettings({
-  draft,
-  setDraft,
-  trayAvailable,
-}: DraftProps & { trayAvailable: boolean }) {
-  return (
-    <section className="settings-section settings-section--windows">
-      <header>
-        <Monitor />
-        <div>
-          <h2>Windows & Sichtschutz</h2>
-          <p>
-            Lege fest, wie Kryptris im Infobereich bleibt und welche lokalen Hinweise sichtbar sein
-            dürfen.
-          </p>
-        </div>
-      </header>
-
-      <div className="settings-subsection">
-        <h3>Fensterverhalten</h3>
-        <div className="settings-toggle-list">
-          <Toggle
-            label="Beim Minimieren in den Infobereich ausblenden"
-            description="Das Fenster wird verborgen; die Sitzung bleibt nur gemäß deiner Sperrregel geöffnet."
-            checked={draft.minimizeToTray}
-            disabledReason={trayAvailable ? undefined : NO_TRAY_REASON}
-            onChange={(value) => setDraft((current) => ({ ...current, minimizeToTray: value }))}
-          />
-          <Toggle
-            label="Beim Schließen in den Infobereich ausblenden"
-            description="Beenden bleibt über das Kryptris-Menü im Infobereich möglich."
-            checked={draft.closeToTray}
-            disabledReason={trayAvailable ? undefined : NO_TRAY_REASON}
-            onChange={(value) => setDraft((current) => ({ ...current, closeToTray: value }))}
-          />
-          <Toggle
-            label="Mit Windows starten"
-            description="Startet Kryptris lokal mit deiner Windows-Sitzung. Der Tresor bleibt gesperrt."
-            checked={draft.startWithWindows}
-            onChange={(value) => setDraft((current) => ({ ...current, startWithWindows: value }))}
-          />
-          <Toggle
-            label="Beim Windows-Start minimiert öffnen"
-            description="Wirkt nur zusammen mit „Mit Windows starten“ und öffnet nie einen entsperrten Tresor."
-            checked={draft.startMinimized}
-            onChange={(value) => setDraft((current) => ({ ...current, startMinimized: value }))}
-          />
-        </div>
-      </div>
-
-      <div className="settings-subsection">
-        <h3>Sichtschutz</h3>
-        <div className="settings-toggle-list">
-          <Toggle
-            label="Windows-Inhaltsschutz"
-            description="Erschwert viele Bildschirmaufnahmen, kann sie aber nicht vollständig verhindern."
-            checked={draft.contentProtection}
-            onChange={(value) => setDraft((current) => ({ ...current, contentProtection: value }))}
-          />
-          <Toggle
-            label="Fokusmodus"
-            description="Blendet Listensubtitel, Tags und Vorschau-Aktionen aus. Dies ist kein kryptografischer Schutz."
-            checked={draft.focusMode}
-            onChange={(value) => setDraft((current) => ({ ...current, focusMode: value }))}
-          />
-          <Toggle
-            label="Reduzierte Bewegung"
-            description="Deaktiviert nicht notwendige Übergänge und Animationen auch dann, wenn Windows keine Präferenz meldet."
-            checked={draft.reducedMotion}
-            onChange={(value) => setDraft((current) => ({ ...current, reducedMotion: value }))}
-          />
-        </div>
-      </div>
-
-      <div className="settings-subsection">
-        <h3>Lokale Erinnerungen</h3>
-        <p className="settings-subsection__hint">
-          Hinweise werden nur auf diesem Gerät nach dem Entsperren erzeugt und enthalten keine
-          Geheimwerte.
-        </p>
-        <div className="settings-toggle-list">
-          <Toggle
-            label="An Passwortrotation erinnern"
-            description="Zeigt einen allgemeinen lokalen Hinweis für fällige Rotationstermine."
-            checked={draft.localReminders.rotation}
-            onChange={(value) =>
-              setDraft((current) => ({
-                ...current,
-                localReminders: { ...current.localReminders, rotation: value },
-              }))
-            }
-          />
-          <Toggle
-            label="An Ablaufdaten erinnern"
-            description="Zeigt einen allgemeinen lokalen Hinweis für hinterlegte Ablaufdaten."
-            checked={draft.localReminders.expiry}
-            onChange={(value) =>
-              setDraft((current) => ({
-                ...current,
-                localReminders: { ...current.localReminders, expiry: value },
-              }))
-            }
-          />
-          <Toggle
-            label="An Backup-Prüfungen erinnern"
-            description="Erinnert lokal an eine fällige Backup-Prüfung ohne Tresor- oder Pfadangaben."
-            checked={draft.localReminders.backup}
-            onChange={(value) =>
-              setDraft((current) => ({
-                ...current,
-                localReminders: { ...current.localReminders, backup: value },
-              }))
-            }
-          />
-        </div>
-      </div>
-
-      <InlineNotice kind="warning" title="Sichtbarkeit ist kein kryptografischer Schutz">
-        Schadsoftware mit Benutzer- oder Administratorrechten, Kameras und ein manipuliertes
-        Betriebssystem können Inhaltsschutz und Fokusmodus umgehen. Sperre Kryptris bei jeder
-        Abwesenheit.
-      </InlineNotice>
-    </section>
-  );
-}
-
 function BackupSettings({
-  draft,
-  setDraft,
+  settings,
+  change,
   notify,
   confirmationRequired,
   retentionAcknowledged,
   confirmationError,
   onRetentionAcknowledged,
   onRetentionChange,
-}: DraftProps & {
+}: SettingsProps & {
   notify: Notify;
   confirmationRequired: boolean;
   retentionAcknowledged: boolean;
@@ -818,7 +732,7 @@ function BackupSettings({
   const choose = async () => {
     try {
       const folder = await window.vaulta.backup.chooseFolder();
-      if (folder) setDraft((current) => ({ ...current, backupFolder: folder }));
+      if (folder) change({ backupFolder: folder });
     } catch (error: unknown) {
       notify('error', 'Ordner konnte nicht gewählt werden', describeError(error));
     }
@@ -835,46 +749,31 @@ function BackupSettings({
       <Toggle
         label="Automatische Backups aktivieren"
         description="Sichert nach relevanten Änderungen in den gewählten Ordner."
-        checked={draft.automaticBackups}
-        onChange={(value) => setDraft((current) => ({ ...current, automaticBackups: value }))}
+        checked={settings.automaticBackups}
+        onChange={(value) => change({ automaticBackups: value })}
       />
       <div className="settings-action-row">
         <div>
           <strong>Zielordner</strong>
-          <p>{draft.backupFolder ?? 'Noch kein Ordner gewählt'}</p>
+          <p>{settings.backupFolder ?? 'Noch kein Ordner gewählt'}</p>
         </div>
         <Button onClick={() => void choose()}>Ordner wählen</Button>
       </div>
       <div className="form-grid form-grid--three">
         <NumberSetting
           label="Tägliche Stände"
-          value={draft.backupRotation.daily}
-          onChange={(value) =>
-            setDraft((current) => ({
-              ...current,
-              backupRotation: { ...current.backupRotation, daily: value },
-            }))
-          }
+          value={settings.backupRotation.daily}
+          onChange={(value) => change({ backupRotation: { daily: value } })}
         />
         <NumberSetting
           label="Wöchentliche Stände"
-          value={draft.backupRotation.weekly}
-          onChange={(value) =>
-            setDraft((current) => ({
-              ...current,
-              backupRotation: { ...current.backupRotation, weekly: value },
-            }))
-          }
+          value={settings.backupRotation.weekly}
+          onChange={(value) => change({ backupRotation: { weekly: value } })}
         />
         <NumberSetting
           label="Monatliche Stände"
-          value={draft.backupRotation.monthly}
-          onChange={(value) =>
-            setDraft((current) => ({
-              ...current,
-              backupRotation: { ...current.backupRotation, monthly: value },
-            }))
-          }
+          value={settings.backupRotation.monthly}
+          onChange={(value) => change({ backupRotation: { monthly: value } })}
         />
       </div>
       <div className="settings-subsection">
@@ -891,15 +790,12 @@ function BackupSettings({
           hintId="trash-retention-hint"
         >
           <select
-            value={draft.trashRetentionDays ?? ''}
+            value={settings.trashRetentionDays ?? ''}
             aria-label="Papierkorb automatisch leeren"
             aria-describedby="trash-retention-hint"
             onChange={(event) => {
               const value = event.currentTarget.value;
-              setDraft((current) => ({
-                ...current,
-                trashRetentionDays: value === '' ? null : Number(value),
-              }));
+              change({ trashRetentionDays: value === '' ? null : Number(value) });
               onRetentionChange();
             }}
           >
@@ -910,14 +806,14 @@ function BackupSettings({
             <option value="365">Nach 365 Tagen</option>
           </select>
         </Field>
-        {draft.trashRetentionDays !== null && (
+        {settings.trashRetentionDays !== null && (
           <InlineNotice kind="warning" title="Endgültige Löschung benötigt ein vorhandenes Backup">
             Nach Ablauf der Frist werden betroffene Einträge endgültig gelöscht. Eine
             Wiederherstellung ist danach nur aus einem zuvor erstellten, gültigen verschlüsselten
             Backup möglich. Prüfe Backup-Ziel und Backup-Stand, bevor du diese Regel aktivierst.
           </InlineNotice>
         )}
-        {draft.trashRetentionDays !== null && !draft.automaticBackups && (
+        {settings.trashRetentionDays !== null && !settings.automaticBackups && (
           <InlineNotice kind="warning" title="Automatische Backups sind nicht aktiv">
             Kryptris erstellt mit dieser Einstellung kein automatisches Backup vor dem Leeren.
             Erstelle selbst regelmäßig ein verschlüsseltes Backup oder aktiviere automatische
@@ -967,11 +863,15 @@ function FactorsSettings({
   onRotateRecovery: () => void;
 }) {
   return (
-    <section className="settings-section">
+    <section
+      className="settings-section"
+      id={settingsSectionId('factors')}
+      aria-labelledby="settings-factors-title"
+    >
       <header>
         <Fingerprint />
         <div>
-          <h2>Zugang & zusätzliche Faktoren</h2>
+          <h2 id="settings-factors-title">Zugang & Faktoren</h2>
           <p>
             Ein kompatibler PRF-Sicherheitsschlüssel ist stärker als die rein lokale TOTP-Sperre.
           </p>
@@ -1056,43 +956,119 @@ function FactorsSettings({
   );
 }
 
-function AdvancedSettings({ draft, setDraft }: DraftProps) {
+function AdvancedSettings({
+  settings,
+  change,
+  windows,
+  trayAvailable,
+}: SettingsProps & { windows: boolean; trayAvailable: boolean }) {
   return (
-    <section className="settings-section">
-      <header>
-        <HardDrive />
-        <div>
-          <h2>Speicher & Protokoll</h2>
-          <p>Grenzen für lokale Anhänge und das verschlüsselte Aktivitätsprotokoll.</p>
+    <>
+      {windows && (
+        <section className="settings-section">
+          <header>
+            <AppWindow />
+            <div>
+              <h2>Fenster & Windows-Start</h2>
+              <p>Lege fest, wie Kryptris im Infobereich bleibt und mit Windows startet.</p>
+            </div>
+          </header>
+          <div className="settings-toggle-list">
+            <Toggle
+              label="Beim Minimieren in den Infobereich ausblenden"
+              description="Das Fenster wird verborgen; die Sitzung bleibt nur gemäß deiner Sperrregel geöffnet."
+              checked={settings.minimizeToTray}
+              disabledReason={trayAvailable ? undefined : NO_TRAY_REASON}
+              onChange={(value) => change({ minimizeToTray: value })}
+            />
+            <Toggle
+              label="Beim Schließen in den Infobereich ausblenden"
+              description="Beenden bleibt über das Kryptris-Menü im Infobereich möglich."
+              checked={settings.closeToTray}
+              disabledReason={trayAvailable ? undefined : NO_TRAY_REASON}
+              onChange={(value) => change({ closeToTray: value })}
+            />
+            <Toggle
+              label="Mit Windows starten"
+              description="Startet Kryptris lokal mit deiner Windows-Sitzung. Der Tresor bleibt gesperrt."
+              checked={settings.startWithWindows}
+              onChange={(value) => change({ startWithWindows: value })}
+            />
+            <Toggle
+              label="Beim Windows-Start minimiert öffnen"
+              description="Wirkt nur zusammen mit „Mit Windows starten“ und öffnet nie einen entsperrten Tresor."
+              checked={settings.startMinimized}
+              onChange={(value) => change({ startMinimized: value })}
+            />
+          </div>
+        </section>
+      )}
+      <section className="settings-section">
+        <header>
+          <BellRing />
+          <div>
+            <h2>Lokale Erinnerungen</h2>
+            <p>
+              Hinweise werden nur auf diesem Gerät nach dem Entsperren erzeugt und enthalten keine
+              Geheimwerte.
+            </p>
+          </div>
+        </header>
+        <div className="settings-toggle-list">
+          <Toggle
+            label="An Passwortrotation erinnern"
+            description="Zeigt einen allgemeinen lokalen Hinweis für fällige Rotationstermine."
+            checked={settings.localReminders.rotation}
+            onChange={(value) => change({ localReminders: { rotation: value } })}
+          />
+          <Toggle
+            label="An Ablaufdaten erinnern"
+            description="Zeigt einen allgemeinen lokalen Hinweis für hinterlegte Ablaufdaten."
+            checked={settings.localReminders.expiry}
+            onChange={(value) => change({ localReminders: { expiry: value } })}
+          />
+          <Toggle
+            label="An Backup-Prüfungen erinnern"
+            description="Erinnert lokal an eine fällige Backup-Prüfung ohne Tresor- oder Pfadangaben."
+            checked={settings.localReminders.backup}
+            onChange={(value) => change({ localReminders: { backup: value } })}
+          />
         </div>
-      </header>
-      <div className="form-grid form-grid--three">
-        <NumberSetting
-          label="Anhangslimit (MB)"
-          value={Math.round(draft.attachmentMaxBytes / 1024 / 1024)}
-          onChange={(value) =>
-            setDraft((current) => ({ ...current, attachmentMaxBytes: value * 1024 * 1024 }))
-          }
-        />
-        <NumberSetting
-          label="Max. Ereignisse"
-          value={draft.auditMaxEvents}
-          max={50000}
-          onChange={(value) => setDraft((current) => ({ ...current, auditMaxEvents: value }))}
-        />
-        <NumberSetting
-          label="Aufbewahrung (Tage)"
-          value={draft.auditRetentionDays}
-          max={3650}
-          onChange={(value) => setDraft((current) => ({ ...current, auditRetentionDays: value }))}
-        />
-      </div>
-      <InlineNotice kind="info">
-        Fachliche Metadaten, Suchindex, Aktivitätsprotokoll und Anhangsnamen bleiben verschlüsselt.
-        Diagnoseprotokolle enthalten keine Tresorinhalte.
-      </InlineNotice>
-      <ErrorLogSettings />
-    </section>
+      </section>
+      <section className="settings-section">
+        <header>
+          <HardDrive />
+          <div>
+            <h2>Speicher & Protokoll</h2>
+            <p>Grenzen für lokale Anhänge und das verschlüsselte Aktivitätsprotokoll.</p>
+          </div>
+        </header>
+        <div className="form-grid form-grid--three">
+          <NumberSetting
+            label="Anhangslimit (MB)"
+            value={Math.round(settings.attachmentMaxBytes / 1024 / 1024)}
+            onChange={(value) => change({ attachmentMaxBytes: value * 1024 * 1024 })}
+          />
+          <NumberSetting
+            label="Max. Ereignisse"
+            value={settings.auditMaxEvents}
+            max={50000}
+            onChange={(value) => change({ auditMaxEvents: value })}
+          />
+          <NumberSetting
+            label="Aufbewahrung (Tage)"
+            value={settings.auditRetentionDays}
+            max={3650}
+            onChange={(value) => change({ auditRetentionDays: value })}
+          />
+        </div>
+        <InlineNotice kind="info">
+          Fachliche Metadaten, Suchindex, Aktivitätsprotokoll und Anhangsnamen bleiben
+          verschlüsselt. Diagnoseprotokolle enthalten keine Tresorinhalte.
+        </InlineNotice>
+        <ErrorLogSettings />
+      </section>
+    </>
   );
 }
 

@@ -675,8 +675,8 @@ const COMMANDS: CommandRow[] = [
   { item: 'Einstellungen', command: 'Einstellungen', reached: heading('Einstellungen') },
   {
     item: 'Einstellungen',
-    command: 'Einstellungen: Zwischenablage',
-    reached: settingsTab('Zwischenablage'),
+    command: 'Einstellungen: Zwischenablage & Sichtschutz',
+    reached: settingsTab('Zwischenablage & Sichtschutz'),
   },
   {
     item: 'Einstellungen',

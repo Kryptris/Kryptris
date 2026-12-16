@@ -12,7 +12,7 @@ import {
   within,
 } from '@testing-library/react';
 import { StrictMode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { App } from '../../src/renderer/App';
 import { EntryEditor } from '../../src/renderer/components/EntryEditor';
@@ -88,6 +88,18 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+
+/** Records the elements scrolled into view (as `this`); jsdom does not scroll. */
+function scrollIntoViewSpy() {
+  const spy = vi.fn();
+  const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+  Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: spy });
+  onTestFinished(() => {
+    if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original);
+    else Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+  return spy;
+}
 
 describe('Vaulta Renderer', () => {
   it('zeigt bei einem neuen Profil die sichere Ersteinrichtung', async () => {
@@ -1166,25 +1178,26 @@ describe('Vaulta Renderer', () => {
     );
   });
 
-  it('zeigt neue Windows- und Sichtschutzoptionen als bedienbare Tabs an', async () => {
+  it('zeigt die Einstellungen in vier bedienbaren Tabs an', async () => {
     const api = createApi(unlockedState);
     window.vaulta = api;
     render(<App />);
 
     await openSettings();
     const tabs = screen.getByRole('tablist', { name: 'Einstellungsbereiche' });
+    expect(
+      within(tabs)
+        .getAllByRole('tab')
+        .map((tab) => tab.textContent),
+    ).toEqual(['Sicherheit', 'Zwischenablage & Sichtschutz', 'Backups', 'Erweitert']);
     const securityTab = within(tabs).getByRole('tab', { name: 'Sicherheit' });
     fireEvent.keyDown(securityTab, { key: 'ArrowRight' });
-    const clipboardTab = within(tabs).getByRole('tab', { name: 'Zwischenablage' });
-    await waitFor(() => expect(clipboardTab).toHaveFocus());
-    fireEvent.keyDown(clipboardTab, { key: 'ArrowRight' });
+    const privacyTab = within(tabs).getByRole('tab', { name: 'Zwischenablage & Sichtschutz' });
+    await waitFor(() => expect(privacyTab).toHaveFocus());
+    expect(privacyTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'settings-tab-privacy');
 
-    const windowsTab = within(tabs).getByRole('tab', { name: 'Windows & Sichtschutz' });
-    await waitFor(() => expect(windowsTab).toHaveFocus());
-    expect(windowsTab).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'settings-tab-windows');
-
-    fireEvent.keyDown(windowsTab, { key: 'End' });
+    fireEvent.keyDown(privacyTab, { key: 'End' });
     const advancedTab = within(tabs).getByRole('tab', { name: 'Erweitert' });
     await waitFor(() => expect(advancedTab).toHaveFocus());
     expect(advancedTab).toHaveAttribute('aria-selected', 'true');
@@ -1192,12 +1205,11 @@ describe('Vaulta Renderer', () => {
     await waitFor(() => expect(securityTab).toHaveFocus());
     expect(securityTab).toHaveAttribute('aria-selected', 'true');
     fireEvent.keyDown(securityTab, { key: 'ArrowRight' });
-    await waitFor(() => expect(clipboardTab).toHaveFocus());
-    fireEvent.keyDown(clipboardTab, { key: 'ArrowRight' });
-    await waitFor(() => expect(windowsTab).toHaveFocus());
+    await waitFor(() => expect(privacyTab).toHaveFocus());
 
     fireEvent.click(screen.getByRole('checkbox', { name: /^Fokusmodus/u }));
     fireEvent.click(screen.getByRole('checkbox', { name: /^Reduzierte Bewegung/u }));
+    fireEvent.click(advancedTab);
     fireEvent.click(screen.getByRole('checkbox', { name: /^An Ablaufdaten erinnern/u }));
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
 
@@ -1224,8 +1236,7 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     render(<App />);
 
-    await openSettings();
-    fireEvent.click(screen.getByRole('tab', { name: 'Windows & Sichtschutz' }));
+    await openSettings('Erweitert');
 
     for (const name of [
       /^Beim Minimieren in den Infobereich ausblenden/u,
@@ -1244,13 +1255,30 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     render(<App />);
 
-    await openSettings();
-    fireEvent.click(screen.getByRole('tab', { name: 'Windows & Sichtschutz' }));
+    await openSettings('Erweitert');
 
     expect(
       await screen.findByRole('checkbox', { name: /^Beim Minimieren in den Infobereich/u }),
     ).toBeEnabled();
     expect(screen.queryByText(/Nicht verfügbar: Kryptris konnte kein/u)).not.toBeInTheDocument();
+  });
+
+  it('zeigt außerhalb von Windows keine Windows-Optionen in den Einstellungen', async () => {
+    window.vaulta = createApi({ ...unlockedState, platform: 'linux' });
+    render(<App />);
+
+    await openSettings();
+    const tabs = screen.getByRole('tablist', { name: 'Einstellungsbereiche' });
+    for (const tab of within(tabs).getAllByRole('tab')) {
+      fireEvent.click(tab);
+      await waitFor(() => expect(tab).toHaveAttribute('aria-selected', 'true'));
+      expect(screen.getByRole('tabpanel')).not.toHaveTextContent(/Windows/u);
+    }
+    // The options that work everywhere stay.
+    expect(screen.queryByRole('heading', { name: 'Fenster & Windows-Start' })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: /^An Ablaufdaten erinnern/u })).toBeEnabled();
+    fireEvent.click(within(tabs).getByRole('tab', { name: 'Sicherheit' }));
+    expect(screen.getByRole('checkbox', { name: /^Beim Minimieren sperren/u })).toBeEnabled();
   });
 
   it('blendet Fokusmodus-Metadaten und Vorschau-Aktionen aus dem Renderbaum aus', async () => {
@@ -1478,19 +1506,21 @@ describe('Vaulta Renderer', () => {
       screen.getByRole('heading', { name: 'Klartext-Exporte sind riskant' }),
     ).toBeInTheDocument();
 
+    const scrolled = scrollIntoViewSpy();
     fireEvent.click(screen.getByRole('button', { name: 'Wiederherstellung öffnen' }));
-    expect(await screen.findByRole('tab', { name: 'Zugang & Faktoren' })).toHaveAttribute(
+    expect(await screen.findByRole('tab', { name: 'Sicherheit' })).toHaveAttribute(
       'aria-selected',
       'true',
     );
+    const factors = screen.getByRole('region', { name: 'Zugang & Faktoren' });
+    await waitFor(() => expect(scrolled.mock.contexts).toContain(factors));
 
     await openTool('Hilfe & Datenschutz');
-    fireEvent.click(screen.getByRole('button', { name: 'Windows & Sichtschutz öffnen' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sichtschutz öffnen' }));
 
-    expect(await screen.findByRole('tab', { name: 'Windows & Sichtschutz' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    expect(
+      await screen.findByRole('tab', { name: 'Zwischenablage & Sichtschutz' }),
+    ).toHaveAttribute('aria-selected', 'true');
   });
 
   it('lädt das Detail nach dem Bearbeiten desselben ausgewählten Eintrags erneut', async () => {
@@ -6915,8 +6945,7 @@ describe('Fehler sichtbar machen', () => {
     });
     window.vaulta = api;
     render(<App />);
-    await openSettings();
-    fireEvent.click(await screen.findByRole('tab', { name: /Zugang & Faktoren/u }));
+    await openSettings('Sicherheit');
     fireEvent.click(await screen.findByRole('button', { name: 'Entfernen' }));
     const dialog = screen.getByRole('dialog', { name: 'TOTP-Zugangssperre entfernen?' });
     fireEvent.change(within(dialog).getByLabelText('Master-Passwort'), {
@@ -7120,7 +7149,7 @@ describe('Eingaben, deren Wert ein State-Updater übernimmt', () => {
     );
     expect(screen.getByLabelText('Sperren nach Inaktivität')).toHaveValue('300');
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Zwischenablage' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Zwischenablage & Sichtschutz' }));
     const clearAfter = screen.getByRole('slider');
     inOneBatch(
       () => fireEvent.change(clearAfter, { target: { value: '45' } }),
@@ -8658,10 +8687,16 @@ describe('Sicherheit: eine Seite mit Tabs', () => {
     expect(screen.getByRole('tab', { name: 'Backup' })).toHaveAttribute('aria-selected', 'true');
 
     await openSecurity();
+    const scrolled = scrollIntoViewSpy();
     fireEvent.click(await screen.findByRole('button', { name: 'Faktoren verwalten' }));
-    expect(await screen.findByRole('tab', { name: 'Zugang & Faktoren' })).toHaveAttribute(
+    expect(await screen.findByRole('tab', { name: 'Sicherheit' })).toHaveAttribute(
       'aria-selected',
       'true',
+    );
+    await waitFor(() =>
+      expect(scrolled.mock.contexts).toContain(
+        screen.getByRole('region', { name: 'Zugang & Faktoren' }),
+      ),
     );
 
     await openSecurity();

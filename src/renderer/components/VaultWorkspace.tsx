@@ -56,7 +56,13 @@ import {
 import { UNAVAILABLE_VAULT_ACTION } from '../../shared/errors';
 import { useVaultData } from '../hooks/useVaultData';
 import { OFF_CANVAS_QUERY } from '../layout';
-import { SETTINGS_TAB_LABELS, SETTINGS_TAB_ORDER, type SettingsTab } from '../settings-tabs';
+import {
+  SETTINGS_TAB_LABELS,
+  SETTINGS_TAB_ORDER,
+  resolveSettingsLink,
+  type SettingsLink,
+  type SettingsTab,
+} from '../settings-tabs';
 import type { EntryFilters, Notify, WorkspaceSection } from '../types';
 import {
   createEntryFromTemplate,
@@ -1322,11 +1328,12 @@ export function VaultWorkspace({
     }
   };
 
-  /** Einstellungen on one tab, optionally with the master password change open. */
-  const openSettingsAt = (tab: SettingsTab, changePassword = false) => {
+  /** Einstellungen at a tab or section, optionally with the master password change open. */
+  const openSettingsAt = (link: SettingsLink, changePassword = false) => {
+    const place = resolveSettingsLink(link);
     changeSection('settings');
-    setSettingsInitialTab(tab);
-    setSettingsRequest(changePassword ? { tab, changePassword } : { tab });
+    setSettingsInitialTab(place.tab);
+    setSettingsRequest(changePassword ? { ...place, changePassword } : place);
   };
 
   /** Sichern & Exportieren › Backup with one of its actions started. */
@@ -2095,10 +2102,7 @@ export function VaultWorkspace({
                               ? openSecurityTab('data-quality')
                               : changeSection(next)
                           }
-                          onOpenSettings={(tab) => {
-                            changeSection('settings');
-                            setSettingsInitialTab(tab);
-                          }}
+                          onOpenSettings={(link) => openSettingsAt(link)}
                           onOpenEntry={(vaultId, entryId) =>
                             void openEntryInVault(vaultId, entryId)
                           }
@@ -2242,14 +2246,8 @@ export function VaultWorkspace({
               {section === 'audit' && <AuditView notify={notify} />}
               {section === 'help' && (
                 <HelpView
-                  onOpenSettings={() => {
-                    changeSection('settings');
-                    setSettingsInitialTab('windows');
-                  }}
-                  onOpenRecovery={() => {
-                    changeSection('settings');
-                    setSettingsInitialTab('factors');
-                  }}
+                  onOpenSettings={() => openSettingsAt('privacy')}
+                  onOpenRecovery={() => openSettingsAt('factors')}
                   onOpenBackups={() => changeSection('backup')}
                 />
               )}

@@ -158,7 +158,7 @@ export function HelpView({
         Telemetriedaten übertragen.
       </InlineNotice>
       <div className="card-actions">
-        <Button onClick={onOpenSettings}>Windows & Sichtschutz öffnen</Button>
+        <Button onClick={onOpenSettings}>Sichtschutz öffnen</Button>
         <Button variant="secondary" onClick={onOpenRecovery}>
           Wiederherstellung öffnen
         </Button>

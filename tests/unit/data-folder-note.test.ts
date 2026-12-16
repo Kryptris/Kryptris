@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { DataFolderDecision } from '../../src/main/data-folder';
 import {
   DATA_FOLDER_NOTE_FILE,
+  LEGACY_FOLDER_HINT,
+  markDataFolderHintShown,
   noteDataFolderDecision,
   readDataFolderNote,
 } from '../../src/main/data-folder-note';
@@ -126,5 +128,59 @@ describe('noteDataFolderDecision', () => {
 
     expect(lines).toEqual([{ reason: 'moved', code: undefined }]);
     expect(readDataFolderNote(folder)?.outcome).toBe('moved');
+  });
+});
+
+describe('Hinweis auf den älteren Datenordner', () => {
+  const both = (folder: string, legacyIdentity: string | null = '66306:1234') =>
+    decision(folder, { outcome: 'both-with-data', showHint: true, legacyIdentity });
+
+  it('wird gezeigt, bis er das Fenster erreicht hat, und dann für diesen Ordner nie wieder', () => {
+    const folder = tempFolder();
+    const { lines, report } = recorder();
+
+    expect(noteDataFolderDecision(both(folder), report)).toBe(true);
+    // The window never loaded: the next start shows it again, but logs nothing new.
+    expect(noteDataFolderDecision(both(folder), report)).toBe(true);
+    markDataFolderHintShown(both(folder));
+    expect(noteDataFolderDecision(both(folder), report)).toBe(false);
+
+    expect(lines).toEqual([{ reason: 'both-with-data', code: undefined }]);
+    expect(readDataFolderNote(folder)).toEqual({
+      outcome: 'both-with-data',
+      code: null,
+      legacy: '66306:1234',
+      hintShownFor: '66306:1234',
+    });
+  });
+
+  it('erscheint für einen anderen alten Ordner erneut', () => {
+    const folder = tempFolder();
+    noteDataFolderDecision(both(folder), () => undefined);
+    markDataFolderHintShown(both(folder));
+
+    expect(noteDataFolderDecision(both(folder, '66306:9999'), () => undefined)).toBe(true);
+  });
+
+  it('erscheint nur, wenn beide Ordner Daten haben und der alte Ordner erkannt wurde', () => {
+    const folder = tempFolder();
+
+    expect(noteDataFolderDecision(both(folder, null), () => undefined)).toBe(false);
+    expect(
+      noteDataFolderDecision(
+        decision(folder, { outcome: 'target-without-data', legacyIdentity: '1:2' }),
+        () => undefined,
+      ),
+    ).toBe(false);
+  });
+
+  it('ist ein ruhiger Hinweis ohne Aktion, der beide Ordner nennt', () => {
+    expect(LEGACY_FOLDER_HINT).toMatchObject({
+      title: 'Älterer Datenordner gefunden',
+      tone: 'info',
+      action: null,
+    });
+    expect(LEGACY_FOLDER_HINT.message).toContain('%APPDATA%\\Kryptris');
+    expect(LEGACY_FOLDER_HINT.message).toContain('%APPDATA%\\Vaulta');
   });
 });

@@ -2,6 +2,7 @@ import nodeFs from 'node:fs';
 import path from 'node:path';
 
 import type { DataFolderDecision } from './data-folder';
+import type { BackgroundWarningEvent } from '../shared/models';
 
 /** Content-free memory of the last logged decision, kept in the folder the session uses. */
 export const DATA_FOLDER_NOTE_FILE = 'data-folder-note.json';
@@ -15,6 +16,15 @@ export interface DataFolderNote {
 }
 
 export type DataFolderNoteFs = Pick<typeof nodeFs, 'readFileSync' | 'writeFileSync' | 'renameSync'>;
+
+/** ADR-0009: shown once per old folder when both folders hold a vault; no action is offered. */
+export const LEGACY_FOLDER_HINT: BackgroundWarningEvent = {
+  title: 'Älterer Datenordner gefunden',
+  tone: 'info',
+  message:
+    'Kryptris verwendet deinen Datenordner unter %APPDATA%\\Kryptris. Unter %APPDATA%\\Vaulta liegt noch ein älterer Datenordner mit einem Tresor aus einer früheren Version. Kryptris hat ihn nicht verändert und wird ihn auch nicht verändern. Wenn du ihn nicht mehr brauchst, kannst du ihn selbst sichern oder löschen.',
+  action: null,
+};
 
 /** The normal states: they leave no log line and no note. */
 const QUIET_OUTCOMES: ReadonlySet<string> = new Set(['fresh', 'already-moved']);
@@ -65,15 +75,20 @@ function writeDataFolderNote(folder: string, note: DataFolderNote, fs: DataFolde
  * ADR-0009: one content-free log line per change of the decision. 'moved' is therefore logged
  * once; a fallback that repeats on every start is logged again only when it changes. The report
  * gets the outcome as the reason and, for a failed look or rename, an error with only the code.
+ * Returns whether the hint about the old folder is still to be shown for this old folder.
  */
 export function noteDataFolderDecision(
   decision: DataFolderDecision,
   report: (reason: string, error: Error | undefined) => void,
   fs: DataFolderNoteFs = nodeFs,
-): void {
-  if (QUIET_OUTCOMES.has(decision.outcome)) return;
+): boolean {
+  if (QUIET_OUTCOMES.has(decision.outcome)) return false;
   const previous = readDataFolderNote(decision.folder, fs);
-  if (previous?.outcome === decision.outcome && previous.code === decision.code) return;
+  const hintPending =
+    decision.showHint &&
+    decision.legacyIdentity !== null &&
+    previous?.hintShownFor !== decision.legacyIdentity;
+  if (previous?.outcome === decision.outcome && previous.code === decision.code) return hintPending;
   report(
     decision.outcome,
     decision.code === null
@@ -87,6 +102,25 @@ export function noteDataFolderDecision(
       code: decision.code,
       legacy: decision.legacyIdentity,
       hintShownFor: previous?.hintShownFor ?? null,
+    },
+    fs,
+  );
+  return hintPending;
+}
+
+/** The hint reached the window: it is not shown again for this old folder. */
+export function markDataFolderHintShown(
+  decision: DataFolderDecision,
+  fs: DataFolderNoteFs = nodeFs,
+): void {
+  const previous = readDataFolderNote(decision.folder, fs);
+  writeDataFolderNote(
+    decision.folder,
+    {
+      outcome: previous?.outcome ?? decision.outcome,
+      code: previous === null ? decision.code : previous.code,
+      legacy: decision.legacyIdentity,
+      hintShownFor: decision.legacyIdentity,
     },
     fs,
   );

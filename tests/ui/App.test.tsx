@@ -6750,6 +6750,28 @@ describe('Fehler sichtbar machen', () => {
     }
   });
 
+  it('zeigt einen ruhigen Hinweis von main mit eigenem Titel schon vor dem Entsperren', async () => {
+    const api = createApi({ ...unlockedState, locked: true });
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Master-Passwort');
+
+    act(() => {
+      main(api).emit('onBackgroundWarning', {
+        title: 'Älterer Datenordner gefunden',
+        tone: 'info',
+        message: 'Unter %APPDATA%\\Vaulta liegt noch ein älterer Datenordner.',
+        action: null,
+      });
+    });
+
+    const shown = (await screen.findByText('Älterer Datenordner gefunden')).closest('.toast');
+    expect(shown).toHaveClass('toast--info');
+    expect(shown).toHaveTextContent('Unter %APPDATA%\\Vaulta liegt noch ein älterer Datenordner.');
+    expect(screen.queryByText('Hintergrundaktion fehlgeschlagen')).toBeNull();
+    expect(shown?.querySelector('.toast__action')).toBeNull();
+  });
+
   it('zeigt eine zweimal gemeldete Hintergrundwarnung nur einmal', async () => {
     const api = createApi(unlockedState);
     window.vaulta = api;

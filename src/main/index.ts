@@ -23,7 +23,11 @@ import {
 } from './diagnostics/diagnostics';
 import { ErrorLog } from './diagnostics/error-log';
 import { resolveDataFolder, stillSameFolder, type DataFolderDecision } from './data-folder';
-import { noteDataFolderDecision } from './data-folder-note';
+import {
+  LEGACY_FOLDER_HINT,
+  markDataFolderHintShown,
+  noteDataFolderDecision,
+} from './data-folder-note';
 import { IPC_CHANNELS } from '../shared/ipc';
 import type { AppState } from '../shared/models';
 import { registerIpcHandlers } from './ipc/register-handlers';
@@ -81,11 +85,13 @@ const errorLog = new ErrorLog({
   version: app.getVersion(),
 });
 installDiagnosticSink(errorLog);
-if (dataFolder !== null) {
+let dataFolderHintPending =
+  dataFolder !== null &&
   noteDataFolderDecision(dataFolder, (reason, error) =>
     reportDiagnosticSync('startup.data-folder', error, { reason }),
   );
-}
+// Held until the page has loaded, like every other warning from main.
+if (dataFolderHintPending) backgroundWarnings.push(LEGACY_FOLDER_HINT);
 app.enableSandbox();
 app.commandLine.appendSwitch('disable-background-networking');
 app.commandLine.appendSwitch('disable-component-update');
@@ -425,7 +431,13 @@ async function createWindow(): Promise<void> {
   window.webContents.on('did-start-loading', () =>
     backgroundWarnings.rendererLoading(window.webContents.isLoadingMainFrame()),
   );
-  window.webContents.on('did-finish-load', () => backgroundWarnings.rendererLoaded());
+  window.webContents.on('did-finish-load', () => {
+    backgroundWarnings.rendererLoaded();
+    if (dataFolderHintPending && dataFolder !== null) {
+      dataFolderHintPending = false;
+      markDataFolderHintShown(dataFolder);
+    }
+  });
   hardenWebContents(window, renderer.development, () => controller?.activity());
   window.webContents.on('render-process-gone', (_event, details) => {
     console.error(`Kryptris: renderer gone (${details.reason}, exit code ${details.exitCode})`);

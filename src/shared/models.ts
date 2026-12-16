@@ -606,6 +606,9 @@ export interface AutoLockDeadlineEvent {
 export interface BackgroundWarningEvent {
   message: string;
   action: string | null;
+  /** Replaces the title of a failure, e.g. for a calm hint at start (ADR-0009). */
+  title?: string;
+  tone?: 'info';
 }
 
 export interface LocalJobProgressEvent {

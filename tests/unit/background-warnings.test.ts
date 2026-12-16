@@ -97,6 +97,23 @@ describe('BackgroundWarningDelivery', () => {
     expect(send.mock.calls).toEqual([[first], [second]]);
   });
 
+  it('hält auch einen Hinweis mit eigenem Titel und Ton bis zum Laden zurück, unverändert', () => {
+    const send = vi.fn();
+    const delivery = new BackgroundWarningDelivery(send);
+    const hint = {
+      title: 'Älterer Datenordner gefunden',
+      tone: 'info' as const,
+      message: 'Ein Hinweis.',
+      action: null,
+    };
+
+    delivery.push(hint);
+    expect(send).not.toHaveBeenCalled();
+    delivery.rendererLoaded();
+
+    expect(send.mock.calls).toEqual([[hint]]);
+  });
+
   it('zeigt jede Warnung nach einem Neuladen genau einmal erneut', () => {
     const send = vi.fn();
     const delivery = new BackgroundWarningDelivery(send);

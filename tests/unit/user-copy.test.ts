@@ -116,6 +116,14 @@ function isLegacyDataFolderName(literal: Literal): boolean {
   );
 }
 
+/** ADR-0009: the one hint that names the old data folder, so that the user can find it. */
+const LEGACY_FOLDER_HINT =
+  'Kryptris verwendet deinen Datenordner unter %APPDATA%\\Kryptris. Unter %APPDATA%\\Vaulta liegt noch ein älterer Datenordner mit einem Tresor aus einer früheren Version. Kryptris hat ihn nicht verändert und wird ihn auch nicht verändern. Wenn du ihn nicht mehr brauchst, kannst du ihn selbst sichern oder löschen.';
+
+function isLegacyFolderHint(literal: Literal): boolean {
+  return literal.file === 'src/main/data-folder-note.ts' && literal.text === LEGACY_FOLDER_HINT;
+}
+
 function allLiterals(): Literal[] {
   return SOURCE_ROOTS.flatMap((root) => sourceFiles(path.resolve(root))).flatMap(literals);
 }
@@ -144,7 +152,12 @@ describe('Texte in der Oberfläche und in Meldungen', () => {
 
   it('nennen das Produkt Kryptris', () => {
     const offending = all
-      .filter((literal) => OLD_PRODUCT_NAME.test(literal.text) && !isLegacyDataFolderName(literal))
+      .filter(
+        (literal) =>
+          OLD_PRODUCT_NAME.test(literal.text) &&
+          !isLegacyDataFolderName(literal) &&
+          !isLegacyFolderHint(literal),
+      )
       .map(describeHit);
 
     expect(offending).toEqual([]);

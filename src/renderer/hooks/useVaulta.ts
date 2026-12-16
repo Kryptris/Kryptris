@@ -217,7 +217,11 @@ export function useToasts() {
   useEffect(
     () =>
       window.vaulta.events.onBackgroundWarning((warning) => {
-        notify('warning', 'Hintergrundaktion fehlgeschlagen', { ...warning, code: null });
+        notify(warning.tone ?? 'warning', warning.title ?? 'Hintergrundaktion fehlgeschlagen', {
+          message: warning.message,
+          action: warning.action,
+          code: null,
+        });
       }),
     [notify],
   );

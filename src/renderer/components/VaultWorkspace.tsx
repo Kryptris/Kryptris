@@ -116,6 +116,7 @@ import {
 import { VaultManager } from './VaultManager';
 import { FolderManager } from './FolderManager';
 import { HelpView } from './HelpView';
+import { AboutView } from './AboutView';
 
 interface VaultWorkspaceProps {
   state: AppState;
@@ -1571,6 +1572,13 @@ export function VaultWorkspace({
       run: () => changeSection('help'),
     },
     {
+      id: 'about',
+      label: 'Über Kryptris',
+      keywords: 'über version lizenz gpl drittanbieter quellcode copyright',
+      group: 'command',
+      run: () => changeSection('about'),
+    },
+    {
       id: 'shortcuts',
       label: 'Tastenkürzel',
       keywords: 'tastatur kürzel',
@@ -2266,8 +2274,10 @@ export function VaultWorkspace({
                   onOpenSettings={() => openSettingsAt('privacy')}
                   onOpenRecovery={() => openSettingsAt('factors')}
                   onOpenBackups={() => changeSection('backup')}
+                  onOpenAbout={() => changeSection('about')}
                 />
               )}
+              {section === 'about' && <AboutView version={state.version} />}
               {section === 'settings' && (
                 <SettingsView
                   state={state}

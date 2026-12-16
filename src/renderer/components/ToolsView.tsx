@@ -7,6 +7,7 @@ import {
   FolderClosed,
   HardDrive,
   Import,
+  Info,
   Tags,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -27,6 +28,7 @@ export type ToolTarget =
   | 'templates'
   | 'audit'
   | 'help'
+  | 'about'
   | 'shortcuts';
 
 interface ToolCard {
@@ -112,6 +114,12 @@ const GROUPS: readonly { title: string; cards: readonly ToolCard[] }[] = [
         icon: <CircleHelp />,
         target: 'help',
         links: [{ label: 'Tastenkürzel', target: 'shortcuts' }],
+      },
+      {
+        title: 'Über Kryptris',
+        description: 'Version, Lizenz und Hinweise zu verwendeten Komponenten.',
+        icon: <Info />,
+        target: 'about',
       },
     ],
   },

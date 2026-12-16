@@ -11,6 +11,7 @@ export type WorkspaceSection =
   | 'package'
   | 'audit'
   | 'help'
+  | 'about'
   | 'settings'
   | 'templates'
   | 'reports'

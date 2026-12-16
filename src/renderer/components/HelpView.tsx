@@ -1,4 +1,12 @@
-import { ArchiveRestore, EyeOff, FileWarning, Keyboard, KeyRound, ShieldCheck } from 'lucide-react';
+import {
+  ArchiveRestore,
+  EyeOff,
+  FileWarning,
+  Info,
+  Keyboard,
+  KeyRound,
+  ShieldCheck,
+} from 'lucide-react';
 
 import { Button, InlineNotice, ToolPage } from './ui';
 
@@ -6,10 +14,12 @@ export function HelpView({
   onOpenSettings,
   onOpenRecovery,
   onOpenBackups,
+  onOpenAbout,
 }: {
   onOpenSettings: () => void;
   onOpenRecovery: () => void;
   onOpenBackups: () => void;
+  onOpenAbout: () => void;
 }) {
   return (
     <ToolPage
@@ -160,6 +170,10 @@ export function HelpView({
           </dl>
         </section>
       </div>
+
+      <Button variant="ghost" icon={<Info />} className="help-view__about" onClick={onOpenAbout}>
+        Über Kryptris
+      </Button>
     </ToolPage>
   );
 }

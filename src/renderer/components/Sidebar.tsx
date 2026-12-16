@@ -27,6 +27,7 @@ const TOOL_SECTIONS: readonly WorkspaceSection[] = [
   'audit',
   'templates',
   'help',
+  'about',
 ];
 /** The tabs of the Sicherheit page. */
 const SECURITY_SECTIONS: readonly WorkspaceSection[] = ['security', 'quality', 'reports'];

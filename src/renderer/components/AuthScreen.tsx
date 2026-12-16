@@ -25,6 +25,7 @@ import {
   PasswordMeter,
   WindowControls,
 } from './ui';
+import { AboutDialog } from './AboutView';
 import { BackupRestoreModal } from './BackupRestoreModal';
 
 interface AuthScreenProps {
@@ -45,6 +46,7 @@ interface PendingSetup {
 }
 
 export function AuthScreen({ state, onStateChange, onRefreshState, notify }: AuthScreenProps) {
+  const [aboutOpen, setAboutOpen] = useState(false);
   return (
     <main className="auth-shell">
       <header className="auth-titlebar drag-region">
@@ -71,7 +73,12 @@ export function AuthScreen({ state, onStateChange, onRefreshState, notify }: Aut
       </div>
       <footer className="auth-footer">
         <span>Version {state.version}</span>
+        <span aria-hidden="true">·</span>
+        <button type="button" className="link-button" onClick={() => setAboutOpen(true)}>
+          Über Kryptris
+        </button>
       </footer>
+      <AboutDialog open={aboutOpen} version={state.version} onClose={() => setAboutOpen(false)} />
     </main>
   );
 }

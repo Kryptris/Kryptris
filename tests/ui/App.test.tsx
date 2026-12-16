@@ -9377,6 +9377,7 @@ describe('Werkzeuge', () => {
       'Eigene Vorlagen',
       'Aktivitätsprotokoll',
       'Hilfe & Datenschutz',
+      'Über Kryptris',
     ]);
     const navigation = document.querySelector<HTMLElement>('aside.sidebar')!;
     expect(within(navigation).getByRole('button', { name: 'Werkzeuge' })).toHaveAttribute(

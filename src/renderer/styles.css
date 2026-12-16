@@ -1671,6 +1671,10 @@ body:has(.workspace) .toast-region {
   font-size: var(--font-size-caption);
 }
 
+.auth-footer .link-button {
+  font-size: var(--font-size-caption);
+}
+
 .password-meter {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -4013,6 +4017,57 @@ body:has(.modal-backdrop) .toast-region {
   margin: 0;
   color: var(--color-text-tertiary);
   text-align: right;
+}
+
+.help-view__about {
+  margin-top: var(--space-4);
+}
+
+.about-view__sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.about-view__section {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-2);
+}
+
+.about-view__section h2,
+.about-view__section h3 {
+  margin: 0;
+  font-size: var(--font-size-subtitle);
+  font-weight: var(--font-weight-semibold);
+}
+
+.about-view__section p {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+/* A licence or the notices: plain text in its own scroll area, never HTML. */
+.legal-text {
+  width: 100%;
+  max-height: 360px;
+  margin: 0;
+  padding: var(--space-3);
+  overflow: auto;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-caption);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .onboarding-steps {

@@ -3,6 +3,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
+import { COPYRIGHT } from '../../src/renderer/components/AboutView';
+
 // The canonical GNU GPL-3.0 text as published by the FSF (gnu.org, gnulib and Debian agree
 // byte for byte). The SPDX license-list-data copy is reflowed and must never replace it.
 const GPL_3_SHA256 = '3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986';
@@ -39,6 +41,10 @@ describe('licence', () => {
 
   it('pins the copyright line of the binaries to the project contributors', () => {
     expect(manifest.build?.copyright).toBe('Copyright © 2026 Kryptris contributors');
+  });
+
+  it('shows the same copyright line in Über Kryptris as in the binaries', () => {
+    expect(COPYRIGHT).toBe(manifest.build?.copyright);
   });
 
   it('ships LICENSE.txt and THIRD_PARTY_NOTICES.txt next to Kryptris.exe', () => {

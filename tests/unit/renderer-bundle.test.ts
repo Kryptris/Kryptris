@@ -4,7 +4,7 @@ import { build, type Plugin, type Rolldown } from 'vite';
 import { describe, expect, it } from 'vitest';
 
 describe('Renderer-Bundle', () => {
-  it('enthält keinen Modulepreload-Polyfill, den Chromium nicht braucht', async () => {
+  it('enthält keinen Laufzeitcode von Vite (Modulepreload-Polyfill, Preload-Helfer)', async () => {
     const modules: string[] = [];
     const record: Plugin = {
       name: 'record-modules',
@@ -23,5 +23,7 @@ describe('Renderer-Bundle', () => {
 
     expect(modules.length).toBeGreaterThan(0);
     expect(modules.filter((id) => id.includes('modulepreload-polyfill'))).toEqual([]);
+    // A dynamic import() would add Vite's preload helper, and Vite to the shipped set.
+    expect(modules.filter((id) => id.startsWith('\0vite/'))).toEqual([]);
   }, 120_000);
 });

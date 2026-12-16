@@ -154,9 +154,7 @@ export function VaultManager({
                     )}
                   </small>
                 </div>
-                {state.activeVaultId === vault.id && (
-                  <em className="status-pill status-pill--good">Geöffnet</em>
-                )}
+                {state.activeVaultId === vault.id && <em className="status-pill">Geöffnet</em>}
                 <IconButton
                   label={`${vault.name} bearbeiten`}
                   disabled={vault.unavailable !== undefined}

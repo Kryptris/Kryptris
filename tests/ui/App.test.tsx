@@ -8497,6 +8497,8 @@ describe('Dialogebenen: ein Escape schließt eine Ebene', () => {
     render(<App />);
     await openTool('Tresore verwalten');
     const deleteButton = await screen.findByRole('button', { name: 'Arbeit löschen' });
+    // The open vault is a neutral fact, not a success state in the brand colour.
+    expect(screen.getByText('Geöffnet')).not.toHaveClass('status-pill--good');
     deleteButton.focus();
     fireEvent.click(deleteButton);
     expect(screen.getByRole('dialog', { name: 'Tresor endgültig löschen?' })).toBeInTheDocument();

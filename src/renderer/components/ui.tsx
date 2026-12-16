@@ -845,15 +845,15 @@ function Toast({
   const button = message.actionButton;
 
   // A toast that leaves with the focus in it (closed, run, pushed out) gives the focus up, so
-  // its region does not hold the other toasts' timers for ever.
+  // its region does not hold the other toasts' timers for ever. The region then re-reads where
+  // the focus is: Chromium drops the focus of a button that becomes disabled (the running
+  // action) without a blur event, so the region cannot rely on one.
   useLayoutEffect(() => {
     const element = node.current;
     return () => {
       const active = document.activeElement;
-      if (element && active instanceof HTMLElement && element.contains(active)) {
-        active.blur();
-        onFocusGone();
-      }
+      if (element && active instanceof HTMLElement && element.contains(active)) active.blur();
+      onFocusGone();
     };
   }, [onFocusGone]);
 
@@ -928,7 +928,8 @@ export function ToastRegion({
   });
   const sync = useCallback(() => holdChange.current?.(hovered.current || focused.current), []);
   const onFocusGone = useCallback(() => {
-    focused.current = false;
+    const active = document.activeElement;
+    focused.current = active !== null && (region.current?.contains(active) ?? false);
     sync();
   }, [sync]);
   const anyShown = messages.length > 0;

@@ -503,6 +503,41 @@ describe('Meldungen', () => {
     rerender(<ToastRegion messages={[]} onDismiss={() => undefined} onHoldChange={onHoldChange} />);
     expect(onHoldChange).toHaveBeenLastCalledWith(false);
   });
+
+  it('gibt die Zeit frei, wenn eine ausgeführte Aktion den Fokus ohne blur verliert', async () => {
+    const onHoldChange = vi.fn();
+    const run = vi.fn(() => Promise.resolve());
+    const onDismiss = vi.fn();
+    const undoToast: ToastMessage = {
+      id: 1,
+      kind: 'success',
+      title: 'Eintrag gelöscht',
+      actionButton: { label: 'Rückgängig', run },
+    };
+    const later: ToastMessage = { id: 2, kind: 'success', title: 'Passwort kopiert' };
+    const { rerender } = render(
+      <ToastRegion
+        messages={[undoToast, later]}
+        onDismiss={onDismiss}
+        onHoldChange={onHoldChange}
+      />,
+    );
+    const undo = screen.getByRole('button', { name: 'Rückgängig' });
+    act(() => undo.focus());
+    expect(onHoldChange).toHaveBeenLastCalledWith(true);
+    fireEvent.click(undo);
+    await vi.waitFor(() => expect(onDismiss).toHaveBeenCalledWith(1));
+    // Chromium moves the focus of the now disabled button to <body> without a blur event.
+    const activeElement = vi.spyOn(document, 'activeElement', 'get').mockReturnValue(document.body);
+    try {
+      rerender(
+        <ToastRegion messages={[later]} onDismiss={onDismiss} onHoldChange={onHoldChange} />,
+      );
+    } finally {
+      activeElement.mockRestore();
+    }
+    expect(onHoldChange).toHaveBeenLastCalledWith(false);
+  });
 });
 
 describe('Vorlagen', () => {

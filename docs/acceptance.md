@@ -220,6 +220,86 @@ Der Release-Scan fand in 29.682 Dateien keine Canary. Der installierte x64-NSIS-
 Fuse- und Scan-Prüfung in 7.420 Dateien, der packaged Electron-CRUD-/Restore-Flow gegen eine
 isolierte Kopie bestand 1/1, und die stille Deinstallation erhielt das Userdata-Sentinel.
 
+## Stufe 5 – Optik und Navigation
+
+Stand: 16. Dezember 2026
+
+**Lokal umgesetzt; Windows-Prüfungen offen.** Stufe 5 ändert Aussehen und Navigation, nicht Format,
+Kryptografie oder Funktionsumfang. Die Oberfläche folgt einem festen Satz von Design-Tokens in
+`src/renderer/styles.css`; `tests/unit/design-tokens.test.ts` lässt außerhalb dieser Definitionen
+keine eigenen Farben, Verläufe, Schriftgrößen, Schriftstärken, Schriftarten, Radien oder Schatten zu
+und lehnt die alten Variablennamen ab. `tests/unit/user-copy.test.ts` lehnt Umschreibungen ohne Umlaute,
+„Vaulta“ und die abgelösten Begriffe (zum Beispiel „Vault“, „2FA“, „Duplikat“, „Masterpasswort“,
+„Testlauf“) in Benutzertexten ab.
+
+### Navigation
+
+Die Seitenleiste enthält Alle Einträge, Favoriten, Sicherheit, Papierkorb, die Ordner sowie unten
+Werkzeuge, Einstellungen und die Sperranzeige. Werkzeuge bündelt Import, Sichern & Exportieren,
+Tresore, Ordner, Tags, gespeicherte Ansichten, Vorlagen und das Aktivitätsprotokoll; Sicherheit hat
+die Tabs Übersicht, Dubletten, Datenqualität und Bericht. `tests/ui/navigation-inventory.test.tsx`
+führt jeden Ort der bisherigen Navigation auf und prüft, dass sein Ziel von der Eintragsliste aus in
+höchstens zwei Klicks erreichbar ist, auch im schmalen Fenster mit eingeklappter Seitenleiste. Ein
+zweiter Teil prüft, dass jedes dieser Ziele auch über einen Befehl im Schnellzugriff (Strg+K)
+erreichbar ist; einzige Ausnahme ist das Einblenden der Seitenleiste, weil es nur ein Fensterelement
+ist. Zusammen mit `tests/ui/QuickSwitcher.test.tsx` bestanden 110 Tests.
+
+### Einstellungen ohne Speichern-Schaltfläche
+
+Die Einstellungen haben vier Tabs: Sicherheit, Zwischenablage & Sichtschutz, Backups und Erweitert.
+Jede Änderung gilt sofort als einzelne Änderung und wird mit „Gespeichert“ bestätigt; lehnt der
+Main-Prozess sie ab, springt der Schalter zurück und die Meldung steht darunter. Schwächt eine
+Änderung den Schutz ab, fragt Kryptris zuerst das Master-Passwort ab; das automatische Leeren des
+Papierkorbs verlangt eine ausdrückliche Bestätigung. Ein Test ordnet jede Option einem der vier Tabs
+zu.
+
+### Messwerte der Oberfläche
+
+Gemessen im Linux-Container im gebauten Workspace mit Chromium; „vorher“ ist der Stand vor Stufe 5.
+
+| Wert bei 1440 × 900                              | vorher | nachher |
+| ------------------------------------------------ | -----: | ------: |
+| vollständig sichtbare Listenzeilen               |      5 |      13 |
+| Höhe der Oberfläche über der Liste               | 371 px |  101 px |
+| Bedienelemente im Fenster ohne Listenzeilen      |     48 |      32 |
+| Seitenleiste passt ohne Scrollen                 |   nein |      ja |
+| Schriftgrößen im Fenster / kleinste Schriftgröße | 15 / 9 |  5 / 12 |
+| Schriftstärken im Fenster                        |      7 |       2 |
+| abgeschnittene Texte / umbrochene Beschriftungen |  4 / 3 |   0 / 0 |
+| Verläufe / Leuchteffekte                         | 19 / 3 |   0 / 0 |
+| Kontrast-, Rand- und Fokusfehler                 |      2 |       0 |
+
+Bei 1080 × 680 bleibt die Seitenleiste angedockt, alles passt ins Fenster und 9 Zeilen sind
+sichtbar (vorher 3). Bei 1280 × 720 sind es 10 Zeilen, bei 1920 × 1080 16; abgeschnittene Texte gibt es in
+keiner der vier Größen. Der Schnellzugriff bietet 55 Befehle (vorher 10). Zeilenhöhe und
+Renderer-Zeiten stehen im [Leistungsnachweis](performance-benchmark.md#stufe-5-optik-und-navigation).
+
+### Ablauf in Electron
+
+In Electron 43.1.0 für Linux unter Xvfb bestand ein vollständiger Ablauf mit einem Profil mit 300
+Einträgen und einem mit zehn Anhängen: Entsperren, Suchen, Öffnen, Passwort kopieren, Bearbeiten und
+Speichern, in den Papierkorb verschieben und rückgängig machen, einen Schalter in den Einstellungen
+umlegen, ein Backup mit einem absichtlich beschädigten Anhang erstellen und Sperren. Die Backup-Frage
+nannte den beschädigten Anhang, der Fokus lag auf „Abbrechen“, und nach dem Bestätigen entstand das
+Backup mit dem Hinweis, dass ein Anhang fehlt. Nach dem Sperren stand kein Eintragstitel mehr im
+DOM. Das lokale Fehlerprotokoll enthielt nur die Kennung der Störung, keinen Titel, kein Passwort und
+keinen Dateinamen.
+
+### Offene Prüfungen unter Windows
+
+Nichts aus Stufe 5 wurde unter Windows ausgeführt. Vor einem Release offen sind:
+
+1. das Symbol im Infobereich;
+2. Darstellung von Segoe UI Variable und Cascadia Mono und das Einrasten der Schriftstärken 400/600;
+3. der Inhaltsschutz des Backup-Dialogs (OD6) bei Bildschirmaufnahmen;
+4. „Fehlerprotokoll öffnen“ im Explorer, der Pfad unter `%APPDATA%` und gesperrte Dateien beim
+   Fehlerprotokoll;
+5. dass der Hinweis bei einem nicht startenden Ableitungs-Worker (OD8) gezeichnet wird, bevor der
+   Main-Prozess die Ableitung blockiert;
+6. erzwungene Farben und hoher Kontrast;
+7. Skalierung mit 150 % bis 200 %;
+8. der E2E-Ablauf `electron-vault-flow`, der nur auf dem Windows-Runner läuft.
+
 ## Festgelegte Produktentscheidungen
 
 Alle Entscheidungen aus Abschnitt 16 des Konzepts sind eingehalten: Vaulta ist eine deutsche,

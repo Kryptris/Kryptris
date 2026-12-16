@@ -33,7 +33,7 @@
     "package": "npm run build && electron-builder --dir",
     "make": "node scripts/clean-release.mjs && npm run build && electron-builder --win --publish never",
     "audit:prod": "node scripts/audit-shipped.mjs",
-    "licenses:prod": "node scripts/check-licenses.mjs",
+    "licenses:prod": "node scripts/check-licenses.mjs && node scripts/generate-third-party-notices.mjs --check",
     "benchmark:performance": "npm run build && node scripts/performance-benchmark.mjs",
     "security:scan-artifacts": "node scripts/scan-artifacts.mjs",
     "security:check-preload": "node scripts/check-preload-bundle.mjs",

@@ -98,6 +98,10 @@ export async function bundledPackages(root) {
     },
   };
   const cwd = process.cwd();
+  // The release build runs without NODE_ENV; a value such as "test" (vitest) or "development"
+  // makes vite bundle development builds with other dependencies (debug, ms, ...).
+  const nodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
   process.chdir(root);
   try {
     for (const configFile of ['vite.config.ts', 'vite.preload.config.ts']) {
@@ -110,6 +114,8 @@ export async function bundledPackages(root) {
     }
   } finally {
     process.chdir(cwd);
+    if (nodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = nodeEnv;
   }
   return found;
 }

@@ -66,6 +66,7 @@ jobs:
       - run: pnpm make
       - run: pnpm security:check-fuses
       - run: pnpm security:check-asar
+      - run: pnpm security:check-notices
       - name: NSIS installieren, installierte App prüfen und E2E-Kopie vorbereiten
         shell: pwsh
         run: |
@@ -97,6 +98,8 @@ jobs:
           }
           node scripts/check-fuses.cjs $installedExe
           node scripts/scan-artifacts.mjs $installDir
+          node scripts/check-shipped-notices.mjs $installDir
+          if ($LASTEXITCODE -ne 0) { throw 'Lizenz- und Drittanbieter-Hinweise im Installationsordner sind unvollständig.' }
           Copy-Item -Path (Join-Path $installDir '*') -Destination $e2eCopy -Recurse -Force
           New-Item -ItemType File -Path (Join-Path $e2eCopy '.vaulta-e2e-copy') -Force | Out-Null
           $e2eExecutable = Join-Path $e2eCopy 'Kryptris.exe'

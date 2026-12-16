@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
@@ -14,7 +14,7 @@ interface PackageManifest {
   homepage?: string;
   repository?: { type?: string; url?: string };
   bugs?: string;
-  build?: { copyright?: string };
+  build?: { copyright?: string; extraFiles?: unknown };
 }
 
 const manifest = JSON.parse(readFileSync('package.json', 'utf8')) as PackageManifest;
@@ -39,5 +39,20 @@ describe('licence', () => {
 
   it('pins the copyright line of the binaries to the project contributors', () => {
     expect(manifest.build?.copyright).toBe('Copyright © 2026 Kryptris contributors');
+  });
+
+  it('ships LICENSE.txt and THIRD_PARTY_NOTICES.txt next to Kryptris.exe', () => {
+    expect(manifest.build?.extraFiles).toEqual([
+      { from: 'LICENSE', to: 'LICENSE.txt' },
+      { from: 'THIRD_PARTY_NOTICES.txt', to: 'THIRD_PARTY_NOTICES.txt' },
+    ]);
+  });
+
+  it('keeps licence-named files out of build/, so NSIS shows no licence acceptance page', () => {
+    // electron-builder turns build/license.*, build/license_*.* and build/eula.* into an
+    // "I accept" page; the GPL needs no acceptance to run the program.
+    for (const file of readdirSync('build')) {
+      expect(file).not.toMatch(/^(?:licen[cs]e|eula)/iu);
+    }
   });
 });

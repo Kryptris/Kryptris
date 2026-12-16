@@ -40,6 +40,7 @@
     "security:check-key-derivation-worker": "node scripts/check-key-derivation-worker.mjs",
     "security:check-fuses": "node scripts/check-fuses.cjs release/win-unpacked/Kryptris.exe release/win-arm64-unpacked/Kryptris.exe",
     "security:check-asar": "node scripts/check-asar.cjs release/win-unpacked/resources/app.asar release/win-arm64-unpacked/resources/app.asar",
+    "security:check-notices": "node scripts/check-shipped-notices.mjs release/win-unpacked && node scripts/check-shipped-notices.mjs release/win-arm64-unpacked",
     "verify": "prettier --check . && eslint . --max-warnings 0 && npm run typecheck && vitest run",
     "postinstall": "electron-builder install-app-deps"
   },
@@ -114,6 +115,16 @@
     "electronLanguages": [
       "de",
       "en-US"
+    ],
+    "extraFiles": [
+      {
+        "from": "LICENSE",
+        "to": "LICENSE.txt"
+      },
+      {
+        "from": "THIRD_PARTY_NOTICES.txt",
+        "to": "THIRD_PARTY_NOTICES.txt"
+      }
     ],
     "asar": true,
     "npmRebuild": true,

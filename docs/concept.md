@@ -398,7 +398,7 @@ Der Renderer erhält grundsätzlich nur die für die aktuelle Ansicht nötigen e
 - keine dynamische Ausführung über `eval` oder `new Function`
 - strenge Content Security Policy ohne unsichere Inline-Skripte
 - keine Navigation zu externen Inhalten im App-Fenster
-- keine Shell- oder Link-Bridge; Websites bleiben kopierbar, Markdown-Links nicht anklickbar
+- keine Link-Bridge und keine Shell-Bridge außer „Protokoll öffnen“, das ohne Eingabe nur die feste Datei des Fehlerprotokolls im Ordner zeigt (ADR-0004); Websites bleiben kopierbar, Markdown-Links nicht anklickbar
 - IPC-Allowlist mit Schema-Validierung für Argumente und Antworten
 - Renderer kann keine frei gewählten Dateipfade lesen oder schreiben; native Pfadauswahlen werden im Main autorisiert
 - Berechtigungen werden standardmäßig verweigert

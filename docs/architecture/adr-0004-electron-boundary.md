@@ -142,7 +142,7 @@ Vor dem Anlegen des Controllers beendet er den Start mit der deutschen Startfehl
 dieser Listener Electrons eigene Fehlermeldung ersetzt. Eine nicht behandelte Ablehnung sperrt
 nicht; sie wird protokolliert und einmal je Sitzung gemeldet.
 Protokollzeilen enthalten nur Fehlername, Code und Stack, nie die Fehlermeldung, weil diese
-Dateiinhalte zitieren kann.
+Dateiinhalte zitieren kann; die Bereinigung und das lokale Fehlerprotokoll beschreibt ADR-0008.
 
 Im Renderer fangen Error Boundaries Anzeigefehler um die ganze Anwendung, jede Werkzeugansicht, die
 Detailansicht und den Editor ab. Die Ersatzansicht zeigt „Diese Ansicht konnte nicht angezeigt
@@ -151,4 +151,9 @@ enthält auch die Fenstersteuerung, weil das Fenster rahmenlos ist.
 
 ## Externe Links
 
-Vaulta exponiert keine Shell- oder Link-Bridge. Websites bleiben als Text kopierbar; Links in Markdown werden nicht anklickbar dargestellt. Navigation, Popups und externe Requests bleiben vollständig blockiert.
+Vaulta exponiert keine Link-Bridge und, bis auf die unten genannte Ausnahme, keine Shell-Bridge. Websites bleiben als Text kopierbar; Links in Markdown werden nicht anklickbar dargestellt. Navigation, Popups und externe Requests bleiben vollständig blockiert.
+
+Einzige Ausnahme ist „Protokoll öffnen“: Der Kanal `vaulta:system:open-error-log` nimmt keine
+Eingabe an und ruft im Main `shell.showItemInFolder` für die feste Datei des Fehlerprotokolls auf
+(ADR-0008), höchstens einmal je 1,5 Sekunden. Es gibt weiterhin kein `openExternal`, kein
+`openPath` und keine Link-Bridge; der Pfad verlässt den Main-Prozess nicht.

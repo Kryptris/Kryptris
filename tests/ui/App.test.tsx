@@ -3702,6 +3702,9 @@ describe('Vaulta Renderer', () => {
       .closest('[role="option"]');
     expect(first).toHaveAttribute('aria-posinset', '1');
     expect(first).toHaveAttribute('aria-current', 'true');
+    // Opened, not checked: no row is checked and the batch bar stays away.
+    expect(within(entryList).queryAllByRole('option', { selected: true })).toEqual([]);
+    expect(screen.queryByRole('region', { name: 'Batch-Aktionen' })).toBeNull();
     expect(entryList.scrollTop).toBe(0);
     expect(detailRequests(api)).toEqual([vault.entries[119]!.id]);
   });

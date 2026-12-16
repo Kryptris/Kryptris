@@ -42,6 +42,7 @@ function expectAboutCopy(container: HTMLElement): void {
   expect(text).toContain('Kryptris 1.0.0');
   expect(text).toContain('Lokaler Passwort-Manager für Windows, der vollständig offline arbeitet.');
   expect(text).toContain('Copyright © 2026 Kryptris contributors');
+  expect(text).toContain('Deine Daten liegen in %APPDATA%\\Kryptris.');
   expect(text).toContain('GNU General Public License');
   expect(text).toContain('OHNE JEDE GEWÄHRLEISTUNG');
   expect(text).toContain('Rechtsverbindlich ist allein der englische Originaltext.');

@@ -49,6 +49,7 @@ function AboutContent({ version, headingLevel }: { version: string; headingLevel
         <Heading>Kryptris {version}</Heading>
         <p>Lokaler Passwort-Manager für Windows, der vollständig offline arbeitet.</p>
         <p>{COPYRIGHT}</p>
+        <p>{'Deine Daten liegen in %APPDATA%\\Kryptris.'}</p>
       </section>
 
       <section className="about-view__section">

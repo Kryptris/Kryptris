@@ -1,0 +1,257 @@
+# Release-Ablauf
+
+Dieses Dokument beschreibt, wie eine Kryptris-Version auf
+[GitHub Releases](https://github.com/Kryptris/Kryptris/releases) erscheint. Das ist der einzige
+Verteilungsweg: Kryptris hat keine Update-Prüfung und baut keine Netzwerkverbindung auf.
+
+## Festlegungen
+
+- Versionen folgen Semantic Versioning. 2.0.0 ist die erste allgemein öffentliche Version (Lizenz
+  GPL-3.0-or-later, Datenordner `%APPDATA%\Kryptris`).
+- Ausgeliefert werden genau fünf Dateien: `Kryptris-<v>-x64-Setup.exe`,
+  `Kryptris-<v>-arm64-Setup.exe`, `Kryptris-<v>-x64.zip`, `Kryptris-<v>-arm64.zip` und
+  `SHA256SUMS.txt`. Der Workflow lehnt jede Abweichung ab.
+- Gebaut wird ausschließlich von `.github/workflows/windows-release.yml` auf einem von GitHub
+  gehosteten `windows-2025`-Runner, nie lokal.
+- Die Dateien sind bis auf Weiteres **nicht signiert** (`"signExecutable": false`). Die spätere
+  Signatur über die SignPath Foundation ist unten vorbereitet.
+- Der Tag heißt `v<version>` und muss exakt zur Version in `package.json` passen; der Workflow
+  bricht sonst ab. Tags werden nie verschoben oder gelöscht.
+- Der Workflow legt nur einen **Release-Entwurf** an. Veröffentlicht wird von Hand, nachdem die
+  Dateien des Entwurfs geprüft sind.
+
+## Was `windows-release.yml` macht
+
+Auslöser: ein Push eines Tags `v*` oder ein manueller Start („Run workflow“) mit den Eingaben
+`publish` (Standard aus) und `release_tag` (Standard `v<package.json-Version>`).
+
+Job `build` (Windows, nur Leserechte):
+
+1. „Release-Tag und Paketversion abgleichen“: Tag beziehungsweise `release_tag` muss
+   `v<package.json-Version>` sein.
+2. pnpm, Node 24 und die Abhängigkeiten mit `--frozen-lockfile`; `pnpm verify`, `pnpm audit:prod`,
+   `pnpm licenses:prod` und `pnpm test:e2e`.
+3. „Echten AppData-Ordner prüfen und Datenordner einer 1.x anlegen“: Im echten Roaming-AppData des
+   Runners darf noch kein Ordner `Vaulta` oder `Kryptris` liegen (das belegt zugleich, dass die
+   Tests isoliert liefen). Danach legt der Schritt `%APPDATA%\Vaulta` mit einer Kontrolldatei an,
+   wie ihn eine Version 1.x hinterlässt.
+4. `pnpm make` (NSIS und ZIP für x64 und ARM64), `pnpm security:check-fuses`,
+   `pnpm security:check-asar` und `pnpm security:check-notices`.
+5. „Windows-Metadaten, WER-Hilfsdatei und NSIS-Nutzlast prüfen“: Produktname, Firmenname,
+   Dateibeschreibung, Copyright und Version von `Kryptris.exe` (x64 und ARM64) und beiden
+   Installern; `Kryptris_wer.dll` statt `electron_wer.dll`; das App-Paket im Installer ist nur mit
+   Filtern gepackt, die der Installer entpacken kann (geprüft mit 7-Zip).
+6. „NSIS installieren, installierte App prüfen und E2E-Kopie vorbereiten“: stille Installation des
+   x64-Installers „nur für mich“ in ein temporäres Verzeichnis. Der Installer darf den Datenordner
+   nicht anfassen. Fuses, Artefakt-Scan sowie Lizenz- und Drittanbieter-Hinweise im
+   Installationsordner werden geprüft.
+7. „Umzug des Datenordners mit der installierten App prüfen“, mit der installierten `Kryptris.exe`
+   ohne Testvariablen:
+   - B1: Eine offen gehaltene Datei in `%APPDATA%\Vaulta` verhindert das Umbenennen. Kryptris muss
+     mit dem alten Ordner laufen, `rename-failed` protokollieren und darf keinen Ordner `Kryptris`
+     anlegen.
+   - B2: Beim nächsten Start ohne offene Datei wird genau einmal umbenannt. Die Kontrolldatei kommt
+     unverändert an, das Protokoll enthält genau eine Zeile `moved` und keinen Pfad, und der Ordner
+     heißt exakt `Kryptris` (Groß- und Kleinschreibung).
+8. „Installiertes x64-Paket offline durchtesten“: `tests/e2e/electron-vault-flow.spec.ts` mit
+   `VAULTA_E2E_MODE=packaged` gegen eine Kopie der installierten App.
+9. „NSIS deinstallieren und Datenerhalt prüfen“: Der Uninstaller entfernt das Programmverzeichnis,
+   `%APPDATA%\Kryptris` mit der Kontrolldatei bleibt.
+10. `pnpm security:scan-artifacts`, `SHA256SUMS.txt` erzeugen und die fünf Dateien als
+    Workflow-Artefakt `kryptris-windows-<tag>` hochladen.
+
+Job `publish` (Linux, Schreibrecht nur hier): läuft nur nach einem grünen `build` und nur bei einem
+Tag-Push `v*` oder einem manuellen Start mit `publish` an. Er lädt das Artefakt, prüft die fünf
+Dateien und die Prüfsummen mit `sha256sum --check`, verlangt eine nicht leere Datei
+`docs/release-notes/v<version>.md` im gebauten Commit, prüft, dass der Tag auf GitHub existiert und
+genau auf den gebauten Commit zeigt, und legt dann mit
+`gh release create … --verify-tag --draft --notes-file docs/release-notes/v<version>.md` den Entwurf
+an.
+
+Was der Runner nicht prüfen kann: ARM64-Geräte, Windows 10, SmartScreen, eine Installation für alle
+Benutzer, eine Aktualisierung über eine installierte 1.x und alles, was einen Bildschirm braucht.
+Dafür gibt es die Liste in Schritt 2.
+
+## Ablauf für eine Version (Beispiel 2.0.0)
+
+### 1. Vorbereiten
+
+1. `main` ist in CI (`ci.yml`) grün.
+2. Version setzen, falls noch nicht geschehen:
+   `corepack pnpm version 2.0.0 --no-git-tag-version` (ändert nur `package.json`).
+3. `CHANGELOG.md`: Den Abschnitt der Version mit dem Datum versehen
+   (`## [2.0.0] – JJJJ-MM-TT` → das Datum des Release-Commits), darüber steht ein leerer
+   `[Unreleased]`, unten stehen die Vergleichslinks.
+4. Release Notes `docs/release-notes/v2.0.0.md` nach der Vorlage unten anlegen oder prüfen. Sie
+   müssen im getaggten Commit liegen, sonst bricht `publish` ab.
+5. Commit „Release 2.0.0“, Push nach `main`, CI abwarten.
+
+### 2. Probebau ohne Veröffentlichung
+
+1. GitHub › Actions › „Windows Release“ › „Run workflow“, Branch `main`, `publish` aus,
+   `release_tag` leer.
+2. Der Lauf muss grün sein. Das Artefakt `kryptris-windows-v2.0.0` herunterladen und mit
+   `SHA256SUMS.txt` prüfen.
+3. Von Hand auf echtem Windows prüfen:
+   - [ ] Windows 11 x64, frisches Benutzerkonto: SmartScreen-Text und „Trotzdem ausführen“,
+         deutscher Installer mit Wahl „nur für mich“, Ersteinrichtung, Eintrag anlegen, Backup auf
+         einen USB-Stick, Probelauf, Sperren, Entsperren, Deinstallation; `%APPDATA%\Kryptris`
+         bleibt erhalten.
+   - [ ] Installation „für alle Benutzer“ (Administratorrechte), Start, Deinstallation.
+   - [ ] Windows 10 x64: dasselbe in Kurzform, dazu die ZIP-Version.
+   - [ ] Update von 1.1.0 mit Daten in `%APPDATA%\Vaulta` und einem Backup-Ordner in
+         Einstellungen › Backups: Nach dem ersten Start liegt alles in `%APPDATA%\Kryptris`,
+         Entsperren klappt, ein Backup-Ordner innerhalb des alten Ordners zeigt auf den neuen, das
+         Fehlerprotokoll liegt unter `%APPDATA%\Kryptris\logs`. Ein zweiter Start ändert nichts.
+   - [ ] Update von 1.1.0, während eine Datei in `%APPDATA%\Vaulta` in einem anderen Programm
+         offen ist: Kryptris startet mit dem alten Ordner; beim nächsten Start ohne offene Datei
+         wird umbenannt.
+   - [ ] Kryptris 2.0 starten, während 1.1.0 noch läuft: Das Fenster der alten Version kommt nach
+         vorn, 2.0 beendet sich, nichts wird umbenannt.
+   - [ ] Daten in beiden Ordnern: Kryptris nutzt `%APPDATA%\Kryptris` und zeigt einmal „Älterer
+         Datenordner gefunden“; der alte Ordner bleibt unverändert.
+   - [ ] ARM64-Gerät: Installer und ZIP starten, Entsperren funktioniert.
+   - [ ] Dateieigenschaften von `Kryptris.exe` und beiden Installern: Produktname „Kryptris“,
+         Version 2.0.0, „Copyright © 2026 Kryptris contributors“; das Kryptris-Symbol in Explorer,
+         Taskleiste, Startmenü und Infobereich.
+   - [ ] Werkzeuge › Über Kryptris und „Über Kryptris“ auf dem Startbildschirm zeigen Version,
+         Lizenz und Drittanbieter-Hinweise; `LICENSE.txt`, `THIRD_PARTY_NOTICES.txt`,
+         `LICENSE.electron.txt` und `LICENSES.chromium.html` liegen im Programmordner.
+   - [ ] Mit getrennter Netzwerkverbindung und mit Firewall-Protokollierung: keine ausgehende
+         Verbindung.
+   - [ ] Die offenen Windows-Prüfungen aus [acceptance.md](acceptance.md) (Infobereich, Schriften,
+         Inhaltsschutz, Skalierung 150–200 %, hoher Kontrast, Sicherheitsschlüssel mit PRF).
+
+### 3. Tag setzen und Entwurf anlegen lassen
+
+1. Den Tag auf genau den geprüften Commit setzen und pushen:
+
+   ```sh
+   git tag -a v2.0.0 -m "Kryptris 2.0.0"
+   git push origin v2.0.0
+   ```
+
+2. Der Tag-Push startet `windows-release.yml` vollständig neu; `publish` legt den Entwurf an. Die
+   Dateien des Entwurfs sind ein neuer Build desselben Commits, nicht die Dateien aus dem Probebau.
+3. Scheitert nur `publish` (zum Beispiel an einer Störung bei GitHub), den Workflow von Hand mit
+   „Use workflow from“ › Tags › `v2.0.0` und `publish` an erneut starten. Einen halb angelegten
+   Entwurf vorher löschen. Fehlen die Release Notes im getaggten Commit, wird nicht neu getaggt,
+   sondern die nächste Patch-Version vorbereitet.
+
+### 4. Entwurf prüfen und veröffentlichen
+
+1. Auf der Releases-Seite den Entwurf öffnen: Text der Release Notes, genau fünf Dateien.
+2. Die fünf Dateien aus dem Entwurf herunterladen, mit `SHA256SUMS.txt` prüfen (Befehl im README),
+   den x64-Installer einmal installieren, starten und deinstallieren.
+3. „Set as the latest release“ wählen und „Publish release“. Mit eingeschalteter Unveränderlichkeit
+   von Releases lassen sich Dateien und Tag danach nicht mehr ändern.
+4. Nur bei 2.0.0: Die Releases v1.0.0 und v1.1.0 bekommen den Hinweis „Veraltet, bitte 2.0.0 oder
+   neuer verwenden“, solange sie sich noch bearbeiten lassen.
+
+Ein fehlerhaftes Release wird nicht überschrieben: Es bekommt den Hinweis „Nicht verwenden“, und
+eine neue Patch-Version (zum Beispiel 2.0.1) folgt.
+
+## Release Notes
+
+Der Workflow verwendet `docs/release-notes/v<version>.md` unverändert als Text des Releases. Die
+Datei für 2.0.0 ist [release-notes/v2.0.0.md](release-notes/v2.0.0.md). Vorlage für spätere
+Versionen:
+
+```markdown
+Kryptris <version> – lokaler Passwort-Manager für Windows 10 und 11, ohne Konto, Cloud und
+Internetverbindung.
+
+## Download
+
+| Datei                                       | Für                                           |
+| ------------------------------------------- | --------------------------------------------- |
+| `Kryptris-<version>-x64-Setup.exe`          | die meisten PCs (Intel/AMD), mit Installation |
+| `Kryptris-<version>-arm64-Setup.exe`        | Windows auf ARM, mit Installation             |
+| `Kryptris-<version>-x64.zip` / `-arm64.zip` | ohne Installation                             |
+| `SHA256SUMS.txt`                            | Prüfsummen                                    |
+
+Prüfe den Download mit `SHA256SUMS.txt`, wie im
+[README](https://github.com/Kryptris/Kryptris#download-prüfen) beschrieben.
+
+## Hinweis: Windows SmartScreen
+
+Kryptris ist noch nicht digital signiert. Windows zeigt deshalb „Der Computer wurde durch Windows
+geschützt“ und „Unbekannter Herausgeber“. Nach geprüfter Prüfsumme: „Weitere Informationen“ ›
+„Trotzdem ausführen“. Mit eingeschalteter intelligenter App-Steuerung (Windows 11) lässt sich
+Kryptris derzeit nicht starten.
+
+## Update
+
+Schließe Kryptris vollständig (auch im Infobereich), erstelle ein Backup und installiere die neue
+Version über die alte. Deine Daten bleiben erhalten.
+
+## Änderungen
+
+(Der Abschnitt dieser Version aus CHANGELOG.md, ohne die Einzelheiten.)
+
+## Lizenz und Quellcode
+
+Kryptris ist freie Software unter der GPL-3.0-or-later. Der Quellcode dieser Version ist der Tag
+`v<version>` (Archive unten unter „Assets“). Die Lizenzen der enthaltenen Bibliotheken stehen in
+`THIRD_PARTY_NOTICES.txt` im Programmordner und unter Werkzeuge › Über Kryptris.
+```
+
+## Repository-Einstellungen (einmalig, von Hand)
+
+In dieser Reihenfolge, die erste vor dem ersten Push von `SECURITY.md`:
+
+1. Settings › Advanced Security (Code security): **„Private vulnerability reporting“ einschalten.**
+   `SECURITY.md` verweist ausschließlich auf dieses Formular; ohne die Einstellung gibt es keinen
+   vertraulichen Meldeweg.
+2. Settings › General › Releases: „Enable release immutability“ einschalten. Veröffentlichte
+   Releases, ihre Dateien und ihr Tag lassen sich danach nicht mehr ändern; Entwürfe schon.
+3. Settings › Advanced Security: Dependabot alerts, Secret scanning und Push protection einschalten.
+4. Settings › Rules › Rulesets: für `main` kein Force-Push, keine Löschung, CI muss grün sein; für
+   Tags `v*` Anlegen, Verschieben und Löschen nur durch Maintainer.
+5. Organisation: Zwei-Faktor-Anmeldung für alle Mitglieder verpflichtend.
+6. Settings › Actions › General: Workflow-Berechtigungen „Read repository contents and packages
+   permissions“, „Allow GitHub Actions to create and approve pull requests“ aus.
+7. Startseite des Repositorys: Beschreibung („Lokaler, vollständig offline nutzbarer
+   Passwort-Manager für Windows“) und Themen (zum Beispiel `password-manager`, `offline`,
+   `windows`, `electron`) setzen; Wiki ausschalten, solange es nicht gepflegt wird.
+
+## Signatur über die SignPath Foundation (später)
+
+Die erste öffentliche Version erscheint unsigniert. Danach soll Kryptris über das kostenlose
+Open-Source-Programm der [SignPath Foundation](https://signpath.org/) signiert werden. Deren
+Bedingungen ([signpath.org/terms](https://signpath.org/terms)) und der Stand von Kryptris:
+
+| Bedingung                                                                                                                               | Stand / zu tun                                                                                                                                                                                                                                                                                                                                                      |
+| --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OSI-Lizenz für alle Bestandteile, kein kommerzielles Dual-Licensing                                                                     | GPL-3.0-or-later; `pnpm licenses:prod` prüft die Lizenzen aller ausgelieferten Pakete gegen eine Allowlist                                                                                                                                                                                                                                                          |
+| kein proprietärer Code                                                                                                                  | keiner; Electron und Chromium sind Open Source                                                                                                                                                                                                                                                                                                                      |
+| keine Schadsoftware, keine „Hacking-Tools“                                                                                              | die Seite Sicherheit bewertet nur eigene Einträge und scannt weder System noch Netz; bei der Bewerbung so beschreiben                                                                                                                                                                                                                                               |
+| Projekt aktiv gepflegt                                                                                                                  | Commits, Issues, Releases                                                                                                                                                                                                                                                                                                                                           |
+| bereits in der zu signierenden Form veröffentlicht                                                                                      | erfüllt mit 2.0.0 (NSIS und ZIP)                                                                                                                                                                                                                                                                                                                                    |
+| Funktion auf der Download-Seite beschrieben                                                                                             | README und Release Notes                                                                                                                                                                                                                                                                                                                                            |
+| Deinstallation vorhanden und beschrieben                                                                                                | NSIS-Uninstaller; README „Deinstallieren“                                                                                                                                                                                                                                                                                                                           |
+| Systemänderungen nur mit Hinweis                                                                                                        | Autostart nur auf ausdrücklichen Wunsch                                                                                                                                                                                                                                                                                                                             |
+| Datenschutz                                                                                                                             | README „Datenschutz“: keine Datenübertragung; in die „Code signing policy“ übernehmen                                                                                                                                                                                                                                                                               |
+| Binärdateien nachvollziehbar aus dem Quellcode gebaut                                                                                   | nur `windows-release.yml` auf GitHub-gehosteten Runnern, `--frozen-lockfile`, Actions auf Commits gepinnt                                                                                                                                                                                                                                                           |
+| MFA für alle Teammitglieder (GitHub und SignPath)                                                                                       | Organisation: Zwei-Faktor-Anmeldung verpflichtend                                                                                                                                                                                                                                                                                                                   |
+| Rollen Autoren, Reviewer, Freigebende                                                                                                   | in der Code signing policy benennen (bei einer Person: alle Rollen bei ihr)                                                                                                                                                                                                                                                                                         |
+| „Code signing policy“ auf der Projektseite mit dem Satz „Free code signing provided by SignPath.io, certificate by SignPath Foundation“ | Abschnitt im README und Link in den Release Notes, erst nach der Zusage einfügen                                                                                                                                                                                                                                                                                    |
+| Produktname und Produktversion in allen signierten Dateien gesetzt und gleich                                                           | `Kryptris.exe`, beide Installer und der Uninstaller tragen ProductName „Kryptris“, CompanyName „Kryptris“, Version und Copyright (der Workflow prüft `Kryptris.exe` und die Installer). Die Dateibeschreibung der Installer ist die Paketbeschreibung aus `package.json`. Die Versionsressource von `Kryptris.exe` ist als Sprache 1033 (Englisch, USA) eingetragen |
+| nur eigene Binärdateien signieren                                                                                                       | nur `Kryptris.exe`, die Installer und `Uninstall Kryptris.exe`. `Kryptris_wer.dll`, `ffmpeg.dll` und die übrigen DLLs stammen aus Electron und Chromium und haben keine Kryptris-Versionsangaben; sie werden nicht signiert (electron-builder: `signDlls: false`, `signExts` prüfen)                                                                                |
+| jede Signatur manuell freigegeben                                                                                                       | SignPath-Freigabe pro Release; der Workflow legt ohnehin nur einen Entwurf an                                                                                                                                                                                                                                                                                       |
+| Reputation des Projekts                                                                                                                 | wird von SignPath geprüft; ein öffentliches Release mit Dokumentation ist Voraussetzung                                                                                                                                                                                                                                                                             |
+
+Schritte, wenn es so weit ist:
+
+1. Bewerbung über das Formular der SignPath Foundation mit Link zum Repository, zur Releases-Seite
+   und zu dieser Tabelle.
+2. Nach der Zusage: SignPath-Projekt mit Artefakt-Konfiguration (Einschränkungen für Produktname und
+   -version) und einer Signaturrichtlinie mit manueller Freigabe anlegen; GitHub als
+   vertrauenswürdiges Build-System verbinden.
+3. Workflow erweitern: Nach `pnpm make` die unsignierten Dateien als Artefakt hochladen, mit der
+   offiziellen SignPath-GitHub-Action einen Signaturauftrag stellen, die signierten Dateien
+   herunterladen und erst danach Metadaten-, Installations- und Umzugsprüfungen, Fuse-Prüfung und
+   `SHA256SUMS.txt` ausführen. Der API-Schlüssel liegt nur als Secret in einer geschützten
+   Environment mit Freigabe.
+4. Erst dann `"signExecutable"` umstellen und den README-Abschnitt zu SmartScreen anpassen.
+   SmartScreen kann auch signierte Dateien anfangs noch warnen, bis das Zertifikat Reputation hat.

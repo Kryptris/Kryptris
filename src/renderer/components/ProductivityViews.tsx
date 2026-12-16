@@ -3,11 +3,13 @@ import {
   ArrowUp,
   Check,
   Copy,
+  Ellipsis,
   FolderInput,
-  Heart,
-  HeartOff,
   Keyboard,
+  ListChecks,
   MoveRight,
+  Star,
+  StarOff,
   Tags,
   Trash2,
   Undo2,
@@ -22,6 +24,7 @@ import type {
   TagSummary,
   VaultSummary,
 } from '../../shared/models';
+import { MenuButton, MenuItem, MenuSeparator } from './Menu';
 import { Button, Field, IconButton, InlineNotice, Modal, PasswordInput } from './ui';
 
 export function BatchToolbar({
@@ -37,7 +40,7 @@ export function BatchToolbar({
   onClear,
 }: {
   selectedCount: number;
-  /** Rows in the list now; "Alle auswählen" selects them while some are not selected. */
+  /** Rows in the list now; "Alle auswählen" checks them while some are not checked. */
   visibleCount: number;
   trashView: boolean;
   folders: Folder[];
@@ -108,103 +111,106 @@ export function BatchToolbar({
 
   return (
     <>
-      <section className="batch-toolbar" aria-label="Batch-Aktionen" aria-live="polite">
-        <strong>{String(selectedCount)} ausgewählt</strong>
-        {selectedCount < visibleCount && (
-          <Button variant="ghost" disabled={busy} onClick={onSelectAll}>
-            Alle auswählen
-          </Button>
-        )}
-        {!trashView && (
-          <>
-            <Button
-              icon={<Heart />}
-              disabled={busy}
-              onClick={() => void onRun({ type: 'favorite', value: true })}
-            >
-              Favorisieren
-            </Button>
-            <Button
-              icon={<HeartOff />}
-              disabled={busy}
-              onClick={() => void onRun({ type: 'favorite', value: false })}
-            >
-              Favorit entfernen
-            </Button>
-            <Button icon={<Tags />} disabled={busy} onClick={() => setTagMode('tags-add')}>
-              Tags hinzufügen
-            </Button>
-            <Button icon={<Tags />} disabled={busy} onClick={() => setTagMode('tags-remove')}>
-              Tags entfernen
-            </Button>
-            <label className="batch-folder">
-              <FolderInput aria-hidden="true" />
-              <span className="sr-only">Ordner zuweisen</span>
-              <select
-                aria-label="Ordner für Auswahl festlegen"
-                defaultValue=""
-                disabled={busy}
-                onChange={(event) => {
-                  const value = event.currentTarget.value;
-                  if (value === '') return;
-                  void onRun({ type: 'folder-set', folderId: value === '__none__' ? null : value });
-                  event.currentTarget.value = '';
-                }}
-              >
-                <option value="">Ordner …</option>
-                <option value="__none__">Ohne Ordner</option>
-                {folders.map((folder) => (
-                  <option value={folder.id} key={folder.id}>
-                    {folder.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </>
-        )}
+      {/* Pinned over the bottom of the list; the list leaves room for it (BATCH_BAR_INSET). */}
+      <section className="batch-bar" aria-label="Batch-Aktionen" aria-live="polite">
+        <strong className="batch-bar__count">{String(selectedCount)} ausgewählt</strong>
         {trashView ? (
           <>
-            <Button
-              icon={<Undo2 />}
+            <IconButton
+              label="Wiederherstellen"
               disabled={busy}
               onClick={() => void onRun({ type: 'restore' })}
             >
-              Wiederherstellen
-            </Button>
-            <Button
-              icon={<Trash2 />}
-              variant="danger"
+              <Undo2 />
+            </IconButton>
+            <IconButton
+              label="Endgültig löschen"
+              className="batch-bar__danger"
               disabled={busy}
               onClick={() => setPurgeOpen(true)}
             >
-              Endgültig löschen
-            </Button>
+              <Trash2 />
+            </IconButton>
           </>
         ) : (
           <>
-            <Button icon={<Trash2 />} disabled={busy} onClick={() => void onRun({ type: 'trash' })}>
-              In Papierkorb
-            </Button>
-            {targetVaults.length > 0 && (
-              <>
-                <Button
-                  icon={<Copy />}
-                  disabled={busy}
-                  onClick={() => openTransfer('copy-to-vault')}
+            <MenuButton
+              iconOnly
+              label="In Ordner …"
+              className="icon-button"
+              disabled={busy}
+              trigger={<FolderInput aria-hidden="true" />}
+            >
+              <MenuItem onSelect={() => void onRun({ type: 'folder-set', folderId: null })}>
+                Ohne Ordner
+              </MenuItem>
+              {folders.map((folder) => (
+                <MenuItem
+                  key={folder.id}
+                  onSelect={() => void onRun({ type: 'folder-set', folderId: folder.id })}
                 >
-                  In Tresor kopieren
-                </Button>
-                <Button
-                  icon={<MoveRight />}
-                  disabled={busy}
-                  onClick={() => openTransfer('move-to-vault')}
-                >
-                  In Tresor verschieben
-                </Button>
-              </>
-            )}
+                  {folder.name}
+                </MenuItem>
+              ))}
+            </MenuButton>
+            <IconButton label="Tags …" disabled={busy} onClick={() => setTagMode('tags-add')}>
+              <Tags />
+            </IconButton>
+            <IconButton
+              label="In Papierkorb"
+              disabled={busy}
+              onClick={() => void onRun({ type: 'trash' })}
+            >
+              <Trash2 />
+            </IconButton>
           </>
         )}
+        <MenuButton
+          iconOnly
+          label="Mehr"
+          className="icon-button"
+          disabled={busy}
+          trigger={<Ellipsis aria-hidden="true" />}
+        >
+          {!trashView && (
+            <>
+              <MenuItem
+                icon={<Star />}
+                onSelect={() => void onRun({ type: 'favorite', value: true })}
+              >
+                Favorisieren
+              </MenuItem>
+              <MenuItem
+                icon={<StarOff />}
+                onSelect={() => void onRun({ type: 'favorite', value: false })}
+              >
+                Favorit entfernen
+              </MenuItem>
+              <MenuItem icon={<Tags />} onSelect={() => setTagMode('tags-remove')}>
+                Tags entfernen
+              </MenuItem>
+              {targetVaults.length > 0 && (
+                <>
+                  <MenuSeparator />
+                  <MenuItem icon={<Copy />} onSelect={() => openTransfer('copy-to-vault')}>
+                    In Tresor kopieren …
+                  </MenuItem>
+                  <MenuItem icon={<MoveRight />} onSelect={() => openTransfer('move-to-vault')}>
+                    In Tresor verschieben …
+                  </MenuItem>
+                </>
+              )}
+              <MenuSeparator />
+            </>
+          )}
+          <MenuItem
+            icon={<ListChecks />}
+            disabled={selectedCount >= visibleCount}
+            onSelect={onSelectAll}
+          >
+            Alle auswählen
+          </MenuItem>
+        </MenuButton>
         <IconButton label="Auswahl aufheben" disabled={busy} onClick={onClear}>
           <X />
         </IconButton>

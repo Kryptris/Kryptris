@@ -16,7 +16,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../src/renderer/App';
 import { EntryEditor } from '../../src/renderer/components/EntryEditor';
-import { ENTRY_ROW_HEIGHT, EntryList } from '../../src/renderer/components/EntryList';
+import {
+  BATCH_BAR_INSET,
+  ENTRY_ROW_HEIGHT,
+  EntryList,
+} from '../../src/renderer/components/EntryList';
 import { ErrorBoundary } from '../../src/renderer/components/ErrorBoundary';
 import { SavedViewManager, TagManager } from '../../src/renderer/components/ProductivityViews';
 import { TemplatesView } from '../../src/renderer/components/ReportsTemplatesViews';
@@ -784,7 +788,8 @@ describe('Vaulta Renderer', () => {
 
     const toolbar = await screen.findByLabelText('Batch-Aktionen');
     expect(within(toolbar).getByText('3 ausgewählt')).toBeInTheDocument();
-    fireEvent.click(within(toolbar).getByRole('button', { name: 'In Tresor kopieren' }));
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'Mehr' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'In Tresor kopieren …' }));
     let dialog = screen.getByRole('dialog', { name: 'In anderen Tresor kopieren' });
     fireEvent.keyDown(window, { key: 'f', ctrlKey: true });
     expect(screen.getByLabelText('Tresor durchsuchen')).not.toHaveFocus();
@@ -796,7 +801,8 @@ describe('Vaulta Renderer', () => {
     );
     expect(within(toolbar).getByText('3 ausgewählt')).toBeInTheDocument();
 
-    fireEvent.click(within(toolbar).getByRole('button', { name: 'In Tresor kopieren' }));
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'Mehr' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'In Tresor kopieren …' }));
     dialog = screen.getByRole('dialog', { name: 'In anderen Tresor kopieren' });
     expect(within(dialog).getByLabelText('Zieltresor')).toHaveValue('vault-2');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Kopieren' }));
@@ -1829,6 +1835,53 @@ describe('Vaulta Renderer', () => {
     expect(entryList.scrollTop).toBe(301 * ENTRY_ROW_HEIGHT - 540);
     await within(entryList).findByText('Später Eintrag');
     expect(onRevealed.mock.calls).toEqual([[1], [2], [3]]);
+  });
+
+  it('rollt bei sichtbarer Auswahlleiste jede Zeile über die Leiste', () => {
+    const entries: EntrySummary[] = Array.from({ length: 300 }, (_, index) => ({
+      ...entrySummary,
+      id: `synthetic-entry-${String(index + 1).padStart(3, '0')}`,
+      title: `Synthetischer Eintrag ${String(index + 1).padStart(3, '0')}`,
+    }));
+    const list = (reveal: { entryId: string; token: number } | null) => (
+      <EntryList
+        section="all"
+        title="Alle Einträge"
+        viewMenu={null}
+        entries={entries}
+        sort="updated"
+        primaryEntryId={null}
+        selectedEntryIds={[entries[0]!.id]}
+        filters={{ types: [], tags: [], folderId: null, security: [] }}
+        loading={false}
+        refreshing={false}
+        error={null}
+        reveal={reveal}
+        knownFolders={[]}
+        focusMode={false}
+        toolbar={<section aria-label="Batch-Aktionen" />}
+        onFiltersChange={vi.fn()}
+        onSaveView={vi.fn()}
+        onManageTags={vi.fn()}
+        onSortChange={vi.fn()}
+        onSelectionChange={vi.fn()}
+        onNew={vi.fn()}
+        onRetry={vi.fn()}
+        onRevealed={vi.fn()}
+        onToggleFavorite={vi.fn()}
+      />
+    );
+    const view = render(list(null));
+    const entryList = screen.getByRole('listbox');
+
+    // The bar covers the lowest BATCH_BAR_INSET pixels of the 540 px viewport.
+    view.rerender(list({ entryId: entries[199]!.id, token: 1 }));
+    expect(entryList.scrollTop).toBe(200 * ENTRY_ROW_HEIGHT - (540 - BATCH_BAR_INSET));
+    // The last row can be scrolled above the bar, and the list keeps that position.
+    view.rerender(list({ entryId: entries[299]!.id, token: 2 }));
+    expect(entryList.scrollTop).toBe(300 * ENTRY_ROW_HEIGHT + BATCH_BAR_INSET - 540);
+    fireEvent.scroll(entryList);
+    expect(entryList.scrollTop).toBe(300 * ENTRY_ROW_HEIGHT + BATCH_BAR_INSET - 540);
   });
 
   it('beginnt eine kürzere Liste nach einem Bereichswechsel am Anfang statt am Ende', async () => {
@@ -3408,9 +3461,14 @@ describe('Vaulta Renderer', () => {
     fireEvent.click(screen.getByRole('option', { name: /Alpha/u }), { ctrlKey: true });
     const batch = await screen.findByRole('region', { name: 'Batch-Aktionen' });
     expect(await within(batch).findByText('2 ausgewählt')).toBeInTheDocument();
-    fireEvent.click(within(batch).getByRole('button', { name: 'Alle auswählen' }));
+    fireEvent.click(within(batch).getByRole('button', { name: 'Mehr' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Alle auswählen' }));
     expect(await within(batch).findByText('3 ausgewählt')).toBeInTheDocument();
-    expect(within(batch).queryByRole('button', { name: 'Alle auswählen' })).toBeNull();
+    fireEvent.click(within(batch).getByRole('button', { name: 'Mehr' }));
+    expect(screen.getByRole('menuitem', { name: 'Alle auswählen' })).toBeDisabled();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(within(batch).getByText('3 ausgewählt')).toBeInTheDocument();
 
     fireEvent.click(within(batch).getByRole('button', { name: 'Auswahl aufheben' }));
     await waitFor(() =>
@@ -3433,6 +3491,108 @@ describe('Vaulta Renderer', () => {
     // Checking everything keeps the open entry open.
     expect(currentOption()).toEqual(['Gamma']);
     expect(screen.getByLabelText('Details für Gamma')).toBeInTheDocument();
+  });
+
+  it('legt die Auswahlleiste über das Listenende, ohne die Liste zu verschieben', async () => {
+    const api = createApi({
+      ...unlockedState,
+      vaults: [
+        ...unlockedState.vaults,
+        {
+          id: 'vault-2',
+          name: 'Arbeit',
+          color: '#8b5cf6',
+          entryCount: 0,
+          deletedCount: 0,
+          updatedAt: '2026-07-14T02:00:00.000Z',
+        },
+      ],
+    });
+    vi.mocked(api.vaults.listFolders).mockResolvedValue([bankFolder]);
+    fakeVault(api, [alpha, beta, gamma]);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für Beta');
+    await settle();
+    const listbox = screen.getByRole('listbox', { name: 'Tresoreinträge' });
+    const spacer = listbox.firstElementChild as HTMLElement;
+    expect(spacer.style.height).toBe(`${String(3 * ENTRY_ROW_HEIGHT)}px`);
+
+    fireEvent.click(within(listbox).getByRole('checkbox', { name: 'Gamma auswählen' }));
+    const bar = await screen.findByRole('region', { name: 'Batch-Aktionen' });
+    expect(within(bar).getByText('1 ausgewählt')).toBeInTheDocument();
+    expect(
+      within(bar)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['In Ordner …', 'Tags …', 'In Papierkorb', 'Mehr', 'Auswahl aufheben']);
+    // The bar follows the list (and its tab order) and the list leaves room below its last row.
+    expect(listbox.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(spacer.style.height).toBe(`${String(3 * ENTRY_ROW_HEIGHT + BATCH_BAR_INSET)}px`);
+
+    fireEvent.click(within(bar).getByRole('button', { name: 'Mehr' }));
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Favorisieren',
+      'Favorit entfernen',
+      'Tags entfernen',
+      'In Tresor kopieren …',
+      'In Tresor verschieben …',
+      'Alle auswählen',
+    ]);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+
+    fireEvent.click(within(bar).getByRole('button', { name: 'In Ordner …' }));
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Ohne Ordner',
+      'Bank',
+    ]);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Bank' }));
+    await waitFor(() =>
+      expect(api.productivity.batch).toHaveBeenCalledWith({
+        vaultId: 'vault-1',
+        entryIds: ['entry-c'],
+        action: { type: 'folder-set', folderId: 'folder-bank' },
+      }),
+    );
+
+    fireEvent.click(within(bar).getByRole('button', { name: 'Tags …' }));
+    expect(screen.getByRole('dialog', { name: 'Tags hinzufügen' })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Tags hinzufügen' })).toBeNull(),
+    );
+
+    fireEvent.click(within(bar).getByRole('button', { name: 'Auswahl aufheben' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Batch-Aktionen' })).toBeNull(),
+    );
+    expect(spacer.style.height).toBe(`${String(3 * ENTRY_ROW_HEIGHT)}px`);
+  });
+
+  it('bietet in der Auswahlleiste des Papierkorbs Wiederherstellen und bestätigtes Löschen an', async () => {
+    const api = createApi(unlockedState);
+    fakeVault(api, [alpha, beta, gamma].map(trashed));
+    window.vaulta = api;
+    render(<App />);
+    await goTo('Papierkorb');
+    const listbox = await screen.findByRole('listbox', { name: 'Tresoreinträge' });
+    fireEvent.click(await within(listbox).findByRole('checkbox', { name: 'Alpha auswählen' }));
+    const bar = await screen.findByRole('region', { name: 'Batch-Aktionen' });
+    expect(
+      within(bar)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Wiederherstellen', 'Endgültig löschen', 'Mehr', 'Auswahl aufheben']);
+    fireEvent.click(within(bar).getByRole('button', { name: 'Mehr' }));
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Alle auswählen',
+    ]);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+
+    fireEvent.click(within(bar).getByRole('button', { name: 'Endgültig löschen' }));
+    const dialog = screen.getByRole('dialog', { name: 'Auswahl endgültig löschen' });
+    expect(within(dialog).getByRole('button', { name: 'Endgültig löschen' })).toBeDisabled();
+    expect(api.productivity.batch).not.toHaveBeenCalled();
   });
 
   it('hält das Filter-Popover bei 1080 × 680 im Fenster', async () => {

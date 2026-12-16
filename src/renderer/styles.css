@@ -2349,6 +2349,7 @@ body:has(.workspace) .toast-region {
 }
 
 .entry-list-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
 }
@@ -2531,59 +2532,51 @@ body:has(.workspace) .toast-region {
   text-decoration: underline;
 }
 
-.batch-toolbar {
-  display: flex;
-  min-height: 54px;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 10px;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--color-border-subtle);
-  background: var(--color-surface-1);
-}
-
-.batch-toolbar > strong {
-  flex: 0 0 auto;
-  color: var(--color-text-primary);
-  font-size: var(--font-size-caption);
-  white-space: nowrap;
-}
-
-.batch-toolbar .button {
-  min-height: 34px;
-  flex: 0 0 auto;
-  padding: 0 9px;
-  font-size: var(--font-size-caption);
-  white-space: nowrap;
-}
-
-.batch-toolbar .button svg,
-.batch-toolbar .icon-button svg {
-  width: 15px;
-  height: 15px;
-}
-
-.batch-folder {
-  position: relative;
-  display: flex;
-  width: 150px;
-  flex: 0 0 auto;
-  align-items: center;
-}
-
-.batch-folder > svg {
+/* The batch bar lies over the bottom of the list; the list leaves room below its last row. */
+.batch-bar {
   position: absolute;
   z-index: 1;
-  left: 9px;
-  width: 15px;
-  pointer-events: none;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  left: var(--space-2);
+  display: flex;
+  height: 48px;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-3);
+  box-shadow: var(--elevation-2);
 }
 
-.batch-folder select {
-  min-height: 34px;
-  padding: 5px 28px 5px 30px;
-  font-size: var(--font-size-caption);
+.batch-bar__count {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.batch-bar .icon-button {
+  width: 32px;
+  height: 32px;
+}
+
+.batch-bar .icon-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.batch-bar .batch-bar__danger:not(:disabled) {
+  color: var(--color-danger);
+}
+
+/* Toasts rise above the batch bar while it is shown. */
+body:has(.batch-bar) .toast-region {
+  bottom: calc(var(--space-4) + 56px);
 }
 
 .entry-list {

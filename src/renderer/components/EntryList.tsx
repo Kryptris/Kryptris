@@ -52,6 +52,7 @@ interface EntryListProps {
   onRevealed: (token: number) => void;
   knownFolders: Folder[];
   focusMode: boolean;
+  /** The batch bar: pinned over the bottom of the list while rows are checked. */
   toolbar?: ReactNode;
   onFiltersChange: (filters: EntryFilters) => void;
   /** Opens the dialog that saves the current view. */
@@ -66,6 +67,8 @@ interface EntryListProps {
 
 /** The pitch of a list row: the virtual window, the scroll maths and the CSS use this one value. */
 export const ENTRY_ROW_HEIGHT = 60;
+/** Room below the last row for the batch bar (48 px and its 8 px margin) while it is shown. */
+export const BATCH_BAR_INSET = 56;
 const VIRTUAL_OVERSCAN = 8;
 const FALLBACK_VIEWPORT_HEIGHT = 540;
 
@@ -147,7 +150,11 @@ export function EntryList({
         : (entries[0]?.id ?? null);
   // A list that could not be loaded has no count, and it is not an empty list.
   const countKnown = !loading && (error === null || entries.length > 0);
-  const maxScrollTop = Math.max(0, entries.length * ENTRY_ROW_HEIGHT - viewportHeight);
+  // The batch bar lies over the list without moving it; the list grows below its last row
+  // instead, so that every row can be scrolled above the bar.
+  const bottomInset = toolbar !== undefined && selectedEntryIds.length > 0 ? BATCH_BAR_INSET : 0;
+  const contentHeight = entries.length * ENTRY_ROW_HEIGHT + bottomInset;
+  const maxScrollTop = Math.max(0, contentHeight - viewportHeight);
   const effectiveScrollTop = Math.min(scrollTop, maxScrollTop);
 
   const virtualRange = useMemo(() => {
@@ -174,7 +181,7 @@ export function EntryList({
       const list = listRef.current;
       if (!list) return;
       const currentScrollTop = list.scrollTop;
-      const currentViewportHeight = list.clientHeight || viewportHeight;
+      const currentViewportHeight = (list.clientHeight || viewportHeight) - bottomInset;
       const rowTop = index * ENTRY_ROW_HEIGHT;
       const rowBottom = rowTop + ENTRY_ROW_HEIGHT;
       const nextScrollTop =
@@ -187,7 +194,7 @@ export function EntryList({
       list.scrollTop = nextScrollTop;
       window.requestAnimationFrame(() => setScrollTop(nextScrollTop));
     },
-    [viewportHeight],
+    [bottomInset, viewportHeight],
   );
 
   useLayoutEffect(() => {
@@ -430,8 +437,6 @@ export function EntryList({
         <FilterChips filters={filters} knownFolders={knownFolders} onChange={onFiltersChange} />
       )}
 
-      {toolbar}
-
       {error !== null && (
         <InlineNotice kind="error" title="Einträge konnten nicht geladen werden" detail={error}>
           {' '}
@@ -471,10 +476,7 @@ export function EntryList({
           style={{ '--list-row-height': `${String(ENTRY_ROW_HEIGHT)}px` } as CSSProperties}
           onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
         >
-          <div
-            className="entry-list__spacer"
-            style={{ height: `${String(entries.length * ENTRY_ROW_HEIGHT)}px` }}
-          >
+          <div className="entry-list__spacer" style={{ height: `${String(contentHeight)}px` }}>
             {entries.slice(virtualRange.start, virtualRange.end).map((entry, visibleIndex) => {
               const index = virtualRange.start + visibleIndex;
               return (
@@ -570,6 +572,7 @@ export function EntryList({
           </div>
         </div>
       )}
+      {toolbar}
     </section>
   );
 }

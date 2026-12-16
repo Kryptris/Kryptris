@@ -19,7 +19,6 @@ import type {
   BackupHealthFailureCode,
   BackupHealthSnapshot,
   RestoreDryRunResult,
-  VaultaSettings,
 } from '../../shared/models';
 import type { Notify } from '../types';
 import { type ManualBackupOutcome, useManualBackup } from '../hooks/useManualBackup';
@@ -159,16 +158,16 @@ export function BackupView({
   state,
   notify,
   onStateChange,
-  onSettingsSaved,
+  onOpenSettings,
   request = null,
 }: {
   state: AppState;
   notify: Notify;
   onStateChange: (state: AppState) => void;
-  onSettingsSaved: (settings: VaultaSettings) => void;
+  /** Einstellungen › Backups, the one place where the backup settings change. */
+  onOpenSettings: () => void;
   request?: BackupRequest | null;
 }) {
-  const [folder, setFolder] = useState(state.settings?.backupFolder ?? null);
   const [lastBackup, setLastBackup] = useState<ManualBackupOutcome | null>(null);
   const manualBackup = useManualBackup();
   const [restoreOpen, setRestoreOpen] = useState(false);
@@ -224,27 +223,6 @@ export function BackupView({
   useEffect(() => {
     void loadHealth();
   }, [loadHealth]);
-
-  const chooseFolder = async () => {
-    try {
-      const value = await window.vaulta.backup.chooseFolder();
-      if (value) {
-        setFolder(value);
-        if (state.settings) {
-          const settings = await window.vaulta.settings.update({
-            settings: {
-              ...state.settings,
-              backupFolder: value,
-            },
-          });
-          onSettingsSaved(settings);
-          void loadHealth(true);
-        }
-      }
-    } catch (error: unknown) {
-      notify('error', 'Ordner konnte nicht gewählt werden', describeError(error));
-    }
-  };
 
   const createBackup = async () => {
     setBusy(true);
@@ -312,9 +290,9 @@ export function BackupView({
           </header>
           <div className="path-display">
             <FolderOpen />
-            <span>{folder ?? 'Bei jedem Backup auswählen'}</span>
+            <span>{state.settings?.backupFolder ?? 'Bei jedem Backup auswählen'}</span>
           </div>
-          <Button onClick={() => void chooseFolder()}>Ordner wählen</Button>
+          <Button onClick={onOpenSettings}>In den Einstellungen ändern</Button>
           <InlineNotice kind="info">
             Ein getrennt aufbewahrter USB-Datenträger schützt auch bei Ausfall der internen
             Festplatte.
@@ -342,8 +320,8 @@ export function BackupView({
             </div>
           </div>
           <p className="muted-copy">
-            Automatische Backups: {state.settings?.automaticBackups ? 'Aktiv' : 'Inaktiv'}.
-            Änderungen sind in den Einstellungen möglich.
+            Automatische Backups: {state.settings?.automaticBackups ? 'Aktiv' : 'Inaktiv'}. Ändern
+            unter Einstellungen › Backups.
           </p>
         </section>
       </div>

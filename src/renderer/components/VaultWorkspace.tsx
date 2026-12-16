@@ -2211,7 +2211,7 @@ export function VaultWorkspace({
                           state={state}
                           notify={notify}
                           onStateChange={onStateChange}
-                          onSettingsSaved={onSettingsSaved}
+                          onOpenSettings={() => openSettingsAt('backup')}
                         />
                       ),
                     },

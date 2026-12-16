@@ -133,7 +133,7 @@ describe('Backup-Sicherheitsstatus', () => {
         state={state}
         notify={vi.fn()}
         onStateChange={vi.fn()}
-        onSettingsSaved={vi.fn()}
+        onOpenSettings={vi.fn()}
       />,
     );
 
@@ -182,7 +182,7 @@ describe('Backup-Sicherheitsstatus', () => {
         state={state}
         notify={vi.fn()}
         onStateChange={vi.fn()}
-        onSettingsSaved={vi.fn()}
+        onOpenSettings={vi.fn()}
       />,
     );
     await screen.findByText('Backup-Ziel erreichbar');
@@ -255,7 +255,7 @@ describe('Backup-Sicherheitsstatus', () => {
         state={state}
         notify={vi.fn()}
         onStateChange={vi.fn()}
-        onSettingsSaved={vi.fn()}
+        onOpenSettings={vi.fn()}
       />,
     );
     await screen.findByText('Backup-Ziel erreichbar');
@@ -299,12 +299,7 @@ describe('Backup-Sicherheitsstatus', () => {
     const notify = vi.fn();
 
     render(
-      <BackupView
-        state={state}
-        notify={notify}
-        onStateChange={vi.fn()}
-        onSettingsSaved={vi.fn()}
-      />,
+      <BackupView state={state} notify={notify} onStateChange={vi.fn()} onOpenSettings={vi.fn()} />,
     );
     await screen.findByText('Backup-Ziel erreichbar');
     fireEvent.click(screen.getByRole('button', { name: 'Probelauf starten' }));
@@ -359,12 +354,7 @@ describe('Backup ohne unbrauchbare Anhänge', () => {
     window.vaulta = testApi.api;
     const notify = vi.fn();
     render(
-      <BackupView
-        state={state}
-        notify={notify}
-        onStateChange={vi.fn()}
-        onSettingsSaved={vi.fn()}
-      />,
+      <BackupView state={state} notify={notify} onStateChange={vi.fn()} onOpenSettings={vi.fn()} />,
     );
     return { notify };
   }

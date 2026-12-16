@@ -2365,14 +2365,14 @@ describe('Vaulta Renderer', () => {
     window.vaulta = api;
     render(<App />);
 
-    await openTool('Sichern & Exportieren', 'Backup');
+    await openSettings('Backups');
     fireEvent.click(await screen.findByRole('button', { name: 'Ordner wählen' }));
+    // Saved as soon as the folder dialog returns, without a further step.
     await waitFor(() =>
       expect(api.settings.update).toHaveBeenCalledWith({
         settings: { ...EXISTING_PROFILE_SETTINGS, backupFolder: 'Sicherungen' },
       }),
     );
-    const healthChecks = vi.mocked(api.backup.getHealth).mock.calls.length;
 
     act(() => {
       main(api).emit('onStateChanged', stateWithEntryCount(301));
@@ -2382,9 +2382,43 @@ describe('Vaulta Renderer', () => {
       await Promise.resolve();
     });
 
-    // The health check follows the reply in the same handler.
-    await waitFor(() => expect(api.backup.getHealth).toHaveBeenCalledTimes(healthChecks + 1));
+    expect(await screen.findByText('Sicherungen')).toBeInTheDocument();
     await expectEntryCount(301);
+  });
+
+  it('ändert keinen Backup-Ordner, wenn die Ordnerwahl abgebrochen wird', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.backup.chooseFolder).mockResolvedValue(null);
+    window.vaulta = api;
+    render(<App />);
+
+    await openSettings('Backups');
+    fireEvent.click(await screen.findByRole('button', { name: 'Ordner wählen' }));
+    await waitFor(() => expect(api.backup.chooseFolder).toHaveBeenCalledTimes(1));
+    expect(screen.getByText('Noch kein Ordner gewählt')).toBeInTheDocument();
+    expect(api.settings.update).not.toHaveBeenCalled();
+  });
+
+  it('fasst die Backup-Einstellungen im Backup-Tab nur zusammen und verweist auf die Einstellungen', async () => {
+    const api = createApi({
+      ...unlockedState,
+      settings: { ...EXISTING_PROFILE_SETTINGS, backupFolder: 'D:\\Sicherungen' },
+    });
+    window.vaulta = api;
+    render(<App />);
+
+    await openTool('Sichern & Exportieren', 'Backup');
+    expect(await screen.findByText('D:\\Sicherungen')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ordner wählen' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'In den Einstellungen ändern' }));
+
+    expect(await screen.findByRole('tab', { name: 'Backups' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Ordner wählen' })).toBeInTheDocument();
+    expect(api.backup.chooseFolder).not.toHaveBeenCalled();
+    expect(api.settings.update).not.toHaveBeenCalled();
   });
 
   it('verwirft einen abgefragten Zustand, den ein gemeldeter Zustand überholt hat', async () => {

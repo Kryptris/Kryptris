@@ -1623,6 +1623,28 @@ body:has(.workspace) .toast-region {
   font-size: var(--font-size-subtitle);
 }
 
+/* One reserved line for a refusal: the card keeps its height and the buttons stay put. */
+.auth-error-line {
+  min-height: var(--line-height-body);
+}
+
+.auth-error-line p {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-body);
+}
+
+.auth-error-line svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 2px;
+}
+
 .auth-card .button--primary[type='submit'] {
   min-height: 50px;
 }

@@ -6651,6 +6651,39 @@ describe('Fehler sichtbar machen', () => {
     );
   });
 
+  it('zeigt ein falsches Master-Passwort in der reservierten Zeile und wählt das Feld aus', async () => {
+    const api = createApi({ ...unlockedState, locked: true });
+    vi.mocked(api.auth.unlock).mockRejectedValue(
+      mainError('Das Master-Passwort ist falsch.', null, 'AUTH_FAILED'),
+    );
+    window.vaulta = api;
+    render(<App />);
+    const field = await screen.findByLabelText('Master-Passwort', { exact: true });
+    const form = field.closest('form')!;
+    // The line is there before any message, so that a message does not move the buttons.
+    const line = form.querySelector('.auth-error-line');
+    expect(line).toBeEmptyDOMElement();
+
+    fireEvent.change(field, { target: { value: 'falsches Passwort' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kryptris entsperren' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Das Master-Passwort ist falsch.');
+    expect(line).toContainElement(alert);
+    expect(form.querySelector('.notice')).toBeNull();
+    await waitFor(() => expect(field).toHaveFocus());
+    const input = field as HTMLInputElement;
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 'falsches Passwort'.length]);
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveAccessibleDescription('Das Master-Passwort ist falsch.');
+    expect(field.closest('.field')).toHaveClass('field--error');
+
+    // The danger border ends with the next input.
+    fireEvent.change(field, { target: { value: 'neuer Versuch' } });
+    expect(field).not.toHaveAttribute('aria-invalid');
+    expect(field.closest('.field')).not.toHaveClass('field--error');
+  });
+
   it('zeigt den Handlungshinweis auch in einer Fehlermeldung im Dialog', async () => {
     const lockedState = { ...unlockedState, locked: true };
     const api = createApi(lockedState);

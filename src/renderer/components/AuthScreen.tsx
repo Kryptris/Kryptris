@@ -4,6 +4,7 @@ import {
   ArchiveRestore,
   ArrowRight,
   Check,
+  CircleAlert,
   Fingerprint,
   KeyRound,
   LockKeyhole,
@@ -13,7 +14,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { FormEvent } from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { AppState, RecoverySetup, StartupProblem, UnlockResult } from '../../shared/models';
 import type { Notify } from '../types';
@@ -379,6 +380,9 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
   const [securityResult, setSecurityResult] = useState<UnlockResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | ErrorDetail | null>(null);
+  // The refused password keeps a danger border until the next input.
+  const [passwordRefused, setPasswordRefused] = useState(false);
+  const passwordRef = useRef<HTMLInputElement>(null);
   const [slowUnlock, setSlowUnlock] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
   // Damaged local data does not open with any password; a backup is the way back.
@@ -427,6 +431,10 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
       await handleUnlockResult(result);
     } catch (caught: unknown) {
       setError(describeError(caught));
+      setPasswordRefused(true);
+      // The field keeps the focus with its content selected, ready to be typed over.
+      passwordRef.current?.focus();
+      passwordRef.current?.select();
     } finally {
       setBusy(false);
     }
@@ -581,15 +589,34 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
               nicht vollständig geprüft werden konnten.
             </InlineNotice>
           )}
-          <Field label="Master-Passwort">
+          <Field label="Master-Passwort" className={passwordRefused ? 'field--error' : ''}>
             <PasswordInput
               value={password}
               autoFocus
               autoComplete="current-password"
-              onChange={setPassword}
+              inputRef={passwordRef}
+              invalid={passwordRefused}
+              ariaDescribedBy={error ? 'unlock-error' : undefined}
+              onChange={(value) => {
+                setPassword(value);
+                setPasswordRefused(false);
+              }}
             />
           </Field>
-          {error && <InlineNotice kind="error" detail={error} />}
+          {/* Reserved, so that a message never moves the card or its buttons. */}
+          <div className="auth-error-line">
+            {error && (
+              <p role="alert" id="unlock-error">
+                <CircleAlert aria-hidden="true" />
+                <span>
+                  {typeof error === 'string' ? error : error.message}
+                  {typeof error === 'object' && error.action && (
+                    <> Was du tun kannst: {error.action}</>
+                  )}
+                </span>
+              </p>
+            )}
+          </div>
           <Button type="submit" variant="primary" busy={busy} disabled={!password}>
             {busy ? 'Wird entsperrt …' : 'Kryptris entsperren'}
           </Button>

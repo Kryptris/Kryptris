@@ -383,7 +383,9 @@ interface PasswordInputProps {
   autoFocus?: boolean;
   name?: string;
   ariaLabel?: string;
-  ariaDescribedBy?: string;
+  ariaDescribedBy?: string | undefined;
+  /** Marks a refused value (aria-invalid). */
+  invalid?: boolean;
   inputRef?: Ref<HTMLInputElement>;
 }
 
@@ -396,6 +398,7 @@ export function PasswordInput({
   name,
   ariaLabel,
   ariaDescribedBy,
+  invalid = false,
   inputRef,
 }: PasswordInputProps) {
   const [visible, setVisible] = useState(false);
@@ -412,6 +415,7 @@ export function PasswordInput({
         autoFocus={autoFocus}
         aria-label={ariaLabel}
         aria-describedby={ariaDescribedBy}
+        aria-invalid={invalid || undefined}
         onChange={(event) => onChange(event.currentTarget.value)}
       />
       <IconButton

@@ -9150,6 +9150,42 @@ describe('Sichern & Exportieren: eine Seite mit Tabs', () => {
 });
 
 describe('Werkzeuge', () => {
+  it('zeigt auf keiner Werkzeugseite Überzeilen oder Offline-Slogans, die Offline-Zusage nur in der Hilfe', async () => {
+    window.vaulta = createApi(unlockedState);
+    render(<App />);
+    await screen.findByLabelText('Details für GitHub');
+
+    const slogan =
+      /offline|ohne verbindung|kein netzwerk|welle \d|lokaler vorsorgewert|assistent mit vorschau/iu;
+    const pages: [string, () => Promise<void>][] = [
+      ['Sicherheit', () => openSecurity('Übersicht')],
+      ['Sicherheit', () => openSecurity('Dubletten')],
+      ['Sicherheit', () => openSecurity('Datenqualität')],
+      ['Sicherheit', () => openSecurity('Bericht')],
+      ['Werkzeuge', () => goTo('Werkzeuge')],
+      ['Daten importieren', () => openTool('Importieren')],
+      ['Sichern & Exportieren', () => openTool('Sichern & Exportieren')],
+      ['Aktivitätsprotokoll', () => openTool('Aktivitätsprotokoll')],
+      ['Eigene Vorlagen', () => openTool('Eigene Vorlagen')],
+      ['Hilfe & Datenschutz', () => openTool('Hilfe & Datenschutz')],
+    ];
+    for (const [title, open] of pages) {
+      await open();
+      const heading = await screen.findByRole('heading', { level: 1, name: title });
+      const host = heading.closest<HTMLElement>('.tool-host')!;
+      expect(host.querySelector('.eyebrow, .tool-view__icon')).toBeNull();
+      // Live announcements for screen readers are not page copy.
+      const visible = host.cloneNode(true) as HTMLElement;
+      visible.querySelectorAll('[aria-live]').forEach((live) => live.remove());
+      const text = visible.textContent ?? '';
+      if (title === 'Hilfe & Datenschutz') {
+        expect(text.match(new RegExp(slogan.source, 'giu'))).toEqual(['Offline']);
+      } else {
+        expect(text).not.toMatch(slogan);
+      }
+    }
+  });
+
   it('öffnet ein Werkzeug oben auf seiner Seite, nicht beim Versatz der Werkzeugseite', async () => {
     const api = createApi(unlockedState);
     window.vaulta = api;

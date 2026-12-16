@@ -278,7 +278,7 @@ test('durchläuft die lokale Dubletten- und Datenqualitätsprüfung', async ({ p
   await page.getByRole('tab', { name: /Datenqualität/u }).click();
   await page.getByRole('button', { name: 'Datenqualität prüfen', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Keine Datenqualitätsbefunde' })).toBeVisible();
-  await expect(page.getByText('Die Prüfung hat keinen Netzwerkzugriff verwendet.')).toBeVisible();
+  await expect(page.getByText('Stand der Prüfung')).toBeVisible();
 });
 
 test('öffnet in Chromium einen neuen Zugangsdaten-Eintrag mit stabilen Formularfeldern', async ({

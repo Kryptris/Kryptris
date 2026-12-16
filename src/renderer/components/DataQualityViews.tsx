@@ -960,9 +960,6 @@ function QualityPanel({
               <small>Stand der Prüfung</small>
             </span>
           </div>
-          <InlineNotice kind="success" title="Offline geprüft">
-            Die Prüfung hat keinen Netzwerkzugriff verwendet.
-          </InlineNotice>
           {report.findings.length === 0 ? (
             <EmptyState
               title="Keine Datenqualitätsbefunde"

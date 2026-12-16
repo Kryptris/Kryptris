@@ -171,6 +171,9 @@ describe('DataQualityViews', () => {
     expect(
       await screen.findByRole('heading', { name: 'Ungültige Webadresse' }),
     ).toBeInTheDocument();
+    // The result names when it was checked; the offline promise is made once, in Hilfe.
+    expect(screen.getByText('Stand der Prüfung')).toBeInTheDocument();
+    expect(screen.queryByText(/Offline|Netzwerkzugriff/u)).not.toBeInTheDocument();
     expect(screen.queryByText('invalid-url')).not.toBeInTheDocument();
     expect(onScanDataQuality).toHaveBeenCalledTimes(1);
     const qualityScanRequest = captured.qualityScanRequest;

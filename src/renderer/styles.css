@@ -3506,17 +3506,22 @@ body:has(.batch-bar) .toast-region {
   background: var(--color-scrim);
 }
 
-.entry-editor__actions {
-  position: sticky;
-  z-index: 5;
-  bottom: -24px;
+/* Outside the scrolling body: saving and its error are always in view. */
+.entry-editor__footer {
   display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin: 0 -24px -24px;
-  padding: 17px 24px;
-  border-top: 1px solid var(--color-border-subtle);
-  background: var(--color-surface-1);
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.entry-editor__error {
+  flex: 1;
+  min-width: 0;
+}
+
+.entry-editor__actions {
+  display: flex;
+  gap: var(--space-3);
+  margin-left: auto;
 }
 
 .custom-fields {

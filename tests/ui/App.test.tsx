@@ -1542,7 +1542,7 @@ describe('Vaulta Renderer', () => {
     fireEvent.click(screen.getByTestId('edit-entry-button'));
     const editor = await screen.findByRole('dialog', { name: 'Eintrag bearbeiten' });
     fireEvent.change(within(editor).getByLabelText('Titel'), { target: { value: updatedTitle } });
-    fireEvent.click(within(editor).getByRole('button', { name: 'Änderungen speichern' }));
+    fireEvent.click(within(editor).getByRole('button', { name: 'Speichern' }));
 
     expect(await screen.findByRole('heading', { name: updatedTitle })).toBeInTheDocument();
     await waitFor(() =>
@@ -2561,7 +2561,7 @@ describe('Vaulta Renderer', () => {
     fireEvent.click(screen.getByTestId('edit-entry-button'));
     const editor = await screen.findByRole('dialog', { name: 'Eintrag bearbeiten' });
     fireEvent.change(within(editor).getByLabelText('Titel'), { target: { value: 'GitHub neu' } });
-    fireEvent.click(within(editor).getByRole('button', { name: 'Änderungen speichern' }));
+    fireEvent.click(within(editor).getByRole('button', { name: 'Speichern' }));
     await waitFor(() => expect(api.entries.update).toHaveBeenCalled());
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Eintrag bearbeiten' })).not.toBeInTheDocument(),
@@ -4888,9 +4888,7 @@ describe('Vaulta Renderer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Neuer Eintrag' }));
     const editor = await screen.findByRole('dialog', { name: 'Neuen Eintrag anlegen' });
     fireEvent.change(within(editor).getByLabelText('Titel'), { target: { value: title } });
-    fireEvent.click(
-      within(editor).getByRole('button', { name: 'Eintrag verschlüsselt speichern' }),
-    );
+    fireEvent.click(within(editor).getByRole('button', { name: 'Speichern' }));
   };
   const editOpenEntry = async (change: (editor: HTMLElement) => void) => {
     const title = screen
@@ -4902,7 +4900,7 @@ describe('Vaulta Renderer', () => {
     // The editor mounts with the edit model: its first frame already holds the entry.
     expect(within(editor).getByLabelText('Titel')).toHaveValue(title);
     change(editor);
-    fireEvent.click(within(editor).getByRole('button', { name: 'Änderungen speichern' }));
+    fireEvent.click(within(editor).getByRole('button', { name: 'Speichern' }));
   };
   const listQueries = (api: VaultaApi) =>
     vi.mocked(api.entries.list).mock.calls.map(([query]) => query);
@@ -5326,9 +5324,7 @@ describe('Vaulta Renderer', () => {
     const editor = await screen.findByRole('dialog', { name: 'Neuen Eintrag anlegen' });
     fireEvent.change(within(editor).getByLabelText('Titel'), { target: { value: 'Neues Konto' } });
     markTwoFactorActive(editor);
-    fireEvent.click(
-      within(editor).getByRole('button', { name: 'Eintrag verschlüsselt speichern' }),
-    );
+    fireEvent.click(within(editor).getByRole('button', { name: 'Speichern' }));
 
     expect(await screen.findByLabelText('Details für Neues Konto')).toBeInTheDocument();
     await waitFor(() => expect(currentOption()).toEqual(['Neues Konto']));
@@ -5514,9 +5510,7 @@ describe('Vaulta Renderer', () => {
       vault.entries = [...vault.entries, saved];
       return saved;
     });
-    fireEvent.click(
-      within(editor).getByRole('button', { name: 'Eintrag verschlüsselt speichern' }),
-    );
+    fireEvent.click(within(editor).getByRole('button', { name: 'Speichern' }));
 
     expect(await screen.findByLabelText('Details für Neues Konto')).toBeInTheDocument();
     await waitFor(() => expect(currentOption()).toEqual(['Neues Konto']));
@@ -5556,9 +5550,7 @@ describe('Vaulta Renderer', () => {
       vault.entries = [...vault.entries, saved];
       return saved;
     });
-    fireEvent.click(
-      within(editor).getByRole('button', { name: 'Eintrag verschlüsselt speichern' }),
-    );
+    fireEvent.click(within(editor).getByRole('button', { name: 'Speichern' }));
     await waitFor(() => expect(listQueries(api).filter(isProbe)).toHaveLength(2));
 
     await typeSearch(api, 'Neu');
@@ -5598,9 +5590,7 @@ describe('Vaulta Renderer', () => {
       vault.entries = [...vault.entries, saved];
       return saved;
     });
-    fireEvent.click(
-      within(editor).getByRole('button', { name: 'Eintrag verschlüsselt speichern' }),
-    );
+    fireEvent.click(within(editor).getByRole('button', { name: 'Speichern' }));
     await waitFor(() => expect(listQueries(api).filter(isProbe)).toHaveLength(2));
     await settle();
     await settle();
@@ -8132,6 +8122,38 @@ describe('Eintragseditor', () => {
     expect(screen.queryByRole('dialog', { name: 'Änderungen verwerfen?' })).toBeNull();
     expect(screen.queryByDisplayValue('Entwurf')).toBeNull();
     expect(api.entries.create).not.toHaveBeenCalled();
+  });
+
+  it('zeigt einen Speicherfehler in der festen Fußzeile neben „Speichern“ und fokussiert ihn', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.entries.create).mockRejectedValue(
+      mainError('Der Tresor konnte nicht geschrieben werden.', 'Versuche es erneut.'),
+    );
+    window.vaulta = api;
+    const props = editorProps();
+    render(<EntryEditor {...props} />);
+    const editor = screen.getByRole('dialog', { name: 'Neuen Eintrag anlegen' });
+    const save = within(editor).getByRole('button', { name: 'Speichern' });
+    expect(save.closest('.modal__footer')).not.toBeNull();
+
+    fireEvent.click(save);
+    const missingTitle = await within(editor).findByRole('alert');
+    expect(missingTitle).toHaveTextContent('Gib dem Eintrag einen Titel.');
+    expect(missingTitle.closest('.modal__footer')).toBe(save.closest('.modal__footer'));
+    await waitFor(() => expect(missingTitle.parentElement).toHaveFocus());
+
+    fireEvent.change(within(editor).getByLabelText('Titel'), { target: { value: 'Entwurf' } });
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(within(editor).getByRole('alert')).toHaveTextContent(
+        'Der Tresor konnte nicht geschrieben werden.',
+      ),
+    );
+    const failure = within(editor).getByRole('alert');
+    expect(failure.closest('.modal__body')).toBeNull();
+    expect(failure.closest('.modal__footer')).not.toBeNull();
+    await waitFor(() => expect(failure.parentElement).toHaveFocus());
+    expect(props.onSaved).not.toHaveBeenCalled();
   });
 
   it('zeigt schon im ersten Bild des neuen Eintrags nichts vom zuvor bearbeiteten', async () => {

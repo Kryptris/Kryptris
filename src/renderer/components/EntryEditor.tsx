@@ -10,7 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { FormEvent, PropsWithChildren } from 'react';
-import { useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import {
   ENTRY_TYPE_LABELS,
@@ -72,6 +72,13 @@ export function EntryEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | ErrorDetail | null>(null);
   const [generatorOpen, setGeneratorOpen] = useState(false);
+  const formId = useId();
+  const errorRef = useRef<HTMLDivElement>(null);
+
+  // A failed save is announced and takes the focus, next to the button that caused it.
+  useEffect(() => {
+    if (error) errorRef.current?.focus();
+  }, [error]);
 
   /** Escape, the close button and "Abbrechen": closes at once without input, else asks first. */
   const requestClose = () => {
@@ -142,8 +149,25 @@ export function EntryEditor({
         size="wide"
         onClose={onClose}
         onRequestClose={requestClose}
+        footer={
+          <div className="entry-editor__footer">
+            {error && (
+              <div className="entry-editor__error" ref={errorRef} tabIndex={-1}>
+                <InlineNotice kind="error" detail={error} />
+              </div>
+            )}
+            <div className="entry-editor__actions">
+              <Button type="button" variant="ghost" onClick={requestClose}>
+                Abbrechen
+              </Button>
+              <Button type="submit" form={formId} variant="primary" icon={<Save />} busy={busy}>
+                Speichern
+              </Button>
+            </div>
+          </div>
+        }
       >
-        <form className="entry-editor" onSubmit={(event) => void submit(event)}>
+        <form id={formId} className="entry-editor" onSubmit={(event) => void submit(event)}>
           {!entryId && (
             <fieldset className="type-picker">
               <legend>Eintragstyp</legend>
@@ -326,16 +350,6 @@ export function EntryEditor({
               />
             </Field>
           </section>
-
-          {error && <InlineNotice kind="error" detail={error} />}
-          <div className="entry-editor__actions">
-            <Button type="button" variant="ghost" onClick={requestClose}>
-              Abbrechen
-            </Button>
-            <Button type="submit" variant="primary" icon={<Save />} busy={busy}>
-              {entryId ? 'Änderungen speichern' : 'Eintrag verschlüsselt speichern'}
-            </Button>
-          </div>
         </form>
       </Modal>
       <Modal

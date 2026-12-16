@@ -191,7 +191,7 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
     );
     await newEntryDialog.locator('input[name="username"]').fill('e2e@example.test');
     await newEntryDialog.locator('input[name="password"]').fill(entryPassword);
-    await newEntryDialog.getByRole('button', { name: 'Eintrag verschlüsselt speichern' }).click();
+    await newEntryDialog.getByRole('button', { name: 'Speichern', exact: true }).click();
 
     await expect(page.getByRole('heading', { name: originalTitle })).toBeVisible();
     const detailDiagnostics = await page.evaluate(() => ({
@@ -235,7 +235,10 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
     console.log('Electron-Bearbeiten-Actionability', JSON.stringify(actionabilitySamples));
     await page.getByTestId('edit-entry-button').click();
     await page.getByLabel('Titel').fill(updatedTitle);
-    await page.getByRole('button', { name: 'Änderungen speichern' }).click();
+    await page
+      .getByRole('dialog', { name: 'Eintrag bearbeiten' })
+      .getByRole('button', { name: 'Speichern', exact: true })
+      .click();
     const updatedEntry = page.getByRole('option', { name: new RegExp(updatedTitle, 'u') });
     await expect(page.getByRole('heading', { name: updatedTitle })).toBeVisible({
       timeout: 30_000,

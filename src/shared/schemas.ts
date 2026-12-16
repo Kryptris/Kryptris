@@ -6,6 +6,7 @@ import {
   type EntryLifecycleMetadata,
   type EntryType,
 } from './models';
+import { SETTINGS_RANGES } from './settings-ranges';
 import { normalizeTagName, normalizeTags } from './tags';
 
 const idSchema = z.string().uuid();
@@ -511,18 +512,42 @@ export const vaultaSettingsSchema = z
     clipboardClearSeconds: z.number().int().min(5).max(120),
     requireMasterForReveal: z.boolean(),
     contentProtection: z.boolean(),
-    attachmentMaxBytes: z.number().int().min(1_048_576).max(1_073_741_824),
+    attachmentMaxBytes: z
+      .number()
+      .int()
+      .min(SETTINGS_RANGES.attachmentMaxBytes.min)
+      .max(SETTINGS_RANGES.attachmentMaxBytes.max),
     backupFolder: localWindowsFolderPathSchema.nullable(),
     automaticBackups: z.boolean(),
     backupRotation: z
       .object({
-        daily: z.number().int().min(0).max(365),
-        weekly: z.number().int().min(0).max(104),
-        monthly: z.number().int().min(0).max(120),
+        daily: z
+          .number()
+          .int()
+          .min(SETTINGS_RANGES.backupRotationDaily.min)
+          .max(SETTINGS_RANGES.backupRotationDaily.max),
+        weekly: z
+          .number()
+          .int()
+          .min(SETTINGS_RANGES.backupRotationWeekly.min)
+          .max(SETTINGS_RANGES.backupRotationWeekly.max),
+        monthly: z
+          .number()
+          .int()
+          .min(SETTINGS_RANGES.backupRotationMonthly.min)
+          .max(SETTINGS_RANGES.backupRotationMonthly.max),
       })
       .strict(),
-    auditMaxEvents: z.number().int().min(100).max(100_000),
-    auditRetentionDays: z.number().int().min(1).max(3_650),
+    auditMaxEvents: z
+      .number()
+      .int()
+      .min(SETTINGS_RANGES.auditMaxEvents.min)
+      .max(SETTINGS_RANGES.auditMaxEvents.max),
+    auditRetentionDays: z
+      .number()
+      .int()
+      .min(SETTINGS_RANGES.auditRetentionDays.min)
+      .max(SETTINGS_RANGES.auditRetentionDays.max),
     trashRetentionDays: z.number().int().min(1).max(3_650).nullable().default(null),
     reducedMotion: z.boolean(),
     minimizeToTray: z.boolean().default(false),

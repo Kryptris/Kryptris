@@ -379,7 +379,17 @@ describe('Vaulta Renderer', () => {
       '1800',
     ]);
     fireEvent.change(select, { target: { value: '0' } });
-    expect(screen.getByText(/sobald die App verlassen oder minimiert wird/i)).toBeInTheDocument();
+    // „Sofort“ counts as weaker: it applies after the master password.
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Sicherheitseinstellungen abschwächen?',
+    });
+    fireEvent.change(within(dialog).getByLabelText('Master-Passwort'), {
+      target: { value: 'Master-Bestätigung!123' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Änderung übernehmen' }));
+    expect(
+      await screen.findByText(/sobald die App verlassen oder minimiert wird/i),
+    ).toBeInTheDocument();
   });
 
   it('aktiviert die Papierkorb-Aufbewahrung erst nach erklärter Backup-Bestätigung', async () => {
@@ -405,28 +415,38 @@ describe('Vaulta Renderer', () => {
     ).toEqual(['', '30', '90', '180', '365']);
 
     fireEvent.change(retention, { target: { value: '30' } });
+    let dialog = await screen.findByRole('dialog', { name: 'Papierkorb automatisch leeren?' });
     expect(
-      screen.getByText(/Wiederherstellung ist danach nur aus einem zuvor erstellten/i),
+      within(dialog).getByText(/Wiederherstellung ist danach nur aus einem zuvor erstellten/i),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Automatische Backups sind nicht aktiv/i)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
-
-    const acknowledgement = screen.getByRole('checkbox', {
-      name: /Ich habe verstanden, dass abgelaufene Papierkorb-Einträge endgültig gelöscht werden/i,
-    });
-    expect(acknowledgement).toHaveFocus();
+    expect(within(dialog).getByText(/Automatische Backups sind nicht aktiv/i)).toBeInTheDocument();
+    const confirm = within(dialog).getByRole('button', { name: 'Automatisch leeren' });
+    expect(confirm).toBeDisabled();
+    // Cancelling changes nothing.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+    expect(screen.queryByRole('dialog', { name: 'Papierkorb automatisch leeren?' })).toBeNull();
+    expect(retention).toHaveValue('');
     expect(api.settings.update).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent('Bestätigung erforderlich');
 
-    fireEvent.click(acknowledgement);
-    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    fireEvent.change(retention, { target: { value: '30' } });
+    dialog = await screen.findByRole('dialog', { name: 'Papierkorb automatisch leeren?' });
+    fireEvent.click(
+      within(dialog).getByRole('checkbox', {
+        name: /Ich habe verstanden, dass abgelaufene Papierkorb-Einträge endgültig gelöscht/i,
+      }),
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Automatisch leeren' }));
 
     await waitFor(() =>
       expect(api.settings.update).toHaveBeenCalledWith({
         settings: { ...EXISTING_PROFILE_SETTINGS, trashRetentionDays: 30 },
       }),
     );
+    expect(api.settings.update).toHaveBeenCalledTimes(1);
+    expect(await screen.findByLabelText('Papierkorb automatisch leeren')).toHaveValue('30');
+    expect(
+      screen.getByText(/Wiederherstellung ist danach nur aus einem zuvor erstellten/i),
+    ).toBeInTheDocument();
   });
 
   it('fragt vor einer schwächeren Sicherheitseinstellung das Master-Passwort ab', async () => {
@@ -435,25 +455,189 @@ describe('Vaulta Renderer', () => {
     render(<App />);
 
     await openSettings();
-    fireEvent.change(await screen.findByLabelText('Sperren nach Inaktivität'), {
-      target: { value: '1800' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    const autoLock = await screen.findByLabelText('Sperren nach Inaktivität');
+    fireEvent.change(autoLock, { target: { value: '1800' } });
 
-    const dialog = screen.getByRole('dialog', {
-      name: 'Sicherheitseinstellungen abschwächen?',
+    // The dialog comes first; the control does not move and nothing is sent.
+    let dialog = screen.getByRole('dialog', { name: 'Sicherheitseinstellungen abschwächen?' });
+    expect(autoLock).toHaveValue('300');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(autoLock).toHaveValue('300');
+    expect(api.settings.update).not.toHaveBeenCalled();
+
+    // A refused password keeps the dialog open with main's message.
+    vi.mocked(api.settings.update).mockRejectedValueOnce(
+      mainError('Das Master-Passwort ist nicht korrekt.', null, 'AUTH_FAILED'),
+    );
+    fireEvent.change(autoLock, { target: { value: '1800' } });
+    dialog = screen.getByRole('dialog', { name: 'Sicherheitseinstellungen abschwächen?' });
+    fireEvent.change(within(dialog).getByLabelText('Master-Passwort'), {
+      target: { value: 'falsch' },
     });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Änderung übernehmen' }));
+    expect(
+      await within(dialog).findByText('Das Master-Passwort ist nicht korrekt.'),
+    ).toBeInTheDocument();
+    expect(autoLock).toHaveValue('300');
+
     fireEvent.change(within(dialog).getByLabelText('Master-Passwort'), {
       target: { value: 'Master-Bestätigung!123' },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Einstellungen speichern' }));
-
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Änderung übernehmen' }));
     await waitFor(() =>
-      expect(api.settings.update).toHaveBeenCalledWith({
+      expect(api.settings.update).toHaveBeenLastCalledWith({
         settings: { ...EXISTING_PROFILE_SETTINGS, autoLockSeconds: 1_800 },
         masterPassword: 'Master-Bestätigung!123',
       }),
     );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(autoLock).toHaveValue('1800');
+  });
+
+  const toggleItem = (name: RegExp) =>
+    screen.getByRole('checkbox', { name }).closest('.toggle-item') as HTMLElement;
+
+  it('übernimmt einen Schalter sofort als einzelne Änderung und meldet „Gespeichert“', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    render(<App />);
+
+    await openSettings();
+    expect(screen.queryByRole('button', { name: 'Speichern' })).toBeNull();
+    const option = await screen.findByRole('checkbox', { name: /^Beim Minimieren sperren/u });
+    fireEvent.click(option);
+
+    expect(option).toBeChecked();
+    await waitFor(() =>
+      expect(within(toggleItem(/^Beim Minimieren sperren/u)).getByRole('status')).toHaveTextContent(
+        'Gespeichert',
+      ),
+    );
+    expect(api.settings.update).toHaveBeenCalledTimes(1);
+    expect(api.settings.update).toHaveBeenCalledWith({
+      settings: { ...EXISTING_PROFILE_SETTINGS, lockOnMinimize: true },
+    });
+
+    // Leaving and coming back keeps the saved value.
+    await goTo('Alle Einträge');
+    await openSettings();
+    expect(
+      await screen.findByRole('checkbox', { name: /^Beim Minimieren sperren/u }),
+    ).toBeChecked();
+    expect(api.settings.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('setzt einen abgelehnten Schalter zurück und zeigt die Meldung von Main darunter', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.settings.update).mockRejectedValueOnce(
+      mainError(
+        'Die Einstellungen konnten nicht geschrieben werden.',
+        'Prüfe den freien Speicher.',
+      ),
+    );
+    window.vaulta = api;
+    render(<App />);
+
+    await openSettings('Zwischenablage & Sichtschutz');
+    const option = await screen.findByRole('checkbox', { name: /^Fokusmodus/u });
+    fireEvent.click(option);
+
+    const alert = await within(toggleItem(/^Fokusmodus/u)).findByRole('alert');
+    expect(alert).toHaveTextContent('Die Einstellungen konnten nicht geschrieben werden.');
+    expect(alert).toHaveTextContent('Was du tun kannst: Prüfe den freien Speicher.');
+    expect(option).not.toBeChecked();
+    expect(option).toHaveAccessibleDescription(/Die Einstellungen konnten nicht geschrieben/u);
+    expect(document.querySelector('.toast--error')).toBeNull();
+
+    // The message stays until the next change of that control.
+    fireEvent.click(option);
+    await waitFor(() => expect(within(toggleItem(/^Fokusmodus/u)).queryByRole('alert')).toBeNull());
+    await waitFor(() => expect(option).toBeChecked());
+  });
+
+  it('meldet eine Ablehnung als Hinweis, wenn die Einstellungen schon verlassen sind', async () => {
+    const api = createApi(unlockedState);
+    const reply = deferred<VaultaSettings>();
+    vi.mocked(api.settings.update).mockImplementationOnce(() => reply.promise);
+    window.vaulta = api;
+    render(<App />);
+
+    await openSettings('Zwischenablage & Sichtschutz');
+    fireEvent.click(await screen.findByRole('checkbox', { name: /^Fokusmodus/u }));
+    await goTo('Alle Einträge');
+    await act(async () => {
+      reply.reject(mainError('Die Einstellungen konnten nicht geschrieben werden.'));
+      await Promise.resolve();
+    });
+
+    expect(
+      (await screen.findByText('Einstellung konnte nicht gespeichert werden')).closest('.toast'),
+    ).toHaveTextContent('Die Einstellungen konnten nicht geschrieben werden.');
+  });
+
+  it('sendet zwei schnelle Änderungen nacheinander und behält beide', async () => {
+    const api = createApi(unlockedState);
+    const first = deferred<VaultaSettings>();
+    vi.mocked(api.settings.update).mockImplementationOnce(() => first.promise);
+    window.vaulta = api;
+    render(<App />);
+
+    await openSettings('Zwischenablage & Sichtschutz');
+    const focus = await screen.findByRole('checkbox', { name: /^Fokusmodus/u });
+    const motion = screen.getByRole('checkbox', { name: /^Reduzierte Bewegung/u });
+    fireEvent.click(focus);
+    fireEvent.click(motion);
+    expect(focus).toBeChecked();
+    expect(motion).toBeChecked();
+    // One update at a time.
+    expect(api.settings.update).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      first.resolve({ ...EXISTING_PROFILE_SETTINGS, focusMode: true });
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(api.settings.update).toHaveBeenCalledTimes(2));
+    expect(api.settings.update).toHaveBeenLastCalledWith({
+      settings: { ...EXISTING_PROFILE_SETTINGS, focusMode: true, reducedMotion: true },
+    });
+    await waitFor(() =>
+      expect(document.documentElement).toHaveAttribute('data-reduced-motion', 'true'),
+    );
+    expect(focus).toBeChecked();
+    expect(motion).toBeChecked();
+  });
+
+  it('prüft Zahlenfelder vor dem Senden und sendet für ein leeres Feld nie 0', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    render(<App />);
+
+    await openSettings('Erweitert');
+    const events = await screen.findByRole('spinbutton', { name: 'Max. Ereignisse' });
+    fireEvent.change(events, { target: { value: '50' } });
+    fireEvent.blur(events);
+    expect(await screen.findByText('Erlaubt: 100–100.000')).toBeInTheDocument();
+    expect(events).toHaveAttribute('aria-invalid', 'true');
+    expect(events).toHaveAccessibleDescription('Erlaubt: 100–100.000');
+
+    fireEvent.change(events, { target: { value: '' } });
+    fireEvent.keyDown(events, { key: 'Enter' });
+    expect(await screen.findByText('Gib eine Zahl ein. Erlaubt: 100–100.000')).toBeInTheDocument();
+    expect(events).toHaveValue(null);
+    expect(events).not.toHaveDisplayValue('0');
+    expect(api.settings.update).not.toHaveBeenCalled();
+
+    fireEvent.change(events, { target: { value: '6000' } });
+    expect(screen.queryByText(/Erlaubt:/u)).toBeNull();
+    fireEvent.keyDown(events, { key: 'Enter' });
+    await waitFor(() =>
+      expect(api.settings.update).toHaveBeenCalledWith({
+        settings: { ...EXISTING_PROFILE_SETTINGS, auditMaxEvents: 6_000 },
+      }),
+    );
+    expect(api.settings.update).toHaveBeenCalledTimes(1);
+    expect(events).toHaveValue(6_000);
   });
 
   it('legt freie Ordner über die Vaulta-API an', async () => {
@@ -1211,10 +1395,9 @@ describe('Vaulta Renderer', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /^Reduzierte Bewegung/u }));
     fireEvent.click(advancedTab);
     fireEvent.click(screen.getByRole('checkbox', { name: /^An Ablaufdaten erinnern/u }));
-    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
 
     await waitFor(() =>
-      expect(api.settings.update).toHaveBeenCalledWith({
+      expect(api.settings.update).toHaveBeenLastCalledWith({
         settings: {
           ...EXISTING_PROFILE_SETTINGS,
           focusMode: true,
@@ -2155,8 +2338,8 @@ describe('Vaulta Renderer', () => {
     render(<App />);
 
     await openSettings();
-    await screen.findByLabelText('Sperren nach Inaktivität');
-    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    const option = await screen.findByRole('checkbox', { name: /^Beim Minimieren sperren/u });
+    fireEvent.click(option);
     await waitFor(() => expect(api.settings.update).toHaveBeenCalled());
 
     // Main pushes its state before it answers, and it knows an entry the renderer's copy lacks.
@@ -2165,11 +2348,12 @@ describe('Vaulta Renderer', () => {
     });
     await expectEntryCount(301);
     await act(async () => {
-      reply.resolve(EXISTING_PROFILE_SETTINGS);
+      reply.resolve({ ...EXISTING_PROFILE_SETTINGS, lockOnMinimize: true });
       await Promise.resolve();
     });
 
-    expect(await screen.findByText('Einstellungen gespeichert')).toBeInTheDocument();
+    expect(await screen.findByText('Gespeichert')).toBeInTheDocument();
+    expect(option).toBeChecked();
     await expectEntryCount(301);
   });
 
@@ -7147,7 +7331,12 @@ describe('Eingaben, deren Wert ein State-Updater übernimmt', () => {
       () => fireEvent.change(autoLock, { target: { value: '60' } }),
       () => fireEvent.change(autoLock, { target: { value: '300' } }),
     );
-    expect(screen.getByLabelText('Sperren nach Inaktivität')).toHaveValue('300');
+    // 300 again counts as weaker than the 60 on its way to main: it waits for the password.
+    expect(screen.getByLabelText('Sperren nach Inaktivität')).toHaveValue('60');
+    expect(
+      screen.getByRole('dialog', { name: 'Sicherheitseinstellungen abschwächen?' }),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
 
     fireEvent.click(screen.getByRole('tab', { name: 'Zwischenablage & Sichtschutz' }));
     const clearAfter = screen.getByRole('slider');

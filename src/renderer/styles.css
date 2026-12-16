@@ -603,7 +603,17 @@ input[type='range'] {
 }
 
 .field__error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
   color: var(--color-danger);
+}
+
+.field__error svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-top: 1px;
 }
 
 .field--error input,
@@ -4656,6 +4666,10 @@ body:has(.batch-bar) .toast-region {
   overflow: hidden;
 }
 
+.toggle-item + .toggle-item {
+  border-top: 1px solid var(--color-border-subtle);
+}
+
 .toggle-row {
   display: flex;
   min-height: 67px;
@@ -4663,11 +4677,72 @@ body:has(.batch-bar) .toast-region {
   justify-content: space-between;
   gap: 16px;
   padding: 12px 15px;
-  border-bottom: 1px solid var(--color-border-subtle);
 }
 
-.toggle-row:last-child {
-  border-bottom: 0;
+.toggle-row__control {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.toggle-item > .control-error {
+  padding: 0 15px 12px;
+}
+
+/* Immediate settings (ODS): the confirmation next to a control and main's refusal below it. */
+.settings-field {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* On the label's line, so that the note never moves the controls below. */
+.settings-field > .control-saved {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.settings-field > .settings-action-row ~ .control-saved {
+  position: static;
+}
+
+.control-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-success);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.control-saved svg {
+  width: 14px;
+  height: 14px;
+}
+
+.control-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  color: var(--color-danger);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.control-error svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-top: 1px;
+}
+
+.control-error .action-hint {
+  margin: 0;
+  color: var(--color-text-secondary);
 }
 
 .toggle-row > span:first-child {

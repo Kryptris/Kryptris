@@ -11,25 +11,28 @@ import {
   HardDrive,
   KeyRound,
   LockKeyhole,
+  CircleAlert,
   Plus,
-  Save,
   Settings,
   Smartphone,
   Trash2,
 } from 'lucide-react';
 import type { FormEvent } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import {
   DEFAULT_SETTINGS,
   type AppState,
-  type BackupRotation,
   type FactorStatus,
-  type LocalReminderSettings,
   type RecoveryRotationStarted,
   type VaultaSettings,
 } from '../../shared/models';
-import { isSecurityWeakeningSettingsChange } from '../../shared/settings-security';
+import { SETTINGS_RANGES } from '../../shared/settings-ranges';
+import {
+  type ControlStatus,
+  type SettingsPatch,
+  useImmediateSettings,
+} from '../hooks/useImmediateSettings';
 import {
   SETTINGS_TAB_LABELS,
   SETTINGS_TAB_ORDER,
@@ -46,6 +49,7 @@ import {
   runDetached,
 } from '../utils';
 import {
+  ActionHint,
   Button,
   Field,
   IconButton,
@@ -64,21 +68,6 @@ export interface SettingsRequest {
   /** A section on the tab to scroll to. */
   section?: SettingsSection;
   changePassword?: boolean;
-}
-
-/** A change of some settings; the nested groups change only the fields given. */
-type SettingsPatch = Partial<Omit<VaultaSettings, 'backupRotation' | 'localReminders'>> & {
-  backupRotation?: Partial<BackupRotation>;
-  localReminders?: Partial<LocalReminderSettings>;
-};
-
-function applySettingsPatch(base: VaultaSettings, patch: SettingsPatch): VaultaSettings {
-  return {
-    ...base,
-    ...patch,
-    backupRotation: { ...base.backupRotation, ...patch.backupRotation },
-    localReminders: { ...base.localReminders, ...patch.localReminders },
-  };
 }
 
 const TAB_ICONS: Record<SettingsTab, React.ReactNode> = {
@@ -113,16 +102,16 @@ export function SettingsView({
 }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [scrollTarget, setScrollTarget] = useState<SettingsSection | null>(null);
-  const [draft, setDraft] = useState<VaultaSettings>(state.settings ?? DEFAULT_SETTINGS);
-  const [savedSettings, setSavedSettings] = useState<VaultaSettings>(
-    state.settings ?? DEFAULT_SETTINGS,
-  );
+  const settings = useImmediateSettings({
+    initial: state.settings ?? DEFAULT_SETTINGS,
+    notify,
+    onSaved: onSettingsSaved,
+  });
+  const { reset: resetSettings } = settings;
   const [factors, setFactors] = useState<FactorStatus>(state.factorStatus);
   const [loading, setLoading] = useState(!state.settings);
   const [busy, setBusy] = useState(false);
-  const [settingsPasswordOpen, setSettingsPasswordOpen] = useState(false);
-  const [trashRetentionAcknowledged, setTrashRetentionAcknowledged] = useState(false);
-  const [trashRetentionConfirmationError, setTrashRetentionConfirmationError] = useState(false);
+  const [trashRetentionToConfirm, setTrashRetentionToConfirm] = useState<number | null>(null);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [totpPasswordOpen, setTotpPasswordOpen] = useState(false);
   const [totpRemoveOpen, setTotpRemoveOpen] = useState(false);
@@ -156,22 +145,14 @@ export function SettingsView({
 
   useEffect(() => {
     if (state.settings) {
-      setDraft(state.settings);
-      setSavedSettings(state.settings);
-      setTrashRetentionAcknowledged(false);
-      setTrashRetentionConfirmationError(false);
+      resetSettings(state.settings);
       return;
     }
     let active = true;
     void window.vaulta.settings
       .get()
-      .then((settings) => {
-        if (active) {
-          setDraft(settings);
-          setSavedSettings(settings);
-          setTrashRetentionAcknowledged(false);
-          setTrashRetentionConfirmationError(false);
-        }
+      .then((loaded) => {
+        if (active) resetSettings(loaded);
       })
       .catch((error: unknown) =>
         notify('error', 'Einstellungen konnten nicht geladen werden', describeError(error)),
@@ -182,7 +163,7 @@ export function SettingsView({
     return () => {
       active = false;
     };
-  }, [notify, state.settings]);
+  }, [notify, resetSettings, state.settings]);
 
   /** After a factor write. Never rejects: a failure only warns, the write itself is done. */
   const refreshFactors = () =>
@@ -191,44 +172,10 @@ export function SettingsView({
       await onRefreshState();
     }, notify);
 
-  const change = (patch: SettingsPatch) =>
-    setDraft((current) => applySettingsPatch(current, patch));
-
-  const save = async (masterPassword?: string): Promise<boolean> => {
-    setBusy(true);
-    try {
-      const settings = await window.vaulta.settings.update({
-        settings: draft,
-        ...(masterPassword === undefined ? {} : { masterPassword }),
-      });
-      setDraft(settings);
-      setSavedSettings(settings);
-      setTrashRetentionAcknowledged(false);
-      setTrashRetentionConfirmationError(false);
-      onSettingsSaved(settings);
-      notify('success', 'Einstellungen gespeichert');
-      return true;
-    } catch (error: unknown) {
-      notify('error', 'Einstellungen konnten nicht gespeichert werden', describeError(error));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const requestSave = () => {
-    const enablesTrashRetention =
-      savedSettings.trashRetentionDays === null && draft.trashRetentionDays !== null;
-    if (enablesTrashRetention && !trashRetentionAcknowledged) {
-      setTab('backup');
-      setTrashRetentionConfirmationError(true);
-      return;
-    }
-    if (isSecurityWeakeningSettingsChange(savedSettings, draft)) {
-      setSettingsPasswordOpen(true);
-      return;
-    }
-    void save();
+  const bind: SettingsBinding = {
+    settings: settings.value,
+    change: settings.change,
+    statusOf: settings.statusOf,
   };
 
   const selectTab = (next: SettingsTab, focus = false) => {
@@ -269,12 +216,9 @@ export function SettingsView({
           </span>
           <div>
             <h1 id="settings-title">Einstellungen</h1>
-            <p>Sperrverhalten, Zwischenablage, Backups und zusätzliche Faktoren verwalten.</p>
+            <p>Jede Änderung gilt sofort und wird lokal auf diesem Gerät gespeichert.</p>
           </div>
         </div>
-        <Button variant="primary" icon={<Save />} busy={busy} onClick={requestSave}>
-          Speichern
-        </Button>
       </header>
       <div className="settings-layout">
         <nav
@@ -305,8 +249,7 @@ export function SettingsView({
           {tab === 'security' && (
             <>
               <SecuritySettings
-                settings={draft}
-                change={change}
+                {...bind}
                 windows={windows}
                 onChangePassword={() => setChangePasswordOpen(true)}
               />
@@ -320,49 +263,35 @@ export function SettingsView({
               />
             </>
           )}
-          {tab === 'privacy' && (
-            <PrivacySettings settings={draft} change={change} windows={windows} notify={notify} />
-          )}
+          {tab === 'privacy' && <PrivacySettings {...bind} windows={windows} notify={notify} />}
           {tab === 'backup' && (
             <BackupSettings
-              settings={draft}
-              change={change}
+              {...bind}
               notify={notify}
-              confirmationRequired={
-                savedSettings.trashRetentionDays === null && draft.trashRetentionDays !== null
-              }
-              retentionAcknowledged={trashRetentionAcknowledged}
-              confirmationError={trashRetentionConfirmationError}
-              onRetentionAcknowledged={(acknowledged) => {
-                setTrashRetentionAcknowledged(acknowledged);
-                if (acknowledged) setTrashRetentionConfirmationError(false);
-              }}
-              onRetentionChange={() => {
-                setTrashRetentionAcknowledged(false);
-                setTrashRetentionConfirmationError(false);
-              }}
+              onEnableTrashRetention={setTrashRetentionToConfirm}
             />
           )}
           {tab === 'advanced' && (
-            <AdvancedSettings
-              settings={draft}
-              change={change}
-              windows={windows}
-              trayAvailable={state.trayAvailable}
-            />
+            <AdvancedSettings {...bind} windows={windows} trayAvailable={state.trayAvailable} />
           )}
         </div>
       </div>
 
       <PasswordConfirm
-        open={settingsPasswordOpen}
+        open={settings.confirmation !== null}
         title="Sicherheitseinstellungen abschwächen?"
         description="Bestätige dein Master-Passwort, bevor Schutzfristen verlängert oder Schutzfunktionen deaktiviert werden."
-        confirmationLabel="Einstellungen speichern"
-        busy={busy}
-        onClose={() => setSettingsPasswordOpen(false)}
-        onConfirm={async (masterPassword) => {
-          if (await save(masterPassword)) setSettingsPasswordOpen(false);
+        confirmationLabel="Änderung übernehmen"
+        onClose={settings.cancelWeakening}
+        onConfirm={settings.confirmWeakening}
+      />
+      <TrashRetentionConfirm
+        days={trashRetentionToConfirm}
+        automaticBackups={settings.value.automaticBackups}
+        onClose={() => setTrashRetentionToConfirm(null)}
+        onConfirm={(days) => {
+          setTrashRetentionToConfirm(null);
+          settings.change('trashRetentionDays', { trashRetentionDays: days });
         }}
       />
       <ChangeMasterPassword
@@ -537,17 +466,23 @@ function SettingsTabButton({
   );
 }
 
-type SettingsProps = {
+type SettingsBinding = {
   settings: VaultaSettings;
-  change: (patch: SettingsPatch) => void;
+  /** Applies one control's change at once (or asks for the master password first). */
+  change: (control: string, patch: SettingsPatch) => void;
+  statusOf: (control: string) => ControlStatus | undefined;
 };
+
+const MIB = 1024 * 1024;
 
 function SecuritySettings({
   settings,
   change,
+  statusOf,
   windows,
   onChangePassword,
-}: SettingsProps & { windows: boolean; onChangePassword: () => void }) {
+}: SettingsBinding & { windows: boolean; onChangePassword: () => void }) {
+  const autoLockId = useId();
   return (
     <section className="settings-section">
       <header>
@@ -559,19 +494,25 @@ function SecuritySettings({
           </p>
         </div>
       </header>
-      <Field label="Sperren nach Inaktivität">
-        <select
-          value={settings.autoLockSeconds}
-          onChange={(event) => change({ autoLockSeconds: Number(event.currentTarget.value) })}
-        >
-          <option value={0}>Sofort beim Verlassen der App</option>
-          <option value={60}>1 Minute</option>
-          <option value={300}>5 Minuten (empfohlen)</option>
-          <option value={600}>10 Minuten</option>
-          <option value={900}>15 Minuten</option>
-          <option value={1800}>30 Minuten</option>
-        </select>
-      </Field>
+      <div className="settings-field">
+        <Field label="Sperren nach Inaktivität">
+          <select
+            value={settings.autoLockSeconds}
+            aria-describedby={describedBy(autoLockId, statusOf('autoLockSeconds'))}
+            onChange={(event) =>
+              change('autoLockSeconds', { autoLockSeconds: Number(event.currentTarget.value) })
+            }
+          >
+            <option value={0}>Sofort beim Verlassen der App</option>
+            <option value={60}>1 Minute</option>
+            <option value={300}>5 Minuten (empfohlen)</option>
+            <option value={600}>10 Minuten</option>
+            <option value={900}>15 Minuten</option>
+            <option value={1800}>30 Minuten</option>
+          </select>
+        </Field>
+        <ControlFeedback id={autoLockId} status={statusOf('autoLockSeconds')} />
+      </div>
       {settings.autoLockSeconds === 0 && (
         <InlineNotice kind="info">
           „Sofort“ sperrt Kryptris, sobald die App verlassen oder minimiert wird. Während du aktiv
@@ -583,27 +524,31 @@ function SecuritySettings({
           label="Beim Minimieren sperren"
           description="Empfohlen bei gemeinsam genutzten Geräten."
           checked={settings.lockOnMinimize}
-          onChange={(value) => change({ lockOnMinimize: value })}
+          status={statusOf('lockOnMinimize')}
+          onChange={(value) => change('lockOnMinimize', { lockOnMinimize: value })}
         />
         {windows && (
           <Toggle
             label="Bei Windows-Sitzungssperre sperren"
             description="Reagiert auf Benutzerwechsel und Win + L."
             checked={settings.lockOnSystemLock}
-            onChange={(value) => change({ lockOnSystemLock: value })}
+            status={statusOf('lockOnSystemLock')}
+            onChange={(value) => change('lockOnSystemLock', { lockOnSystemLock: value })}
           />
         )}
         <Toggle
           label="Bei Standby und Laptopdeckel sperren"
           description="Schützt Schlüssel bei Suspend-Ereignissen."
           checked={settings.lockOnSuspend}
-          onChange={(value) => change({ lockOnSuspend: value })}
+          status={statusOf('lockOnSuspend')}
+          onChange={(value) => change('lockOnSuspend', { lockOnSuspend: value })}
         />
         <Toggle
           label="Master-Passwort zum Anzeigen verlangen"
           description="Kopieren bleibt möglich, ohne den Wert anzuzeigen."
           checked={settings.requireMasterForReveal}
-          onChange={(value) => change({ requireMasterForReveal: value })}
+          status={statusOf('requireMasterForReveal')}
+          onChange={(value) => change('requireMasterForReveal', { requireMasterForReveal: value })}
         />
       </div>
       <div className="settings-action-row">
@@ -620,9 +565,10 @@ function SecuritySettings({
 function PrivacySettings({
   settings,
   change,
+  statusOf,
   windows,
   notify,
-}: SettingsProps & { windows: boolean; notify: Notify }) {
+}: SettingsBinding & { windows: boolean; notify: Notify }) {
   return (
     <>
       <section className="settings-section">
@@ -636,20 +582,11 @@ function PrivacySettings({
             </p>
           </div>
         </header>
-        <Field
-          label={`Zwischenablage nach ${String(settings.clipboardClearSeconds)} Sekunden leeren`}
-        >
-          <input
-            type="range"
-            min={5}
-            max={120}
-            step={5}
-            value={settings.clipboardClearSeconds}
-            onChange={(event) =>
-              change({ clipboardClearSeconds: Number(event.currentTarget.value) })
-            }
-          />
-        </Field>
+        <ClipboardSlider
+          value={settings.clipboardClearSeconds}
+          status={statusOf('clipboardClearSeconds')}
+          onCommit={(value) => change('clipboardClearSeconds', { clipboardClearSeconds: value })}
+        />
         <Button
           icon={<Trash2 />}
           onClick={() =>
@@ -677,20 +614,23 @@ function PrivacySettings({
               label="Windows-Inhaltsschutz"
               description="Erschwert viele Bildschirmaufnahmen, kann sie aber nicht vollständig verhindern."
               checked={settings.contentProtection}
-              onChange={(value) => change({ contentProtection: value })}
+              status={statusOf('contentProtection')}
+              onChange={(value) => change('contentProtection', { contentProtection: value })}
             />
           )}
           <Toggle
             label="Fokusmodus"
             description="Blendet Listensubtitel, Tags und Vorschau-Aktionen aus. Dies ist kein kryptografischer Schutz."
             checked={settings.focusMode}
-            onChange={(value) => change({ focusMode: value })}
+            status={statusOf('focusMode')}
+            onChange={(value) => change('focusMode', { focusMode: value })}
           />
           <Toggle
             label="Reduzierte Bewegung"
             description="Deaktiviert nicht notwendige Übergänge und Animationen auch dann, wenn das System keine Präferenz meldet."
             checked={settings.reducedMotion}
-            onChange={(value) => change({ reducedMotion: value })}
+            status={statusOf('reducedMotion')}
+            onChange={(value) => change('reducedMotion', { reducedMotion: value })}
           />
         </div>
         <InlineNotice kind="warning" title="Sichtbarkeit ist kein kryptografischer Schutz">
@@ -709,30 +649,21 @@ const NO_TRAY_REASON =
 function BackupSettings({
   settings,
   change,
+  statusOf,
   notify,
-  confirmationRequired,
-  retentionAcknowledged,
-  confirmationError,
-  onRetentionAcknowledged,
-  onRetentionChange,
-}: SettingsProps & {
+  onEnableTrashRetention,
+}: SettingsBinding & {
   notify: Notify;
-  confirmationRequired: boolean;
-  retentionAcknowledged: boolean;
-  confirmationError: boolean;
-  onRetentionAcknowledged: (acknowledged: boolean) => void;
-  onRetentionChange: () => void;
+  /** Turning the automatic emptying on asks for an acknowledgement first. */
+  onEnableTrashRetention: (days: number) => void;
 }) {
-  const retentionConfirmationRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (confirmationError) retentionConfirmationRef.current?.focus();
-  }, [confirmationError]);
-
+  const folderId = useId();
+  const trashId = useId();
   const choose = async () => {
     try {
+      // Saved as soon as the folder dialog returns one; cancelling it changes nothing.
       const folder = await window.vaulta.backup.chooseFolder();
-      if (folder) change({ backupFolder: folder });
+      if (folder) change('backupFolder', { backupFolder: folder });
     } catch (error: unknown) {
       notify('error', 'Ordner konnte nicht gewählt werden', describeError(error));
     }
@@ -746,34 +677,55 @@ function BackupSettings({
           <p>Native Backups bleiben vollständig verschlüsselt.</p>
         </div>
       </header>
-      <Toggle
-        label="Automatische Backups aktivieren"
-        description="Sichert nach relevanten Änderungen in den gewählten Ordner."
-        checked={settings.automaticBackups}
-        onChange={(value) => change({ automaticBackups: value })}
-      />
-      <div className="settings-action-row">
-        <div>
-          <strong>Zielordner</strong>
-          <p>{settings.backupFolder ?? 'Noch kein Ordner gewählt'}</p>
+      <div className="settings-toggle-list">
+        <Toggle
+          label="Automatische Backups aktivieren"
+          description="Sichert nach relevanten Änderungen in den gewählten Ordner."
+          checked={settings.automaticBackups}
+          status={statusOf('automaticBackups')}
+          onChange={(value) => change('automaticBackups', { automaticBackups: value })}
+        />
+      </div>
+      <div className="settings-field">
+        <div className="settings-action-row">
+          <div>
+            <strong>Zielordner</strong>
+            <p>{settings.backupFolder ?? 'Noch kein Ordner gewählt'}</p>
+          </div>
+          <Button
+            aria-describedby={describedBy(folderId, statusOf('backupFolder'))}
+            onClick={() => void choose()}
+          >
+            Ordner wählen
+          </Button>
         </div>
-        <Button onClick={() => void choose()}>Ordner wählen</Button>
+        <ControlFeedback id={folderId} status={statusOf('backupFolder')} />
       </div>
       <div className="form-grid form-grid--three">
         <NumberSetting
           label="Tägliche Stände"
           value={settings.backupRotation.daily}
-          onChange={(value) => change({ backupRotation: { daily: value } })}
+          range={SETTINGS_RANGES.backupRotationDaily}
+          status={statusOf('backupRotation.daily')}
+          onCommit={(value) => change('backupRotation.daily', { backupRotation: { daily: value } })}
         />
         <NumberSetting
           label="Wöchentliche Stände"
           value={settings.backupRotation.weekly}
-          onChange={(value) => change({ backupRotation: { weekly: value } })}
+          range={SETTINGS_RANGES.backupRotationWeekly}
+          status={statusOf('backupRotation.weekly')}
+          onCommit={(value) =>
+            change('backupRotation.weekly', { backupRotation: { weekly: value } })
+          }
         />
         <NumberSetting
           label="Monatliche Stände"
           value={settings.backupRotation.monthly}
-          onChange={(value) => change({ backupRotation: { monthly: value } })}
+          range={SETTINGS_RANGES.backupRotationMonthly}
+          status={statusOf('backupRotation.monthly')}
+          onCommit={(value) =>
+            change('backupRotation.monthly', { backupRotation: { monthly: value } })
+          }
         />
       </div>
       <div className="settings-subsection">
@@ -784,66 +736,113 @@ function BackupSettings({
             solange das Profil entsperrt ist.
           </p>
         </div>
-        <Field
-          label="Papierkorb automatisch leeren"
-          hint="Die Frist beginnt mit dem Verschieben eines Eintrags in den Papierkorb."
-          hintId="trash-retention-hint"
-        >
-          <select
-            value={settings.trashRetentionDays ?? ''}
-            aria-label="Papierkorb automatisch leeren"
-            aria-describedby="trash-retention-hint"
-            onChange={(event) => {
-              const value = event.currentTarget.value;
-              change({ trashRetentionDays: value === '' ? null : Number(value) });
-              onRetentionChange();
-            }}
+        <div className="settings-field">
+          <Field
+            label="Papierkorb automatisch leeren"
+            hint="Die Frist beginnt mit dem Verschieben eines Eintrags in den Papierkorb."
+            hintId="trash-retention-hint"
           >
-            <option value="">Nie automatisch löschen (Standard)</option>
-            <option value="30">Nach 30 Tagen</option>
-            <option value="90">Nach 90 Tagen</option>
-            <option value="180">Nach 180 Tagen</option>
-            <option value="365">Nach 365 Tagen</option>
-          </select>
-        </Field>
+            <select
+              value={settings.trashRetentionDays ?? ''}
+              aria-label="Papierkorb automatisch leeren"
+              aria-describedby={`trash-retention-hint ${describedBy(trashId, statusOf('trashRetentionDays')) ?? ''}`.trim()}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                if (value === '') change('trashRetentionDays', { trashRetentionDays: null });
+                else if (settings.trashRetentionDays === null)
+                  onEnableTrashRetention(Number(value));
+                else change('trashRetentionDays', { trashRetentionDays: Number(value) });
+              }}
+            >
+              <option value="">Nie automatisch löschen (Standard)</option>
+              <option value="30">Nach 30 Tagen</option>
+              <option value="90">Nach 90 Tagen</option>
+              <option value="180">Nach 180 Tagen</option>
+              <option value="365">Nach 365 Tagen</option>
+            </select>
+          </Field>
+          <ControlFeedback id={trashId} status={statusOf('trashRetentionDays')} />
+        </div>
         {settings.trashRetentionDays !== null && (
-          <InlineNotice kind="warning" title="Endgültige Löschung benötigt ein vorhandenes Backup">
-            Nach Ablauf der Frist werden betroffene Einträge endgültig gelöscht. Eine
-            Wiederherstellung ist danach nur aus einem zuvor erstellten, gültigen verschlüsselten
-            Backup möglich. Prüfe Backup-Ziel und Backup-Stand, bevor du diese Regel aktivierst.
-          </InlineNotice>
-        )}
-        {settings.trashRetentionDays !== null && !settings.automaticBackups && (
-          <InlineNotice kind="warning" title="Automatische Backups sind nicht aktiv">
-            Kryptris erstellt mit dieser Einstellung kein automatisches Backup vor dem Leeren.
-            Erstelle selbst regelmäßig ein verschlüsseltes Backup oder aktiviere automatische
-            Backups.
-          </InlineNotice>
-        )}
-        {confirmationRequired && (
-          <label className="retention-confirmation">
-            <input
-              ref={retentionConfirmationRef}
-              type="checkbox"
-              checked={retentionAcknowledged}
-              aria-describedby="trash-retention-confirmation-description"
-              aria-invalid={confirmationError || undefined}
-              onChange={(event) => onRetentionAcknowledged(event.currentTarget.checked)}
-            />
-            <span id="trash-retention-confirmation-description">
-              Ich habe verstanden, dass abgelaufene Papierkorb-Einträge endgültig gelöscht werden
-              und danach nur aus einem vorhandenen Backup wiederhergestellt werden können.
-            </span>
-          </label>
-        )}
-        {confirmationError && (
-          <InlineNotice kind="error" title="Bestätigung erforderlich">
-            Bestätige die Auswirkung und Backup-Abhängigkeit, bevor du die automatische
-            Papierkorb-Aufbewahrung speicherst.
-          </InlineNotice>
+          <TrashRetentionWarnings automaticBackups={settings.automaticBackups} />
         )}
       </div>
     </section>
+  );
+}
+
+function TrashRetentionWarnings({ automaticBackups }: { automaticBackups: boolean }) {
+  return (
+    <>
+      <InlineNotice kind="warning" title="Endgültige Löschung benötigt ein vorhandenes Backup">
+        Nach Ablauf der Frist werden betroffene Einträge endgültig gelöscht. Eine Wiederherstellung
+        ist danach nur aus einem zuvor erstellten, gültigen verschlüsselten Backup möglich. Prüfe
+        Backup-Ziel und Backup-Stand, bevor du diese Regel aktivierst.
+      </InlineNotice>
+      {!automaticBackups && (
+        <InlineNotice kind="warning" title="Automatische Backups sind nicht aktiv">
+          Kryptris erstellt mit dieser Einstellung kein automatisches Backup vor dem Leeren.
+          Erstelle selbst regelmäßig ein verschlüsseltes Backup oder aktiviere automatische Backups.
+        </InlineNotice>
+      )}
+    </>
+  );
+}
+
+/** Turning the automatic emptying on: applied only after the acknowledgement. */
+function TrashRetentionConfirm({
+  days,
+  automaticBackups,
+  onClose,
+  onConfirm,
+}: {
+  days: number | null;
+  automaticBackups: boolean;
+  onClose: () => void;
+  onConfirm: (days: number) => void;
+}) {
+  const [acknowledged, setAcknowledged] = useState(false);
+  const close = () => {
+    setAcknowledged(false);
+    onClose();
+  };
+  return (
+    <Modal
+      open={days !== null}
+      title="Papierkorb automatisch leeren?"
+      description={`Einträge werden ${String(days)} Tage nach dem Verschieben in den Papierkorb endgültig gelöscht.`}
+      onClose={close}
+    >
+      <div className="stack">
+        <TrashRetentionWarnings automaticBackups={automaticBackups} />
+        <label className="retention-confirmation">
+          <input
+            type="checkbox"
+            checked={acknowledged}
+            onChange={(event) => setAcknowledged(event.currentTarget.checked)}
+          />
+          <span>
+            Ich habe verstanden, dass abgelaufene Papierkorb-Einträge endgültig gelöscht werden und
+            danach nur aus einem vorhandenen Backup wiederhergestellt werden können.
+          </span>
+        </label>
+        <div className="modal__inline-actions">
+          <Button type="button" variant="ghost" onClick={close}>
+            Abbrechen
+          </Button>
+          <Button
+            variant="primary"
+            disabled={!acknowledged}
+            onClick={() => {
+              setAcknowledged(false);
+              if (days !== null) onConfirm(days);
+            }}
+          >
+            Automatisch leeren
+          </Button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
@@ -959,9 +958,10 @@ function FactorsSettings({
 function AdvancedSettings({
   settings,
   change,
+  statusOf,
   windows,
   trayAvailable,
-}: SettingsProps & { windows: boolean; trayAvailable: boolean }) {
+}: SettingsBinding & { windows: boolean; trayAvailable: boolean }) {
   return (
     <>
       {windows && (
@@ -979,26 +979,30 @@ function AdvancedSettings({
               description="Das Fenster wird verborgen; die Sitzung bleibt nur gemäß deiner Sperrregel geöffnet."
               checked={settings.minimizeToTray}
               disabledReason={trayAvailable ? undefined : NO_TRAY_REASON}
-              onChange={(value) => change({ minimizeToTray: value })}
+              status={statusOf('minimizeToTray')}
+              onChange={(value) => change('minimizeToTray', { minimizeToTray: value })}
             />
             <Toggle
               label="Beim Schließen in den Infobereich ausblenden"
               description="Beenden bleibt über das Kryptris-Menü im Infobereich möglich."
               checked={settings.closeToTray}
               disabledReason={trayAvailable ? undefined : NO_TRAY_REASON}
-              onChange={(value) => change({ closeToTray: value })}
+              status={statusOf('closeToTray')}
+              onChange={(value) => change('closeToTray', { closeToTray: value })}
             />
             <Toggle
               label="Mit Windows starten"
               description="Startet Kryptris lokal mit deiner Windows-Sitzung. Der Tresor bleibt gesperrt."
               checked={settings.startWithWindows}
-              onChange={(value) => change({ startWithWindows: value })}
+              status={statusOf('startWithWindows')}
+              onChange={(value) => change('startWithWindows', { startWithWindows: value })}
             />
             <Toggle
               label="Beim Windows-Start minimiert öffnen"
               description="Wirkt nur zusammen mit „Mit Windows starten“ und öffnet nie einen entsperrten Tresor."
               checked={settings.startMinimized}
-              onChange={(value) => change({ startMinimized: value })}
+              status={statusOf('startMinimized')}
+              onChange={(value) => change('startMinimized', { startMinimized: value })}
             />
           </div>
         </section>
@@ -1019,19 +1023,28 @@ function AdvancedSettings({
             label="An Passwortrotation erinnern"
             description="Zeigt einen allgemeinen lokalen Hinweis für fällige Rotationstermine."
             checked={settings.localReminders.rotation}
-            onChange={(value) => change({ localReminders: { rotation: value } })}
+            status={statusOf('localReminders.rotation')}
+            onChange={(value) =>
+              change('localReminders.rotation', { localReminders: { rotation: value } })
+            }
           />
           <Toggle
             label="An Ablaufdaten erinnern"
             description="Zeigt einen allgemeinen lokalen Hinweis für hinterlegte Ablaufdaten."
             checked={settings.localReminders.expiry}
-            onChange={(value) => change({ localReminders: { expiry: value } })}
+            status={statusOf('localReminders.expiry')}
+            onChange={(value) =>
+              change('localReminders.expiry', { localReminders: { expiry: value } })
+            }
           />
           <Toggle
             label="An Backup-Prüfungen erinnern"
             description="Erinnert lokal an eine fällige Backup-Prüfung ohne Tresor- oder Pfadangaben."
             checked={settings.localReminders.backup}
-            onChange={(value) => change({ localReminders: { backup: value } })}
+            status={statusOf('localReminders.backup')}
+            onChange={(value) =>
+              change('localReminders.backup', { localReminders: { backup: value } })
+            }
           />
         </div>
       </section>
@@ -1046,20 +1059,27 @@ function AdvancedSettings({
         <div className="form-grid form-grid--three">
           <NumberSetting
             label="Anhangslimit (MB)"
-            value={Math.round(settings.attachmentMaxBytes / 1024 / 1024)}
-            onChange={(value) => change({ attachmentMaxBytes: value * 1024 * 1024 })}
+            value={Math.round(settings.attachmentMaxBytes / MIB)}
+            range={{
+              min: SETTINGS_RANGES.attachmentMaxBytes.min / MIB,
+              max: SETTINGS_RANGES.attachmentMaxBytes.max / MIB,
+            }}
+            status={statusOf('attachmentMaxBytes')}
+            onCommit={(value) => change('attachmentMaxBytes', { attachmentMaxBytes: value * MIB })}
           />
           <NumberSetting
             label="Max. Ereignisse"
             value={settings.auditMaxEvents}
-            max={50000}
-            onChange={(value) => change({ auditMaxEvents: value })}
+            range={SETTINGS_RANGES.auditMaxEvents}
+            status={statusOf('auditMaxEvents')}
+            onCommit={(value) => change('auditMaxEvents', { auditMaxEvents: value })}
           />
           <NumberSetting
             label="Aufbewahrung (Tage)"
             value={settings.auditRetentionDays}
-            max={3650}
-            onChange={(value) => change({ auditRetentionDays: value })}
+            range={SETTINGS_RANGES.auditRetentionDays}
+            status={statusOf('auditRetentionDays')}
+            onCommit={(value) => change('auditRetentionDays', { auditRetentionDays: value })}
           />
         </div>
         <InlineNotice kind="info">
@@ -1113,11 +1133,52 @@ function ErrorLogSettings() {
   );
 }
 
+/** The id of a control's refusal, while it shows one, for the control's aria-describedby. */
+function describedBy(id: string, status: ControlStatus | undefined): string | undefined {
+  return status?.kind === 'error' ? `${id}-error` : undefined;
+}
+
+/** Next to a control: „Gespeichert“ for a moment, or main's refusal until the next change. */
+function ControlFeedback({ id, status }: { id: string; status: ControlStatus | undefined }) {
+  return (
+    <>
+      <SavedNote status={status} />
+      {status?.kind === 'error' && <ControlError id={`${id}-error`} error={status.error} />}
+    </>
+  );
+}
+
+function SavedNote({ status }: { status: ControlStatus | undefined }) {
+  return (
+    <span className="control-saved" role="status">
+      {status?.kind === 'saved' && (
+        <>
+          <Check aria-hidden="true" />
+          Gespeichert
+        </>
+      )}
+    </span>
+  );
+}
+
+function ControlError({ id, error }: { id: string; error: ErrorDetail }) {
+  return (
+    <div className="control-error" role="alert" id={id}>
+      <CircleAlert aria-hidden="true" />
+      <div>
+        <span>{error.message}</span>
+        <ActionHint action={error.action} />
+      </div>
+    </div>
+  );
+}
+
 function Toggle({
   label,
   description,
   checked,
   disabledReason,
+  status,
   onChange,
 }: {
   label: string;
@@ -1125,50 +1186,148 @@ function Toggle({
   checked: boolean;
   /** Shown instead of the description while the option cannot be used. */
   disabledReason?: string | undefined;
+  status?: ControlStatus | undefined;
   onChange: (value: boolean) => void;
 }) {
+  const id = useId();
   return (
-    <label className="toggle-row">
-      <span>
-        <strong>{label}</strong>
-        <small>{disabledReason ?? description}</small>
-      </span>
-      <span className="switch">
-        <input
-          type="checkbox"
-          checked={checked}
-          disabled={disabledReason !== undefined}
-          onChange={(event) => onChange(event.currentTarget.checked)}
-        />
-        <i />
-      </span>
-    </label>
+    <div className="toggle-item">
+      <label className="toggle-row">
+        <span>
+          <strong id={`${id}-label`}>{label}</strong>
+          <small id={`${id}-description`}>{disabledReason ?? description}</small>
+        </span>
+        <span className="toggle-row__control">
+          <SavedNote status={status} />
+          <span className="switch">
+            <input
+              type="checkbox"
+              checked={checked}
+              disabled={disabledReason !== undefined}
+              aria-labelledby={`${id}-label`}
+              aria-describedby={[`${id}-description`, describedBy(id, status)]
+                .filter(Boolean)
+                .join(' ')}
+              onChange={(event) => onChange(event.currentTarget.checked)}
+            />
+            <i />
+          </span>
+        </span>
+      </label>
+      {status?.kind === 'error' && <ControlError id={`${id}-error`} error={status.error} />}
+    </div>
   );
 }
 
+const formatInteger = (value: number) => value.toLocaleString('de-DE');
+
+/**
+ * A number applied on blur or Enter. A value outside the range (or no value) stays in the
+ * field with the allowed range below it and is never sent.
+ */
 function NumberSetting({
   label,
   value,
-  min = 0,
-  max = 1000,
-  onChange,
+  range,
+  status,
+  onCommit,
 }: {
   label: string;
   value: number;
-  min?: number;
-  max?: number;
-  onChange: (value: number) => void;
+  range: { min: number; max: number };
+  status: ControlStatus | undefined;
+  onCommit: (value: number) => void;
 }) {
+  const id = useId();
+  const [text, setText] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState(false);
+  const allowed = `Erlaubt: ${formatInteger(range.min)}–${formatInteger(range.max)}`;
+  const empty = text !== null && text.trim() === '';
+
+  const commit = () => {
+    if (text === null) return;
+    const number = Number(text.trim());
+    if (empty || !Number.isInteger(number) || number < range.min || number > range.max) {
+      setInvalid(true);
+      return;
+    }
+    setText(null);
+    setInvalid(false);
+    if (number !== value) onCommit(number);
+  };
+
   return (
-    <Field label={label}>
-      <input
-        type="number"
-        min={min}
-        max={max}
-        value={value}
-        onChange={(event) => onChange(Number(event.currentTarget.value))}
-      />
-    </Field>
+    <div className="settings-field">
+      <Field
+        label={label}
+        error={invalid ? (empty ? `Gib eine Zahl ein. ${allowed}` : allowed) : undefined}
+        errorId={`${id}-range`}
+      >
+        <input
+          type="number"
+          inputMode="numeric"
+          min={range.min}
+          max={range.max}
+          value={text ?? String(value)}
+          aria-invalid={invalid || undefined}
+          aria-describedby={
+            [invalid ? `${id}-range` : undefined, describedBy(id, status)]
+              .filter(Boolean)
+              .join(' ') || undefined
+          }
+          onChange={(event) => {
+            setText(event.currentTarget.value);
+            setInvalid(false);
+          }}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter') return;
+            event.preventDefault();
+            commit();
+          }}
+        />
+      </Field>
+      <ControlFeedback id={id} status={status} />
+    </div>
+  );
+}
+
+/** The clearing delay; applied when the gesture ends (pointer up, key up or leaving it). */
+function ClipboardSlider({
+  value,
+  status,
+  onCommit,
+}: {
+  value: number;
+  status: ControlStatus | undefined;
+  onCommit: (value: number) => void;
+}) {
+  const id = useId();
+  const [moving, setMoving] = useState<number | null>(null);
+  const shown = moving ?? value;
+  const commit = () => {
+    if (moving === null) return;
+    setMoving(null);
+    if (moving !== value) onCommit(moving);
+  };
+  return (
+    <div className="settings-field">
+      <Field label={`Zwischenablage nach ${String(shown)} Sekunden leeren`}>
+        <input
+          type="range"
+          min={5}
+          max={120}
+          step={5}
+          value={shown}
+          aria-describedby={describedBy(id, status)}
+          onChange={(event) => setMoving(Number(event.currentTarget.value))}
+          onPointerUp={commit}
+          onKeyUp={commit}
+          onBlur={commit}
+        />
+      </Field>
+      <ControlFeedback id={id} status={status} />
+    </div>
   );
 }
 

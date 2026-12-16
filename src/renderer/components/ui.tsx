@@ -339,7 +339,10 @@ interface FieldProps extends PropsWithChildren {
   hint?: string;
   hintId?: string;
   htmlFor?: string;
-  error?: string;
+  /** A problem with the value: danger border, the message with an icon below the control. */
+  error?: string | undefined;
+  /** The message's id, for the control's aria-describedby. */
+  errorId?: string;
   className?: string;
 }
 
@@ -349,6 +352,7 @@ export function Field({
   hintId,
   htmlFor,
   error,
+  errorId,
   className = '',
   children,
 }: FieldProps) {
@@ -361,7 +365,12 @@ export function Field({
           {hint}
         </span>
       )}
-      {error && <span className="field__error">{error}</span>}
+      {error && (
+        <span className="field__error" id={errorId} role="alert">
+          <CircleAlert aria-hidden="true" />
+          {error}
+        </span>
+      )}
     </label>
   );
 }

@@ -802,3 +802,169 @@ describe('Navigationsinventar: jedes Ziel auch über Strg+K', () => {
     }
   });
 });
+
+/** Every option of Einstellungen (Windows: all rows shown), by tab and accessible name. */
+const SETTINGS_OPTIONS: readonly { tab: string; role: string; name: Name }[] = [
+  { tab: 'Sicherheit', role: 'combobox', name: 'Sperren nach Inaktivität' },
+  { tab: 'Sicherheit', role: 'checkbox', name: 'Beim Minimieren sperren' },
+  { tab: 'Sicherheit', role: 'checkbox', name: 'Bei Windows-Sitzungssperre sperren' },
+  { tab: 'Sicherheit', role: 'checkbox', name: 'Bei Standby und Laptopdeckel sperren' },
+  { tab: 'Sicherheit', role: 'checkbox', name: 'Master-Passwort zum Anzeigen verlangen' },
+  { tab: 'Zwischenablage & Sichtschutz', role: 'slider', name: /^Zwischenablage nach/u },
+  { tab: 'Zwischenablage & Sichtschutz', role: 'checkbox', name: 'Windows-Inhaltsschutz' },
+  { tab: 'Zwischenablage & Sichtschutz', role: 'checkbox', name: 'Fokusmodus' },
+  { tab: 'Zwischenablage & Sichtschutz', role: 'checkbox', name: 'Reduzierte Bewegung' },
+  { tab: 'Backups', role: 'checkbox', name: 'Automatische Backups aktivieren' },
+  { tab: 'Backups', role: 'button', name: 'Ordner wählen' },
+  { tab: 'Backups', role: 'spinbutton', name: 'Tägliche Stände' },
+  { tab: 'Backups', role: 'spinbutton', name: 'Wöchentliche Stände' },
+  { tab: 'Backups', role: 'spinbutton', name: 'Monatliche Stände' },
+  { tab: 'Backups', role: 'combobox', name: 'Papierkorb automatisch leeren' },
+  { tab: 'Erweitert', role: 'checkbox', name: 'Beim Minimieren in den Infobereich ausblenden' },
+  { tab: 'Erweitert', role: 'checkbox', name: 'Beim Schließen in den Infobereich ausblenden' },
+  { tab: 'Erweitert', role: 'checkbox', name: 'Mit Windows starten' },
+  { tab: 'Erweitert', role: 'checkbox', name: 'Beim Windows-Start minimiert öffnen' },
+  { tab: 'Erweitert', role: 'checkbox', name: 'An Passwortrotation erinnern' },
+  { tab: 'Erweitert', role: 'checkbox', name: 'An Ablaufdaten erinnern' },
+  { tab: 'Erweitert', role: 'checkbox', name: 'An Backup-Prüfungen erinnern' },
+  { tab: 'Erweitert', role: 'spinbutton', name: 'Anhangslimit (MB)' },
+  { tab: 'Erweitert', role: 'spinbutton', name: 'Max. Ereignisse' },
+  { tab: 'Erweitert', role: 'spinbutton', name: 'Aufbewahrung (Tage)' },
+];
+
+const WITH_FACTORS: AppState = {
+  ...unlockedState,
+  factorStatus: {
+    totpEnabled: true,
+    recoveryEnabled: true,
+    securityKeys: [
+      { id: 'key-1', name: 'YubiKey', mode: 'prf', createdAt: '2026-07-14T02:00:00.000Z' },
+    ],
+  },
+};
+
+/** The dialogs of Einstellungen, each opened from its tab. */
+const SETTINGS_DIALOGS: readonly {
+  dialog: string;
+  tab: string;
+  state?: AppState;
+  open: () => Promise<void>;
+}[] = [
+  {
+    dialog: 'Master-Passwort ändern',
+    tab: 'Sicherheit',
+    open: () => clickButton('Passwort ändern'),
+  },
+  {
+    dialog: 'Sicherheitseinstellungen abschwächen?',
+    tab: 'Sicherheit',
+    open: async () => {
+      fireEvent.click(
+        await screen.findByRole('checkbox', { name: 'Bei Standby und Laptopdeckel sperren' }),
+      );
+    },
+  },
+  {
+    dialog: 'TOTP-Zugangssperre einrichten',
+    tab: 'Sicherheit',
+    open: () => clickButton('Einrichten'),
+  },
+  {
+    dialog: 'TOTP-App verbinden',
+    tab: 'Sicherheit',
+    open: async () => {
+      await clickButton('Einrichten');
+      await confirmPassword('TOTP-Zugangssperre einrichten', 'Bestätigen');
+    },
+  },
+  {
+    dialog: 'TOTP-Zugangssperre entfernen?',
+    tab: 'Sicherheit',
+    state: WITH_FACTORS,
+    open: () => clickButton('Entfernen'),
+  },
+  {
+    dialog: 'Sicherheitsschlüssel registrieren',
+    tab: 'Sicherheit',
+    open: () => clickButton('Schlüssel registrieren'),
+  },
+  {
+    dialog: 'Sicherheitsschlüssel entfernen?',
+    tab: 'Sicherheit',
+    state: WITH_FACTORS,
+    open: () => clickButton('YubiKey entfernen'),
+  },
+  {
+    dialog: 'Wiederherstellungsschlüssel ersetzen',
+    tab: 'Sicherheit',
+    open: () => clickButton('Ersetzen'),
+  },
+  {
+    dialog: 'Neuen Wiederherstellungsschlüssel sichern',
+    tab: 'Sicherheit',
+    open: async () => {
+      await clickButton('Ersetzen');
+      const dialog = screen.getByRole('dialog', { name: 'Wiederherstellungsschlüssel ersetzen' });
+      fireEvent.change(within(dialog).getByLabelText('Zur Bestätigung ERSETZEN eingeben'), {
+        target: { value: 'ERSETZEN' },
+      });
+      await confirmPassword('Wiederherstellungsschlüssel ersetzen', 'Neuen Schlüssel anzeigen');
+    },
+  },
+  {
+    dialog: 'Papierkorb automatisch leeren?',
+    tab: 'Backups',
+    open: async () => {
+      fireEvent.change(await screen.findByLabelText('Papierkorb automatisch leeren'), {
+        target: { value: '30' },
+      });
+    },
+  },
+];
+
+async function clickButton(name: string) {
+  fireEvent.click(await screen.findByRole('button', { name }));
+}
+
+async function confirmPassword(dialogName: string, confirm: string) {
+  const dialog = screen.getByRole('dialog', { name: dialogName });
+  fireEvent.change(within(dialog).getByLabelText('Master-Passwort'), {
+    target: { value: 'Master-Passwort' },
+  });
+  fireEvent.click(within(dialog).getByRole('button', { name: confirm }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: dialogName })).toBeNull());
+}
+
+async function openSettingsTab(tab: string) {
+  await runCommand('Einstellungen');
+  const tablist = await screen.findByRole('tablist', { name: 'Einstellungsbereiche' });
+  fireEvent.click(within(tablist).getByRole('tab', { name: tab }));
+}
+
+describe('Einstellungen: jede Option und jeder Sicherheitsdialog in vier Tabs', () => {
+  it('ordnet jede Option einem der vier Tabs zu', async () => {
+    window.vaulta = createApi(unlockedState);
+    render(<App />);
+    await screen.findByLabelText('Details für GitHub');
+    await openSettingsTab('Sicherheit');
+    const tablist = screen.getByRole('tablist', { name: 'Einstellungsbereiche' });
+    expect(within(tablist).getAllByRole('tab')).toHaveLength(4);
+
+    for (const option of SETTINGS_OPTIONS) {
+      fireEvent.click(within(tablist).getByRole('tab', { name: option.tab }));
+      const panel = screen.getByRole('tabpanel');
+      expect(
+        within(panel).getByRole(option.role as 'checkbox', { name: option.name }),
+      ).toBeEnabled();
+    }
+  });
+
+  it.each(SETTINGS_DIALOGS)('öffnet „$dialog“ aus $tab', async (row) => {
+    window.vaulta = createApi(row.state ?? unlockedState);
+    render(<App />);
+    await screen.findByLabelText('Details für GitHub');
+    await openSettingsTab(row.tab);
+    await row.open();
+    expect(await screen.findByRole('dialog', { name: row.dialog })).toBeVisible();
+  });
+});

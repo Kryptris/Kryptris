@@ -915,6 +915,8 @@ function AdvancedSettings({
 }: SettingsBinding & { windows: boolean; trayAvailable: boolean }) {
   return (
     <>
+      {/* First on the tab: support asks for it, and it should not hide below the fold. */}
+      <ErrorLogSettings />
       {windows && (
         <section className="settings-section">
           <header>
@@ -1034,7 +1036,6 @@ function AdvancedSettings({
           Fachliche Metadaten, Suchindex, Aktivitätsprotokoll und Anhangsnamen bleiben
           verschlüsselt. Diagnoseprotokolle enthalten keine Tresorinhalte.
         </InlineNotice>
-        <ErrorLogSettings />
       </section>
     </>
   );
@@ -1056,12 +1057,11 @@ function ErrorLogSettings() {
     }
   };
   return (
-    <div className="settings-subsection">
+    <section className="settings-section">
       <div className="subsection-heading">
         <div>
-          <FileText aria-hidden="true" />
           <div>
-            <h3>Fehlerprotokoll</h3>
+            <h2>Fehlerprotokoll</h2>
             <p>
               Technische Fehler ohne Inhalte (keine Einträge, Titel, Pfade oder Passwörter). Die
               Datei bleibt auf diesem Gerät und wird nie gesendet.
@@ -1077,7 +1077,7 @@ function ErrorLogSettings() {
       {typeof result === 'object' && result !== null && (
         <InlineNotice kind="error" title="Protokoll konnte nicht geöffnet werden" detail={result} />
       )}
-    </div>
+    </section>
   );
 }
 

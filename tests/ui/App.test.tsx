@@ -2581,6 +2581,12 @@ describe('Vaulta Renderer', () => {
     await openSettings();
     fireEvent.click(await screen.findByRole('tab', { name: 'Erweitert' }));
     expect(await screen.findByRole('heading', { name: 'Fehlerprotokoll' })).toBeInTheDocument();
+    // The first section of the tab, so the button is in view without scrolling.
+    expect(
+      within(screen.getByRole('tabpanel'))
+        .getAllByRole('heading', { level: 2 })
+        .map((heading) => heading.textContent)[0],
+    ).toBe('Fehlerprotokoll');
     expect(
       screen.getByText(/Technische Fehler ohne Inhalte .* wird nie gesendet\./u),
     ).toBeInTheDocument();

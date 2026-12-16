@@ -107,6 +107,22 @@ describe('OD5 Fehlerprotokoll: kein Inhalt im Protokoll', () => {
     assertContentFree(JSON.stringify(entry));
   });
 
+  it('nimmt keinen Rest eines fremden Pfads auf, der länger ist als der App-Pfad', () => {
+    // Without the root check, slicing a longer foreign path by the root length leaves a tail
+    // such as 'Temp/geheim-export-2026.csv' that looks like a relative app path.
+    const appRoot = 'C:\\Kryptris\\app';
+    const error = new Error('x');
+    error.stack = [
+      'Error: x',
+      '    at C:\\Users\\Max Mustermann\\AppData\\Local\\Temp\\geheim-export-2026.csv:1:1',
+      '    at Export.run (C:\\Users\\Max Mustermann\\AppData\\Local\\Temp\\geheim-export-2026.csv:2:3)',
+      '    at C:\\Kryptris\\app\\dist\\main\\main\\index.js:12:3',
+    ].join('\n');
+    const [entry] = sanitizeError(error, appRoot);
+    expect(entry?.frames).toEqual(['dist/main/main/index.js:12:3']);
+    expect(JSON.stringify(entry)).not.toMatch(/geheim|Temp|Local|AppData/u);
+  });
+
   it('übernimmt einen Namen oder Code aus Daten nicht', () => {
     const error = Object.assign(new Error('x'), { name: 'Sparkasse', code: 'Hunter2-Geheim!' });
     const spoofed = Object.assign(new Error('x'), {

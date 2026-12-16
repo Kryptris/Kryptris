@@ -19,4 +19,9 @@ describe('Dialoge', () => {
     expect(ruleBody(css, '.modal-backdrop')).toMatch(/background: var\(--color-scrim\);/u);
     expect(ruleBody(css, ':root')).toMatch(/--color-scrim: rgb\(0 0 0 \/ 55%\);/u);
   });
+
+  it('zeigt keinen Fokusring um das ganze Fenster, wenn es den Fokus nur ersatzweise hält', () => {
+    const css = readFileSync('src/renderer/styles.css', 'utf8');
+    expect(ruleBody(css, '.modal:focus-visible')).toMatch(/outline: none;/u);
+  });
 });

@@ -1194,6 +1194,11 @@ input[type='range'] {
   box-shadow: var(--elevation-3);
 }
 
+/* The panel takes focus only as a fallback when the dialog has no control to focus first. */
+.modal:focus-visible {
+  outline: none;
+}
+
 .modal--small {
   width: min(470px, 100%);
 }

@@ -3538,6 +3538,9 @@ describe('Vaulta Renderer', () => {
 
     const trigger = screen.getByRole('button', { name: 'Typ: Alle Typen' });
     expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+    // With no type chosen a narrow window shows only the icon, so the name is also the tooltip.
+    expect(trigger).toHaveClass('list-type-button--all');
+    expect(trigger).toHaveAttribute('title', 'Typ: Alle Typen');
     fireEvent.click(trigger);
     const menu = screen.getByRole('menu', { name: 'Typ: Alle Typen' });
     expect(within(menu).getAllByRole('menuitemcheckbox')).toHaveLength(9);
@@ -3563,6 +3566,10 @@ describe('Vaulta Renderer', () => {
     );
     fireEvent.keyDown(document.activeElement ?? document, { key: 'Escape' });
     expect(screen.getByRole('button', { name: 'Typ: 2 Typen' })).toHaveFocus();
+    // A chosen type keeps its visible label.
+    expect(screen.getByRole('button', { name: 'Typ: 2 Typen' })).not.toHaveClass(
+      'list-type-button--all',
+    );
 
     await setTypes('WLAN');
     expect(screen.getByRole('button', { name: 'Typ: WLAN' })).toBeInTheDocument();

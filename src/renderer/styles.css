@@ -2679,7 +2679,11 @@ body:has(.modal-backdrop) .toast-region {
 .entry-row {
   position: relative;
   display: grid;
-  grid-template-columns: 16px 32px minmax(0, 1fr) 16px 32px;
+  /* Status and star follow as implicit columns: a row without a status gives its space to the
+     title. */
+  grid-template-columns: 16px 32px minmax(0, 1fr);
+  grid-auto-columns: auto;
+  grid-auto-flow: column;
   align-items: center;
   gap: var(--space-3);
   padding: 0 var(--space-2);
@@ -2849,6 +2853,10 @@ body:has(.modal-backdrop) .toast-region {
   width: 16px;
   height: 16px;
   place-items: center;
+}
+
+.entry-row__status:empty {
+  display: none;
 }
 
 .entry-row__status svg {
@@ -5849,6 +5857,16 @@ body:has(.modal-backdrop) .toast-region {
 @media (max-width: 1279px) {
   :root {
     --list-width: 320px;
+  }
+
+  /* With no type chosen the type menu shows only its icon; its name and tooltip stay. */
+  .list-type-button--all > span {
+    display: none;
+  }
+
+  /* 32px tool buttons with 16px glyphs keep 16px between the glyphs without a gap. */
+  .entry-list-panel__tools {
+    gap: 0;
   }
 
   /* The copy action shows only its icon; its name and tooltip stay. */

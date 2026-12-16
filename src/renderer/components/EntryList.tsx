@@ -364,7 +364,8 @@ export function EntryList({
         <div className="entry-list-panel__tools">
           <MenuButton
             label={`Typ: ${typeLabel}`}
-            className="list-type-button"
+            iconOnly={filters.types.length === 0}
+            className={`list-type-button${filters.types.length === 0 ? ' list-type-button--all' : ''}`}
             trigger={
               <>
                 <Shapes aria-hidden="true" />

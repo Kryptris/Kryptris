@@ -158,6 +158,9 @@ describe('Vaulta Renderer', () => {
       await screen.findByRole('heading', { name: 'Wiederherstellungsschlüssel sichern' }),
     ).toBeInTheDocument();
     expect(screen.getByText('AAAA')).toBeInTheDocument();
+    // No eyebrow or icon tile on the one-time recovery step.
+    expect(document.querySelector('.eyebrow, .auth-card__icon')).toBeNull();
+    expect(screen.queryByText('Einmalige Anzeige')).toBeNull();
 
     act(() => {
       main(api).emit('onLocked');
@@ -207,6 +210,10 @@ describe('Vaulta Renderer', () => {
     render(<App />);
 
     const password = await screen.findByLabelText('Master-Passwort');
+    // The lock screen carries no eyebrow, icon tile or offline slogan; the footer names the version.
+    expect(document.querySelector('.eyebrow, .auth-card__icon')).toBeNull();
+    expect(screen.queryByText(/offline/iu)).toBeNull();
+    expect(document.querySelector('.auth-footer')?.textContent).toMatch(/^Version /u);
     fireEvent.change(password, { target: { value: 'sehr-langes-master-passwort' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kryptris entsperren' }));
 

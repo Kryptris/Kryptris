@@ -762,13 +762,6 @@ input[type='range'] {
   background: transparent;
 }
 
-.eyebrow {
-  margin-bottom: 6px;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
-}
-
 .muted-copy {
   color: var(--color-text-tertiary);
 }
@@ -1628,28 +1621,6 @@ body:has(.workspace) .toast-region {
 
 .auth-card--unlock {
   width: min(500px, 100%);
-}
-
-.auth-card__icon {
-  display: grid;
-  width: 58px;
-  height: 58px;
-  place-items: center;
-  margin-bottom: 22px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-lg);
-  color: var(--color-text-secondary);
-  background: var(--color-surface-2);
-}
-
-.auth-card__icon--success {
-  color: var(--color-success);
-  border-color: var(--color-success);
-}
-
-.auth-card__icon svg {
-  width: 28px;
-  height: 28px;
 }
 
 .auth-card h1 {
@@ -5910,18 +5881,6 @@ body:has(.modal-backdrop) .toast-region {
 
   .auth-card {
     padding: 20px 26px 22px;
-  }
-
-  .auth-card__icon {
-    width: 42px;
-    height: 42px;
-    margin-bottom: 8px;
-    border-radius: var(--radius-lg);
-  }
-
-  .auth-card__icon svg {
-    width: 21px;
-    height: 21px;
   }
 
   .auth-card h1 {

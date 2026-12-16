@@ -1,14 +1,11 @@
 import { startAuthentication } from '@simplewebauthn/browser';
 import {
-  AlertTriangle,
   ArchiveRestore,
   ArrowRight,
   Check,
   CircleAlert,
   Fingerprint,
   Info,
-  KeyRound,
-  LockKeyhole,
   Printer,
   RotateCcw,
   ShieldCheck,
@@ -73,8 +70,6 @@ export function AuthScreen({ state, onStateChange, onRefreshState, notify }: Aut
         )}
       </div>
       <footer className="auth-footer">
-        <span>Vollständig offline</span>
-        <span aria-hidden="true">•</span>
         <span>Version {state.version}</span>
       </footer>
     </main>
@@ -174,10 +169,6 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
   if (pending) {
     return (
       <section className="auth-card auth-card--recovery" aria-labelledby="setup-recovery-title">
-        <div className="auth-card__icon auth-card__icon--success">
-          <KeyRound />
-        </div>
-        <p className="eyebrow">Einmalige Anzeige</p>
         <h1 id="setup-recovery-title">Wiederherstellungsschlüssel sichern</h1>
         <p className="auth-card__lead">
           Dieser Schlüssel ist der einzige zweite Zugang zu deinen Daten. Kryptris speichert ihn
@@ -322,12 +313,6 @@ function DamagedDataFlow({
   const [restoreOpen, setRestoreOpen] = useState(false);
   return (
     <section className="auth-card auth-card--unlock" aria-labelledby="damaged-title">
-      <div className="auth-card__icon">
-        <AlertTriangle />
-      </div>
-      <p className="eyebrow">
-        {problem === 'profile' ? 'Beschädigtes Profil' : 'Unterbrochene Dateiänderung'}
-      </p>
       <h1 id="damaged-title">
         {problem === 'profile'
           ? 'Das lokale Profil ist beschädigt.'
@@ -553,10 +538,6 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
 
   return (
     <section className="auth-card auth-card--unlock" aria-labelledby="unlock-title">
-      <div className="auth-card__icon">
-        {stage === 'security-key' ? <Fingerprint /> : <LockKeyhole />}
-      </div>
-      <p className="eyebrow">Lokal verschlüsselt</p>
       <h1 id="unlock-title">
         {stage === 'password' && 'Willkommen zurück'}
         {stage === 'totp' && 'Zusätzlichen Code eingeben'}

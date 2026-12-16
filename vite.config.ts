@@ -8,6 +8,8 @@ export default defineConfig({
   build: {
     outDir: '../../dist/renderer',
     emptyOutDir: true,
+    // Chromium supports modulepreload natively; the polyfill would only ship dead code.
+    modulePreload: { polyfill: false },
     sourcemap: process.env.VAULTA_E2E_MODE === 'workspace',
   },
   server: {

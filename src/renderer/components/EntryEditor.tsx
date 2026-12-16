@@ -8,7 +8,7 @@ import {
   ScanLine,
   Trash2,
 } from 'lucide-react';
-import type { FormEvent, ReactNode } from 'react';
+import type { FormEvent, ReactNode, Ref } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 
 import {
@@ -138,6 +138,7 @@ export function EntryEditor({
   const [generatorOpen, setGeneratorOpen] = useState(false);
   const formId = useId();
   const errorRef = useRef<HTMLDivElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
 
   // A failed save is announced and takes the focus, next to the button that caused it.
   useEffect(() => {
@@ -417,6 +418,7 @@ export function EntryEditor({
               entry={entry}
               mutate={mutate}
               folder={folderField}
+              passwordRef={passwordRef}
               onOpenGenerator={() => setGeneratorOpen(true)}
             />
           </div>
@@ -464,6 +466,8 @@ export function EntryEditor({
           mutate((draft) => {
             if (draft.data.type === 'credential') draft.data.value.password = value;
           });
+          // The taken value is where the work goes on; the generator then leaves the focus there.
+          passwordRef.current?.focus();
           setGeneratorOpen(false);
         }}
       />
@@ -637,11 +641,13 @@ function PrimaryFields({
   entry,
   mutate,
   folder,
+  passwordRef,
   onOpenGenerator,
 }: {
   entry: EntryInput;
   mutate: (mutator: EntryMutator) => void;
   folder: ReactNode;
+  passwordRef: Ref<HTMLInputElement>;
   onOpenGenerator: () => void;
 }) {
   switch (entry.data.type) {
@@ -665,6 +671,7 @@ function PrimaryFields({
                 value={value.password}
                 name="password"
                 ariaLabel="Passwort"
+                inputRef={passwordRef}
                 onChange={(next) =>
                   mutate((draft) => {
                     if (draft.data.type === 'credential') draft.data.value.password = next;

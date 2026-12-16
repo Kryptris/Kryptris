@@ -1137,14 +1137,14 @@ input[type='range'] {
   inset: 0;
   display: grid;
   place-items: center;
-  padding: 28px;
+  padding: var(--space-6);
   background: var(--color-scrim);
 }
 
 .modal {
   display: flex;
   width: min(620px, 100%);
-  max-height: calc(100vh - 56px);
+  max-height: calc(100vh - 48px);
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--color-border-subtle);
@@ -3658,8 +3658,18 @@ body:has(.batch-bar) .toast-region {
 
 .generator-checks {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px 20px;
+}
+
+.generator-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.generator-controls > .segmented-control {
+  flex: 1;
 }
 
 .segmented-control {

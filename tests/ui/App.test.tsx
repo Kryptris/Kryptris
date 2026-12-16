@@ -7014,6 +7014,7 @@ describe('Eingaben, deren Wert ein State-Updater übernimmt', () => {
       () => fireEvent.change(length, { target: { value: '40' } }),
       () => fireEvent.change(length, { target: { value: '41' } }),
     );
+    fireEvent.click(screen.getByRole('button', { name: 'Erweitert' }));
     typeThree(screen.getByLabelText('Zeichen ausschließen'));
 
     expect(screen.getByRole('checkbox', { name: 'Sonderzeichen' })).not.toBeChecked();
@@ -7826,7 +7827,7 @@ describe('Passwortgenerator: jeder Wert frisch', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Generieren' }));
     expect(await screen.findByText('Generiert-1-xyz')).toBeInTheDocument();
-    const take = screen.getByRole('button', { name: 'Wert übernehmen' });
+    const take = screen.getByRole('button', { name: 'Übernehmen' });
     await waitFor(() => expect(take).toBeEnabled());
     fireEvent.click(take);
     await waitFor(() => expect(screen.queryByRole('dialog', { name: GENERATOR_TITLE })).toBeNull());
@@ -7850,7 +7851,7 @@ describe('Passwortgenerator: jeder Wert frisch', () => {
     const onUse = vi.fn();
     render(<SecretGenerator open notify={vi.fn()} onClose={vi.fn()} onUse={onUse} />);
     expect(await screen.findByText('Generiert-1-xyz')).toBeInTheDocument();
-    const take = screen.getByRole('button', { name: 'Wert übernehmen' });
+    const take = screen.getByRole('button', { name: 'Übernehmen' });
     await waitFor(() => expect(take).toBeEnabled());
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Sonderzeichen' }));
@@ -7881,6 +7882,82 @@ describe('Passwortgenerator: jeder Wert frisch', () => {
     expect(generate).toHaveBeenLastCalledWith(
       expect.objectContaining({ symbols: false, numbers: false }),
     );
+  });
+});
+
+describe('Passwortgenerator: kurze Standardansicht', () => {
+  it('zeigt Wert, Art, Länge und vier Zeichenklassen, den Rest unter „Erweitert“ und die Übernahme in der Fußzeile', async () => {
+    window.vaulta = createApi(unlockedState);
+    const onClose = vi.fn();
+    render(<SecretGenerator open notify={vi.fn()} onClose={onClose} onUse={vi.fn()} />);
+    const dialog = screen.getByRole('dialog', { name: 'Passwort- und Passphrasengenerator' });
+
+    expect(within(dialog).getByRole('slider')).toHaveValue('20');
+    expect(within(dialog).getByRole('slider')).toHaveAttribute('min', '8');
+    expect(within(dialog).getByRole('slider')).toHaveAttribute('max', '128');
+    expect(
+      within(dialog)
+        .getAllByRole('checkbox')
+        .map((box) => box.getAttribute('aria-label')),
+    ).toEqual(['Großbuchstaben', 'Kleinbuchstaben', 'Zahlen', 'Sonderzeichen']);
+    expect(within(dialog).getByText('A–Z')).toBeInTheDocument();
+    expect(within(dialog).getByText('0–9')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Neu erzeugen' })).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('Zeichen ausschließen')).toBeNull();
+    const footer = dialog.querySelector('.modal__footer')!;
+    expect(
+      within(footer as HTMLElement).getByRole('button', { name: 'Übernehmen' }),
+    ).toBeInTheDocument();
+
+    const advanced = within(dialog).getByRole('button', { name: 'Erweitert' });
+    expect(advanced).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(advanced);
+    expect(
+      within(dialog).getByRole('checkbox', { name: 'Ähnliche Zeichen vermeiden' }),
+    ).toBeChecked();
+    expect(within(dialog).getByLabelText('Zwingend enthalten')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Min. Symbole')).toBeInTheDocument();
+
+    fireEvent.click(within(footer as HTMLElement).getByRole('button', { name: 'Abbrechen' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('übernimmt den Wert ins Passwortfeld des Editors und setzt den Fokus dorthin', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.generator.generate).mockResolvedValue({
+      value: 'Generiert-xyz',
+      score: 4,
+      label: 'Sehr stark',
+      crackTime: 'Jahrhunderte',
+    });
+    window.vaulta = api;
+    const props = {
+      vaultId: 'vault-1',
+      initialType: 'credential' as const,
+      knownFolders: [],
+      notify: vi.fn(),
+      holdRefresh: () => () => undefined,
+      onClose: vi.fn(),
+      onSaved: vi.fn(),
+    };
+    render(<EntryEditor {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Generieren' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Passwort- und Passphrasengenerator',
+    });
+    const take = within(dialog).getByRole('button', { name: 'Übernehmen' });
+    await waitFor(() => expect(take).toBeEnabled());
+    fireEvent.click(take);
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Passwort- und Passphrasengenerator' }),
+      ).toBeNull(),
+    );
+    const password = screen.getByLabelText('Passwort');
+    expect(password).toHaveValue('Generiert-xyz');
+    expect(password).toHaveFocus();
+    expect(props.onClose).not.toHaveBeenCalled();
   });
 });
 

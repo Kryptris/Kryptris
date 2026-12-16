@@ -22,6 +22,7 @@ import type {
   KeyboardEvent,
   PropsWithChildren,
   ReactNode,
+  Ref,
 } from 'react';
 import {
   forwardRef,
@@ -374,6 +375,7 @@ interface PasswordInputProps {
   name?: string;
   ariaLabel?: string;
   ariaDescribedBy?: string;
+  inputRef?: Ref<HTMLInputElement>;
 }
 
 export function PasswordInput({
@@ -385,11 +387,13 @@ export function PasswordInput({
   name,
   ariaLabel,
   ariaDescribedBy,
+  inputRef,
 }: PasswordInputProps) {
   const [visible, setVisible] = useState(false);
   return (
     <span className="input-with-action">
       <input
+        ref={inputRef}
         type={visible ? 'text' : 'password'}
         className={visible ? 'secret-value' : undefined}
         value={value}

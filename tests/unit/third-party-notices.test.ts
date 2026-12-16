@@ -16,7 +16,7 @@ function overview(notices: string): string[] {
   const lines = notices.split('\n');
   const start = lines.findIndex((line) => line.startsWith('ÜBERSICHT ('));
   const end = lines.indexOf('', start);
-  return lines.slice(start + 2, end).map((line) => line.split(/\s+/u)[0]);
+  return lines.slice(start + 2, end).map((line) => line.split(/\s+/u)[0] ?? '');
 }
 
 const directories: string[] = [];

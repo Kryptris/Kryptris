@@ -5,8 +5,14 @@
   "main": "dist/main/main/index.js",
   "type": "commonjs",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "GPL-3.0-or-later",
   "author": "Kryptris",
+  "homepage": "https://github.com/Kryptris/Kryptris",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Kryptris/Kryptris.git"
+  },
+  "bugs": "https://github.com/Kryptris/Kryptris/issues",
   "packageManager": "pnpm@11.13.0",
   "engines": {
     "node": ">=24.0.0"
@@ -90,6 +96,7 @@
   "build": {
     "appId": "de.kryptris.desktop",
     "productName": "Kryptris",
+    "copyright": "Copyright © 2026 Kryptris contributors",
     "publish": null,
     "artifactName": "Kryptris-${version}-${arch}.${ext}",
     "directories": {

@@ -154,7 +154,7 @@ eingeben.
     audit.vaulta             verschlüsseltes Aktivitätsprotokoll
     security\                selbst importierte Datenleckliste (nur nach einem Import)
   logs\kryptris-fehler.jsonl lokales Fehlerprotokoll ohne Inhalte (wird nie gesendet)
-  data-folder-note.json      Merker zum Umzug aus Vaulta, ohne Inhalte (nur nach Umzug oder Umzugsversuch)
+  data-folder-note.json      Merker zum Ordnerumzug, ohne Inhalte (nur nach Umzug oder Umzugsversuch)
   ...                        Arbeitsdateien der Programmoberfläche (Chromium)
 ```
 

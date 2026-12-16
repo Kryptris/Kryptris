@@ -16,9 +16,9 @@ nichts über das Netz; das gilt auch für Diagnosedaten.
 ## Entscheidung
 
 Der Main-Prozess schreibt `kryptris-fehler.jsonl` in den Ordner `logs` des Datenordners
-(`%APPDATA%\Kryptris\logs`; vor 2.0 `%APPDATA%\Vaulta\logs`, siehe
-[ADR-0009](adr-0009-data-folder.md)). Die Datei wird angelegt, bevor etwas anderes beim Start scheitern kann,
-und ist nur für den Besitzer lesbar (Modus `0600`).
+(`%APPDATA%\Kryptris\logs`; vor Version 2.0 lag der Datenordner unter dem alten Namen, siehe
+[ADR-0009](adr-0009-data-folder.md)). Die Datei wird angelegt, bevor etwas anderes beim Start
+scheitern kann, und ist nur für den Besitzer lesbar (Modus `0600`).
 
 Jede Zeile ist ein JSON-Objekt mit genau diesen Feldern:
 

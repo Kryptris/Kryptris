@@ -1,44 +1,35 @@
-import { spawnSync } from 'node:child_process';
-import { createRequire } from 'node:module';
+// Licence gate over the shipped set (scripts/shipped-packages.mjs): every package whose code ends
+// up in Kryptris (packed into app.asar or bundled by vite) must carry a licence from the allowlist,
+// which holds only licences compatible with Kryptris' own GPL-3.0-or-later.
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { shippedPackages } from './shipped-packages.mjs';
+
+const PROJECT_LICENSE = 'GPL-3.0-or-later';
 const allowedLicenses = new Set(['0BSD', 'Apache-2.0', 'BSD-3-Clause', 'ISC', 'MIT']);
-const require = createRequire(import.meta.url);
-const pnpmManifestPath = require.resolve('pnpm');
-const pnpmManifest = require(pnpmManifestPath);
-const pnpmCli = path.join(path.dirname(pnpmManifestPath), pnpmManifest.bin.pnpm);
-console.error(`Führe aus: ${process.execPath} ${pnpmCli} licenses list --prod --json`);
-const result = spawnSync(process.execPath, [pnpmCli, 'licenses', 'list', '--prod', '--json'], {
-  encoding: 'utf8',
-  shell: false,
-  windowsHide: true,
-});
 
-if (result.error !== undefined) throw result.error;
-if (result.status !== 0) {
-  process.stderr.write(
-    `pnpm-Exit-Code: ${result.status ?? 'null'}; Signal: ${result.signal ?? 'keins'}\n`,
-  );
-  process.stderr.write(`--- stdout ---\n${result.stdout || '<leer>'}\n`);
-  process.stderr.write(`--- stderr ---\n${result.stderr || '<leer>'}\n`);
-  throw new Error(`pnpm licenses wurde mit Status ${result.status ?? 'unbekannt'} beendet.`);
+const root = process.cwd();
+const project = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+if (project.license !== PROJECT_LICENSE) {
+  throw new Error(`package.json muss die Lizenz ${PROJECT_LICENSE} tragen.`);
 }
 
-const report = JSON.parse(result.stdout);
-if (report === null || typeof report !== 'object' || Array.isArray(report)) {
-  throw new Error('pnpm licenses hat kein gültiges Lizenzobjekt geliefert.');
+const shipped = await shippedPackages(root);
+const rejected = [];
+const found = new Set();
+for (const [key, pkg] of shipped) {
+  // A licence object, a legacy "licenses" array or an SPDX expression fails closed for review.
+  const license = pkg.manifest.license;
+  if (typeof license === 'string' && allowedLicenses.has(license)) found.add(license);
+  else rejected.push(`${key} (${JSON.stringify(license ?? null)})`);
 }
-
-const licenses = Object.keys(report).sort();
-const rejected = licenses.filter((license) => !allowedLicenses.has(license));
 if (rejected.length > 0) {
-  throw new Error(`Nicht freigegebene Produktionslizenz(en): ${rejected.join(', ')}`);
+  throw new Error(
+    `Nicht freigegebene Lizenz(en) in ausgelieferten Paketen: ${rejected.join(', ')}`,
+  );
 }
 
-const packageCount = Object.values(report).reduce(
-  (count, packages) => count + (Array.isArray(packages) ? packages.length : 0),
-  0,
-);
 process.stdout.write(
-  `Lizenz-Allowlist bestanden: ${packageCount} Pakete unter ${licenses.join(', ')}.\n`,
+  `Lizenz-Allowlist bestanden: ${shipped.size} ausgelieferte Pakete unter ${[...found].sort().join(', ')}.\n`,
 );

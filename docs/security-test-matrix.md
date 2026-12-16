@@ -1,67 +1,78 @@
 # Vaulta Security-Testmatrix
 
-Stand: 15. Juli 2026
+Stand: 16. Dezember 2026
 
 Diese Matrix ist Bestandteil der Abnahme. Automatisierte Fälle laufen in CI;
 Hardware-/Windows-Integrationsfälle werden vor einem öffentlichen Tag auf frischen Windows-10- und
 Windows-11-Benutzerprofilen wiederholt.
 
-| Bereich        | Fall                                                   | Erwartung                                                        | Nachweis                                 |
-| -------------- | ------------------------------------------------------ | ---------------------------------------------------------------- | ---------------------------------------- |
-| KDF            | Argon2id-Vektor und Parametergrenzen                   | identisches Ergebnis; Produktprofil nie unter 256 MiB            | Unit-Test `key-derivation`               |
-| KDF            | Ableitung im Worker-Thread, Worker-Ausfall             | bytegleich; Main-Thread reagiert; Ausfall als interner Fehler    | Unit `key-derivation-worker`             |
-| KDF            | Worker-Ausfall beim Entsperren                         | kein Fehlversuch, keine Sperrfrist, nichts geschrieben           | Integration `unlock-derivation-count`    |
-| Umschlag       | falsches Master-Passwort                               | kein Profil-Key; generischer Fehler; Rate-Limit                  | Integration `profile-service`            |
-| Recovery       | korrekter/falscher Key, Prüfsumme                      | nur korrekter Key öffnet; neues Master erforderlich              | Integration `profile-recovery`           |
-| Recovery       | Nutzung bei aktivem TOTP/FIDO                          | Faktoren und Public-Daten entfernt; kein stilles Beibehalten     | Integration `factor-loss`                |
-| Container      | Roundtrip aller Datentypen                             | bitgetreue fachliche Daten                                       | Integration `vault-container`            |
-| Container      | Header/Ciphertext/Tag manipuliert                      | `CORRUPT_DATA`, keine Teilantwort                                | Unit `encrypted-container`               |
-| Container      | Absturz vor/nach Rename                                | letzter bestätigter Stand oder prüfbarer `.previous`-Stand       | Integration `atomic-write`               |
-| Migration      | Absturz nach erstem von mehreren Writes                | bytegenauer Gesamtrollback; kein gemischter Versionsstand        | Integration `persistent-migration`       |
-| Anhänge        | Chunk vertauscht/entfernt/angehängt                    | Entschlüsselung/Export scheitert; kein Zielklartext              | Integration `attachment-service`         |
-| Anhänge        | 100-MB-Limit/konfiguriertes Limit                      | Import vor Schreiben abgelehnt                                   | Unit/Integration `attachment-limit`      |
-| Pfade          | Traversal, UNC, absoluter Rendererpfad                 | Schema-/Path-Safety-Ablehnung                                    | Property-Test `path-safety`              |
-| Backup-Pfad    | frei gesetzter oder veralteter Rendererpfad            | nur unmittelbar nativ autorisierter lokaler Ordner akzeptiert    | Unit/Integration Settings                |
-| Restore-Pfad   | Symlink/Junction und ambiger Crash-Marker              | fail-closed; Rollback bleibt bis authentifizierter Gesamtprüfung | Integration `backup-service`             |
-| Sperren        | fünf Minuten Inaktivität                               | Schlüssel, Index, Detailzustand und Pending-Faktoren verworfen   | Unit `auto-lock`; E2E                    |
-| IPC-Ereignis   | Änderungssignal und Frist der Sperre ohne Inhalt       | nur `vaultId`/`revision`/`kind` bzw. `autoLockAt`; gesperrt nie  | Integration Controller (Änderungssignal) |
-| Sperren        | Schreibvorgang endet erst nach der Sperre              | dauerhaft; solange gesperrt weder im Cache noch gemeldet         | Integration `vault-service-publish`      |
-| Sperren        | Sperrmeldung im Renderer                               | Tresordaten, laufende Anfragen und Meldungen verworfen           | UI `App` (Zustand, Meldungen, Daten)     |
-| Windows        | Sitzungssperre/Standby/Minimize-Option                 | sofortige Sperre gemäß Einstellung                               | manueller Windows-Smoke-Test             |
-| Clipboard      | unveränderter Vaulta-Inhalt                            | nach 5–120 s geleert                                             | Unit `clipboard-service`                 |
-| Clipboard      | danach anderer Inhalt kopiert                          | fremder Inhalt bleibt erhalten                                   | Unit `clipboard-service`                 |
-| Renderer       | Node-/Dateizugriff                                     | `process`, `require`, direkte Pfade nicht verfügbar              | E2E `renderer-isolation`                 |
-| IPC            | unbekannter Kanal/falscher Sender/übergroße Daten      | abgelehnt, kein Stack/Secret                                     | Unit `ipc-guard`                         |
-| Einstellungen  | Schutzfunktion abschwächen                             | gültiges Master-Passwort nötig; parallele Updates serialisiert   | Integration Controller                   |
-| CSP/Navigation | Remote-Request, Popup, Navigation                      | vollständig blockiert; keine Shell-/Link-Bridge                  | E2E `navigation-policy`                  |
-| TOTP Entry     | RFC-Testvektoren SHA-1/256/512                         | erwartete Codes                                                  | Unit `totp-service`                      |
-| TOTP Gate      | Verlust/Fehler                                         | kein Unlock; Recovery setzt Faktor zurück                        | Integration `factor-loss`                |
-| WebAuthn       | Signatur/Challenge/Origin/RP-ID/Counter manipuliert    | abgelehnt und ggf. Profil erneut gesperrt                        | Unit mit virtuellen Antworten            |
-| WebAuthn       | PRF vorhanden                                          | Master alleine kann Profil-Key nicht öffnen                      | Integration `factor-wrap`                |
-| WebAuthn       | PRF fehlt                                              | nur Presence-Modus mit sichtbarer Warnung                        | UI-/Service-Test                         |
-| Faktor-State   | Crash/Parallelität beim Hinzufügen oder Entfernen      | Wrap, Public- und Protected-State atomar in einer Generation     | Integration `profile-factor-transaction` |
-| Import         | alle benannten Formate                                 | Vorschau, Mapping, Fehler und Dubletten nachvollziehbar          | Fixture-/Property-Tests                  |
-| Import         | Formeln/HTML/überlange Felder                          | neutralisiert/abgelehnt; keine Ausführung                        | Property-/UI-Test                        |
-| Export         | Klartext ohne Passwort/2 Bestätigungen                 | abgelehnt                                                        | Integration/UI-Test                      |
-| Backup         | manipulierte Datei/Manifest                            | vor Restore abgelehnt                                            | Integration `backup-service`             |
-| Backup         | frisches Zielprofil                                    | vollständig nur mit Master oder Recovery                         | E2E `fresh-restore`                      |
-| Audit          | Aktionen mit Canary-Secrets                            | nur feste Zusammenfassungen/IDs gespeichert                      | Integration `audit-redaction`            |
-| Artefakte      | Canary-Suche in `dist`/Installer/ZIP/Installationsbaum | keine Treffer                                                    | `security:scan-artifacts`; NSIS-Gate     |
-| Packaging      | x64/ARM64-Fuses und NSIS-Deinstallation                | gehärtete Bits; App entfernt, Nutzerdaten bleiben erhalten       | Fuse-Check; Sentinel-Smoke-Test          |
-| Offline        | keine externe Datenverbindung                          | Setup, CRUD, TOTP, Backup, Import/Export funktionieren           | Packaged-E2E in Windows Actions          |
-| KDF            | Worker antwortet nicht oder lädt nicht                 | nach 60 s beendet, `INTERNAL`; Warteschlange läuft weiter        | Unit `key-derivation-worker`             |
-| KDF            | Ableitung scheitert bei einer Passwortprüfung          | `INTERNAL` mit Rat statt „falsch“; kein Fehlversuch/Rate-Limit   | Integration Controller-Robustheit        |
-| Sperren        | Aufräumschritt beim Sperren scheitert                  | Schlüssel und Anmeldung zuerst gelöscht; Sperrmeldung immer      | Integration Controller-Robustheit        |
-| Sperren        | Antwort trifft nach der Sperre ein                     | keine Meldung mit Eintrags- oder Anhangsnamen                    | UI `App` (Sperre)                        |
-| Renderer       | Absturz der Anzeige                                    | erst Sperre, dann Neuladen auf den Sperrbildschirm               | Unit `renderer-recovery`; E2E            |
-| Renderer       | Hänger; keine Antwort 3 s nach einer Sperre            | sofortige Sperre; Neustart der Anzeige nach 5 s bzw. 3 s         | Unit `renderer-recovery`                 |
-| Renderer       | Anzeigefehler in einer Ansicht                         | Ersatzansicht ohne Daten der Ansicht; „Sperren“ möglich          | UI `App` (Anzeigefehler)                 |
-| Main           | nicht abgefangene Ausnahme                             | Sperre und Warnung; Log ohne Fehlermeldungstext                  | Unit `process-failures`                  |
-| Main           | nicht behandelte Ablehnung                             | Warnung einmal je Sitzung, keine Sperre; Log ohne Meldungstext   | Unit `process-failures`                  |
-| IPC            | Fehler über `contextBridge`                            | nur `name`/`code`/`message`/`action`; kein Stack, kein Pfad      | Unit `preload-invoke`                    |
-| Fehlertexte    | errno ENOSPC/EBUSY/EPERM/EACCES/EROFS/ENAMETOOLONG     | feste deutsche Meldung mit Rat; kein Pfad, keine Systemmeldung   | Unit `to-vaulta-error`                   |
-| Tresor         | eine Tresordatei beschädigt oder fehlend               | andere Tresore nutzbar; Datei unverändert; kein neuer Tresor     | Integration Controller-Dateischäden      |
-| Speicher       | Zurücksetzen einer Mehrdatei-Änderung scheitert        | Sitzung gesperrt; jedes Schreiben abgewiesen bis zur Recovery    | Integration `storage-write-faults`       |
+| Bereich         | Fall                                                      | Erwartung                                                                                | Nachweis                                                    |
+| --------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| KDF             | Argon2id-Vektor und Parametergrenzen                      | identisches Ergebnis; Produktprofil nie unter 256 MiB                                    | Unit-Test `key-derivation`                                  |
+| KDF             | Ableitung im Worker-Thread, Worker-Ausfall                | bytegleich; Main-Thread reagiert; Ausfall als interner Fehler                            | Unit `key-derivation-worker`                                |
+| KDF             | Worker-Ausfall beim Entsperren                            | kein Fehlversuch, keine Sperrfrist, nichts geschrieben                                   | Integration `unlock-derivation-count`                       |
+| KDF             | Rückfall ohne startbaren Worker (OD8)                     | nur bei Startfehler; gleiche Parameter, bytegleicher Schlüssel; Hinweis vorher           | Unit `key-derivation-fallback`, `key-derivation-equality`   |
+| KDF             | Zeitüberschreitung oder Absturz im laufenden Worker (OD8) | kein Rückfall in den Hauptprozess; interner Fehler, kein Fehlversuch                     | Unit `key-derivation-fallback`                              |
+| Fehlerprotokoll | Meldung, Pfad, Feld- und Titeltexte in Fehlern (OD5)      | nur Bereich, Token, bekannter Name/Code, App-Frames; kein Inhalt                         | Unit `error-log`; Integration `error-log-content-free`      |
+| Fehlerprotokoll | Größe, Rotation, Rate, nicht anlegbarer Ordner (OD5)      | 256 KiB plus ein Vorgänger; 30 Zeilen/min; wirft nie                                     | Unit `error-log`; Integration `error-log-content-free`      |
+| Fehlerprotokoll | Öffnen aus der Oberfläche, Übertragung (OD5)              | Kanal ohne Eingabe, Renderer erfährt nur „leer“; nie gesendet                            | Unit `open-error-log-handler`, `ipc-channel-coverage`       |
+| Backup          | unbrauchbarer Anhang beim manuellen Backup (OD6/7)        | nichts geschrieben; Frage mit Titeln nur im Fenster des offenen Tresors                  | Integration `backup-unusable-attachments`; UI `BackupViews` |
+| Backup          | Zustimmungstoken der Rückfrage (OD6/7)                    | einmalig, 2 min gültig, bei Sperre verworfen; neuer Schaden fragt neu                    | Integration `backup-unusable-attachments`                   |
+| Backup          | Restore eines Backups ohne ausgelassene Anhänge (OD6/7)   | Restore gelingt, nur Anzahl gemeldet; beschädigte Bytes weiter Rücknahme                 | Integration `backup-unusable-attachments`                   |
+| Backup          | automatisches Backup mit unbrauchbarem Anhang (OD6/7)     | sichtbare Warnung ohne Titel/Dateinamen; Status nur mit Fehlercode                       | Integration `backup-unusable-attachments`                   |
+| Schnellzugriff  | Strg+K: Treffer, Kopieren, Sperre                         | nur Titel/Untertitel über `entries.list`; Kopie nur über `entries.copy`; Sperre schließt | UI `QuickSwitcher`                                          |
+| Rückgängig      | Papierkorb aus Detail und Mehrfachauswahl                 | stellt genau die verschobenen Einträge wieder her; Fehler bleibt sichtbar                | UI `App` (Rückgängig)                                       |
+| Umschlag        | falsches Master-Passwort                                  | kein Profil-Key; generischer Fehler; Rate-Limit                                          | Integration `profile-service`                               |
+| Recovery        | korrekter/falscher Key, Prüfsumme                         | nur korrekter Key öffnet; neues Master erforderlich                                      | Integration `profile-recovery`                              |
+| Recovery        | Nutzung bei aktivem TOTP/FIDO                             | Faktoren und Public-Daten entfernt; kein stilles Beibehalten                             | Integration `factor-loss`                                   |
+| Container       | Roundtrip aller Datentypen                                | bitgetreue fachliche Daten                                                               | Integration `vault-container`                               |
+| Container       | Header/Ciphertext/Tag manipuliert                         | `CORRUPT_DATA`, keine Teilantwort                                                        | Unit `encrypted-container`                                  |
+| Container       | Absturz vor/nach Rename                                   | letzter bestätigter Stand oder prüfbarer `.previous`-Stand                               | Integration `atomic-write`                                  |
+| Migration       | Absturz nach erstem von mehreren Writes                   | bytegenauer Gesamtrollback; kein gemischter Versionsstand                                | Integration `persistent-migration`                          |
+| Anhänge         | Chunk vertauscht/entfernt/angehängt                       | Entschlüsselung/Export scheitert; kein Zielklartext                                      | Integration `attachment-service`                            |
+| Anhänge         | 100-MB-Limit/konfiguriertes Limit                         | Import vor Schreiben abgelehnt                                                           | Unit/Integration `attachment-limit`                         |
+| Pfade           | Traversal, UNC, absoluter Rendererpfad                    | Schema-/Path-Safety-Ablehnung                                                            | Property-Test `path-safety`                                 |
+| Backup-Pfad     | frei gesetzter oder veralteter Rendererpfad               | nur unmittelbar nativ autorisierter lokaler Ordner akzeptiert                            | Unit/Integration Settings                                   |
+| Restore-Pfad    | Symlink/Junction und ambiger Crash-Marker                 | fail-closed; Rollback bleibt bis authentifizierter Gesamtprüfung                         | Integration `backup-service`                                |
+| Sperren         | fünf Minuten Inaktivität                                  | Schlüssel, Index, Detailzustand und Pending-Faktoren verworfen                           | Unit `auto-lock`; E2E                                       |
+| IPC-Ereignis    | Änderungssignal und Frist der Sperre ohne Inhalt          | nur `vaultId`/`revision`/`kind` bzw. `autoLockAt`; gesperrt nie                          | Integration Controller (Änderungssignal)                    |
+| Sperren         | Schreibvorgang endet erst nach der Sperre                 | dauerhaft; solange gesperrt weder im Cache noch gemeldet                                 | Integration `vault-service-publish`                         |
+| Sperren         | Sperrmeldung im Renderer                                  | Tresordaten, laufende Anfragen und Meldungen verworfen                                   | UI `App` (Zustand, Meldungen, Daten)                        |
+| Windows         | Sitzungssperre/Standby/Minimize-Option                    | sofortige Sperre gemäß Einstellung                                                       | manueller Windows-Smoke-Test                                |
+| Clipboard       | unveränderter Vaulta-Inhalt                               | nach 5–120 s geleert                                                                     | Unit `clipboard-service`                                    |
+| Clipboard       | danach anderer Inhalt kopiert                             | fremder Inhalt bleibt erhalten                                                           | Unit `clipboard-service`                                    |
+| Renderer        | Node-/Dateizugriff                                        | `process`, `require`, direkte Pfade nicht verfügbar                                      | E2E `renderer-isolation`                                    |
+| IPC             | unbekannter Kanal/falscher Sender/übergroße Daten         | abgelehnt, kein Stack/Secret                                                             | Unit `ipc-guard`                                            |
+| Einstellungen   | Schutzfunktion abschwächen                                | gültiges Master-Passwort nötig; parallele Updates serialisiert                           | Integration Controller                                      |
+| CSP/Navigation  | Remote-Request, Popup, Navigation                         | vollständig blockiert; keine Shell-/Link-Bridge                                          | E2E `navigation-policy`                                     |
+| TOTP Entry      | RFC-Testvektoren SHA-1/256/512                            | erwartete Codes                                                                          | Unit `totp-service`                                         |
+| TOTP Gate       | Verlust/Fehler                                            | kein Unlock; Recovery setzt Faktor zurück                                                | Integration `factor-loss`                                   |
+| WebAuthn        | Signatur/Challenge/Origin/RP-ID/Counter manipuliert       | abgelehnt und ggf. Profil erneut gesperrt                                                | Unit mit virtuellen Antworten                               |
+| WebAuthn        | PRF vorhanden                                             | Master alleine kann Profil-Key nicht öffnen                                              | Integration `factor-wrap`                                   |
+| WebAuthn        | PRF fehlt                                                 | nur Presence-Modus mit sichtbarer Warnung                                                | UI-/Service-Test                                            |
+| Faktor-State    | Crash/Parallelität beim Hinzufügen oder Entfernen         | Wrap, Public- und Protected-State atomar in einer Generation                             | Integration `profile-factor-transaction`                    |
+| Import          | alle benannten Formate                                    | Vorschau, Mapping, Fehler und Dubletten nachvollziehbar                                  | Fixture-/Property-Tests                                     |
+| Import          | Formeln/HTML/überlange Felder                             | neutralisiert/abgelehnt; keine Ausführung                                                | Property-/UI-Test                                           |
+| Export          | Klartext ohne Passwort/2 Bestätigungen                    | abgelehnt                                                                                | Integration/UI-Test                                         |
+| Backup          | manipulierte Datei/Manifest                               | vor Restore abgelehnt                                                                    | Integration `backup-service`                                |
+| Backup          | frisches Zielprofil                                       | vollständig nur mit Master oder Recovery                                                 | E2E `fresh-restore`                                         |
+| Audit           | Aktionen mit Canary-Secrets                               | nur feste Zusammenfassungen/IDs gespeichert                                              | Integration `audit-redaction`                               |
+| Artefakte       | Canary-Suche in `dist`/Installer/ZIP/Installationsbaum    | keine Treffer                                                                            | `security:scan-artifacts`; NSIS-Gate                        |
+| Packaging       | x64/ARM64-Fuses und NSIS-Deinstallation                   | gehärtete Bits; App entfernt, Nutzerdaten bleiben erhalten                               | Fuse-Check; Sentinel-Smoke-Test                             |
+| Offline         | keine externe Datenverbindung                             | Setup, CRUD, TOTP, Backup, Import/Export funktionieren                                   | Packaged-E2E in Windows Actions                             |
+| KDF             | Worker antwortet nicht oder lädt nicht                    | nach 60 s beendet, `INTERNAL`; Warteschlange läuft weiter                                | Unit `key-derivation-worker`                                |
+| KDF             | Ableitung scheitert bei einer Passwortprüfung             | `INTERNAL` mit Rat statt „falsch“; kein Fehlversuch/Rate-Limit                           | Integration Controller-Robustheit                           |
+| Sperren         | Aufräumschritt beim Sperren scheitert                     | Schlüssel und Anmeldung zuerst gelöscht; Sperrmeldung immer                              | Integration Controller-Robustheit                           |
+| Sperren         | Antwort trifft nach der Sperre ein                        | keine Meldung mit Eintrags- oder Anhangsnamen                                            | UI `App` (Sperre)                                           |
+| Renderer        | Absturz der Anzeige                                       | erst Sperre, dann Neuladen auf den Sperrbildschirm                                       | Unit `renderer-recovery`; E2E                               |
+| Renderer        | Hänger; keine Antwort 3 s nach einer Sperre               | sofortige Sperre; Neustart der Anzeige nach 5 s bzw. 3 s                                 | Unit `renderer-recovery`                                    |
+| Renderer        | Anzeigefehler in einer Ansicht                            | Ersatzansicht ohne Daten der Ansicht; „Sperren“ möglich                                  | UI `App` (Anzeigefehler)                                    |
+| Main            | nicht abgefangene Ausnahme                                | Sperre und Warnung; Log ohne Fehlermeldungstext                                          | Unit `process-failures`                                     |
+| Main            | nicht behandelte Ablehnung                                | Warnung einmal je Sitzung, keine Sperre; Log ohne Meldungstext                           | Unit `process-failures`                                     |
+| IPC             | Fehler über `contextBridge`                               | nur `name`/`code`/`message`/`action`; kein Stack, kein Pfad                              | Unit `preload-invoke`                                       |
+| Fehlertexte     | errno ENOSPC/EBUSY/EPERM/EACCES/EROFS/ENAMETOOLONG        | feste deutsche Meldung mit Rat; kein Pfad, keine Systemmeldung                           | Unit `to-vaulta-error`                                      |
+| Tresor          | eine Tresordatei beschädigt oder fehlend                  | andere Tresore nutzbar; Datei unverändert; kein neuer Tresor                             | Integration Controller-Dateischäden                         |
+| Speicher        | Zurücksetzen einer Mehrdatei-Änderung scheitert           | Sitzung gesperrt; jedes Schreiben abgewiesen bis zur Recovery                            | Integration `storage-write-faults`                          |
 
 ## Automatisierter Abschlussstand
 

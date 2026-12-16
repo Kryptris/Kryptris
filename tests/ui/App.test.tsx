@@ -7999,6 +7999,141 @@ describe('Eintragseditor', () => {
     deletedAt: null,
   });
 
+  const editorProps = () => ({
+    vaultId: 'vault-1',
+    initialType: 'credential' as const,
+    knownFolders: [],
+    notify: vi.fn(),
+    holdRefresh: () => () => undefined,
+    onClose: vi.fn(),
+    onSaved: vi.fn(),
+  });
+  const closeRoutes: [string, (editor: HTMLElement) => void][] = [
+    ['Escape', () => fireEvent.keyDown(document, { key: 'Escape' })],
+    [
+      'Schließen-Knopf',
+      (editor) => fireEvent.click(within(editor).getByRole('button', { name: 'Dialog schließen' })),
+    ],
+    [
+      'Abbrechen',
+      (editor) => fireEvent.click(within(editor).getByRole('button', { name: 'Abbrechen' })),
+    ],
+  ];
+
+  it.each(closeRoutes)('schließt ohne Eingabe per %s sofort', (_route, close) => {
+    window.vaulta = createApi(unlockedState);
+    const props = editorProps();
+    render(<EntryEditor {...props} />);
+    close(screen.getByRole('dialog', { name: 'Neuen Eintrag anlegen' }));
+
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog', { name: 'Änderungen verwerfen?' })).toBeNull();
+  });
+
+  it.each(closeRoutes)(
+    'fragt mit Eingabe per %s nach und behält mit „Weiter bearbeiten“ alle Werte',
+    async (_route, close) => {
+      window.vaulta = createApi(unlockedState);
+      const props = editorProps();
+      render(<EntryEditor {...props} />);
+      const editor = screen.getByRole('dialog', { name: 'Neuen Eintrag anlegen' });
+      const title = within(editor).getByLabelText('Titel');
+      fireEvent.change(title, { target: { value: 'Entwurf' } });
+      fireEvent.change(within(editor).getByLabelText('Benutzername oder E-Mail'), {
+        target: { value: 'ich@example.test' },
+      });
+      close(editor);
+
+      const confirm = await screen.findByRole('dialog', { name: 'Änderungen verwerfen?' });
+      expect(confirm).toHaveAccessibleDescription('Deine Eingaben werden nicht gespeichert.');
+      const keepEditing = within(confirm).getByRole('button', { name: 'Weiter bearbeiten' });
+      expect(keepEditing).toHaveFocus();
+      expect(within(confirm).getByRole('button', { name: 'Verwerfen' })).toHaveClass(
+        'button--danger',
+      );
+      expect(props.onClose).not.toHaveBeenCalled();
+
+      fireEvent.click(keepEditing);
+      expect(screen.queryByRole('dialog', { name: 'Änderungen verwerfen?' })).toBeNull();
+      expect(props.onClose).not.toHaveBeenCalled();
+      expect(within(editor).getByLabelText('Titel')).toHaveValue('Entwurf');
+      expect(within(editor).getByLabelText('Benutzername oder E-Mail')).toHaveValue(
+        'ich@example.test',
+      );
+    },
+  );
+
+  it('schließt mit Escape in der Rückfrage nur die Rückfrage und verwirft erst mit „Verwerfen“', async () => {
+    window.vaulta = createApi(unlockedState);
+    const props = editorProps();
+    render(<EntryEditor {...props} />);
+    const title = screen.getByLabelText('Titel');
+    fireEvent.change(title, { target: { value: 'Entwurf' } });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await screen.findByRole('dialog', { name: 'Änderungen verwerfen?' });
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Änderungen verwerfen?' })).toBeNull();
+    expect(props.onClose).not.toHaveBeenCalled();
+    expect(title).toHaveValue('Entwurf');
+    expect(title).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    const confirm = await screen.findByRole('dialog', { name: 'Änderungen verwerfen?' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Verwerfen' }));
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('schließt über den abgedunkelten Hintergrund nie, mit und ohne Eingabe', () => {
+    window.vaulta = createApi(unlockedState);
+    const props = editorProps();
+    render(<EntryEditor {...props} />);
+    const editor = screen.getByRole('dialog', { name: 'Neuen Eintrag anlegen' });
+    fireEvent.mouseDown(editor.parentElement!);
+    fireEvent.change(within(editor).getByLabelText('Titel'), { target: { value: 'Entwurf' } });
+    fireEvent.mouseDown(editor.parentElement!);
+
+    expect(props.onClose).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: 'Änderungen verwerfen?' })).toBeNull();
+    expect(within(editor).getByLabelText('Titel')).toHaveValue('Entwurf');
+  });
+
+  it('gibt den Fokus nach „Verwerfen“ an den Knopf zurück, der den Editor geöffnet hat', async () => {
+    window.vaulta = createApi(unlockedState);
+    render(<App />);
+    const newEntry = (await screen.findAllByRole('button', { name: 'Neuer Eintrag' }))[0]!;
+    newEntry.focus();
+    fireEvent.click(newEntry);
+    const editor = await screen.findByRole('dialog', { name: 'Neuen Eintrag anlegen' });
+    fireEvent.change(within(editor).getByLabelText('Titel'), { target: { value: 'Entwurf' } });
+    fireEvent.click(within(editor).getByRole('button', { name: 'Abbrechen' }));
+    const confirm = await screen.findByRole('dialog', { name: 'Änderungen verwerfen?' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Verwerfen' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(newEntry).toHaveFocus();
+  });
+
+  it('verwirft beim Sperren die Eingaben ohne Rückfrage', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    render(<App />);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Neuer Eintrag' }))[0]!);
+    const editor = await screen.findByRole('dialog', { name: 'Neuen Eintrag anlegen' });
+    fireEvent.change(within(editor).getByLabelText('Titel'), { target: { value: 'Entwurf' } });
+
+    act(() => {
+      main(api).emit('onLocked');
+    });
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Neuen Eintrag anlegen' })).toBeNull(),
+    );
+    expect(screen.queryByRole('dialog', { name: 'Änderungen verwerfen?' })).toBeNull();
+    expect(screen.queryByDisplayValue('Entwurf')).toBeNull();
+    expect(api.entries.create).not.toHaveBeenCalled();
+  });
+
   it('zeigt schon im ersten Bild des neuen Eintrags nichts vom zuvor bearbeiteten', async () => {
     const api = createApi(unlockedState);
     vi.mocked(api.entries.getEditModel).mockResolvedValue(githubEditModel());

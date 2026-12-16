@@ -66,9 +66,24 @@ export function EntryEditor({
   const [entry, setEntry] = useState<EntryInput>(() =>
     initial ? structuredClone(initial) : createEmptyEntry(initialType),
   );
+  // What the editor opened with; a close request compares the input against it (dirty guard).
+  const [pristine, setPristine] = useState(() => JSON.stringify(entry));
+  const [discardOpen, setDiscardOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | ErrorDetail | null>(null);
   const [generatorOpen, setGeneratorOpen] = useState(false);
+
+  /** Escape, the close button and "Abbrechen": closes at once without input, else asks first. */
+  const requestClose = () => {
+    if (JSON.stringify(entry) === pristine) onClose();
+    else setDiscardOpen(true);
+  };
+
+  const discard = () => {
+    // Without a focused element the editor hands the focus back to what opened it.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    onClose();
+  };
 
   const mutate = (mutator: EntryMutator) => {
     setEntry((current) => {
@@ -113,6 +128,8 @@ export function EntryEditor({
     replacement.tags = [...entry.tags];
     replacement.note = entry.note;
     replacement.customFields = structuredClone(entry.customFields);
+    // Choosing another type is no input of its own.
+    if (JSON.stringify(entry) === pristine) setPristine(JSON.stringify(replacement));
     setEntry(replacement);
   };
 
@@ -124,6 +141,7 @@ export function EntryEditor({
         description="Geheimnisse bleiben standardmäßig maskiert und werden verschlüsselt gespeichert."
         size="wide"
         onClose={onClose}
+        onRequestClose={requestClose}
       >
         <form className="entry-editor" onSubmit={(event) => void submit(event)}>
           {!entryId && (
@@ -311,7 +329,7 @@ export function EntryEditor({
 
           {error && <InlineNotice kind="error" detail={error} />}
           <div className="entry-editor__actions">
-            <Button type="button" variant="ghost" onClick={onClose}>
+            <Button type="button" variant="ghost" onClick={requestClose}>
               Abbrechen
             </Button>
             <Button type="submit" variant="primary" icon={<Save />} busy={busy}>
@@ -320,6 +338,23 @@ export function EntryEditor({
           </div>
         </form>
       </Modal>
+      <Modal
+        open={discardOpen}
+        title="Änderungen verwerfen?"
+        description="Deine Eingaben werden nicht gespeichert."
+        size="small"
+        onClose={() => setDiscardOpen(false)}
+        footer={
+          <>
+            <Button type="button" data-autofocus onClick={() => setDiscardOpen(false)}>
+              Weiter bearbeiten
+            </Button>
+            <Button type="button" variant="danger" onClick={discard}>
+              Verwerfen
+            </Button>
+          </>
+        }
+      />
       <SecretGenerator
         open={generatorOpen}
         notify={notify}

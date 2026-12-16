@@ -61,9 +61,10 @@ definierten Batch-Aktionen. Endgültiges Löschen verlangt Master-Passwort und A
 schreiben Einträge und Anhänge unter neuen IDs und Zielschlüsseln. Ein crash-fester
 Mehrdatei-Koordinator hält Quell- und Zielcontainer samt Anhängen bei Fehler, Abbruch und Neustart
 atomar. Gespeicherte Ansichten liegen in geschützten Profilmetadaten, intelligente Ansichten und
-zentrale Tag-Normalisierung sind aktiv. Befehlspalette, lokale Hilfe, Fokus-/Escape-Regeln und die
-festgelegten Kürzel sind per Renderer-Tests abgedeckt. Nachweis: 42 Testdateien/217 Tests sowie Build
-und drei lokale E2E-Smokes grün; echter Electron-E2E sandboxbedingt übersprungen.
+zentrale Tag-Normalisierung sind aktiv. Die Strg+K-Befehlsliste (seit Stufe 5 der Schnellzugriff),
+lokale Hilfe, Fokus-/Escape-Regeln und die festgelegten Kürzel sind per Renderer-Tests abgedeckt.
+Nachweis: 42 Testdateien/217 Tests sowie Build und drei lokale E2E-Smokes grün; echter Electron-E2E
+sandboxbedingt übersprungen.
 
 Beim Re-Audit am 26. Juli wurde zusätzlich bestätigt, dass die redigierten Auditdatensätze der
 schreibenden Batch-, Cross-Vault- und Purge-Flows innerhalb derselben Mehrdatei-Transaktion

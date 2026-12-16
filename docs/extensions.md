@@ -69,10 +69,10 @@ parallelen Speicher-, Kryptografie- oder Renderer-Dateizugriffe entstehen.
 
 > **Umgesetzt am 21. Juli und beim Wiederaufnahmestand am 26. Juli 2026 erneut auditiert.**
 > Mehrfachauswahl, atomare Batch- und Cross-Vault-Aktionen, verschlüsselte gespeicherte Ansichten,
-> intelligente Ansichten, transaktionale Tagverwaltung sowie Befehlspalette und lokale Tastaturhilfe
-> sind implementiert. Auditdatensätze der schreibenden Batch-, Cross-Vault- und Purge-Flows werden
-> zusammen mit den fachlichen Dateien committed. Der kombinierte Nachweis nach Welle 8 umfasst
-> 57 Testdateien mit 307 Tests.
+> intelligente Ansichten, transaktionale Tagverwaltung sowie die Strg+K-Befehlsliste (seit Stufe 5
+> der Schnellzugriff) und lokale Tastaturhilfe sind implementiert. Auditdatensätze der schreibenden
+> Batch-, Cross-Vault- und Purge-Flows werden zusammen mit den fachlichen Dateien committed. Der
+> kombinierte Nachweis nach Welle 8 umfasst 57 Testdateien mit 307 Tests.
 
 ### 7.1 Mehrfachauswahl und Batch-Aktionen
 
@@ -122,11 +122,14 @@ Löschen. Änderungen wirken transaktional auf alle betroffenen Einträge. Groß
 Whitespace werden über eine zentrale Normalisierung behandelt, während der sichtbare Name erhalten
 bleibt.
 
-### 7.4 Tastaturbedienung und Befehlspalette
+### 7.4 Tastaturbedienung und Schnellzugriff
 
-Innerhalb des **entsperrten** Fensters wird eine Befehlspalette ergänzt, standardmäßig über
-`Strg+K`. Sie kann Navigation und ungefährliche Aktionen auslösen, aber keine maskierten Werte in
-Suchergebnissen anzeigen. Weitere lokale Kürzel:
+Innerhalb des **entsperrten** Fensters öffnet `Strg+K` den Schnellzugriff. Er findet Einträge über
+die normale Listensuche (nur Titel und Untertitel, höchstens acht Treffer) sowie Befehle, Ordner,
+Tags und gespeicherte Ansichten; `>` zeigt nur Befehle. Er kann Navigation und ungefährliche Aktionen
+auslösen, aber keine maskierten Werte anzeigen. `Strg+C` und `Strg+B` kopieren Passwort
+beziehungsweise Benutzernamen eines Treffers über denselben Main-Pfad wie die Kopierschaltflächen.
+Bei einer Sperre schließt er sich und verwirft laufende Antworten. Weitere lokale Kürzel:
 
 - `Strg+N`: neuer Eintrag;
 - `Strg+F`: Suche fokussieren;

@@ -525,13 +525,14 @@ liegt über der typischen Tresorgröße und ist bewusst zurückgestellt.
 | Importvorschau 5.000 Zeilen, Long Tasks                   | 325, 639, 331, 251 ms |     keiner |
 | „Alle auswählen“ bei 5.000 Zeilen, langsamste Interaktion |              2.160 ms |      48 ms |
 | „Alle auswählen“ bei 1.000 Zeilen, langsamste Interaktion |                232 ms |      64 ms |
-| Tippen in der Befehlspalette, Median/Maximum              |          160 / 248 ms | 16 / 16 ms |
+| Tippen in der Strg+K-Befehlsliste, Median/Maximum         |          160 / 248 ms | 16 / 16 ms |
 | Tippen in einer Notiz im Editor, Median/Maximum           |          176 / 288 ms | 16 / 24 ms |
 | Passwortgenerator öffnen                                  |                296 ms |      32 ms |
 
 Long Tasks über 100 ms traten in den gemessenen Schritten mit 1.000 Einträgen nachher nicht mehr auf,
-und keine Interaktion dauerte länger als 200 ms. Die Werte für Befehlspalette und Editor stammen aus
-Software-Rendering; mit Grafikbeschleunigung unter Windows kann der Unterschied kleiner sein.
+und keine Interaktion dauerte länger als 200 ms. Die Werte für die Strg+K-Befehlsliste (seit Stufe 5
+der Schnellzugriff) und Editor stammen aus Software-Rendering; mit Grafikbeschleunigung unter Windows
+kann der Unterschied kleiner sein.
 
 ### Weitere Werte
 

@@ -251,10 +251,12 @@ describe('Sicherheit › Übersicht', () => {
     );
     const removeList = screen.getByRole('button', { name: 'Liste entfernen' });
     await waitFor(() => expect(removeList).toBeEnabled());
+    expect(removeList).toHaveClass('button--danger-ghost');
     fireEvent.click(removeList);
     const removeDialog = screen.getByRole('dialog', { name: 'Lokale Datenleckliste entfernen?' });
     const removeButton = within(removeDialog).getByRole('button', { name: 'Liste entfernen' });
     expect(removeButton).toBeDisabled();
+    expect(removeButton).toHaveClass('button--danger');
     fireEvent.click(
       within(removeDialog).getByRole('checkbox', {
         name: /von diesem Gerät entfernen/u,

@@ -7146,8 +7146,13 @@ describe('Fehler sichtbar machen', () => {
     fireEvent.click(await screen.findByRole('option', { name: /GitHub/u }));
     const panel = await screen.findByLabelText('Details für GitHub');
     await settle();
+    // Only the final confirmation carries the danger fill; the entry point stays a danger text button.
+    expect(within(panel).getByTestId('purge-entry-button')).toHaveClass('button--danger-ghost');
     fireEvent.click(within(panel).getByTestId('purge-entry-button'));
     const dialog = screen.getByRole('dialog', { name: 'Eintrag endgültig löschen?' });
+    expect(within(dialog).getByRole('button', { name: 'Endgültig löschen' })).toHaveClass(
+      'button--danger',
+    );
     fireEvent.change(within(dialog).getByLabelText('Master-Passwort'), {
       target: { value: 'falsches Passwort' },
     });

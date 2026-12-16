@@ -871,7 +871,7 @@ function DuplicateSide({
       <span>{candidate.subtitle || 'Keine zusätzliche Beschreibung'}</span>
       <time dateTime={candidate.updatedAt}>Geändert: {formatDate(candidate.updatedAt)}</time>
       <Button
-        variant="danger"
+        variant="danger-ghost"
         icon={<Trash2 aria-hidden="true" />}
         disabled={busy}
         onClick={() => onTrash(candidate)}

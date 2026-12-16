@@ -383,7 +383,7 @@ export function EntryDetailPanel({
                 Wiederherstellen
               </Button>
               <Button
-                variant="danger"
+                variant="danger-ghost"
                 icon={<Trash2 />}
                 onClick={() => setPurgeOpen(true)}
                 data-testid="purge-entry-button"
@@ -642,7 +642,7 @@ export function EntryDetailPanel({
                 </span>
               </div>
               <Button
-                variant="danger"
+                variant="danger-ghost"
                 icon={<Download />}
                 onClick={() => setPrivateKeyExportOpen(true)}
               >

@@ -38,7 +38,7 @@ import { restoreFocus, trapTab, useLayer } from '../layer-stack';
 import type { Notify, ToastMessage } from '../types';
 import { describeError, type ErrorDetail, runDetached } from '../utils';
 
-type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-ghost';
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;

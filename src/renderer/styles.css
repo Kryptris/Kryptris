@@ -356,6 +356,18 @@ svg {
   background: var(--color-danger);
 }
 
+/* Entry points to a destructive flow: the filled danger button is kept for the final confirmation. */
+.button--danger-ghost {
+  border-color: transparent;
+  color: var(--color-danger);
+  background: transparent;
+}
+
+.button--danger-ghost:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--color-fill-hover);
+}
+
 .button > svg,
 .icon-button > svg {
   flex: 0 0 auto;

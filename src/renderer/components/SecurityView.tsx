@@ -1289,7 +1289,7 @@ function BreachPanel({
               )}
               {status.state !== 'not-configured' && (
                 <Button
-                  variant="danger"
+                  variant="danger-ghost"
                   icon={<Trash2 aria-hidden="true" />}
                   disabled={disabled}
                   onClick={onRemove}

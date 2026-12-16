@@ -234,11 +234,15 @@ describe('DataQualityViews', () => {
     const trashButtons = await screen.findAllByRole('button', {
       name: 'In Papierkorb verschieben',
     });
+    for (const button of trashButtons) expect(button).toHaveClass('button--danger-ghost');
     fireEvent.click(trashButtons[0]!);
 
     const dialog = screen.getByRole('dialog', {
       name: 'Eintrag in den Papierkorb verschieben',
     });
+    expect(within(dialog).getByRole('button', { name: 'In Papierkorb verschieben' })).toHaveClass(
+      'button--danger',
+    );
     expect(within(dialog).getByText('Portal links')).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'In Papierkorb verschieben' }));
 

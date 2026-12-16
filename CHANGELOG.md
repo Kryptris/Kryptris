@@ -197,7 +197,7 @@ Die vollständige Liste der Änderungen seit 1.1.0, nach Art geordnet.
   die jüngste zuerst. Das Sortiermenü bietet dort zusätzlich „Zuletzt verwendet“ an; eine Wahl dort
   gilt nur für diese Ansicht und lässt die Sortierung der anderen Ansichten unverändert. Wird ein
   Eintrag verwendet, rückt er in dieser Ansicht sofort nach oben und bleibt ausgewählt.
-- In „Ohne 2FA“ und „Rotation fällig“ lässt sich die Liste abarbeiten: Verlässt ein bearbeiteter
+- In „Ohne Zwei-Faktor-Schutz“ und „Rotation fällig“ lässt sich die Liste abarbeiten: Verlässt ein bearbeiteter
   Eintrag nach dem Speichern die Ansicht, bleibt die Ansicht samt Suche und Filtern offen, der
   Eintrag verschwindet aus der Liste und der nächste angezeigte Eintrag wird ausgewählt. Neu
   angelegte Einträge und alle anderen Ansichten verhalten sich wie bisher.
@@ -213,7 +213,7 @@ Die vollständige Liste der Änderungen seit 1.1.0, nach Art geordnet.
   längste Stillstand unter 0,1 s. Große Vorschauen zeigen zunächst 200 Zeilen und laden auf Wunsch
   weitere; „Alle auswählen“ reagiert auch bei 5.000 Zeilen sofort. Das Ausführen eines Imports legt
   die Einträge ebenfalls in Abschnitten an und hört bei einer Sperre auf.
-- Die Sicherheitszentrale zeigt zunächst 100 Befunde und auf Wunsch weitere, damit Öffnen und
+- Die Seite Sicherheit zeigt zunächst 100 Befunde und auf Wunsch weitere, damit Öffnen und
   „Integrität prüfen“ auch bei vielen Befunden ohne Stocken reagieren. Dialoge verzichten auf die
   Unschärfe des Hintergrunds, die Tippen in Editor und Strg+K-Liste ohne Grafikbeschleunigung
   spürbar verzögerte.
@@ -245,10 +245,10 @@ Die vollständige Liste der Änderungen seit 1.1.0, nach Art geordnet.
   Paketimportpfad übernommen. Partielle oder sonst ungültige V2-Daten bleiben fail-closed abgelehnt.
 - Die Eintragsliste zeigt nach dem Speichern, Löschen oder Aktualisieren in einer gescrollten Liste
   wieder Zeilen an; zuvor blieb der sichtbare Bereich leer, bis weitergescrollt wurde.
-- Nach jeder Änderung, auch durch Hintergrundabläufe wie Papierkorbfristen, Importe oder
-  Datenpflege, zeigen Eintragsliste, geöffneter Eintrag, die Eintragszahlen in Kopfleiste,
+- Nach jeder Änderung, auch durch Hintergrundabläufe wie Papierkorbfristen, Importe,
+  Dubletten oder Datenqualität, zeigen Eintragsliste, geöffneter Eintrag, die Eintragszahlen in Kopfleiste,
   Tresorauswahl und Tresorverwaltung, Tags, Ordner, gespeicherte Ansichten und die
-  Fälligkeitsübersicht („Rotation fällig“, „Ohne 2FA“) den neuen Stand, ohne dass etwas neu geöffnet
+  Fälligkeitsübersicht („Rotation fällig“, „Ohne Zwei-Faktor-Schutz“) den neuen Stand, ohne dass etwas neu geöffnet
   werden muss. Das gilt auch, wenn während der Änderung ein anderer Eintrag ausgewählt oder eine neue
   Suche eingegeben wurde, und für einen in „Favoriten“ entfernten Favoriten. Nach einem
   UTC-Tageswechsel wird die Fälligkeitsübersicht neu berechnet.
@@ -258,8 +258,8 @@ Die vollständige Liste der Änderungen seit 1.1.0, nach Art geordnet.
   Speichern und Neuladen bleiben Liste, Scrollposition und Sortierung stehen, und das Öffnen oder
   Schließen der Navigation in schmalen Fenstern setzt Sortierung, Scrollposition und Filtermenü nicht
   mehr zurück.
-- Ein gespeicherter, neu angelegter oder importierter Eintrag und ein aus Berichten, Datenpflege oder
-  Sicherheitszentrale geöffneter Eintrag wird ausgewählt und in der Liste gezeigt. Verbirgt ihn die
+- Ein gespeicherter, neu angelegter oder importierter Eintrag und ein aus Berichten, Dubletten, Datenqualität
+  oder der Seite Sicherheit geöffneter Eintrag wird ausgewählt und in der Liste gezeigt. Verbirgt ihn die
   aktuelle Suche oder ein Filter, wird genau das zurückgesetzt, was ihn verbirgt. Ein Eintrag aus
   einem anderen Tresor öffnet diesen Tresor, statt einen anderen Eintrag des aktiven Tresors zu
   zeigen.

@@ -1,15 +1,4 @@
-import {
-  BarChart3,
-  Blocks,
-  FilePlus2,
-  HardDrive,
-  Heart,
-  Plus,
-  RefreshCw,
-  Save,
-  ShieldCheck,
-  Trash2,
-} from 'lucide-react';
+import { BarChart3, Blocks, FilePlus2, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useCallback, useEffect, useState } from 'react';
 
@@ -61,7 +50,9 @@ export function ReportsView({
     <section className="tool-view">
       <header className="tool-view__header">
         <p>
-          Aggregierte Kennzahlen werden bei Bedarf im Arbeitsspeicher berechnet und nie übertragen.
+          {report
+            ? `Kennzahlen über alle Tresore, Stand ${formatDate(report.generatedAt)}.`
+            : 'Kennzahlen über alle Tresore.'}
         </p>
         <Button icon={<RefreshCw />} busy={loading} onClick={onRefresh}>
           Neu berechnen
@@ -72,16 +63,15 @@ export function ReportsView({
       ) : report ? (
         <>
           <div className="metric-grid">
-            <Metric icon={<Blocks />} value={report.entryCount} label="Einträge" />
-            <Metric icon={<HardDrive />} value={report.vaultCount} label="Tresore" />
-            <Metric icon={<Heart />} value={report.favoriteCount} label="Favoriten" />
-            <Metric icon={<Trash2 />} value={report.trashCount} label="Im Papierkorb" />
+            <Metric value={report.entryCount} label="Einträge" />
+            <Metric value={report.vaultCount} label="Tresore" />
+            <Metric value={report.favoriteCount} label="Favoriten" />
+            <Metric value={report.trashCount} label="Im Papierkorb" />
             <Metric
-              icon={<HardDrive />}
               value={report.attachmentCount}
               label={`Anhänge · ${formatBytes(report.attachmentBytes)}`}
             />
-            <Metric icon={<ShieldCheck />} value={report.security.score} label="Sicherheitswert" />
+            <Metric value={report.security.score} label="Sicherheitswert" />
           </div>
           <div className="dashboard-grid dashboard-grid--two">
             <section className="tool-card type-chart">
@@ -134,10 +124,6 @@ export function ReportsView({
               )}
             </section>
           </div>
-          <InlineNotice kind="success" title="Offline bestätigt">
-            Dieser Bericht wurde ohne Netzwerkzugriff erzeugt. Stand:{' '}
-            {formatDate(report.generatedAt)}
-          </InlineNotice>
         </>
       ) : (
         <EmptyState
@@ -149,14 +135,11 @@ export function ReportsView({
   );
 }
 
-function Metric({ icon, value, label }: { icon: React.ReactNode; value: number; label: string }) {
+function Metric({ value, label }: { value: number; label: string }) {
   return (
     <article className="metric-card">
-      <span>{icon}</span>
-      <div>
-        <strong>{new Intl.NumberFormat('de-DE').format(value)}</strong>
-        <small>{label}</small>
-      </div>
+      <strong>{new Intl.NumberFormat('de-DE').format(value)}</strong>
+      <small>{label}</small>
     </article>
   );
 }

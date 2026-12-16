@@ -29,7 +29,7 @@ import { SettingsView } from '../../src/renderer/components/SettingsView';
 import { Sidebar } from '../../src/renderer/components/Sidebar';
 import { ImportView } from '../../src/renderer/components/TransferViews';
 import { useToasts, useVaultaState } from '../../src/renderer/hooks/useVaulta';
-import { createEmptyEntry, newCustomField } from '../../src/renderer/utils';
+import { createEmptyEntry, formatDate, newCustomField } from '../../src/renderer/utils';
 import { useVaultData } from '../../src/renderer/hooks/useVaultData';
 import {
   chooseDetailAction,
@@ -8956,6 +8956,23 @@ describe('Sicherheit: eine Seite mit Tabs', () => {
     expect(screen.getByText('Portal links')).toBeVisible();
     expect(api.quality.scanDuplicates).toHaveBeenCalledTimes(1);
     expect(api.security.scanCenter).toHaveBeenCalledTimes(1);
+  });
+
+  it('nennt im Bericht den Stand im Satz der Seite statt in einem Offline-Hinweis', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    render(<App />);
+
+    await openSecurity('Bericht');
+    expect(
+      await screen.findByText(
+        `Kennzahlen über alle Tresore, Stand ${formatDate('2026-07-14T02:00:00.000Z')}.`,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Offline bestätigt')).not.toBeInTheDocument();
+    // A figure keeps its whole label; there is no icon tile next to it.
+    expect(screen.getByText('Im Papierkorb').closest('.metric-card')).not.toBeNull();
+    expect(document.querySelector('.metric-card > span')).toBeNull();
   });
 
   it('führt die Kartenaktionen zu Datenqualität, Backup und Einstellungen', async () => {

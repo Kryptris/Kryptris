@@ -4864,49 +4864,31 @@ body:has(.batch-bar) .toast-region {
 }
 
 .metric-grid {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
   padding: 0;
   margin-bottom: 18px;
 }
 
+/* A figure and its whole label; the label wraps instead of being cut. */
 .metric-card {
   display: flex;
-  min-height: 105px;
-  align-items: center;
-  gap: 12px;
-  padding: 15px;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-lg);
   background: var(--color-surface-2);
 }
 
-.metric-card > span {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  flex: 0 0 auto;
-  place-items: center;
-  border-radius: var(--radius-md);
-  color: var(--color-text-secondary);
-  background: var(--color-surface-3);
-}
-
-.metric-card > div {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-}
-
 .metric-card strong {
   font-size: var(--font-size-title);
+  font-variant-numeric: tabular-nums;
 }
 
 .metric-card small {
-  overflow: hidden;
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-caption);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-small);
 }
 
 .type-chart,

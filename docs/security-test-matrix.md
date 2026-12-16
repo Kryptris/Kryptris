@@ -1,4 +1,4 @@
-# Vaulta Security-Testmatrix
+# Kryptris Security-Testmatrix
 
 Stand: 16. Dezember 2026
 
@@ -39,7 +39,7 @@ Windows-11-Benutzerprofilen wiederholt.
 | Sperren         | Schreibvorgang endet erst nach der Sperre                 | dauerhaft; solange gesperrt weder im Cache noch gemeldet                                 | Integration `vault-service-publish`                         |
 | Sperren         | Sperrmeldung im Renderer                                  | Tresordaten, laufende Anfragen und Meldungen verworfen                                   | UI `App` (Zustand, Meldungen, Daten)                        |
 | Windows         | Sitzungssperre/Standby/Minimize-Option                    | sofortige Sperre gemäß Einstellung                                                       | manueller Windows-Smoke-Test                                |
-| Clipboard       | unveränderter Vaulta-Inhalt                               | nach 5–120 s geleert                                                                     | Unit `clipboard-service`                                    |
+| Clipboard       | unveränderter Kryptris-Inhalt                             | nach 5–120 s geleert                                                                     | Unit `clipboard-service`                                    |
 | Clipboard       | danach anderer Inhalt kopiert                             | fremder Inhalt bleibt erhalten                                                           | Unit `clipboard-service`                                    |
 | Renderer        | Node-/Dateizugriff                                        | `process`, `require`, direkte Pfade nicht verfügbar                                      | E2E `renderer-isolation`                                    |
 | IPC             | unbekannter Kanal/falscher Sender/übergroße Daten         | abgelehnt, kein Stack/Secret                                                             | Unit `ipc-guard`                                            |

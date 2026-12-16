@@ -6,7 +6,7 @@
 
 ## Problem
 
-Chromium gestattet WebAuthn nicht für `file:` und behandelt Electron-Custom-Schemes trotz `secure`-Markierung nicht zuverlässig als zulässige Relying-Party-Origin. Vaulta benötigt eine vollständig offline nutzbare Windows-FIDO2-Abfrage ohne Cloud oder langlebigen Hintergrunddienst.
+Chromium gestattet WebAuthn nicht für `file:` und behandelt Electron-Custom-Schemes trotz `secure`-Markierung nicht zuverlässig als zulässige Relying-Party-Origin. Kryptris benötigt eine vollständig offline nutzbare Windows-FIDO2-Abfrage ohne Cloud oder langlebigen Hintergrunddienst.
 
 ## Entscheidung
 

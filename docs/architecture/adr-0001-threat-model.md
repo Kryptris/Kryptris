@@ -6,12 +6,12 @@
 
 ## Entscheidung
 
-Vaulta priorisiert den Schutz ruhender lokaler Daten. Ein Angreifer darf `profile.json`, Tresorcontainer, Anhänge, Backups und temporäre Schreibstände vollständig kopieren und verändern können, ohne Inhalte zu lesen oder unbemerkt zu manipulieren. Das Master-Passwort oder der Wiederherstellungsschlüssel bleibt für eine erfolgreiche Entschlüsselung zwingend.
+Kryptris priorisiert den Schutz ruhender lokaler Daten. Ein Angreifer darf `profile.json`, Tresorcontainer, Anhänge, Backups und temporäre Schreibstände vollständig kopieren und verändern können, ohne Inhalte zu lesen oder unbemerkt zu manipulieren. Das Master-Passwort oder der Wiederherstellungsschlüssel bleibt für eine erfolgreiche Entschlüsselung zwingend.
 
 ## Im Modell
 
 - Diebstahl/Kopie einer ausgeschalteten oder gesperrten Festplatte
-- anderer lokaler Benutzer ohne Kontrolle über den entsperrten Vaulta-Prozess
+- anderer lokaler Benutzer ohne Kontrolle über den entsperrten Kryptris-Prozess
 - Offline-Brute-Force gegen kopierte Dateien
 - Änderung, Kürzung, Vertauschung oder Wiederholung von Container-/Anhangsdaten
 - Absturz oder Stromausfall während eines Schreibvorgangs
@@ -27,7 +27,7 @@ Vaulta priorisiert den Schutz ruhender lokaler Daten. Ein Angreifer darf `profil
 - forensisch garantiertes Überschreiben freier SSD-Blöcke
 - Verfügbarkeit bei Verlust sowohl des Master- als auch des Wiederherstellungsschlüssels
 
-Vaulta reduziert diese Risiken durch kurze Klartextlebensdauer, Sperren bei Sitzungswechsel/Standby, Content Protection, Prozessisolation und kryptografisches Löschen. Die UI benennt die Grenzen sichtbar.
+Kryptris reduziert diese Risiken durch kurze Klartextlebensdauer, Sperren bei Sitzungswechsel/Standby, Content Protection, Prozessisolation und kryptografisches Löschen. Die UI benennt die Grenzen sichtbar.
 
 ## Sicherheitsinvarianten
 

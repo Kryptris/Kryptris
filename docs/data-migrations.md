@@ -4,7 +4,7 @@ Stand: 13. August 2026
 
 ## Verbindliche Baseline
 
-Vaulta 1.0 beginnt mit Formatversion 1. Es existiert weder im Konzept noch in einer ausgelieferten
+Kryptris 1.0 (damals „Vaulta“) beginnt mit Formatversion 1. Es existiert weder im Konzept noch in einer ausgelieferten
 Anwendung eine semantisch definierte Formatversion 0. Deshalb enthält der Produktcode bewusst keine
 vermutende oder verlustbehaftete `v0 → v1`-Konvertierung.
 
@@ -74,7 +74,7 @@ normalisiert und anschließend in einen neuen Ziel-Tresor überführt.
 4. Alle Transformationen werden zunächst im Speicher erzeugt und als aktuelle Zielversion validiert.
 5. Vor dem ersten persistenten Write entsteht unter `migration-backups/` ein vollständiger
    bytegenauer Snapshot aller erkannten Live-Artefakte.
-6. Vor dem ersten Austausch schreibt Vaulta unter `.vaulta-migration-transaction/` für jede
+6. Vor dem ersten Austausch schreibt Kryptris unter `.vaulta-migration-transaction/` für jede
    betroffene Datei eine bytegenaue, fsyncte Rollback-Sidecar und danach ein dauerhaftes Journal.
 7. Erst nachdem Snapshot, Rollback-Sidecars, Quellzustand und Journal verifiziert sind, werden die
    migrierten Dateien über den transaktionalen `AtomicFileWriter` ersetzt. Ein terminaler Marker
@@ -99,7 +99,7 @@ Eine neue Migration muss:
 - als `ForwardMigrationStep` am zuständigen persistenten Adapter registriert werden;
 - mindestens je eine Quell- und Ziel-Fixture sowie Tests für Datenvollständigkeit, Wiederholung,
   Snapshot-vor-Write und manipulierte Eingaben enthalten;
-- die alte Version noch so weit lesbar halten, dass Vaulta authentifizieren und den geschützten
+- die alte Version noch so weit lesbar halten, dass Kryptris authentifizieren und den geschützten
   Snapshot erzeugen kann.
 
 Versionssprünge, Rückwärtsmigrationen und unbekannte Zukunftsversionen sind konstruktiv gesperrt.

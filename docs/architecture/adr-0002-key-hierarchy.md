@@ -6,7 +6,7 @@
 
 ## Entscheidung
 
-Vaulta nutzt eine Umschlagverschlüsselung. Beim Setup entstehen zufällig:
+Kryptris nutzt eine Umschlagverschlüsselung. Beim Setup entstehen zufällig:
 
 - Profil-Gate-Key: 256 Bit
 - Profil-Hauptschlüssel: 256 Bit

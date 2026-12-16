@@ -4,13 +4,13 @@ Stand: 14. Juli 2026
 
 ## Ergebnis
 
-Vaulta speichert in Version 1 keine Passkeys. Diese Entscheidung bleibt richtig: Eine bloße Ablage privater Passkey-Daten wäre ohne Provider-Integration unbrauchbar und würde das Sicherheitsmodell unnötig erweitern.
+Kryptris speichert keine Passkeys. Diese Entscheidung bleibt richtig: Eine bloße Ablage privater Passkey-Daten wäre ohne Provider-Integration unbrauchbar und würde das Sicherheitsmodell unnötig erweitern.
 
 ## Bewertete Wege
 
 ### Windows WebAuthn Plugin Authenticator
 
-Windows 11 stellt APIs bereit, mit denen ein Drittanbieter als nativer Passkey-Provider registriert werden kann. Das ist der fachlich passendste Zukunftsweg: Browser und Apps würden Vaulta über den Windows-WebAuthn-Stack auswählen. Er benötigt jedoch eine signierte native Komponente, Windows-spezifische Registrierung/Lifecycle-Behandlung, sichere Freigabe aus dem entsperrten Main-Prozess und einen separaten Security-Review. Für einen zunächst unsignierten V1-Build ist das nicht vertretbar.
+Windows 11 stellt APIs bereit, mit denen ein Drittanbieter als nativer Passkey-Provider registriert werden kann. Das ist der fachlich passendste Zukunftsweg: Browser und Apps würden Kryptris über den Windows-WebAuthn-Stack auswählen. Er benötigt jedoch eine signierte native Komponente, Windows-spezifische Registrierung/Lifecycle-Behandlung, sichere Freigabe aus dem entsperrten Main-Prozess und einen separaten Security-Review. Für einen unsignierten Build ist das nicht vertretbar.
 
 ### Browser-Erweiterung
 
@@ -37,4 +37,4 @@ Eine produktive Umsetzung beginnt erst, wenn:
 4. Chrome, Edge, Firefox sowie Windows Hello/roaming Keys getestet sind,
 5. ein unabhängiger Review keine kritischen Befunde enthält.
 
-Bis dahin bleibt Vaulta Passwort-/TOTP-/SSH-Manager und optionaler FIDO2-Entsperr-Client, aber kein Passkey-Provider.
+Bis dahin bleibt Kryptris Passwort-/TOTP-/SSH-Manager und optionaler FIDO2-Entsperr-Client, aber kein Passkey-Provider.

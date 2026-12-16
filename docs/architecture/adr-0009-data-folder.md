@@ -2,7 +2,7 @@
 
 - Status: akzeptiert
 - Datum: 16. Dezember 2026
-- Bezug: Stufe 6 (Veröffentlichung 2.0.0), Eigentümerentscheidung OF
+- Bezug: Veröffentlichung 2.0.0, Entscheidung des Projektinhabers
 
 ## Kontext
 
@@ -10,7 +10,7 @@ Kryptris hieß während der Entwicklung „Vaulta“. Versionen vor 2.0 legen ih
 `%APPDATA%\Vaulta` ab (`app.setPath('userData', …)` in `src/main/index.ts`). Der Ordner enthält:
 
 - `data\` mit Profil (`profile.json`), Tresoren (`vaults\`), Anhängen (`attachments\`), dem
-  verschlüsselten Protokoll (`audit.vaulta`), Standard-Backups (`backups\`) und Sicherheitsdateien;
+  verschlüsselten Protokoll (`audit.vaulta`) und Sicherheitsdateien (`security\`);
 - `logs\kryptris-fehler.jsonl`, das inhaltsfreie Fehlerprotokoll (ADR-0008);
 - die technischen Dateien von Chromium: `Local State` mit dem durch DPAPI geschützten Schlüssel
   für Cookies, `Local Storage`, `IndexedDB`, `Preferences`, Caches und die Sperrdatei der
@@ -133,7 +133,7 @@ Ein in den Einstellungen gewählter Backup-Ordner ist der einzige gespeicherte a
 er im alten Ordner und wurde der Ordner umgezogen (`moved` oder `already-moved`), schreibt Kryptris
 nach dem Entsperren denselben Pfad unter `%APPDATA%\Kryptris` in die Einstellungen. Sonst würde
 das nächste automatische Backup `Vaulta` neu anlegen. Alle anderen Pfade (Transaktionsjournale,
-Migrationsstände, Standard-Backups, Fehlerprotokoll) sind relativ oder werden zur Laufzeit
+Migrationsstände, Fehlerprotokoll) sind relativ oder werden zur Laufzeit
 berechnet.
 
 Die Chromium-Dateien ziehen mit um, weil der ganze Ordner umbenannt wird. Der Cookie-Schlüssel in
@@ -146,8 +146,8 @@ Chromium-Quelltext, nur unter Windows zu prüfen). Passkeys hängen an der Relyi
 Eine Version vor 2.0, die nach dem Umzug startet, kennt `Kryptris` nicht. Sie legt einen leeren
 Ordner `Vaulta` an und zeigt die Einrichtung; die Daten sind nicht verloren. Kryptris verhindert
 das nicht mit Tricks (keine Junction, kein Registry-Merker). Die Versionshinweise zu 2.0.0 und das
-README sollen das und den Weg zurück beschreiben (Stufe 9): Kryptris beenden, einen neu entstandenen Ordner `Vaulta`
-umbenennen (etwa in `Vaulta-leer`) und dann `%APPDATA%\Kryptris` in `Vaulta` umbenennen.
+README beschreiben das und den Weg zurück: Kryptris beenden, einen neu entstandenen Ordner
+`Vaulta` umbenennen (etwa in `Vaulta-leer`) und dann `%APPDATA%\Kryptris` in `Vaulta` umbenennen.
 
 Startet 2.0 danach wieder, findet es `Kryptris` mit Daten und ein `Vaulta` ohne Tresordaten und
 nutzt `Kryptris` ohne Hinweis. Hat jemand in der älteren Version ein neues Profil angelegt, haben
@@ -158,8 +158,8 @@ beide Ordner Tresordaten, und der Hinweis erscheint einmal.
 `build.nsis.deleteAppDataOnUninstall` bleibt `false`; ein Unit-Test hält das fest. Der
 Deinstallierer von electron-builder löscht mit dem Schalter `--delete-app-data` die Ordner
 `%APPDATA%\Kryptris` und `%APPDATA%\kryptris`. Vor dem Umzug lagen die Daten dort nicht; jetzt
-löscht dieser Schalter den Datenordner samt Tresoren und Standard-Backups. Kryptris ruft ihn nie
-auf; das README soll davor warnen (Stufe 9).
+löscht dieser Schalter den Datenordner samt Tresoren. Kryptris ruft ihn nie auf; das README warnt
+davor.
 
 ## E2E-Isolation
 
@@ -171,16 +171,26 @@ nur `VAULTA_E2E_MODE` gesetzt, bleibt alles wie bisher.
 
 ## Was nur Windows-CI prüft
 
-Auf Linux sind diese Annahmen nicht nachweisbar; sie prüfen `tests/unit/data-folder-windows.test.ts`
-(nur unter Windows) und ab Stufe 8 der Release-Workflow:
+Auf Linux sind diese Annahmen nicht nachweisbar. `tests/unit/data-folder-windows.test.ts` (nur
+unter Windows) prüft, dass NTFS das Umbenennen verweigert, solange eine Datei wie von Chromium offen
+ist, dass eine laufende ältere Version an `Vaulta\lockfile` erkannt wird und dass ein
+kleingeschriebener Ordner `kryptris` als vorhandenes Ziel gilt.
 
-- dass `app.getPath('appData')` und NSIS `$APPDATA` den Shell-Ordner und nicht die Variable
-  `APPDATA` verwenden;
-- dass NTFS `kryptris` und `Kryptris` als denselben Ordner behandelt;
-- die Semantik von `lockfile` der Windows-Einzelinstanz;
-- dass eine wie von Chromium offen gehaltene Datei das Umbenennen mit `EPERM`, `EBUSY` oder
-  `EACCES` scheitern lässt, auch nach den Wiederholungen;
-- dass der DPAPI-Schlüssel in `Local State` den Umzug übersteht.
+Der Release-Workflow (`windows-release.yml`, siehe [docs/release.md](../release.md)) prüft mit der
+installierten App im echten Roaming-AppData des Runners:
+
+- dass vor dem Paketbau weder `Vaulta` noch `Kryptris` im Shell-Ordner liegt, die Tests also
+  isoliert liefen, und dass der stille Installer den Datenordner nicht anfasst;
+- dass eine offen gehaltene Datei das Umbenennen verhindert, die App dann mit `%APPDATA%\Vaulta`
+  läuft, `rename-failed` protokolliert und kein `Kryptris` anlegt;
+- dass der nächste Start ohne offene Datei genau einmal umbenennt, die Inhalte unverändert ankommen,
+  das Protokoll genau eine Zeile `moved` und keinen Pfad enthält und der Ordner exakt `Kryptris`
+  heißt;
+- dass die Sperrdatei `lockfile` beim Beenden verschwindet und im jeweils benutzten Ordner liegt;
+- dass die Deinstallation `%APPDATA%\Kryptris` erhält.
+
+Nicht automatisch geprüft ist, dass der DPAPI-Schlüssel in `Local State` den Umzug übersteht; das
+kann nur der manuelle Update-Test von 1.1.0 in [docs/release.md](../release.md) zeigen.
 
 ## Verworfen
 

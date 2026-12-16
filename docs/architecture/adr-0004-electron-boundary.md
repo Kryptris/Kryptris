@@ -11,7 +11,7 @@ Der React-Renderer ist eine nicht vertrauenswürdige Darstellungsschicht. Er erh
 Da Electron-Sandbox-Preloads keine lokalen CommonJS-Abhängigkeiten laden dürfen, wird der Preload
 separat zu genau einer Datei gebündelt. Der Build bricht ab, wenn das Ergebnis neben `electron` einen
 weiteren Laufzeitimport enthält, die seit Electron 45 in Sandbox-Preloads fehlenden Globalen
-`Buffer`, `setImmediate` oder `clearImmediate` verwendet oder die Vaulta-API in einer isolierten
+`Buffer`, `setImmediate` oder `clearImmediate` verwendet oder die `window.vaulta`-API in einer isolierten
 Sandbox-Ausführung nicht exponiert werden kann.
 
 Jeder IPC-Handler:
@@ -152,7 +152,7 @@ enthält auch die Fenstersteuerung, weil das Fenster rahmenlos ist.
 
 ## Externe Links
 
-Vaulta exponiert keine Link-Bridge und, bis auf die unten genannte Ausnahme, keine Shell-Bridge. Websites bleiben als Text kopierbar; Links in Markdown werden nicht anklickbar dargestellt. Navigation, Popups und externe Requests bleiben vollständig blockiert.
+Kryptris exponiert keine Link-Bridge und, bis auf die unten genannte Ausnahme, keine Shell-Bridge. Websites bleiben als Text kopierbar; Links in Markdown werden nicht anklickbar dargestellt. Navigation, Popups und externe Requests bleiben vollständig blockiert.
 
 Einzige Ausnahme ist „Protokoll öffnen“: Der Kanal `vaulta:system:open-error-log` nimmt keine
 Eingabe an und ruft im Main `shell.showItemInFolder` für die feste Datei des Fehlerprotokolls auf

@@ -302,14 +302,14 @@ Nichts aus Stufe 5 wurde unter Windows ausgeführt. Vor einem Release offen sind
 
 ## Festgelegte Produktentscheidungen
 
-Alle Entscheidungen aus Abschnitt 16 des Konzepts sind eingehalten: Vaulta ist eine deutsche,
+Alle Entscheidungen aus Abschnitt 16 des Konzepts sind eingehalten: Kryptris ist eine deutsche,
 gehärtete Windows-Electron-App im ruhigen Dunkelmodus, arbeitet ohne Konto, Cloud, Telemetrie oder
 Funktionsnetzwerk, nutzt ein Profil mit mehreren Tresoren und das Master-Passwort als Primärzugang.
 Recovery ist optional und einmalig, FIDO2-PRF wird kryptografisch und Presence/TOTP nur als lokale
 Sperre klassifiziert. Es gibt keine Historie früherer Feldwerte. Native Backups sind verschlüsselt,
 Klartext-Exporte stark bestätigt; Datenleckprüfungen erfolgen ausschließlich gegen eine optional
-vom Benutzer lokal importierte Liste ohne Online-Abfrage. Die Verteilung besteht aus einem
-unsignierten NSIS-Installer plus x64-/ARM64-ZIP.
+vom Benutzer lokal importierte Liste ohne Online-Abfrage. Die Verteilung besteht aus
+unsignierten NSIS-Installern und ZIP-Archiven für x64 und ARM64.
 
 Welle 13 ist ausdrücklich nicht implementiert. Es wurden weder Browser-Erweiterung, Autofill oder
 Auto-Type noch Windows-Passkey-Provider, Cloud, Teams oder Teilen ergänzt.

@@ -74,6 +74,7 @@ import {
   isolateConstraint,
   type ListView,
   reconcileSelection,
+  revealedChecks,
   sortEntries,
   type SortMode,
   toListQuery,
@@ -269,7 +270,7 @@ export function VaultWorkspace({
     setActiveSavedViewId(null);
     const revealed = reveal !== null && reveal.vaultId === activeVaultId ? reveal.entryIds : [];
     if (revealed.length === 0) setReveal(null);
-    setSelectedEntryIds(revealed);
+    setSelectedEntryIds(revealedChecks(revealed));
     setSelectedEntryId(revealed[0] ?? null);
     // The next list answer of this vault is another list, even when it is one that was kept from
     // before (switched away and back before the other vault answered, or from a tool view).
@@ -706,6 +707,9 @@ export function VaultWorkspace({
           closeVaultPicker(true);
         } else if (isOffCanvasSidebar && sidebarOpen) {
           closeSidebar(true);
+        } else if (isEntrySection && selectedEntryIds.length > 0) {
+          // Escape unchecks first; the open entry stays open.
+          setEntrySelection([], selectedEntryId);
         } else if (isEntrySection && selectedEntryId !== null) {
           setReveal(null);
           setEntrySelection([], null);
@@ -728,6 +732,7 @@ export function VaultWorkspace({
     saveViewOpen,
     savedViewManagerOpen,
     selectedEntryId,
+    selectedEntryIds,
     sidebarOpen,
     shortcutHelpOpen,
     setEntrySelection,
@@ -807,7 +812,7 @@ export function VaultWorkspace({
     };
     setReveal(intent);
     if (vaultId === activeVaultId) {
-      setEntrySelection(entryIds, primaryEntryId);
+      setEntrySelection(revealedChecks(entryIds), primaryEntryId);
       // The list answer that resolves the reveal is asked for after the write.
       data.refresh();
       return;
@@ -1893,10 +1898,10 @@ export function VaultWorkspace({
                     onSelectAll={() =>
                       changeSelection(
                         displayedEntries.map((entry) => entry.id),
-                        displayedEntries[0]?.id ?? null,
+                        selectedEntryId,
                       )
                     }
-                    onClear={() => changeSelection([], null)}
+                    onClear={() => changeSelection([], selectedEntryId)}
                   />
                 </>
               }

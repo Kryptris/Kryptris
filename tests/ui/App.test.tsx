@@ -1751,8 +1751,7 @@ describe('Vaulta Renderer', () => {
     expect(entryList.scrollTop).toBe(100 * ENTRY_ROW_HEIGHT);
     await screen.findByRole('option', { name: /Synthetischer Eintrag 101/u, current: true });
 
-    // Selecting everything (Strg+A in the list) makes the first row the open entry. The list
-    // stays where it is.
+    // Checking everything (Strg+A in the list) keeps the open entry. The list stays where it is.
     fireEvent.keyDown(screen.getByRole('option', { name: /Synthetischer Eintrag 101/u }), {
       key: 'a',
       ctrlKey: true,
@@ -1765,6 +1764,9 @@ describe('Vaulta Renderer', () => {
     await settle();
     expect(entryList.scrollTop).toBe(100 * ENTRY_ROW_HEIGHT);
     expect(within(entryList).getByText('Synthetischer Eintrag 101')).toBeInTheDocument();
+    expect(
+      screen.getByRole('option', { name: /Synthetischer Eintrag 101/u, current: true }),
+    ).toBeInTheDocument();
   });
 
   it('rollt einen aufzudeckenden Eintrag einmal je Aufforderung in den sichtbaren Bereich', async () => {
@@ -3414,6 +3416,9 @@ describe('Vaulta Renderer', () => {
     await waitFor(() =>
       expect(screen.queryByRole('region', { name: 'Batch-Aktionen' })).toBeNull(),
     );
+    // Unchecking keeps the open entry open.
+    expect(currentOption()).toEqual(['Beta']);
+    await pickEntry('Gamma');
     fireEvent.keyDown(screen.getByRole('option', { name: /Gamma/u }), { key: 'a', ctrlKey: true });
     expect(
       await within(screen.getByRole('region', { name: 'Batch-Aktionen' })).findByText(
@@ -3425,6 +3430,9 @@ describe('Vaulta Renderer', () => {
         .getAllByRole('option')
         .map((option) => option.getAttribute('aria-selected')),
     ).toEqual(['true', 'true', 'true']);
+    // Checking everything keeps the open entry open.
+    expect(currentOption()).toEqual(['Gamma']);
+    expect(screen.getByLabelText('Details für Gamma')).toBeInTheDocument();
   });
 
   it('hält das Filter-Popover bei 1080 × 680 im Fenster', async () => {
@@ -4514,6 +4522,86 @@ describe('Vaulta Renderer', () => {
     expect(within(panel).queryByText('altes-passwort')).toBeNull();
     fireEvent.click(within(panel).getByRole('button', { name: 'Passwort anzeigen' }));
     expect(await within(panel).findByText('neues-passwort')).toBeInTheDocument();
+  });
+
+  it('trennt den geöffneten Eintrag von den angehakten Einträgen', async () => {
+    const api = createApi(unlockedState);
+    fakeVault(api, [alpha, beta, gamma]);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für Beta');
+    await settle();
+    const listbox = screen.getByRole('listbox', { name: 'Tresoreinträge' });
+    const checked = () =>
+      within(listbox)
+        .getAllByRole('option')
+        .filter((option) => option.getAttribute('aria-selected') === 'true')
+        .map((option) => within(option).getByRole('strong').textContent);
+    const batchBar = () => screen.queryByRole('region', { name: 'Batch-Aktionen' });
+
+    // A plain click opens the row and checks nothing.
+    await pickEntry('Alpha');
+    await settle();
+    expect(currentOption()).toEqual(['Alpha']);
+    expect(checked()).toEqual([]);
+    expect(batchBar()).toBeNull();
+
+    // The checkbox checks a row without opening it.
+    fireEvent.click(within(listbox).getByRole('checkbox', { name: 'Gamma auswählen' }));
+    expect(await within(batchBar()!).findByText('1 ausgewählt')).toBeInTheDocument();
+    await settle();
+    expect(screen.getByLabelText('Details für Alpha')).toBeInTheDocument();
+    expect(currentOption()).toEqual(['Alpha']);
+    expect(checked()).toEqual(['Gamma']);
+
+    // Space checks the focused row; Enter opens it and keeps the checks.
+    fireEvent.keyDown(screen.getByRole('option', { name: /Beta/u }), { key: ' ' });
+    expect(await within(batchBar()!).findByText('2 ausgewählt')).toBeInTheDocument();
+    expect(currentOption()).toEqual(['Alpha']);
+    fireEvent.keyDown(screen.getByRole('option', { name: /Gamma/u }), { key: 'Enter' });
+    expect(await screen.findByLabelText('Details für Gamma')).toBeInTheDocument();
+    expect(checked()).toEqual(['Beta', 'Gamma']);
+
+    // Escape unchecks first and keeps the open entry, then closes it.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(batchBar()).toBeNull());
+    expect(checked()).toEqual([]);
+    expect(screen.getByLabelText('Details für Gamma')).toBeInTheDocument();
+    expect(currentOption()).toEqual(['Gamma']);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(currentOption()).toEqual([]));
+    expect(screen.queryByLabelText('Details für Gamma')).toBeNull();
+
+    // Strg+click on a list without checks checks the open row too; the open row stays open.
+    await pickEntry('Beta');
+    fireEvent.click(screen.getByRole('option', { name: /Alpha/u }), { ctrlKey: true });
+    expect(await within(batchBar()!).findByText('2 ausgewählt')).toBeInTheDocument();
+    expect(checked()).toEqual(['Beta', 'Alpha']);
+    expect(currentOption()).toEqual(['Beta']);
+    expect(screen.getByLabelText('Details für Beta')).toBeInTheDocument();
+  });
+
+  it('lässt einen gespeicherten Eintrag geöffnet, aber nicht angehakt', async () => {
+    const api = createApi(unlockedState);
+    writableVault(api, [alpha, beta, gamma]);
+    window.vaulta = api;
+    render(<App />);
+    await pickEntry('Gamma');
+    await settle();
+
+    await editOpenEntry((editor) => {
+      fireEvent.change(within(editor).getByLabelText('Titel'), { target: { value: 'Gamma neu' } });
+    });
+    expect(await screen.findByLabelText('Details für Gamma neu')).toBeInTheDocument();
+    await settle();
+
+    expect(currentOption()).toEqual(['Gamma neu']);
+    expect(
+      screen
+        .getAllByRole('option')
+        .filter((option) => option.getAttribute('aria-selected') === 'true'),
+    ).toEqual([]);
+    expect(screen.queryByRole('region', { name: 'Batch-Aktionen' })).toBeNull();
   });
 
   it('zeigt einen unter einer Suche angelegten Eintrag, indem es nur die Suche leert', async () => {

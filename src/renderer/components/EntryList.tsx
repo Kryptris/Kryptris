@@ -233,7 +233,7 @@ export function EntryList({
     if (index !== undefined) scrollEntryIntoView(index);
   }, [listMounted, primaryEntryId, scrollEntryIntoView, sortedIndexById]);
 
-  // The list scrolls to a row when the user picks one (selectEntry) and for a reveal, never
+  // The list scrolls to a row when the user picks one (showEntry) and for a reveal, never
   // because a list answer moved the selection.
   useLayoutEffect(() => {
     if (reveal === null || reveal.token === revealedToken.current) return;
@@ -253,42 +253,66 @@ export function EntryList({
     pendingFocusEntryId.current = null;
   });
 
-  const selectEntry = (
-    entry: EntrySummary,
-    options: { toggle: boolean; range: boolean } = { toggle: false, range: false },
-  ) => {
+  // The active entry (aria-current, the detail) and the checked set (aria-selected, the batch
+  // bar) are separate: opening a row never checks it, checking a row never opens it.
+  const showEntry = (entry: EntrySummary) => {
     setFocusedEntryId(entry.id);
-    const currentIndex = sortedIndexById.get(entry.id);
-    if (currentIndex !== undefined) scrollEntryIntoView(currentIndex);
-    if (options.range && selectionAnchorId !== null) {
-      const anchorIndex = sortedIndexById.get(selectionAnchorId);
-      if (anchorIndex !== undefined && currentIndex !== undefined) {
-        const [start, end] =
-          anchorIndex <= currentIndex ? [anchorIndex, currentIndex] : [currentIndex, anchorIndex];
-        const rangeIds = entries.slice(start, end + 1).map((item) => item.id);
-        const next = options.toggle ? [...new Set([...selectedEntryIds, ...rangeIds])] : rangeIds;
-        onSelectionChange(next, entry.id);
-        return;
-      }
-    }
-    setSelectionAnchorId(entry.id);
-    if (options.toggle) {
-      const next = selectedSet.has(entry.id)
-        ? selectedEntryIds.filter((id) => id !== entry.id)
-        : [...selectedEntryIds, entry.id];
-      onSelectionChange(next, next.includes(entry.id) ? entry.id : (next[0] ?? null));
-      return;
-    }
-    onSelectionChange([entry.id], entry.id);
+    const index = sortedIndexById.get(entry.id);
+    if (index !== undefined) scrollEntryIntoView(index);
   };
 
-  const focusEntryAt = (index: number, selectRange: boolean) => {
+  /** Click and Enter: opens the row. The checked rows stay checked. */
+  const activateEntry = (entry: EntrySummary) => {
+    showEntry(entry);
+    setSelectionAnchorId(entry.id);
+    onSelectionChange(selectedEntryIds, entry.id);
+  };
+
+  /**
+   * Checkbox, Space and Strg+click: checks or unchecks the row. Strg+click on a list without
+   * checks also checks the open row, so that it extends the selection the user sees.
+   */
+  const toggleCheck = (entry: EntrySummary, seedWithActive: boolean) => {
+    showEntry(entry);
+    setSelectionAnchorId(entry.id);
+    const base =
+      seedWithActive &&
+      selectedEntryIds.length === 0 &&
+      primaryEntryId !== null &&
+      sortedIndexById.has(primaryEntryId)
+        ? [primaryEntryId]
+        : selectedEntryIds;
+    const next = base.includes(entry.id)
+      ? base.filter((id) => id !== entry.id)
+      : [...base, entry.id];
+    onSelectionChange(next, primaryEntryId);
+  };
+
+  /** Umschalt+click and Umschalt+arrow: checks the rows from the anchor to this one. */
+  const checkRange = (entry: EntrySummary, extend: boolean, fallbackAnchorId: string | null) => {
+    showEntry(entry);
+    const anchorId = selectionAnchorId ?? primaryEntryId ?? fallbackAnchorId;
+    const anchorIndex = anchorId === null ? undefined : sortedIndexById.get(anchorId);
+    const currentIndex = sortedIndexById.get(entry.id);
+    if (anchorIndex === undefined || currentIndex === undefined) {
+      toggleCheck(entry, false);
+      return;
+    }
+    if (selectionAnchorId === null) setSelectionAnchorId(anchorId);
+    const [start, end] =
+      anchorIndex <= currentIndex ? [anchorIndex, currentIndex] : [currentIndex, anchorIndex];
+    const rangeIds = entries.slice(start, end + 1).map((item) => item.id);
+    const next = extend ? [...new Set([...selectedEntryIds, ...rangeIds])] : rangeIds;
+    onSelectionChange(next, primaryEntryId);
+  };
+
+  const focusEntryAt = (index: number, checkFrom: string | null) => {
     const target = entries[index];
     if (target === undefined) return;
     setFocusedEntryId(target.id);
     pendingFocusEntryId.current = target.id;
     scrollEntryIntoView(index);
-    if (selectRange) selectEntry(target, { toggle: false, range: true });
+    if (checkFrom !== null) checkRange(target, false, checkFrom);
   };
 
   return (
@@ -439,7 +463,7 @@ export function EntryList({
       ) : (
         <div
           ref={listRef}
-          className="entry-list entry-list--virtual"
+          className={`entry-list entry-list--virtual${selectedEntryIds.length > 0 ? ' entry-list--checking' : ''}`}
           role="listbox"
           aria-label="Tresoreinträge"
           aria-multiselectable="true"
@@ -469,12 +493,11 @@ export function EntryList({
                     else rowRefs.current.set(entry.id, element);
                   }}
                   onFocus={() => setFocusedEntryId(entry.id)}
-                  onClick={(event) =>
-                    selectEntry(entry, {
-                      toggle: event.ctrlKey || event.metaKey,
-                      range: event.shiftKey,
-                    })
-                  }
+                  onClick={(event) => {
+                    if (event.shiftKey) checkRange(entry, event.ctrlKey || event.metaKey, null);
+                    else if (event.ctrlKey || event.metaKey) toggleCheck(entry, true);
+                    else activateEntry(entry);
+                  }}
                   onKeyDown={(event) => {
                     if (event.target !== event.currentTarget) return;
                     if (
@@ -482,19 +505,22 @@ export function EntryList({
                       !event.altKey &&
                       event.key.toLowerCase() === 'a'
                     ) {
-                      // Strg+A selects every row of the list; the first one is opened.
+                      // Strg+A checks every row of the list; the open entry stays open.
                       event.preventDefault();
                       const all = entries.map((item) => item.id);
-                      onSelectionChange(all, all[0] ?? null);
+                      onSelectionChange(all, primaryEntryId);
                       setSelectionAnchorId(all[0] ?? null);
                       return;
                     }
-                    if (event.key === 'Enter' || event.key === ' ') {
+                    if (event.key === 'Enter') {
                       event.preventDefault();
-                      selectEntry(entry, {
-                        toggle: event.ctrlKey || event.metaKey,
-                        range: event.shiftKey,
-                      });
+                      activateEntry(entry);
+                      return;
+                    }
+                    if (event.key === ' ') {
+                      event.preventDefault();
+                      if (event.shiftKey) checkRange(entry, true, null);
+                      else toggleCheck(entry, false);
                       return;
                     }
                     const targetIndex =
@@ -509,7 +535,7 @@ export function EntryList({
                               : null;
                     if (targetIndex === null) return;
                     event.preventDefault();
-                    focusEntryAt(targetIndex, event.shiftKey);
+                    focusEntryAt(targetIndex, event.shiftKey ? entry.id : null);
                   }}
                 >
                   <input
@@ -518,7 +544,7 @@ export function EntryList({
                     tabIndex={-1}
                     aria-label={`${entry.title} auswählen`}
                     checked={selectedSet.has(entry.id)}
-                    onChange={() => selectEntry(entry, { toggle: true, range: false })}
+                    onChange={() => toggleCheck(entry, false)}
                     onClick={(event) => event.stopPropagation()}
                   />
                   <EntryAvatar title={entry.title} />

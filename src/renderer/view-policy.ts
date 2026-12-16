@@ -76,15 +76,23 @@ export interface SelectionOutcome {
 }
 
 /**
+ * The checked set for revealed entries: an import (several entries) stays checked for a batch
+ * action; one saved or opened entry is only the open entry.
+ */
+export const revealedChecks = (entryIds: readonly string[]): string[] =>
+  entryIds.length > 1 ? [...entryIds] : [];
+
+/**
  * Called once per accepted list response, with the displayed order before and after.
- *  1. reveal (saved, opened or imported entries): select them if they are listed; if none of
- *     them is, report `missing` and leave the selection alone.
+ *  1. reveal (saved, opened or imported entries): open the first listed one and check the
+ *     listed ones when several were revealed (see `revealedChecks`); if none of them is
+ *     listed, report `missing` and leave the selection alone.
  *  2. the primary entry is still listed: it stays. Checked ids that left the list are dropped;
  *     if the primary entry left but checked ids remain, the first of them becomes primary.
  *  3. another list (different query, or the first rows at all) without the primary entry: the
  *     first displayed entry.
  *  4. the same list and the primary entry left it: its neighbour in the displayed order.
- *  5. the same list and nothing was selected: nothing is selected.
+ *  5. the same list and no entry was open: none is opened; checked ids stay checked.
  * An entry selected by rule 3 or 4 is the open entry only (primaryEntryId); the multi-selection
  * (checkboxes, batch toolbar) is set by the user and by reveal, never by a list response.
  */
@@ -102,7 +110,10 @@ export function reconcileSelection(input: {
     const present = reveal.filter((entryId) => listed.has(entryId));
     if (present.length === 0) return { selection, reveal: false, missing: true };
     return {
-      selection: { entryIds: present, primaryEntryId: present[0] ?? null },
+      selection: {
+        entryIds: reveal.length > 1 ? present : [],
+        primaryEntryId: present[0] ?? null,
+      },
       reveal: true,
       missing: false,
     };
@@ -117,7 +128,7 @@ export function reconcileSelection(input: {
       missing: false,
     };
   }
-  if (kept.length > 0) {
+  if (kept.length > 0 && primary !== null) {
     return {
       selection: { entryIds: kept, primaryEntryId: kept[0] ?? null },
       reveal: false,
@@ -126,17 +137,17 @@ export function reconcileSelection(input: {
   }
   if (!sameList) {
     return {
-      selection: { entryIds: [], primaryEntryId: nextOrder[0] ?? null },
+      selection: { entryIds: kept, primaryEntryId: nextOrder[0] ?? null },
       reveal: false,
       missing: false,
     };
   }
   if (primary === null) {
-    return { selection: { entryIds: [], primaryEntryId: null }, reveal: false, missing: false };
+    return { selection: { entryIds: kept, primaryEntryId: null }, reveal: false, missing: false };
   }
   return {
     selection: {
-      entryIds: [],
+      entryIds: kept,
       primaryEntryId: neighbourAfterRemoval(previousOrder, listed, primary),
     },
     reveal: false,

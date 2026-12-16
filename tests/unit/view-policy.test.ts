@@ -10,6 +10,7 @@ import {
   type ListView,
   neighbourAfterRemoval,
   reconcileSelection,
+  revealedChecks,
   sortEntries,
   toListQuery,
   type ViewConstraint,
@@ -170,6 +171,23 @@ describe('Auswahl nach einer Listenantwort', () => {
     });
   });
 
+  it('Regel 1: öffnet einen einzelnen aufgedeckten Eintrag, ohne ihn anzuhaken', () => {
+    const outcome = reconcileSelection({
+      previousOrder: ['a', 'b'],
+      nextOrder: ['a', 's', 'b'],
+      selection: { entryIds: ['s'], primaryEntryId: 's' },
+      reveal: ['s'],
+      sameList: true,
+    });
+    expect(outcome).toEqual({
+      selection: { entryIds: [], primaryEntryId: 's' },
+      reveal: true,
+      missing: false,
+    });
+    expect(revealedChecks(['s'])).toEqual([]);
+    expect(revealedChecks(['s', 't'])).toEqual(['s', 't']);
+  });
+
   it('Regel 1: meldet aufzudeckende Einträge als fehlend, ohne die Auswahl zu ändern', () => {
     const selection = { entryIds: ['s'], primaryEntryId: 's' };
     const outcome = reconcileSelection({
@@ -285,6 +303,22 @@ describe('Auswahl nach einer Listenantwort', () => {
       sameList: true,
     });
     expect(outcome).toEqual({ selection: none, reveal: false, missing: false });
+  });
+
+  it('Regel 5: öffnet ohne geöffneten Eintrag keinen angehakten, die Haken bleiben', () => {
+    for (const sameList of [true, false]) {
+      const outcome = reconcileSelection({
+        previousOrder: ['a', 'b', 'c'],
+        nextOrder: ['a', 'b', 'c'],
+        selection: { entryIds: ['b', 'x'], primaryEntryId: null },
+        reveal: null,
+        sameList,
+      });
+      expect(outcome.selection).toEqual({
+        entryIds: ['b'],
+        primaryEntryId: sameList ? null : 'a',
+      });
+    }
   });
 
   it('behandelt eine leere Aufdeckliste wie keine', () => {

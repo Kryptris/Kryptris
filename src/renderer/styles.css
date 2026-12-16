@@ -776,7 +776,7 @@ input[type='range'] {
 
 .notice--success {
   border-color: var(--color-border-subtle);
-  background: var(--color-border-control);
+  background: var(--color-surface-2);
 }
 
 .notice--success .notice__icon {

@@ -255,6 +255,24 @@ describe('Menü', () => {
     );
   }
 
+  it('lässt den öffnenden Pfeil nicht bis zum Dokument, wo er im offenen Menü weiterrücken würde', () => {
+    render(<SortMenu onSelect={vi.fn()} />);
+    const trigger = screen.getByRole('button', { name: 'Sortierung' });
+    trigger.focus();
+    // In Chromium React renders the menu while the keydown is still on its way to the document,
+    // where the menu's own arrow handling listens: the same press moved on to the next item.
+    const reachedDocument = vi.fn();
+    document.addEventListener('keydown', reachedDocument);
+    try {
+      fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    } finally {
+      document.removeEventListener('keydown', reachedDocument);
+    }
+    expect(reachedDocument).not.toHaveBeenCalled();
+    expect(screen.getByRole('menuitemradio', { name: 'title' })).toHaveFocus();
+    fireEvent.keyDown(document, { key: 'Escape' });
+  });
+
   it('öffnet per Tastatur auf dem gewählten Eintrag und bewegt sich mit Pfeilen, Pos1 und Ende', () => {
     render(<SortMenu onSelect={vi.fn()} />);
     const trigger = screen.getByRole('button', { name: 'Sortierung' });

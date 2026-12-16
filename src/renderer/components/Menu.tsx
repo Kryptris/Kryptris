@@ -145,6 +145,8 @@ export function MenuButton({
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault();
+            // The opened menu listens on the document; this press must not move it on.
+            event.stopPropagation();
             setOpenAt(event.key === 'ArrowDown' ? 'first' : 'last');
           }
         }}

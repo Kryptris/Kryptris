@@ -551,14 +551,17 @@ export function EntryList({
                     focusEntryAt(targetIndex, event.shiftKey ? entry.id : null);
                   }}
                 >
-                  <input
-                    type="checkbox"
+                  {/* An option may not hold controls: check box and star are pointer
+                      shortcuts only. The option itself carries the checked state
+                      (aria-selected, Space), the detail its accessible star. */}
+                  <span
                     className="entry-row__select"
-                    tabIndex={-1}
-                    aria-label={`${entry.title} auswählen`}
-                    checked={selectedSet.has(entry.id)}
-                    onChange={() => toggleCheck(entry, false)}
-                    onClick={(event) => event.stopPropagation()}
+                    aria-hidden="true"
+                    title={`${entry.title} auswählen`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      toggleCheck(entry, false);
+                    }}
                   />
                   <EntryAvatar title={entry.title} />
                   <span className="entry-row__text">
@@ -566,17 +569,17 @@ export function EntryList({
                     {!focusMode && <small>{entry.subtitle || ENTRY_TYPE_LABELS[entry.type]}</small>}
                   </span>
                   <SecurityStatus state={entry.securityState} />
-                  <IconButton
-                    label={entry.favorite ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'}
-                    className={entry.favorite ? 'favorite-toggle is-on' : 'favorite-toggle'}
-                    tabIndex={-1}
+                  <span
+                    className={`icon-button favorite-toggle${entry.favorite ? ' is-on' : ''}`}
+                    aria-hidden="true"
+                    title={entry.favorite ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'}
                     onClick={(event) => {
                       event.stopPropagation();
                       onToggleFavorite(entry);
                     }}
                   >
                     <Star fill={entry.favorite ? 'currentColor' : 'none'} />
-                  </IconButton>
+                  </span>
                 </div>
               );
             })}

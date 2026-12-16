@@ -790,17 +790,19 @@ describe('Vaulta Renderer', () => {
     // No tags in rows.
     expect(within(options[0]!).queryByText('Arbeit')).not.toBeInTheDocument();
     expect(within(options[0]!).queryByText('Wichtig')).not.toBeInTheDocument();
-    // The option is the one Tab stop: checkbox and star stay out of the tab order.
+    // The option is the one Tab stop and holds no control (ARIA forbids controls in an option):
+    // check box and star are pointer shortcuts outside the accessibility tree.
     for (const option of options) {
-      expect(within(option).getByRole('checkbox')).toHaveAttribute('tabindex', '-1');
-      expect(within(option).getByRole('button', { name: /Favoriten/u })).toHaveAttribute(
-        'tabindex',
-        '-1',
-      );
+      expect(option.querySelectorAll('input, button, [tabindex]')).toHaveLength(0);
+      expect(within(option).queryByRole('checkbox')).toBeNull();
+      expect(within(option).queryByRole('button')).toBeNull();
+      expect(option.querySelector('.entry-row__select')).toHaveAttribute('aria-hidden', 'true');
+      expect(option.querySelector('.favorite-toggle')).toHaveAttribute('aria-hidden', 'true');
     }
-    expect(
-      within(options[1]!).getByRole('button', { name: 'Aus Favoriten entfernen' }),
-    ).toHaveClass('favorite-toggle', 'is-on');
+    expect(within(options[1]!).getByTitle('Aus Favoriten entfernen')).toHaveClass(
+      'favorite-toggle',
+      'is-on',
+    );
   });
 
   it('nennt den Sicherheitszustand jeder Zeile mit dem deutschen Glossarbegriff', async () => {
@@ -3812,7 +3814,7 @@ describe('Vaulta Renderer', () => {
     await waitFor(() => expect(shownTitles()).toEqual(['Gamma']));
     await settle();
     // What is checked now does not change what the undo restores.
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Gamma auswählen' }));
+    fireEvent.click(screen.getByTitle('Gamma auswählen'));
 
     fireEvent.click(within(toast).getByRole('button', { name: 'Rückgängig' }));
     await waitFor(() => expect(api.productivity.batch).toHaveBeenCalledTimes(2));
@@ -3907,7 +3909,7 @@ describe('Vaulta Renderer', () => {
     const spacer = listbox.firstElementChild as HTMLElement;
     expect(spacer.style.height).toBe(`${String(3 * ENTRY_ROW_HEIGHT)}px`);
 
-    fireEvent.click(within(listbox).getByRole('checkbox', { name: 'Gamma auswählen' }));
+    fireEvent.click(within(listbox).getByTitle('Gamma auswählen'));
     const bar = await screen.findByRole('region', { name: 'Batch-Aktionen' });
     expect(within(bar).getByText('1 ausgewählt')).toBeInTheDocument();
     expect(
@@ -3965,7 +3967,7 @@ describe('Vaulta Renderer', () => {
     render(<App />);
     await goTo('Papierkorb');
     const listbox = await screen.findByRole('listbox', { name: 'Tresoreinträge' });
-    fireEvent.click(await within(listbox).findByRole('checkbox', { name: 'Alpha auswählen' }));
+    fireEvent.click(await within(listbox).findByTitle('Alpha auswählen'));
     const bar = await screen.findByRole('region', { name: 'Batch-Aktionen' });
     expect(
       within(bar)
@@ -4393,7 +4395,7 @@ describe('Vaulta Renderer', () => {
     );
     await pickEntry('Beta');
     const row = screen.getByRole('option', { name: /Beta/u });
-    fireEvent.click(within(row).getByRole('button', { name: 'Aus Favoriten entfernen' }));
+    fireEvent.click(within(row).getByTitle('Aus Favoriten entfernen'));
 
     expect(await screen.findByLabelText('Details für Gamma')).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: /Beta/u })).not.toBeInTheDocument();
@@ -4406,8 +4408,10 @@ describe('Vaulta Renderer', () => {
     const panel = await pickEntry('GitHub');
     const row = screen.getByRole('option', { name: /GitHub/u });
 
-    for (const scope of [row, panel]) {
-      const star = within(scope).getByRole('button', { name: 'Aus Favoriten entfernen' });
+    for (const star of [
+      within(row).getByTitle('Aus Favoriten entfernen'),
+      within(panel).getByRole('button', { name: 'Aus Favoriten entfernen' }),
+    ]) {
       expect(star).toHaveClass('favorite-toggle', 'is-on');
       expect(star).not.toHaveClass('is-active');
     }
@@ -4435,11 +4439,9 @@ describe('Vaulta Renderer', () => {
       return answered!(query);
     });
     const row = screen.getByRole('option', { name: /Beta/u });
-    fireEvent.click(within(row).getByRole('button', { name: 'Aus Favoriten entfernen' }));
+    fireEvent.click(within(row).getByTitle('Aus Favoriten entfernen'));
 
-    expect(
-      await within(row).findByRole('button', { name: 'Zu Favoriten hinzufügen' }),
-    ).toBeInTheDocument();
+    expect(await within(row).findByTitle('Zu Favoriten hinzufügen')).toBeInTheDocument();
     expect(
       within(panel).getByRole('button', { name: 'Zu Favoriten hinzufügen' }),
     ).toBeInTheDocument();
@@ -4451,9 +4453,7 @@ describe('Vaulta Renderer', () => {
     });
     await settle();
     expect(
-      within(screen.getByRole('option', { name: /Beta/u })).getByRole('button', {
-        name: 'Zu Favoriten hinzufügen',
-      }),
+      within(screen.getByRole('option', { name: /Beta/u })).getByTitle('Zu Favoriten hinzufügen'),
     ).toBeInTheDocument();
     expect(
       within(screen.getByLabelText('Details für Beta')).getByRole('button', {
@@ -4486,10 +4486,10 @@ describe('Vaulta Renderer', () => {
     return gate;
   };
   const rowStar = (title: string) =>
-    within(screen.getByRole('option', { name: new RegExp(title, 'u') }))
-      .getAllByRole('button')
-      .map((button) => button.getAttribute('aria-label'))
-      .find((label) => label?.includes('Favoriten'));
+    screen
+      .getByRole('option', { name: new RegExp(title, 'u') })
+      .querySelector('.favorite-toggle')
+      ?.getAttribute('title');
   const panelStar = (title: string) =>
     within(screen.getByLabelText(`Details für ${title}`))
       .getAllByRole('button')
@@ -4506,18 +4506,14 @@ describe('Vaulta Renderer', () => {
     const gate = holdLists(api);
 
     fireEvent.click(
-      within(screen.getByRole('option', { name: /Beta/u })).getByRole('button', {
-        name: 'Aus Favoriten entfernen',
-      }),
+      within(screen.getByRole('option', { name: /Beta/u })).getByTitle('Aus Favoriten entfernen'),
     );
     await settle();
     expect(rowStar('Beta')).toBe('Zu Favoriten hinzufügen');
     expect(panelStar('Beta')).toBe('Zu Favoriten hinzufügen');
 
     fireEvent.click(
-      within(screen.getByRole('option', { name: /Gamma/u })).getByRole('button', {
-        name: 'Aus Favoriten entfernen',
-      }),
+      within(screen.getByRole('option', { name: /Gamma/u })).getByTitle('Aus Favoriten entfernen'),
     );
     await settle();
     // Main stores false for both.
@@ -4550,9 +4546,7 @@ describe('Vaulta Renderer', () => {
       return answered(query);
     });
     fireEvent.click(
-      within(screen.getByRole('option', { name: /Beta/u })).getByRole('button', {
-        name: 'Aus Favoriten entfernen',
-      }),
+      within(screen.getByRole('option', { name: /Beta/u })).getByTitle('Aus Favoriten entfernen'),
     );
     await settle();
     expect(rowStar('Beta')).toBe('Zu Favoriten hinzufügen');
@@ -4582,9 +4576,7 @@ describe('Vaulta Renderer', () => {
     const gate = holdLists(api);
     const before = vi.mocked(api.totp.getCode).mock.calls.length;
     fireEvent.click(
-      within(screen.getByRole('option', { name: /Beta/u })).getByRole('button', {
-        name: 'Aus Favoriten entfernen',
-      }),
+      within(screen.getByRole('option', { name: /Beta/u })).getByTitle('Aus Favoriten entfernen'),
     );
     await settle();
     const afterReply = vi.mocked(api.totp.getCode).mock.calls.length - before;
@@ -4605,9 +4597,7 @@ describe('Vaulta Renderer', () => {
     const gate1 = holdLists(api);
     const flip = vi.mocked(api.entries.toggleFavorite).getMockImplementation()!;
     fireEvent.click(
-      within(screen.getByRole('option', { name: /Beta/u })).getByRole('button', {
-        name: 'Aus Favoriten entfernen',
-      }),
+      within(screen.getByRole('option', { name: /Beta/u })).getByTitle('Aus Favoriten entfernen'),
     );
     await settle();
     expect(rowStar('Beta')).toBe('Zu Favoriten hinzufügen');
@@ -4618,9 +4608,7 @@ describe('Vaulta Renderer', () => {
       return flip(input);
     });
     fireEvent.click(
-      within(screen.getByRole('option', { name: /Beta/u })).getByRole('button', {
-        name: 'Zu Favoriten hinzufügen',
-      }),
+      within(screen.getByRole('option', { name: /Beta/u })).getByTitle('Zu Favoriten hinzufügen'),
     );
     // The list for the first change is answered now, and accepted.
     const gate2 = holdLists(api);
@@ -4660,9 +4648,9 @@ describe('Vaulta Renderer', () => {
     });
     const clickRowStar = (title: string) =>
       fireEvent.click(
-        within(screen.getByRole('option', { name: new RegExp(title, 'u') }))
-          .getAllByRole('button')
-          .find((button) => button.getAttribute('aria-label')?.includes('Favoriten'))!,
+        screen
+          .getByRole('option', { name: new RegExp(title, 'u') })
+          .querySelector('.favorite-toggle')!,
       );
     // First change: Alpha. Its list is read now, before Gamma's write, and held.
     clickRowStar('Alpha');
@@ -5288,7 +5276,7 @@ describe('Vaulta Renderer', () => {
     expect(batchBar()).toBeNull();
 
     // The checkbox checks a row without opening it.
-    fireEvent.click(within(listbox).getByRole('checkbox', { name: 'Gamma auswählen' }));
+    fireEvent.click(within(listbox).getByTitle('Gamma auswählen'));
     expect(await within(batchBar()!).findByText('1 ausgewählt')).toBeInTheDocument();
     await settle();
     expect(screen.getByLabelText('Details für Alpha')).toBeInTheDocument();

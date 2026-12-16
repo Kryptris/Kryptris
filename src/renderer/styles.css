@@ -544,7 +544,8 @@ textarea::placeholder {
 }
 
 /* Checkbox: check and bar glyphs as data URIs on the accent fill. */
-input[type='checkbox'] {
+input[type='checkbox'],
+.entry-row__select {
   width: 16px;
   height: 16px;
   min-height: 0;
@@ -570,12 +571,14 @@ input[type='checkbox']:focus-visible {
 }
 
 input[type='checkbox']:checked,
-input[type='checkbox']:indeterminate {
+input[type='checkbox']:indeterminate,
+.entry-row.is-selected .entry-row__select {
   border-color: var(--color-accent);
   background-color: var(--color-accent);
 }
 
-input[type='checkbox']:checked {
+input[type='checkbox']:checked,
+.entry-row.is-selected .entry-row__select {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m2.5 6.2 2.3 2.3 4.7-5' fill='none' stroke='%230b1220' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 

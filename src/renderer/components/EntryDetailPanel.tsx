@@ -8,7 +8,9 @@ import {
   FileText,
   Gauge,
   Image,
+  Info,
   LockKeyhole,
+  OctagonX,
   Pencil,
   Plus,
   RefreshCw,
@@ -16,6 +18,7 @@ import {
   ShieldCheck,
   Star,
   Trash2,
+  TriangleAlert,
   Wifi,
   X,
 } from 'lucide-react';
@@ -31,7 +34,13 @@ import type {
   TotpCode,
 } from '../../shared/models';
 import type { Notify } from '../types';
-import { type ErrorDetail, describeError, formatBytes, formatDate } from '../utils';
+import {
+  type ErrorDetail,
+  SECURITY_STATE_LABELS,
+  describeError,
+  formatBytes,
+  formatDate,
+} from '../utils';
 import { EntryAvatar } from './EntryIcon';
 import {
   Button,
@@ -44,6 +53,14 @@ import {
   PasswordConfirm,
   PasswordInput,
 } from './ui';
+
+/** The state icon beside the label; a critical entry never shows a check. */
+const SECURITY_ICONS = {
+  good: Check,
+  info: Info,
+  warning: TriangleAlert,
+  critical: OctagonX,
+} as const;
 
 interface EntryDetailPanelProps {
   detail: EntryDetail | null;
@@ -298,12 +315,9 @@ export function EntryDetailPanel({
     }
   };
 
-  const securityLabel = {
-    good: 'Stark',
-    info: 'Hinweise',
-    warning: 'Prüfen',
-    critical: 'Kritisch',
-  }[summary?.securityState ?? 'info'];
+  const securityState = summary?.securityState ?? 'info';
+  const securityLabel = SECURITY_STATE_LABELS[securityState];
+  const SecurityIcon = SECURITY_ICONS[securityState];
 
   return (
     <section className="detail-panel" aria-label={`Details für ${detail.title}`}>
@@ -653,19 +667,21 @@ export function EntryDetailPanel({
               )}
             </section>
 
-            <section
-              className={`info-card security-card security-card--${summary?.securityState ?? 'info'}`}
-            >
+            <section className={`info-card security-card security-card--${securityState}`}>
               <header>
                 <div>
                   <ShieldCheck />
                   <h2>Sicherheit</h2>
                 </div>
-                <span>
-                  <Check /> {securityLabel}
+                <span className="security-chip">
+                  <SecurityIcon aria-hidden="true" /> {securityLabel}
                 </span>
               </header>
-              <div className="security-bars" aria-label={`Sicherheitsstatus: ${securityLabel}`}>
+              <div
+                className="security-bars"
+                role="img"
+                aria-label={`Sicherheitszustand: ${securityLabel}`}
+              >
                 {[1, 2, 3, 4, 5].map((value) => (
                   <span key={value} />
                 ))}

@@ -34,6 +34,22 @@ describe('Detailansicht', () => {
     );
   });
 
+  it('färbt Sicherheitsmarke und Balken in der Farbe des Zustands', () => {
+    for (const [state, colour, filled] of [
+      ['good', 'success', ''],
+      ['info', 'info', ':nth-child(-n + 4)'],
+      ['warning', 'warning', ':nth-child(-n + 3)'],
+      ['critical', 'danger', ':nth-child(-n + 1)'],
+    ] as const) {
+      expect(ruleBody(css, `.security-card--${state} .security-chip`)).toMatch(
+        new RegExp(`\\scolor: var\\(--color-${colour}\\);`, 'u'),
+      );
+      expect(ruleBody(css, `.security-card--${state} .security-bars > span${filled}`)).toMatch(
+        new RegExp(`background: var\\(--color-${colour}\\);`, 'u'),
+      );
+    }
+  });
+
   it('zeigt die Kopieraktion unter 1280 px nur als Symbol', () => {
     const compact = mediaBlock('(max-width: 1279px)');
     expect(compact).toMatch(/\.detail-header__copy > span \{\s*display: none;/u);

@@ -633,6 +633,29 @@ describe('Vaulta Renderer', () => {
     expect(screen.queryByRole('img', { name: /Sicherheitszustand: (good|critical)/u })).toBeNull();
   });
 
+  it('zeigt den Sicherheitszustand im Detail mit eigenem Symbol, Kritisch nie mit Haken', async () => {
+    for (const [securityState, label, icon] of [
+      ['critical', 'Kritisch', 'lucide-octagon-x'],
+      ['warning', 'Warnung', 'lucide-triangle-alert'],
+      ['info', 'Hinweis', 'lucide-info'],
+      ['good', 'Sicher', 'lucide-check'],
+    ] as const) {
+      const api = createApi(unlockedState);
+      vi.mocked(api.entries.list).mockResolvedValue([{ ...entrySummary, securityState }]);
+      window.vaulta = api;
+      const { unmount } = render(<App />);
+      const panel = await screen.findByLabelText('Details für GitHub');
+      const bars = await within(panel).findByRole('img', { name: `Sicherheitszustand: ${label}` });
+      const card = bars.closest('.security-card') as HTMLElement;
+      expect(card).toHaveClass(`security-card--${securityState}`);
+      const chip = card.querySelector('.security-chip') as HTMLElement;
+      expect(chip).toHaveTextContent(label);
+      expect(chip.querySelector('svg')).toHaveClass(icon);
+      if (securityState !== 'good') expect(card.querySelector('.lucide-check')).toBeNull();
+      unmount();
+    }
+  });
+
   it('zeigt Feldtypen in Vorlagen mit deutschen Bezeichnungen', async () => {
     const api = createApi(unlockedState);
     vi.mocked(api.templates.list).mockResolvedValue([

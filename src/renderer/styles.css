@@ -3218,22 +3218,41 @@ body:has(.batch-bar) .toast-region {
   padding-bottom: var(--space-3);
 }
 
-.security-card > header > span {
+/* The state chip: its own icon and colour per state; a critical entry never shows a check. */
+.security-chip {
   display: inline-flex;
   height: 20px;
   align-items: center;
   gap: var(--space-1);
   padding: 0 6px;
   border-radius: var(--radius-sm);
-  color: var(--color-success);
-  background: var(--color-brand-subtle);
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-semibold);
 }
 
-.security-card > header > span > svg {
+.security-chip > svg {
   width: 12px;
   height: 12px;
+}
+
+.security-card--good .security-chip {
+  color: var(--color-success);
+  background: var(--color-brand-subtle);
+}
+
+.security-card--info .security-chip {
+  color: var(--color-info);
+  background: var(--color-surface-3);
+}
+
+.security-card--warning .security-chip {
+  color: var(--color-warning);
+  background: var(--color-warning-subtle);
+}
+
+.security-card--critical .security-chip {
+  color: var(--color-danger);
+  background: var(--color-danger-subtle);
 }
 
 .security-bars {
@@ -3246,23 +3265,23 @@ body:has(.batch-bar) .toast-region {
 .security-bars > span {
   height: 6px;
   border-radius: var(--radius-sm);
-  background: var(--color-success);
-}
-
-.security-card--warning .security-bars > span:nth-last-child(-n + 2),
-.security-card--info .security-bars > span:nth-last-child(-n + 1),
-.security-card--critical .security-bars > span:nth-last-child(-n + 4) {
   background: var(--color-surface-3);
 }
 
-.security-card--warning > header > span {
-  color: var(--color-warning);
-  background: var(--color-warning-subtle);
+.security-card--good .security-bars > span {
+  background: var(--color-success);
 }
 
-.security-card--critical > header > span {
-  color: var(--color-danger);
-  background: var(--color-danger-subtle);
+.security-card--info .security-bars > span:nth-child(-n + 4) {
+  background: var(--color-info);
+}
+
+.security-card--warning .security-bars > span:nth-child(-n + 3) {
+  background: var(--color-warning);
+}
+
+.security-card--critical .security-bars > span:nth-child(-n + 1) {
+  background: var(--color-danger);
 }
 
 .security-card > p {

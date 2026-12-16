@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 
 import type { EntryType } from '../../shared/models';
+import { avatarHue, avatarLetter } from '../utils';
 
 const icons: Record<EntryType, typeof KeyRound> = {
   credential: KeyRound,
@@ -43,4 +44,13 @@ export function EntryIcon({
 export function EntryTypeGlyph({ type }: { type: EntryType }) {
   const Icon = icons[type];
   return <Icon aria-hidden="true" />;
+}
+
+/** A monogram of the title on one of eight muted colour pairs; decorative, the title is text. */
+export function EntryAvatar({ title }: { title: string }) {
+  return (
+    <span className={`entry-avatar avatar--h${String(avatarHue(title))}`} aria-hidden="true">
+      {avatarLetter(title)}
+    </span>
+  );
 }

@@ -48,6 +48,24 @@
   --color-info: var(--color-text-secondary);
   --color-window-close: #c42b1c;
 
+  /* colour: avatar monograms (.avatar--h0 … h7, chosen by a hash of the title) */
+  --color-avatar-0-bg: #304255;
+  --color-avatar-0-fg: #c2dbf4;
+  --color-avatar-1-bg: #363055;
+  --color-avatar-1-fg: #cbc2f4;
+  --color-avatar-2-bg: #4c3055;
+  --color-avatar-2-fg: #e8c2f4;
+  --color-avatar-3-bg: #553042;
+  --color-avatar-3-fg: #f4c2db;
+  --color-avatar-4-bg: #553630;
+  --color-avatar-4-fg: #f4cbc2;
+  --color-avatar-5-bg: #554530;
+  --color-avatar-5-fg: #f4dfc2;
+  --color-avatar-6-bg: #305542;
+  --color-avatar-6-fg: #c2f4db;
+  --color-avatar-7-bg: #305255;
+  --color-avatar-7-fg: #c2f0f4;
+
   /* type */
   --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'Cascadia Mono', Consolas, monospace;
@@ -2569,11 +2587,9 @@ body:has(.workspace) .toast-region {
 }
 
 .entry-list {
-  --entry-row-height: 90px;
-
   flex: 1 1 auto;
   min-height: 0;
-  padding: 10px;
+  padding: 2px var(--space-2);
   overflow: auto;
 }
 
@@ -2586,42 +2602,42 @@ body:has(.workspace) .toast-region {
   min-height: 100%;
 }
 
+/* Rows sit on the ENTRY_ROW_HEIGHT pitch (--list-row-height) with a 4 px gap between them. */
 .entry-list--virtual .entry-row {
   position: absolute;
-  top: 0;
+  top: 2px;
   right: 0;
   left: 0;
-  min-height: calc(var(--entry-row-height) - 2px);
-  height: calc(var(--entry-row-height) - 2px);
-  margin-bottom: 0;
+  height: calc(var(--list-row-height) - 4px);
 }
 
 .entry-row {
   position: relative;
   display: grid;
-  min-height: 88px;
-  grid-template-columns: 20px 56px minmax(0, 1fr) auto 42px;
+  grid-template-columns: 16px 32px minmax(0, 1fr) 16px 32px;
   align-items: center;
-  gap: 16px;
-  margin-bottom: 2px;
-  padding: 11px 10px 11px 16px;
-  border: 1px solid transparent;
+  gap: var(--space-3);
+  padding: 0 var(--space-2);
   border-radius: var(--radius-md);
   cursor: pointer;
 }
 
-.entry-row__select {
-  opacity: 0.48;
+/* Checkbox and star show on hover and focus; all checkboxes once one row is checked. */
+.entry-row__select,
+.entry-row .favorite-toggle:not(.is-on) {
+  opacity: 0;
 }
 
 .entry-row:hover .entry-row__select,
-.entry-row.is-selected .entry-row__select,
-.entry-row__select:focus-visible {
+.entry-row:focus-within .entry-row__select,
+.entry-list--checking .entry-row__select,
+.entry-row:hover .favorite-toggle,
+.entry-row:focus-within .favorite-toggle {
   opacity: 1;
 }
 
 .entry-row:hover {
-  background: var(--color-surface-3);
+  background-color: var(--color-fill-hover);
 }
 
 .entry-row:focus-visible {
@@ -2630,14 +2646,75 @@ body:has(.workspace) .toast-region {
   outline-offset: -2px;
 }
 
-.entry-row.is-primary:not(.is-selected) {
-  background: var(--color-selected);
+.entry-row.is-primary {
+  background-color: var(--color-selected);
 }
 
 .entry-row.is-selected {
-  border-color: transparent;
-  background: var(--color-selected);
+  background-color: var(--color-selected);
   box-shadow: inset 3px 0 0 var(--color-accent);
+}
+
+.entry-row .favorite-toggle {
+  width: 32px;
+  height: 32px;
+}
+
+.entry-row .favorite-toggle > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.entry-avatar {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1;
+}
+
+.avatar--h0 {
+  color: var(--color-avatar-0-fg);
+  background-color: var(--color-avatar-0-bg);
+}
+
+.avatar--h1 {
+  color: var(--color-avatar-1-fg);
+  background-color: var(--color-avatar-1-bg);
+}
+
+.avatar--h2 {
+  color: var(--color-avatar-2-fg);
+  background-color: var(--color-avatar-2-bg);
+}
+
+.avatar--h3 {
+  color: var(--color-avatar-3-fg);
+  background-color: var(--color-avatar-3-bg);
+}
+
+.avatar--h4 {
+  color: var(--color-avatar-4-fg);
+  background-color: var(--color-avatar-4-bg);
+}
+
+.avatar--h5 {
+  color: var(--color-avatar-5-fg);
+  background-color: var(--color-avatar-5-bg);
+}
+
+.avatar--h6 {
+  color: var(--color-avatar-6-fg);
+  background-color: var(--color-avatar-6-bg);
+}
+
+.avatar--h7 {
+  color: var(--color-avatar-7-fg);
+  background-color: var(--color-avatar-7-bg);
 }
 
 .entry-icon {
@@ -2696,53 +2773,38 @@ body:has(.workspace) .toast-region {
   color: var(--color-text-primary);
   font-size: var(--font-size-body);
   font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-body);
 }
 
 .entry-row__text small {
-  margin-top: 2px;
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-caption);
-}
-
-/* One line of chips: in the narrow list (1080 px window) a long tag shortens, it never wraps out
-   of its fixed-height row. */
-.entry-row__tags {
-  display: flex;
-  min-width: 0;
-  gap: 5px;
-  margin-top: 5px;
-  overflow: hidden;
-}
-
-.entry-row__tags > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 1px 6px;
-  border-radius: var(--radius-sm);
   color: var(--color-text-secondary);
-  background: var(--color-surface-3);
-  font-size: var(--font-size-caption);
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-small);
 }
 
-.security-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--color-info);
+/* Shown only when an entry needs attention; the label carries the meaning, not the colour. */
+.entry-row__status {
+  display: grid;
+  width: 16px;
+  height: 16px;
+  place-items: center;
 }
 
-.security-dot--good {
-  background: var(--color-success);
+.entry-row__status svg {
+  width: 16px;
+  height: 16px;
 }
 
-.security-dot--warning {
-  background: var(--color-warning);
+.entry-row__status--critical {
+  color: var(--color-danger);
 }
 
-.security-dot--critical {
-  background: var(--color-danger);
+.entry-row__status--warning {
+  color: var(--color-warning);
+}
+
+.entry-row__status--info {
+  color: var(--color-info);
 }
 
 .filter-popover .popover__body {

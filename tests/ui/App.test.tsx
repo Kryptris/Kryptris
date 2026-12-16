@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../src/renderer/App';
 import { EntryEditor } from '../../src/renderer/components/EntryEditor';
-import { EntryList } from '../../src/renderer/components/EntryList';
+import { ENTRY_ROW_HEIGHT, EntryList } from '../../src/renderer/components/EntryList';
 import { ErrorBoundary } from '../../src/renderer/components/ErrorBoundary';
 import { SavedViewManager, TagManager } from '../../src/renderer/components/ProductivityViews';
 import { TemplatesView } from '../../src/renderer/components/ReportsTemplatesViews';
@@ -521,6 +521,71 @@ describe('Vaulta Renderer', () => {
     }
   });
 
+  it('zeigt Zeilen im Raster der Zeilenhöhe mit Monogramm, ohne Tags und mit einer Bedienung je Zeile', () => {
+    const rows: EntrySummary[] = [
+      { ...entrySummary, id: 'row-1', title: 'GitHub', tags: ['Arbeit', 'Wichtig'] },
+      { ...entrySummary, id: 'row-2', title: 'bank', tags: [], favorite: true },
+      { ...entrySummary, id: 'row-3', title: 'GitHub', tags: [] },
+    ];
+    render(
+      <EntryList
+        section="all"
+        title="Alle Einträge"
+        viewMenu={null}
+        entries={rows}
+        sort="updated"
+        primaryEntryId={null}
+        selectedEntryIds={[]}
+        filters={{ types: [], tags: [], folderId: null, security: [] }}
+        loading={false}
+        refreshing={false}
+        error={null}
+        reveal={null}
+        knownFolders={[]}
+        focusMode={false}
+        onFiltersChange={vi.fn()}
+        onSaveView={vi.fn()}
+        onManageTags={vi.fn()}
+        onSortChange={vi.fn()}
+        onSelectionChange={vi.fn()}
+        onNew={vi.fn()}
+        onRetry={vi.fn()}
+        onRevealed={vi.fn()}
+        onToggleFavorite={vi.fn()}
+      />,
+    );
+    const list = screen.getByRole('listbox', { name: 'Tresoreinträge' });
+    // One row pitch for layout, scroll maths and CSS.
+    expect(ENTRY_ROW_HEIGHT).toBe(60);
+    expect(list.style.getPropertyValue('--list-row-height')).toBe(`${String(ENTRY_ROW_HEIGHT)}px`);
+    const options = within(list).getAllByRole('option');
+    expect(options.map((option) => option.style.transform)).toEqual([
+      'translateY(0px)',
+      `translateY(${String(ENTRY_ROW_HEIGHT)}px)`,
+      `translateY(${String(2 * ENTRY_ROW_HEIGHT)}px)`,
+    ]);
+    // A monogram on a colour pair chosen by the title: the same title, the same pair.
+    const avatars = options.map((option) => option.querySelector('.entry-avatar')!);
+    expect(avatars.map((avatar) => avatar.textContent)).toEqual(['G', 'B', 'G']);
+    expect(avatars[0]!.className).toMatch(/\bavatar--h[0-7]\b/u);
+    expect(avatars[2]!.className).toBe(avatars[0]!.className);
+    expect(avatars[0]).toHaveAttribute('aria-hidden', 'true');
+    // No tags in rows.
+    expect(within(options[0]!).queryByText('Arbeit')).not.toBeInTheDocument();
+    expect(within(options[0]!).queryByText('Wichtig')).not.toBeInTheDocument();
+    // The option is the one Tab stop: checkbox and star stay out of the tab order.
+    for (const option of options) {
+      expect(within(option).getByRole('checkbox')).toHaveAttribute('tabindex', '-1');
+      expect(within(option).getByRole('button', { name: /Favoriten/u })).toHaveAttribute(
+        'tabindex',
+        '-1',
+      );
+    }
+    expect(
+      within(options[1]!).getByRole('button', { name: 'Aus Favoriten entfernen' }),
+    ).toHaveClass('favorite-toggle', 'is-on');
+  });
+
   it('nennt den Sicherheitszustand jeder Zeile mit dem deutschen Glossarbegriff', async () => {
     const api = createApi(unlockedState);
     vi.mocked(api.entries.list).mockResolvedValue(
@@ -538,13 +603,15 @@ describe('Vaulta Renderer', () => {
       ['Zustand critical', 'Kritisch'],
       ['Zustand warning', 'Warnung'],
       ['Zustand info', 'Hinweis'],
-      ['Zustand good', 'Sicher'],
     ] as const) {
       const row = await screen.findByRole('option', { name: new RegExp(`^${title}`, 'u') });
       expect(
         within(row).getByRole('img', { name: `Sicherheitszustand: ${label}` }),
       ).toBeInTheDocument();
     }
+    // A row without anything to do shows no status at all.
+    const good = await screen.findByRole('option', { name: /^Zustand good/u });
+    expect(within(good).queryByRole('img', { name: /Sicherheitszustand/u })).toBeNull();
     expect(screen.queryByRole('img', { name: /Sicherheitszustand: (good|critical)/u })).toBeNull();
   });
 
@@ -1276,7 +1343,7 @@ describe('Vaulta Renderer', () => {
     expect(await within(entryList).findByText('Synthetischer Eintrag 120')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Sortierung ändern' }));
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Titel A–Z' }));
-    entryList.scrollTop = 2_700;
+    entryList.scrollTop = 30 * ENTRY_ROW_HEIGHT;
     fireEvent.scroll(entryList);
     await within(entryList).findByText('Synthetischer Eintrag 031');
     await openFilters();
@@ -1284,7 +1351,7 @@ describe('Vaulta Renderer', () => {
 
     const expectUnchangedList = () => {
       expect(screen.getByRole('listbox', { name: 'Tresoreinträge' })).toBe(entryList);
-      expect(entryList.scrollTop).toBe(2_700);
+      expect(entryList.scrollTop).toBe(30 * ENTRY_ROW_HEIGHT);
       // Row 31 of the title order; "Zuletzt geändert" would show entry 091 at this position.
       expect(
         within(entryList).getByText('Synthetischer Eintrag 031').closest('[role="option"]'),
@@ -1578,7 +1645,7 @@ describe('Vaulta Renderer', () => {
     const entryList = await screen.findByRole('listbox');
     await within(entryList).findByText('Synthetischer Eintrag 001');
     await settle();
-    entryList.scrollTop = 9_000;
+    entryList.scrollTop = 100 * ENTRY_ROW_HEIGHT;
     fireEvent.scroll(entryList);
     await within(entryList).findByText('Synthetischer Eintrag 101');
     expect(within(entryList).queryByText('Synthetischer Eintrag 001')).not.toBeInTheDocument();
@@ -1603,7 +1670,7 @@ describe('Vaulta Renderer', () => {
     // While main answers, nothing on screen gives way to a loading state.
     expect(screen.getByRole('listbox')).toBe(entryList);
     expect(entryList).toHaveAttribute('aria-busy', 'true');
-    expect(entryList.scrollTop).toBe(9_000);
+    expect(entryList.scrollTop).toBe(100 * ENTRY_ROW_HEIGHT);
     expect(within(entryList).getByText('Synthetischer Eintrag 101')).toBeInTheDocument();
     expect(screen.queryByText('Einträge werden entschlüsselt …')).not.toBeInTheDocument();
     expect(screen.queryByText('Eintrag wird entschlüsselt …')).not.toBeInTheDocument();
@@ -1615,7 +1682,7 @@ describe('Vaulta Renderer', () => {
     await settle();
     expect(screen.getByRole('listbox')).toBe(entryList);
     expect(entryList).toHaveAttribute('aria-busy', 'false');
-    expect(entryList.scrollTop).toBe(9_000);
+    expect(entryList.scrollTop).toBe(100 * ENTRY_ROW_HEIGHT);
     expect(within(entryList).getByText('Synthetischer Eintrag 101')).toBeInTheDocument();
     expect(within(entryList).queryByText('Synthetischer Eintrag 001')).not.toBeInTheDocument();
 
@@ -1624,7 +1691,7 @@ describe('Vaulta Renderer', () => {
     await waitFor(() => expect(api.entries.list).toHaveBeenCalledTimes(3));
     await settle();
     expect(screen.getByRole('listbox')).toBe(entryList);
-    expect(entryList.scrollTop).toBe(9_000);
+    expect(entryList.scrollTop).toBe(100 * ENTRY_ROW_HEIGHT);
   });
 
   it('zeigt nach einer Werkzeugansicht den ausgewählten Eintrag weiter unten in der Liste wieder', async () => {
@@ -1646,7 +1713,7 @@ describe('Vaulta Renderer', () => {
     await settle();
 
     // Scrolled just far enough: the row is the last one of the 540 px viewport.
-    expect(returned.scrollTop).toBe(105 * 90 - 540);
+    expect(returned.scrollTop).toBe(105 * ENTRY_ROW_HEIGHT - 540);
     // The virtual window follows in the next animation frame, whose timing differs by platform.
     await waitFor(() => expect(currentOption()).toEqual(['Synthetischer Eintrag 105']));
   });
@@ -1678,10 +1745,10 @@ describe('Vaulta Renderer', () => {
     const entryList = await renderScrolledList(api);
 
     // The 101st row is cut off at the top. Picking it brings it into view.
-    entryList.scrollTop = 9_045;
+    entryList.scrollTop = 100 * ENTRY_ROW_HEIGHT + ENTRY_ROW_HEIGHT / 2;
     fireEvent.scroll(entryList);
     fireEvent.click(within(entryList).getByText('Synthetischer Eintrag 101'));
-    expect(entryList.scrollTop).toBe(9_000);
+    expect(entryList.scrollTop).toBe(100 * ENTRY_ROW_HEIGHT);
     await screen.findByRole('option', { name: /Synthetischer Eintrag 101/u, current: true });
 
     // Selecting everything (Strg+A in the list) makes the first row the open entry. The list
@@ -1696,7 +1763,7 @@ describe('Vaulta Renderer', () => {
       ),
     ).toBeInTheDocument();
     await settle();
-    expect(entryList.scrollTop).toBe(9_000);
+    expect(entryList.scrollTop).toBe(100 * ENTRY_ROW_HEIGHT);
     expect(within(entryList).getByText('Synthetischer Eintrag 101')).toBeInTheDocument();
   });
 
@@ -1739,9 +1806,9 @@ describe('Vaulta Renderer', () => {
     const entryList = screen.getByRole('listbox');
     expect(entryList.scrollTop).toBe(0);
 
-    // The 200th row ends at 18000; the viewport of the test environment is 540 high.
+    // The 200th row ends at 200 row pitches; the viewport of the test environment is 540 high.
     view.rerender(list(entries, { entryId: entries[199]!.id, token: 1 }));
-    expect(entryList.scrollTop).toBe(17_460);
+    expect(entryList.scrollTop).toBe(200 * ENTRY_ROW_HEIGHT - 540);
     await within(entryList).findByText('Synthetischer Eintrag 200');
 
     // The user scrolls away. A refresh of the rows does not pull the list back.
@@ -1751,13 +1818,13 @@ describe('Vaulta Renderer', () => {
     expect(entryList.scrollTop).toBe(0);
 
     view.rerender(list(entries, { entryId: entries[199]!.id, token: 2 }));
-    expect(entryList.scrollTop).toBe(17_460);
+    expect(entryList.scrollTop).toBe(200 * ENTRY_ROW_HEIGHT - 540);
 
     // A row that is not listed yet is revealed as soon as it is.
     view.rerender(list(entries, { entryId: late.id, token: 3 }));
-    expect(entryList.scrollTop).toBe(17_460);
+    expect(entryList.scrollTop).toBe(200 * ENTRY_ROW_HEIGHT - 540);
     view.rerender(list([...entries, late], { entryId: late.id, token: 3 }));
-    expect(entryList.scrollTop).toBe(301 * 90 - 540);
+    expect(entryList.scrollTop).toBe(301 * ENTRY_ROW_HEIGHT - 540);
     await within(entryList).findByText('Später Eintrag');
     expect(onRevealed.mock.calls).toEqual([[1], [2], [3]]);
   });
@@ -1781,7 +1848,7 @@ describe('Vaulta Renderer', () => {
     render(<App />);
     const entryList = await screen.findByRole('listbox', { name: 'Tresoreinträge' });
     await within(entryList).findByText('Synthetischer Eintrag 001');
-    entryList.scrollTop = 9_000;
+    entryList.scrollTop = 100 * ENTRY_ROW_HEIGHT;
     fireEvent.scroll(entryList);
     await within(entryList).findByText('Synthetischer Eintrag 101');
 
@@ -4913,7 +4980,7 @@ describe('Vaulta Renderer', () => {
 
     await createEntry('Ganz alter Eintrag');
     expect(await screen.findByLabelText('Details für Ganz alter Eintrag')).toBeInTheDocument();
-    await waitFor(() => expect(entryList.scrollTop).toBe(121 * 90 - 540));
+    await waitFor(() => expect(entryList.scrollTop).toBe(121 * ENTRY_ROW_HEIGHT - 540));
     expect(await within(entryList).findByText('Ganz alter Eintrag')).toBeInTheDocument();
 
     // The user goes back to the top and opens the first row, then visits a tool view.

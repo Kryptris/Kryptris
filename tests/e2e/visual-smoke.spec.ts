@@ -146,23 +146,24 @@ test('dockt die Navigation im kleinsten Fenster und zeigt den Titel des Eintrags
   const actions = await detailPanel.locator('.detail-header__actions').boundingBox();
   expect(actions!.x + actions!.width).toBeLessThanOrEqual(detailBox!.x + detailBox!.width + 1);
 
-  // Tag chips stay on one line inside their (fixed-height) list row.
-  const chips = await entryList.locator('.entry-row').evaluateAll((rows) =>
+  // Rows carry no tag chips; title and subtitle stay on one line inside their (fixed-height) row.
+  const texts = await entryList.locator('.entry-row').evaluateAll((rows) =>
     rows.flatMap((row) => {
       const box = row.getBoundingClientRect();
-      return [...row.querySelectorAll<HTMLElement>('.entry-row__tags > span')].map((chip) => {
-        const chipBox = chip.getBoundingClientRect();
+      return [...row.querySelectorAll<HTMLElement>('.entry-row__text > *')].map((line) => {
+        const lineBox = line.getBoundingClientRect();
         return {
-          tag: chip.textContent,
-          oneLine: chipBox.height < parseFloat(getComputedStyle(chip).lineHeight) * 1.5,
-          insideRow: chipBox.bottom <= box.bottom + 1 && chipBox.right <= box.right + 1,
+          text: line.textContent,
+          tagChips: row.querySelectorAll('.entry-row__tags').length,
+          oneLine: lineBox.height < parseFloat(getComputedStyle(line).lineHeight) * 1.5,
+          insideRow: lineBox.bottom <= box.bottom + 1 && lineBox.right <= box.right + 1,
         };
       });
     }),
   );
-  expect(chips.map((chip) => chip.tag)).toContain('Heimnetz-Router-2026');
-  for (const chip of chips)
-    expect(chip, String(chip.tag)).toMatchObject({ oneLine: true, insideRow: true });
+  expect(texts.map((line) => line.text)).toContain('Zuhause WLAN');
+  for (const line of texts)
+    expect(line, String(line.text)).toMatchObject({ tagChips: 0, oneLine: true, insideRow: true });
 });
 
 test('hält das Setup in der minimalen Fenstergröße vollständig bedienbar', async ({
@@ -412,7 +413,7 @@ function installSyntheticVaultaApi(mode: string) {
       title: 'Zuhause WLAN',
       subtitle: 'Vaulta-Netz',
       favorite: false,
-      // A long hyphenated tag: in the narrow list at 1080 px it must not wrap out of its row.
+      // A long hyphenated tag: rows show no tags, so it must not appear in the list at all.
       tags: ['Zuhause', 'Heimnetz-Router-2026'],
       folderId: null,
       securityState: 'info',

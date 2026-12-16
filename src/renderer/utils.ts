@@ -20,6 +20,17 @@ export const SECURITY_STATE_LABELS: Record<SecuritySeverity, string> = {
   critical: 'Kritisch',
 };
 
+/** The avatar colour pair (0–7) of a title: the same title always gets the same pair. */
+export const avatarHue = (title: string): number => {
+  let hash = 0;
+  for (const character of title) hash = (hash * 31 + (character.codePointAt(0) ?? 0)) >>> 0;
+  return hash % 8;
+};
+
+/** The letter an avatar shows: the first character of the title. */
+export const avatarLetter = (title: string): string =>
+  ([...title.trim()][0] ?? '?').toLocaleUpperCase('de-DE');
+
 /** German labels of the custom field types, in the order the type pickers offer them. */
 export const CUSTOM_FIELD_TYPE_LABELS: Record<CustomFieldType, string> = {
   text: 'Text',

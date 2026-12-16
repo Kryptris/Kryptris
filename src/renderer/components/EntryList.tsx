@@ -1,6 +1,17 @@
-import { ArrowUpDown, ChevronDown, ListFilter, Plus, Shapes, Star, X } from 'lucide-react';
+import {
+  ArrowUpDown,
+  ChevronDown,
+  Info,
+  ListFilter,
+  OctagonX,
+  Plus,
+  Shapes,
+  Star,
+  TriangleAlert,
+  X,
+} from 'lucide-react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode, RefObject } from 'react';
+import type { CSSProperties, ReactNode, RefObject } from 'react';
 
 import {
   ENTRY_TYPE_LABELS,
@@ -13,7 +24,7 @@ import {
 import type { EntryFilters, WorkspaceSection } from '../types';
 import { type ErrorDetail, SECURITY_STATE_LABELS } from '../utils';
 import type { SortMode } from '../view-policy';
-import { EntryIcon, EntryTypeGlyph } from './EntryIcon';
+import { EntryAvatar, EntryTypeGlyph } from './EntryIcon';
 import { MenuButton, MenuItemCheckbox, MenuItemRadio, MenuSeparator, Popover } from './Menu';
 import { Button, EmptyState, IconButton, InlineNotice, LoadingState } from './ui';
 
@@ -53,7 +64,8 @@ interface EntryListProps {
   onToggleFavorite: (entry: EntrySummary) => void;
 }
 
-const VIRTUAL_ROW_HEIGHT = 90;
+/** The pitch of a list row: the virtual window, the scroll maths and the CSS use this one value. */
+export const ENTRY_ROW_HEIGHT = 60;
 const VIRTUAL_OVERSCAN = 8;
 const FALLBACK_VIEWPORT_HEIGHT = 540;
 
@@ -135,15 +147,15 @@ export function EntryList({
         : (entries[0]?.id ?? null);
   // A list that could not be loaded has no count, and it is not an empty list.
   const countKnown = !loading && (error === null || entries.length > 0);
-  const maxScrollTop = Math.max(0, entries.length * VIRTUAL_ROW_HEIGHT - viewportHeight);
+  const maxScrollTop = Math.max(0, entries.length * ENTRY_ROW_HEIGHT - viewportHeight);
   const effectiveScrollTop = Math.min(scrollTop, maxScrollTop);
 
   const virtualRange = useMemo(() => {
     const firstVisibleIndex = Math.min(
       Math.max(0, entries.length - 1),
-      Math.floor(effectiveScrollTop / VIRTUAL_ROW_HEIGHT),
+      Math.floor(effectiveScrollTop / ENTRY_ROW_HEIGHT),
     );
-    const visibleRows = Math.ceil(viewportHeight / VIRTUAL_ROW_HEIGHT);
+    const visibleRows = Math.ceil(viewportHeight / ENTRY_ROW_HEIGHT);
     const start = Math.max(0, firstVisibleIndex - VIRTUAL_OVERSCAN);
     const end = Math.min(entries.length, firstVisibleIndex + visibleRows + VIRTUAL_OVERSCAN);
     return { start, end };
@@ -163,8 +175,8 @@ export function EntryList({
       if (!list) return;
       const currentScrollTop = list.scrollTop;
       const currentViewportHeight = list.clientHeight || viewportHeight;
-      const rowTop = index * VIRTUAL_ROW_HEIGHT;
-      const rowBottom = rowTop + VIRTUAL_ROW_HEIGHT;
+      const rowTop = index * ENTRY_ROW_HEIGHT;
+      const rowBottom = rowTop + ENTRY_ROW_HEIGHT;
       const nextScrollTop =
         rowTop < currentScrollTop
           ? rowTop
@@ -432,11 +444,12 @@ export function EntryList({
           aria-label="Tresoreinträge"
           aria-multiselectable="true"
           aria-busy={refreshing}
+          style={{ '--list-row-height': `${String(ENTRY_ROW_HEIGHT)}px` } as CSSProperties}
           onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
         >
           <div
             className="entry-list__spacer"
-            style={{ height: `${String(entries.length * VIRTUAL_ROW_HEIGHT)}px` }}
+            style={{ height: `${String(entries.length * ENTRY_ROW_HEIGHT)}px` }}
           >
             {entries.slice(virtualRange.start, virtualRange.end).map((entry, visibleIndex) => {
               const index = virtualRange.start + visibleIndex;
@@ -450,7 +463,7 @@ export function EntryList({
                   aria-setsize={entries.length}
                   tabIndex={rovingFocusEntryId === entry.id ? 0 : -1}
                   key={entry.id}
-                  style={{ transform: `translateY(${String(index * VIRTUAL_ROW_HEIGHT)}px)` }}
+                  style={{ transform: `translateY(${String(index * ENTRY_ROW_HEIGHT)}px)` }}
                   ref={(element) => {
                     if (element === null) rowRefs.current.delete(entry.id);
                     else rowRefs.current.set(entry.id, element);
@@ -502,32 +515,22 @@ export function EntryList({
                   <input
                     type="checkbox"
                     className="entry-row__select"
+                    tabIndex={-1}
                     aria-label={`${entry.title} auswählen`}
                     checked={selectedSet.has(entry.id)}
                     onChange={() => selectEntry(entry, { toggle: true, range: false })}
                     onClick={(event) => event.stopPropagation()}
                   />
-                  <EntryIcon type={entry.type} />
+                  <EntryAvatar title={entry.title} />
                   <span className="entry-row__text">
                     <strong>{entry.title}</strong>
                     {!focusMode && <small>{entry.subtitle || ENTRY_TYPE_LABELS[entry.type]}</small>}
-                    {!focusMode && entry.tags.length > 0 && (
-                      <span className="entry-row__tags">
-                        {entry.tags.slice(0, 2).map((tag) => (
-                          <span key={tag}>{tag}</span>
-                        ))}
-                      </span>
-                    )}
                   </span>
-                  <span
-                    className={`security-dot security-dot--${entry.securityState}`}
-                    role="img"
-                    aria-label={`Sicherheitszustand: ${SECURITY_STATE_LABELS[entry.securityState]}`}
-                    title={`Sicherheitszustand: ${SECURITY_STATE_LABELS[entry.securityState]}`}
-                  />
+                  <SecurityStatus state={entry.securityState} />
                   <IconButton
                     label={entry.favorite ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'}
                     className={entry.favorite ? 'favorite-toggle is-on' : 'favorite-toggle'}
+                    tabIndex={-1}
                     onClick={(event) => {
                       event.stopPropagation();
                       onToggleFavorite(entry);
@@ -542,6 +545,25 @@ export function EntryList({
         </div>
       )}
     </section>
+  );
+}
+
+const STATUS_ICONS = { critical: OctagonX, warning: TriangleAlert, info: Info } as const;
+
+/** The row's security state as an icon with its glossary label; nothing when it is "Sicher". */
+function SecurityStatus({ state }: { state: SecuritySeverity }) {
+  if (state === 'good') return <span className="entry-row__status" />;
+  const Icon = STATUS_ICONS[state];
+  const label = `Sicherheitszustand: ${SECURITY_STATE_LABELS[state]}`;
+  return (
+    <span
+      className={`entry-row__status entry-row__status--${state}`}
+      role="img"
+      aria-label={label}
+      title={label}
+    >
+      <Icon aria-hidden="true" />
+    </span>
   );
 }
 

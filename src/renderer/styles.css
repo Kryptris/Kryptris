@@ -2918,8 +2918,9 @@ body:has(.modal-backdrop) .toast-region {
   justify-content: center;
 }
 
-/* The actions end at the right edge of the 720 px content column. They wrap below the title
-   only when even a short title no longer fits beside them (the trash actions at 1080 px). */
+/* The actions end at the right edge of the 720 px content column. The title keeps at least
+   200 px; the actions wrap below it only when they do not fit beside that (the trash actions
+   at 1080 px). */
 .detail-header {
   display: flex;
   flex: none;
@@ -2937,7 +2938,7 @@ body:has(.modal-backdrop) .toast-region {
 
 .detail-header__title {
   min-width: 0;
-  flex: 1 1 120px;
+  flex: 1 1 200px;
 }
 
 .detail-header__title > div {
@@ -5799,6 +5800,11 @@ body:has(.modal-backdrop) .toast-region {
   }
 
   .detail-header__copy > span {
+    display: none;
+  }
+
+  /* Bearbeiten keeps its text label but drops its icon, so the actions stay beside the title. */
+  .detail-header__edit > svg {
     display: none;
   }
 

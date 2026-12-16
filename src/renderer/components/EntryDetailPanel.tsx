@@ -393,7 +393,12 @@ export function EntryDetailPanel({
             </>
           ) : (
             <>
-              <Button icon={<Pencil />} onClick={onEdit} data-testid="edit-entry-button">
+              <Button
+                icon={<Pencil />}
+                className="detail-header__edit"
+                onClick={onEdit}
+                data-testid="edit-entry-button"
+              >
                 Bearbeiten
               </Button>
               {/* Below 1280 px only the icon shows; the name and the tooltip stay. */}

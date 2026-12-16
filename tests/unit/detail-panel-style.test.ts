@@ -63,4 +63,10 @@ describe('Detailansicht', () => {
     const compact = mediaBlock('(max-width: 1279px)');
     expect(compact).toMatch(/\.detail-header__copy > span \{\s*display: none;/u);
   });
+
+  it('lässt dem Titel im Kopf mindestens 200 px und Bearbeiten unter 1280 px nur den Text', () => {
+    expect(ruleBody(css, '.detail-header__title')).toMatch(/flex: 1 1 200px;/u);
+    const compact = mediaBlock('(max-width: 1279px)');
+    expect(compact).toMatch(/\.detail-header__edit > svg \{\s*display: none;/u);
+  });
 });

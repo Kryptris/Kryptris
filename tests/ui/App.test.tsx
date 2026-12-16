@@ -9156,7 +9156,7 @@ describe('Werkzeuge', () => {
     await screen.findByLabelText('Details für GitHub');
 
     const slogan =
-      /offline|ohne verbindung|kein netzwerk|welle \d|lokaler vorsorgewert|assistent mit vorschau/iu;
+      /offline|ohne verbindung|kein netzwerk|keine daten (werden )?übertragen|welle \d|lokaler vorsorgewert|assistent mit vorschau/iu;
     const pages: [string, () => Promise<void>][] = [
       ['Sicherheit', () => openSecurity('Übersicht')],
       ['Sicherheit', () => openSecurity('Dubletten')],

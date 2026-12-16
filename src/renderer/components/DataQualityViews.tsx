@@ -736,7 +736,7 @@ function DuplicatePanel({
         ) : (
           <EmptyState
             title="Noch keine Dublettenprüfung"
-            description="Starte die lokale Prüfung. Es werden keine Daten übertragen oder dauerhaft indiziert."
+            description="Starte die lokale Prüfung. Es wird nichts dauerhaft indiziert."
             action={
               <Button icon={<Search aria-hidden="true" />} onClick={() => onScan(false)}>
                 Dubletten prüfen

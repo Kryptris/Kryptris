@@ -9,9 +9,27 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
 
 ### Hinzugefügt
 
+- Lokales Fehlerprotokoll `kryptris-fehler.jsonl` im Ordner `logs` des Datenordners: Zeitpunkt,
+  Version, Bereich und bereinigte Fehlerkette ohne Meldungstexte, Pfade, Titel oder Feldwerte,
+  höchstens 256 KiB plus ein Vorgänger und nur für den eigenen Benutzer lesbar. Kryptris sendet es
+  nie. Geöffnet wird es über Einstellungen › Erweitert › Fehlerprotokoll › „Protokoll öffnen“ oder
+  Strg+K.
+- Ein manuelles Backup mit fehlenden oder beschädigten Anhängen schreibt zunächst nichts und fragt,
+  ob ohne diese Anhänge gesichert werden soll; Eintrag und Datei werden nur im Fenster genannt.
+  „Abbrechen“ hat den Fokus. Die Zustimmung gilt einmal, zwei Minuten lang und nur bis zur nächsten
+  Sperre. Ein so erstelltes Backup lässt sich wiederherstellen; nach dem Entsperren nennt Kryptris
+  einmal die Zahl der fehlenden Anhänge. Der verschlüsselte Export im Kryptris-Format stellt
+  dieselbe Frage.
+- „Rückgängig“ im Hinweis nach dem Verschieben in den Papierkorb, aus dem geöffneten Eintrag und für
+  mehrere ausgewählte Einträge.
+- Schnellzugriff mit Strg+K für Einträge (Titel und Untertitel), Befehle, Ordner, Tags und
+  gespeicherte Ansichten; Strg+C und Strg+B kopieren Passwort beziehungsweise Benutzernamen.
+- Seite Werkzeuge mit allen Werkzeugen als Karten und Seite Sicherheit mit den Reitern Übersicht,
+  Dubletten, Datenqualität und Bericht.
+- Rückfrage „Änderungen verwerfen?“, bevor ein Eintragseditor mit Eingaben geschlossen wird.
 - Mehrfachauswahl mit atomaren Batch-, Cross-Vault- und Attachment-Aktionen.
 - Verschlüsselte gespeicherte Ansichten, intelligente Ansichten, zentrale Tagverwaltung,
-  Befehlspalette und lokale Tastaturhilfe.
+  Strg+K-Befehlsliste (heute Schnellzugriff) und lokale Tastaturhilfe.
 - Lokale Dubletten-Zentrale mit begründeten Kandidaten, feldweisem Merge und authentifizierter
   Attachment-Revalidierung.
 - Lebenszyklusmetadaten für Rotation, lokale 2FA-Klassifizierung und Ablaufhinweise samt
@@ -46,6 +64,32 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
 
 ### Geändert
 
+- Neue Optik: ein dunkles Farbschema aus festen Design-Tokens, eine Schriftgrößenskala mit sechs
+  Stufen, zwei Schriftgewichte, vier Radien und zwei Schatten, ohne Verläufe und Leuchteffekte.
+  Listenzeilen sind 60 px hoch mit Monogramm, Titel, Untertitel und Statussymbol; Tags stehen nicht
+  mehr in den Zeilen. Hinweise zeigen Art, Symbol und Farbbalken, bleiben bei Fehlern stehen und
+  rücken bei offenem Dialog nach oben links.
+- Neue Navigation: Titelleiste mit Suche, „Neuer Eintrag“ und „Sperren“; Seitenleiste mit Alle
+  Einträge, Favoriten, Sicherheit, Papierkorb, einklappbaren Ordnern sowie Werkzeuge, Einstellungen
+  und Sperrzeile. Zuletzt verwendet, intelligente und gespeicherte Ansichten liegen im Ansicht-Menü
+  am Listentitel, die Eintragstypen im Typ-Menü. Die Seitenleiste bleibt ab 1080 px Fensterbreite
+  angedockt. Der Hinweisbalken „Lebenszyklus im Blick“ entfällt; die Zahl der Befunde steht an
+  „Sicherheit“.
+- Einstellungen gliedern sich in die Reiter Sicherheit, Zwischenablage & Sichtschutz, Backups und
+  Erweitert und übernehmen jede Änderung sofort ohne „Speichern“; eine abschwächende Änderung
+  verlangt das Master-Passwort.
+- Ein Klick öffnet einen Eintrag, ohne ihn auszuwählen; Kontrollkästchen, Leertaste, Strg+Klick und
+  Strg+A wählen aus. Die Sammelaktionen liegen in einer Leiste am unteren Listenrand. Der
+  Papierkorb-Knopf im geöffneten Eintrag ist in „Weitere Aktionen“ gewandert.
+- Eintragseditor und Generator zeigen zuerst die üblichen Felder beziehungsweise Optionen, der Rest
+  ist eingeklappt; „Speichern“ und „Übernehmen“ bleiben in einer festen Fußzeile sichtbar.
+- Escape schließt immer nur die oberste Ebene, etwa den Generator, nicht auch den Editor dahinter.
+- Start-, Fehler- und „Kein Tresor“-Bildschirm haben eine eigene Fensterleiste zum Verschieben,
+  Minimieren und Schließen.
+- Kann der Argon2id-Worker nicht gestartet werden, leitet Kryptris denselben Schlüssel mit denselben
+  Parametern im Hauptprozess ab, nach dem Hinweis „Die Schlüsselableitung läuft ausnahmsweise im
+  Hauptprozess. Das Fenster kann kurz nicht reagieren.“. Zeitüberschreitung und Absturz während der
+  Ableitung bleiben Fehler.
 - Import und Datenpflege verwenden dieselbe normalisierte, Main-only-Dublettenerkennung.
 - Schreibende Batch-, Cross-Vault-, Purge-, Merge-, Datenqualitäts- und Retention-Flows committen
   den redigierten Auditdatensatz atomar mit dem fachlichen Zustand.
@@ -119,7 +163,7 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   die Einträge ebenfalls in Abschnitten an und hört bei einer Sperre auf.
 - Die Sicherheitszentrale zeigt zunächst 100 Befunde und auf Wunsch weitere, damit Öffnen und
   „Integrität prüfen“ auch bei vielen Befunden ohne Stocken reagieren. Dialoge verzichten auf die
-  Unschärfe des Hintergrunds, die Tippen in Editor und Befehlspalette ohne Grafikbeschleunigung
+  Unschärfe des Hintergrunds, die Tippen in Editor und Strg+K-Liste ohne Grafikbeschleunigung
   spürbar verzögerte.
 - UTF-16-Importdateien mit Byte-Order-Mark (etwa Excels „Unicode-Text“) werden gelesen;
   Binärdateien werden mit „Die Datei ist keine Textdatei.“ abgelehnt statt als leere oder
@@ -128,6 +172,22 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
 
 ### Behoben
 
+- Der Passwortgenerator bietet bei jedem Öffnen einen neuen Wert an; bisher schlug er für den
+  nächsten Eintrag den gerade verwendeten Wert erneut vor.
+- Das Symbol im Infobereich erscheint wieder: Es war als SVG eingebettet, das Electron nicht lädt,
+  und jeder Start meldete die Warnung „Windows-Integration“. Außerhalb von Windows landet ein
+  Fehler von Infobereich oder Autostart nur im Fehlerprotokoll.
+- Texte verwenden echte Umlaute und ß, „Kryptris“ statt „Vaulta“ in Dialogtiteln, Dateifiltern,
+  Dateinamen, TOTP-Aussteller und Sicherheitsschlüssel-Namen sowie einheitlich „Backup“, „Tresor“,
+  „Zwei-Faktor“, „Sicherheit“, „Bericht“ und „Tastenkürzel“.
+- Ein automatisches Backup, das an einem fehlenden oder beschädigten Anhang scheitert, sagt das jetzt
+  und verweist auf ein manuelles Backup; die Meldung nennt keinen Eintrag und keine Datei.
+- Nach einer beim Start zurückgenommenen Wiederherstellung sagt der Sperrbildschirm das bis zum
+  nächsten Entsperren.
+- Ein abgelehntes Master-Passwort verschiebt die Karte nicht mehr, und Hinweise verdecken bei
+  kleinen Fenstern nicht mehr die Schaltflächen eines Dialogs.
+- Der Eintragseditor zeigt beim Öffnen sofort den richtigen Eintrag, und zwei gleich lautende
+  Hinweise mit verschiedenen „Rückgängig“-Aktionen bleiben beide stehen.
 - Authentifizierte historische V2-Tresorinhalte ohne den damals noch nicht persistierten
   `lifecycle`-Block werden eng begrenzt kompatibel in den atomaren V1→V2-Migrations- beziehungsweise
   Paketimportpfad übernommen. Partielle oder sonst ungültige V2-Daten bleiben fail-closed abgelehnt.

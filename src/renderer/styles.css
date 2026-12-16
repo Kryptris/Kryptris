@@ -3766,8 +3766,8 @@ body:has(.modal-backdrop) .toast-region {
 .switch {
   position: relative;
   display: inline-flex;
-  width: 44px;
-  height: 25px;
+  width: 40px;
+  height: 20px;
   flex: 0 0 auto;
 }
 
@@ -3776,40 +3776,51 @@ body:has(.modal-backdrop) .toast-region {
   opacity: 0;
 }
 
+/* Off: an outlined track with a secondary thumb. On: an accent track with an on-accent thumb. */
 .switch > span,
 .switch > i {
   position: absolute;
   inset: 0;
+  border: 1px solid var(--color-border-control);
   border-radius: var(--radius-round);
-  background: var(--color-surface-3);
-  transition: background var(--duration-fast) var(--ease-standard);
+  background: transparent;
 }
 
 .switch > span::after,
 .switch > i::after {
   position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 19px;
-  height: 19px;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
   border-radius: var(--radius-round);
-  background: var(--color-text-primary);
+  background: var(--color-text-secondary);
   content: '';
   transition: transform var(--duration-fast) var(--ease-standard);
 }
 
 .switch input:checked + span,
 .switch input:checked + i {
+  border-color: var(--color-accent);
   background: var(--color-accent);
 }
 
 .switch input:checked + span::after,
 .switch input:checked + i::after {
-  transform: translateX(19px);
+  background: var(--color-on-accent);
+  transform: translateX(20px);
+}
+
+/* The input itself is invisible, so the track carries the keyboard focus ring. */
+.switch input:focus-visible + span,
+.switch input:focus-visible + i {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 /* An unusable option keeps its value visible but looks and acts inert. */
 .switch input:disabled + i {
+  border-color: var(--color-border-subtle);
   background: var(--color-surface-3);
   cursor: not-allowed;
 }

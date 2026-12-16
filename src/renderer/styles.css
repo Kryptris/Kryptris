@@ -265,11 +265,15 @@ svg {
   -webkit-app-region: drag;
 }
 
+/* Dialogs and toasts can lie over the title bar (1080 px windows, toasts beside a dialog); on
+   Windows a drag region under them would swallow their clicks. */
 .no-drag,
 .drag-region button,
 .drag-region input,
 .drag-region select,
-.drag-region label {
+.drag-region label,
+.modal,
+.toast-region > * {
   -webkit-app-region: no-drag;
 }
 

@@ -24,4 +24,14 @@ describe('Dialoge', () => {
     const css = readFileSync('src/renderer/styles.css', 'utf8');
     expect(ruleBody(css, '.modal:focus-visible')).toMatch(/outline: none;/u);
   });
+
+  it('nimmt Dialoge und Meldungen aus dem Ziehbereich der Titelleiste', () => {
+    const css = readFileSync('src/renderer/styles.css', 'utf8');
+    const start = css.indexOf('\n.no-drag,');
+    expect(start).toBeGreaterThanOrEqual(0);
+    const rule = css.slice(start, css.indexOf('}', start));
+    expect(rule).toMatch(/\n\.modal,\n/u);
+    expect(rule).toMatch(/\n\.toast-region > \* \{/u);
+    expect(rule).toMatch(/-webkit-app-region: no-drag;/u);
+  });
 });

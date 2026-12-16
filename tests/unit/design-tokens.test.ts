@@ -144,7 +144,7 @@ describe('Design-Tokens', () => {
         .map(([prop]) => prop)
         .filter((prop) => prop.startsWith('--')),
     );
-    const used = new Set([...CSS.matchAll(/var\((--[\w-]+)/gu)].map((match) => match[1]));
+    const used = new Set([...CSS.matchAll(/var\((--[\w-]+)/gu)].map((match) => match[1] ?? ''));
     expect([...used].filter((name) => !defined.has(name) && !LOCAL_VARIABLES.has(name))).toEqual(
       [],
     );

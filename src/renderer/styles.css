@@ -2595,13 +2595,13 @@ body:has(.batch-bar) .toast-region {
   min-height: 100%;
 }
 
-/* Rows sit on the ENTRY_ROW_HEIGHT pitch (--list-row-height) with a 4 px gap between them. */
+/* Each row fills one ENTRY_ROW_HEIGHT pitch (--list-row-height). */
 .entry-list--virtual .entry-row {
   position: absolute;
-  top: 2px;
+  top: 0;
   right: 0;
   left: 0;
-  height: calc(var(--list-row-height) - 4px);
+  height: var(--list-row-height);
 }
 
 .entry-row {

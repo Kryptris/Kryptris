@@ -22,6 +22,15 @@ describe('Detailansicht', () => {
     expect(ruleBody(css, '.detail-content')).toMatch(/max-width: 720px;/u);
   });
 
+  it('lässt die Kopfaktionen an der rechten Kante der Inhaltsspalte enden', () => {
+    expect(ruleBody(css, '.detail-header')).toMatch(
+      /padding-right: max\(var\(--space-6\), calc\(100% - 720px - var\(--space-6\)\)\);/u,
+    );
+    expect(ruleBody(css, '.detail-scroll')).toMatch(
+      /padding: 0 var\(--space-6\) var\(--space-6\);/u,
+    );
+  });
+
   it('setzt Kartenköpfe linksbündig', () => {
     const header = ruleBody(css, '.info-card > header,\n.tool-card > header');
     expect(header).not.toMatch(/justify-content: (space-between|flex-end|end|right)/u);

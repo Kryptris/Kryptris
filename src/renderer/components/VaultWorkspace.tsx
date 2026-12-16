@@ -123,6 +123,8 @@ interface EditorState {
   entryId?: string;
   input?: EntryInput;
   type: EntryType;
+  /** Counts the openings; each one mounts a fresh editor (no state of an earlier entry survives). */
+  session: number;
 }
 
 /**
@@ -213,6 +215,11 @@ export function VaultWorkspace({
   // before it were read before the write. A failed refresh keeps the rows, and so the star.
   const [confirmedStars, setConfirmedStars] = useState<ConfirmedStar[]>([]);
   const [editor, setEditor] = useState<EditorState | null>(null);
+  const editorSessions = useRef(0);
+  const openEditor = useCallback((next: Omit<EditorState, 'session'>) => {
+    editorSessions.current += 1;
+    setEditor({ ...next, session: editorSessions.current });
+  }, []);
   const [vaultManagerOpen, setVaultManagerOpen] = useState(false);
   const [folderManagerOpen, setFolderManagerOpen] = useState(false);
   // The folder manager opens with the form for a new folder ('+' in the navigation).
@@ -705,7 +712,7 @@ export function VaultWorkspace({
       }
       if (modifier && key === 'n' && !blockingDialogOpen && !switcherOpen) {
         event.preventDefault();
-        if (activeVaultId) setEditor({ type: filters.types[0] ?? 'credential' });
+        if (activeVaultId) openEditor({ type: filters.types[0] ?? 'credential' });
         return;
       }
       if (
@@ -741,6 +748,7 @@ export function VaultWorkspace({
     switcherOpen,
     editor,
     filters.types,
+    openEditor,
     folderManagerOpen,
     isEntrySection,
     isOffCanvasSidebar,
@@ -1029,7 +1037,7 @@ export function VaultWorkspace({
       });
       const now = data.current();
       if (now.vaultId !== vaultId || now.detailEntryId !== entryId) return;
-      setEditor({ entryId, input: toEntryInput(model), type: model.data.type });
+      openEditor({ entryId, input: toEntryInput(model), type: model.data.type });
     } catch (error: unknown) {
       notify('error', 'Bearbeitungsansicht konnte nicht geöffnet werden', describeError(error));
     }
@@ -1346,7 +1354,7 @@ export function VaultWorkspace({
     }
   };
 
-  const newEntry = () => setEditor({ type: filters.types[0] ?? 'credential' });
+  const newEntry = () => openEditor({ type: filters.types[0] ?? 'credential' });
 
   // Every place of the workspace, for Strg+K. Keywords also hold the old names of a place.
   const commands: SwitcherCommand[] = [
@@ -1871,7 +1879,7 @@ export function VaultWorkspace({
           className="topbar__new no-drag"
           variant="primary"
           icon={<Plus />}
-          onClick={() => setEditor({ type: filters.types[0] ?? 'credential' })}
+          onClick={() => openEditor({ type: filters.types[0] ?? 'credential' })}
         >
           Neuer Eintrag
         </Button>
@@ -1991,7 +1999,7 @@ export function VaultWorkspace({
               onManageTags={() => setTagManagerOpen(true)}
               onSortChange={section === 'recent' ? setRecentSort : setListSort}
               onSelectionChange={changeSelection}
-              onNew={() => setEditor({ type: filters.types[0] ?? 'credential' })}
+              onNew={() => openEditor({ type: filters.types[0] ?? 'credential' })}
               onImport={() => changeSection('import')}
               onClearSearch={() => updateSearch('', true)}
               onToggleFavorite={(entry) => void toggleFavorite(entry)}
@@ -2259,7 +2267,7 @@ export function VaultWorkspace({
                 <TemplatesView
                   notify={notify}
                   onUseTemplate={(template) =>
-                    setEditor({
+                    openEditor({
                       type: template.entryType,
                       input: createEntryFromTemplate(template),
                     })
@@ -2277,21 +2285,23 @@ export function VaultWorkspace({
         resetKey={editor}
         onClose={() => setEditor(null)}
       >
-        <EntryEditor
-          open={Boolean(editor)}
-          vaultId={activeVault.id}
-          {...(editor?.entryId ? { entryId: editor.entryId } : {})}
-          {...(editor?.input ? { initial: editor.input } : {})}
-          initialType={editor?.type ?? 'credential'}
-          knownFolders={folders}
-          notify={notify}
-          holdRefresh={data.holdRefresh}
-          onClose={() => setEditor(null)}
-          onSaved={(saved) => {
-            setEditor(null);
-            void revealEntries(saved.vaultId, [saved.id], editor?.entryId !== undefined);
-          }}
-        />
+        {editor && (
+          <EntryEditor
+            key={editor.session}
+            vaultId={activeVault.id}
+            {...(editor.entryId ? { entryId: editor.entryId } : {})}
+            {...(editor.input ? { initial: editor.input } : {})}
+            initialType={editor.type}
+            knownFolders={folders}
+            notify={notify}
+            holdRefresh={data.holdRefresh}
+            onClose={() => setEditor(null)}
+            onSaved={(saved) => {
+              setEditor(null);
+              void revealEntries(saved.vaultId, [saved.id], editor.entryId !== undefined);
+            }}
+          />
+        )}
       </ErrorBoundary>
       <VaultManager
         open={vaultManagerOpen}

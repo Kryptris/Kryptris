@@ -4899,8 +4899,8 @@ describe('Vaulta Renderer', () => {
       .replace('Details für ', '');
     fireEvent.click(screen.getByTestId('edit-entry-button'));
     const editor = await screen.findByRole('dialog', { name: 'Eintrag bearbeiten' });
-    // The form takes the edit model over in an effect; a change made before that is overwritten.
-    await waitFor(() => expect(within(editor).getByLabelText('Titel')).toHaveValue(title));
+    // The editor mounts with the edit model: its first frame already holds the entry.
+    expect(within(editor).getByLabelText('Titel')).toHaveValue(title);
     change(editor);
     fireEvent.click(within(editor).getByRole('button', { name: 'Änderungen speichern' }));
   };
@@ -7827,7 +7827,7 @@ describe('Passwortgenerator: jeder Wert frisch', () => {
       onClose: vi.fn(),
       onSaved: vi.fn(),
     };
-    const { rerender } = render(<EntryEditor open {...props} />);
+    const { unmount } = render(<EntryEditor {...props} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Generator' }));
     expect(await screen.findByText('Generiert-1-xyz')).toBeInTheDocument();
@@ -7836,9 +7836,9 @@ describe('Passwortgenerator: jeder Wert frisch', () => {
     fireEvent.click(take);
     await waitFor(() => expect(screen.queryByRole('dialog', { name: GENERATOR_TITLE })).toBeNull());
 
-    // The workspace keeps the editor mounted and opens it again for the next entry.
-    rerender(<EntryEditor open={false} {...props} />);
-    rerender(<EntryEditor open {...props} />);
+    // The workspace mounts a fresh editor for the next entry.
+    unmount();
+    render(<EntryEditor {...props} />);
     fireEvent.click(screen.getByRole('button', { name: 'Generator' }));
     const dialog = await screen.findByRole('dialog', { name: GENERATOR_TITLE });
 
@@ -7903,7 +7903,7 @@ describe('Dialogebenen: ein Escape schließt eine Ebene', () => {
   it('schließt mit einem Escape im Generator nur den Generator, nicht den Editor', async () => {
     window.vaulta = createApi(unlockedState);
     const props = editorProps();
-    render(<EntryEditor open {...props} />);
+    render(<EntryEditor {...props} />);
     const generatorButton = screen.getByRole('button', { name: 'Generator' });
     generatorButton.focus();
     fireEvent.click(generatorButton);
@@ -7968,6 +7968,79 @@ describe('Dialogebenen: ein Escape schließt eine Ebene', () => {
       expect(screen.queryByRole('dialog', { name: 'Neuen Eintrag anlegen' })).toBeNull(),
     );
     expect(newEntry).toHaveFocus();
+  });
+});
+
+describe('Eintragseditor', () => {
+  const githubEditModel = (): VaultEntry => ({
+    id: entrySummary.id,
+    vaultId: entrySummary.vaultId,
+    title: entrySummary.title,
+    folderId: null,
+    tags: [],
+    favorite: false,
+    note: '',
+    customFields: [],
+    attachments: [],
+    data: {
+      type: 'credential',
+      value: {
+        username: 'synthetisch@example.test',
+        password: 'synthetisches-passwort',
+        websites: [],
+        appNames: [],
+      },
+    },
+    lifecycle: structuredClone(entryDetail.lifecycle),
+    createdAt: entryDetail.createdAt,
+    updatedAt: entryDetail.updatedAt,
+    secretChangedAt: entryDetail.updatedAt,
+    lastUsedAt: null,
+    deletedAt: null,
+  });
+
+  it('zeigt schon im ersten Bild des neuen Eintrags nichts vom zuvor bearbeiteten', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.entries.getEditModel).mockResolvedValue(githubEditModel());
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByRole('heading', { name: entrySummary.title });
+    fireEvent.click(screen.getByTestId('edit-entry-button'));
+    const edit = await screen.findByRole('dialog', { name: 'Eintrag bearbeiten' });
+    await waitFor(() =>
+      expect(within(edit).getByLabelText('Titel')).toHaveValue(entrySummary.title),
+    );
+    fireEvent.click(within(edit).getByRole('button', { name: 'Abbrechen' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    // Every value the editor's fields ever held, from the first frame of the next opening on.
+    const shown: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.oldValue) shown.push(record.oldValue);
+        for (const node of record.addedNodes) {
+          if (node instanceof Element) {
+            node
+              .querySelectorAll('input, textarea')
+              .forEach((field) => shown.push((field as HTMLInputElement).value));
+          }
+        }
+      }
+    });
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['value'],
+      attributeOldValue: true,
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Neuer Eintrag' })[0]!);
+    const created = await screen.findByRole('dialog', { name: 'Neuen Eintrag anlegen' });
+    observer.disconnect();
+
+    expect(within(created).getByLabelText('Titel')).toHaveValue('');
+    expect(shown).not.toContain(entrySummary.title);
+    expect(shown).not.toContain('synthetisch@example.test');
   });
 });
 

@@ -10,7 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { FormEvent, PropsWithChildren } from 'react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import {
   ENTRY_TYPE_LABELS,
@@ -36,8 +36,8 @@ import { EntryIcon } from './EntryIcon';
 import { SecretGenerator } from './SecretGenerator';
 import { Button, Field, IconButton, InlineNotice, Modal, PasswordInput } from './ui';
 
+/** Mounted once per opening (keyed by the caller), so its state always starts from `initial`. */
 interface EntryEditorProps {
-  open: boolean;
   vaultId: string;
   entryId?: string;
   initial?: EntryInput;
@@ -53,7 +53,6 @@ interface EntryEditorProps {
 type EntryMutator = (entry: EntryInput) => void;
 
 export function EntryEditor({
-  open,
   vaultId,
   entryId,
   initial,
@@ -70,12 +69,6 @@ export function EntryEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | ErrorDetail | null>(null);
   const [generatorOpen, setGeneratorOpen] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    setEntry(initial ? structuredClone(initial) : createEmptyEntry(initialType));
-    setError(null);
-  }, [initial, initialType, open]);
 
   const mutate = (mutator: EntryMutator) => {
     setEntry((current) => {
@@ -126,7 +119,7 @@ export function EntryEditor({
   return (
     <>
       <Modal
-        open={open}
+        open
         title={entryId ? 'Eintrag bearbeiten' : 'Neuen Eintrag anlegen'}
         description="Geheimnisse bleiben standardmäßig maskiert und werden verschlüsselt gespeichert."
         size="wide"

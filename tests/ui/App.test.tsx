@@ -1143,6 +1143,27 @@ describe('Vaulta Renderer', () => {
     expect(api.system.getState).toHaveBeenCalledTimes(2);
   });
 
+  it('wählt die Importquelle im ersten Schritt neben der Dateiauswahl', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    render(<App />);
+
+    await openTool('Importieren');
+    // Step 1 holds the source and the file action together, before any notice.
+    const step = screen.getByRole('region', { name: 'Quelle und Datei' });
+    const source = within(step).getByRole('combobox', { name: 'Quelle' });
+    expect(source).toHaveValue('bitwarden-json');
+    fireEvent.change(source, { target: { value: 'chrome-csv' } });
+    fireEvent.click(within(step).getByRole('button', { name: 'Datei auswählen und lokal prüfen' }));
+
+    await waitFor(() =>
+      expect(api.transfer.previewImport).toHaveBeenCalledWith({
+        vaultId: 'vault-1',
+        format: 'chrome-csv',
+      }),
+    );
+  });
+
   it('uebergibt beim abgelegten Import nur den Preload-Token, nie einen Dateipfad', async () => {
     const api = createApi(unlockedState);
     let droppedImportListener: ((drop: { token: string }) => void) | undefined;

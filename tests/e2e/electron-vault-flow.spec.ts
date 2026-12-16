@@ -312,7 +312,7 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
     await page.getByRole('button', { name: 'Werkzeuge', exact: true }).click();
     await page.getByRole('button', { name: 'Importieren', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Daten importieren' })).toBeVisible();
-    await page.getByRole('button', { name: /Google Chrome/u }).click();
+    await page.getByRole('combobox', { name: 'Quelle' }).selectOption('chrome-csv');
     await page.getByRole('button', { name: 'Datei auswählen und lokal prüfen' }).click();
     await expect(page.getByText('E2E Importierter Dienst')).toBeVisible();
     await page.getByRole('button', { name: 'Auswahl verschlüsselt importieren' }).click();

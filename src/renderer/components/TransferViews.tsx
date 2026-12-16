@@ -29,7 +29,7 @@ import type {
 import { useManualBackup } from '../hooks/useManualBackup';
 import type { Notify } from '../types';
 import { describeError, describeUnusableAttachment, type ErrorDetail, formatDate } from '../utils';
-import { Button, EmptyState, Field, InlineNotice, PasswordInput } from './ui';
+import { Button, EmptyState, Field, InlineNotice, PasswordInput, ToolPage } from './ui';
 
 const IMPORT_FORMATS: Array<{ value: ImportFormat; label: string; description: string }> = [
   { value: 'bitwarden-json', label: 'Bitwarden', description: 'JSON-Export' },
@@ -322,21 +322,82 @@ export function ImportView({
     }) === 0;
 
   return (
-    <section className="tool-view transfer-view" aria-labelledby="import-title">
-      <header className="tool-view__header">
-        <div>
-          <span className="tool-view__icon">
-            <Import />
-          </span>
-          <div>
-            <p className="eyebrow">Assistent mit Vorschau</p>
-            <h1 id="import-title">Daten importieren</h1>
-            <p>Quelle auswählen, Felder prüfen und mögliche Dubletten bewusst behandeln.</p>
-          </div>
-        </div>
-      </header>
+    <ToolPage
+      title="Daten importieren"
+      description="Quelle auswählen, Felder prüfen und mögliche Dubletten bewusst behandeln."
+      className="transfer-view"
+    >
       {!preview ? (
         <>
+          <section className="tool-card import-source" aria-labelledby="import-source-title">
+            <header>
+              <div>
+                <FileUp aria-hidden="true" />
+                <h2 id="import-source-title">Quelle und Datei</h2>
+              </div>
+            </header>
+            <div className="import-source__row">
+              <Field label="Quelle">
+                <select
+                  value={format}
+                  onChange={(event) => setFormat(event.currentTarget.value as ImportFormat)}
+                >
+                  {IMPORT_FORMATS.map((item) => (
+                    <option value={item.value} key={item.value}>
+                      {`${item.label} · ${item.description}`}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Button
+                variant="primary"
+                icon={<FileUp />}
+                busy={busy}
+                onClick={() => void chooseFile()}
+              >
+                Datei auswählen und lokal prüfen
+              </Button>
+            </div>
+            <div
+              className={`import-drop-target${dropActive ? ' is-dragging' : ''}`}
+              data-vaulta-import-drop-target
+              onDragEnter={(event) => {
+                if (event.dataTransfer.types.includes('Files')) setDropActive(true);
+              }}
+              onDragOver={(event) => {
+                if (event.dataTransfer.types.includes('Files')) {
+                  event.preventDefault();
+                  setDropActive(true);
+                }
+              }}
+              onDragLeave={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+                  setDropActive(false);
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                setDropActive(false);
+                if (event.dataTransfer.files.length !== 1)
+                  notify('error', 'Bitte genau eine Importdatei ablegen');
+              }}
+            >
+              <Upload aria-hidden="true" />
+              <div>
+                <strong>Oder Datei hier ablegen</strong>
+                <p aria-live="polite">
+                  Der Dateipfad bleibt im Preload und Main-Prozess; gelesen wird nur lokal.
+                </p>
+              </div>
+            </div>
+            <InlineNotice kind="warning" title="Quelldatei bleibt erhalten">
+              Kryptris löscht Importdateien niemals automatisch. Behandle unverschlüsselte Exporte
+              anschließend sicher.
+            </InlineNotice>
+            <InlineNotice kind="info" title="Enpass als generisches CSV">
+              Für Enpass gibt es kein verlässlich dokumentiertes natives Exportlayout. Wähle deshalb
+              „Generisches CSV“ und ordne die Spalten selbst zu.
+            </InlineNotice>
+          </section>
           {completedSummary && (
             <section className="tool-card import-result" aria-live="polite">
               <header>
@@ -370,81 +431,6 @@ export function ImportView({
               </div>
             </section>
           )}
-          <section className="tool-card">
-            <header>
-              <div>
-                <FileUp />
-                <h2>Quellformat wählen</h2>
-              </div>
-            </header>
-            <div className="format-grid">
-              {IMPORT_FORMATS.map((item) => (
-                <button
-                  type="button"
-                  className={format === item.value ? 'is-active' : ''}
-                  aria-pressed={format === item.value}
-                  key={item.value}
-                  onClick={() => setFormat(item.value)}
-                >
-                  {item.value.includes('json') ? <FileJson /> : <FileSpreadsheet />}
-                  <span>
-                    <strong>{item.label}</strong>
-                    <small>{item.description}</small>
-                  </span>
-                  {format === item.value && <Check />}
-                </button>
-              ))}
-            </div>
-            <InlineNotice kind="warning" title="Quelldatei bleibt erhalten">
-              Kryptris löscht Importdateien niemals automatisch. Behandle unverschlüsselte Exporte
-              anschließend sicher.
-            </InlineNotice>
-            <InlineNotice kind="info" title="Enpass als generisches CSV">
-              Für Enpass gibt es kein verlässlich dokumentiertes natives Exportlayout. Wähle deshalb
-              „Generisches CSV“ und ordne die Spalten selbst zu.
-            </InlineNotice>
-            <div
-              className={`import-drop-target${dropActive ? ' is-dragging' : ''}`}
-              data-vaulta-import-drop-target
-              onDragEnter={(event) => {
-                if (event.dataTransfer.types.includes('Files')) setDropActive(true);
-              }}
-              onDragOver={(event) => {
-                if (event.dataTransfer.types.includes('Files')) {
-                  event.preventDefault();
-                  setDropActive(true);
-                }
-              }}
-              onDragLeave={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-                  setDropActive(false);
-              }}
-              onDrop={(event) => {
-                event.preventDefault();
-                setDropActive(false);
-                if (event.dataTransfer.files.length !== 1)
-                  notify('error', 'Bitte genau eine Importdatei ablegen');
-              }}
-            >
-              <div>
-                <FileUp aria-hidden="true" />
-                <div>
-                  <strong>Datei ablegen oder auswählen</strong>
-                  <p aria-live="polite">
-                    Der Dateipfad bleibt im Preload und Main-Prozess; gelesen wird nur lokal.
-                  </p>
-                </div>
-              </div>
-              <Button
-                variant="primary"
-                icon={<FileUp />}
-                busy={busy}
-                onClick={() => void chooseFile()}
-              >
-                Datei auswählen und lokal prüfen
-              </Button>
-            </div>
-          </section>
           <section
             className="tool-card vault-package-transfer"
             aria-labelledby="package-import-title"
@@ -774,7 +760,7 @@ export function ImportView({
           </section>
         </>
       )}
-    </section>
+    </ToolPage>
   );
 }
 

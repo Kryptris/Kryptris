@@ -3154,8 +3154,14 @@ body:has(.batch-bar) .toast-region {
   gap: var(--space-3);
 }
 
-.info-card > header > :last-child:not(:first-child, h2, div) {
+.info-card > header > :last-child:not(:first-child, h2, div),
+.tool-card > header > :last-child:not(:first-child, h2, div) {
   margin-left: auto;
+}
+
+/* A card title with a description line keeps a vertical padding. */
+.tool-card > header:has(p) {
+  padding-block: var(--space-2);
 }
 
 .info-card > header > svg,
@@ -4055,10 +4061,6 @@ body:has(.batch-bar) .toast-region {
   margin: 18px;
 }
 
-.tool-card > .format-grid + .notice {
-  margin: 0 18px 18px;
-}
-
 .dashboard-grid {
   display: grid;
   gap: 18px;
@@ -4068,14 +4070,6 @@ body:has(.batch-bar) .toast-region {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.format-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  padding: 18px;
-}
-
-.format-grid > button,
 .export-format-grid > button {
   position: relative;
   display: flex;
@@ -4090,15 +4084,12 @@ body:has(.batch-bar) .toast-region {
   text-align: left;
 }
 
-.format-grid > button:hover,
-.format-grid > button.is-active,
 .export-format-grid > button:hover,
 .export-format-grid > button.is-active {
   border-color: var(--color-accent);
   background: var(--color-selected);
 }
 
-.format-grid > button > span,
 .export-format-grid > button > span {
   display: flex;
   min-width: 0;
@@ -4106,17 +4097,14 @@ body:has(.batch-bar) .toast-region {
   flex-direction: column;
 }
 
-.format-grid strong,
 .export-format-grid strong {
   color: var(--color-text-primary);
 }
 
-.format-grid small,
 .export-format-grid small {
   color: var(--color-text-tertiary);
 }
 
-.format-grid > button > svg:last-child,
 .export-format-grid > button > svg:last-child {
   color: var(--color-text-secondary);
 }
@@ -4173,13 +4161,28 @@ body:has(.batch-bar) .toast-region {
   gap: 8px;
 }
 
+/* Import, step 1: the source and the file action in one row, the drop zone below. */
+.import-source__row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.import-source__row > .field {
+  flex: 1;
+}
+
+.import-source > .notice {
+  margin: 0 var(--space-4) var(--space-4);
+}
+
 .import-drop-target {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin: 0 18px 18px;
-  padding: 14px;
+  gap: var(--space-3);
+  margin: 0 var(--space-4) var(--space-4);
+  padding: var(--space-3);
   border: 1px dashed var(--color-border-subtle);
   border-radius: var(--radius-md);
   background: var(--color-surface-2);
@@ -4189,14 +4192,13 @@ body:has(.batch-bar) .toast-region {
 }
 
 .import-drop-target > div {
-  display: flex;
   min-width: 0;
-  align-items: center;
-  gap: 10px;
 }
 
-.import-drop-target > div > svg {
-  flex: 0 0 auto;
+.import-drop-target > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
   color: var(--color-text-secondary);
 }
 
@@ -4221,6 +4223,10 @@ body:has(.batch-bar) .toast-region {
 .vault-package-transfer > .check-row,
 .vault-package-transfer > .notice {
   margin: 0 18px 18px;
+}
+
+.vault-package-transfer > header + .field {
+  margin-top: var(--space-4);
 }
 
 .package-preview-facts {
@@ -6076,11 +6082,7 @@ body:has(.batch-bar) .toast-region {
   font-size: var(--font-size-subtitle);
 }
 
-/* Vertiefende Prüfungen: a card title with its description line keeps a vertical padding. */
-.security-center__section .tool-card > header {
-  padding-block: var(--space-2);
-}
-
+/* Vertiefende Prüfungen: compact card titles. */
 .security-center__section .tool-card > header h2 {
   font-size: var(--font-size-body);
 }

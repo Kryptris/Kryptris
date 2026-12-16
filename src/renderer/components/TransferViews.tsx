@@ -12,7 +12,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { FormEvent, ReactNode } from 'react';
-import { memo, useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useState } from 'react';
 
 import type {
   AppState,
@@ -817,6 +817,7 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
   const [busy, setBusy] = useState(false);
   const [skipped, setSkipped] = useState<UnusableAttachmentItem[]>([]);
   const manualBackup = useManualBackup();
+  const formId = useId();
 
   const cleartext = format !== 'vaulta-backup';
   const canExport =
@@ -874,8 +875,18 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
     <section className="tool-view transfer-view">
       <header className="tool-view__header">
         <p>Das verschlüsselte Kryptris-Format ist immer die sicherste Wahl.</p>
+        <Button
+          type="submit"
+          form={formId}
+          variant="primary"
+          icon={<Upload />}
+          busy={busy}
+          disabled={!canExport}
+        >
+          Exportziel wählen
+        </Button>
       </header>
-      <form className="stack" onSubmit={(event) => void execute(event)}>
+      <form id={formId} className="stack" onSubmit={(event) => void execute(event)}>
         <section className="tool-card">
           <header>
             <div>
@@ -999,22 +1010,11 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
             </Field>
           </section>
         )}
-        <div className="export-submit">
-          <InlineNotice kind={cleartext ? 'warning' : 'success'}>
-            {cleartext
-              ? 'Wähle einen sicheren Zielordner und lösche nicht mehr benötigte Klartextkopien.'
-              : 'Dieses Format bewahrt Verschlüsselung, Anhänge und Integritätsinformationen.'}
-          </InlineNotice>
-          <Button
-            type="submit"
-            variant="primary"
-            icon={<Upload />}
-            busy={busy}
-            disabled={!canExport}
-          >
-            Exportziel wählen
-          </Button>
-        </div>
+        <InlineNotice kind={cleartext ? 'warning' : 'success'}>
+          {cleartext
+            ? 'Wähle einen sicheren Zielordner und lösche nicht mehr benötigte Klartextkopien.'
+            : 'Dieses Format bewahrt Verschlüsselung, Anhänge und Integritätsinformationen.'}
+        </InlineNotice>
         {!cleartext && skipped.length > 0 && (
           <InlineNotice kind="warning" title="Backup erstellt. Nicht enthalten:">
             <ul className="backup-skip-list">
@@ -1037,6 +1037,7 @@ export function VaultPackageExportPanel({ state, notify }: { state: AppState; no
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
+  const formId = useId();
 
   useEffect(() => {
     setVaultId((current) =>
@@ -1073,62 +1074,12 @@ export function VaultPackageExportPanel({ state, notify }: { state: AppState; no
   };
 
   return (
-    <form
-      className="tool-card vault-package-transfer"
-      aria-labelledby="package-export-title"
-      onSubmit={(event) => void exportPackage(event)}
-    >
-      <header>
-        <div>
-          <Archive />
-          <div>
-            <h2 id="package-export-title">Einzelnen Tresor als Paket exportieren</h2>
-            <p>
-              Ein portables Paket enthält einen Tresor, aber niemals dein Profil oder lokale Keys.
-            </p>
-          </div>
-        </div>
-      </header>
-      <div className="vault-package-export-fields">
-        <Field label="Tresor">
-          <select value={vaultId} onChange={(event) => setVaultId(event.currentTarget.value)}>
-            {state.vaults.map((vault) => (
-              <option value={vault.id} key={vault.id}>
-                {vault.name} ({String(vault.entryCount)} Einträge)
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field
-          label="Exportpasswort"
-          hint="Mindestens 12 Zeichen; verwende ein eigenständiges Passwort."
-        >
-          <PasswordInput value={password} autoComplete="off" onChange={setPassword} />
-        </Field>
-        <Field label="Exportpasswort wiederholen">
-          <PasswordInput value={confirmation} autoComplete="off" onChange={setConfirmation} />
-        </Field>
-      </div>
-      <label className="check-row">
-        <input
-          type="checkbox"
-          checked={includeAttachments}
-          onChange={(event) => setIncludeAttachments(event.currentTarget.checked)}
-        />
-        <span>
-          <strong>Anhänge einschließen</strong>
-          <small>
-            Anhänge bleiben im Paket verschlüsselt und werden beim Import neu verschlüsselt.
-          </small>
-        </span>
-      </label>
-      {confirmation && password !== confirmation && (
-        <InlineNotice kind="error">Die beiden Exportpasswörter stimmen nicht überein.</InlineNotice>
-      )}
-      <footer className="card-actions">
-        <span>Argon2id und ein eigener zufälliger Paketschlüssel schützen dieses Format.</span>
+    <section className="tool-view transfer-view">
+      <header className="tool-view__header">
+        <p>Ein portables Paket enthält einen Tresor, aber niemals dein Profil oder lokale Keys.</p>
         <Button
           type="submit"
+          form={formId}
           variant="primary"
           icon={<Archive />}
           busy={busy}
@@ -1136,8 +1087,62 @@ export function VaultPackageExportPanel({ state, notify }: { state: AppState; no
         >
           Paketexportziel wählen
         </Button>
-      </footer>
-    </form>
+      </header>
+      <form
+        id={formId}
+        className="tool-card vault-package-transfer"
+        aria-labelledby="package-export-title"
+        onSubmit={(event) => void exportPackage(event)}
+      >
+        <header>
+          <div>
+            <Archive />
+            <h2 id="package-export-title">Einzelnen Tresor als Paket exportieren</h2>
+          </div>
+        </header>
+        <div className="vault-package-export-fields">
+          <Field label="Tresor">
+            <select value={vaultId} onChange={(event) => setVaultId(event.currentTarget.value)}>
+              {state.vaults.map((vault) => (
+                <option value={vault.id} key={vault.id}>
+                  {vault.name} ({String(vault.entryCount)} Einträge)
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field
+            label="Exportpasswort"
+            hint="Mindestens 12 Zeichen; verwende ein eigenständiges Passwort."
+          >
+            <PasswordInput value={password} autoComplete="off" onChange={setPassword} />
+          </Field>
+          <Field label="Exportpasswort wiederholen">
+            <PasswordInput value={confirmation} autoComplete="off" onChange={setConfirmation} />
+          </Field>
+        </div>
+        <label className="check-row">
+          <input
+            type="checkbox"
+            checked={includeAttachments}
+            onChange={(event) => setIncludeAttachments(event.currentTarget.checked)}
+          />
+          <span>
+            <strong>Anhänge einschließen</strong>
+            <small>
+              Anhänge bleiben im Paket verschlüsselt und werden beim Import neu verschlüsselt.
+            </small>
+          </span>
+        </label>
+        {confirmation && password !== confirmation && (
+          <InlineNotice kind="error">
+            Die beiden Exportpasswörter stimmen nicht überein.
+          </InlineNotice>
+        )}
+        <footer className="card-actions">
+          <span>Argon2id und ein eigener zufälliger Paketschlüssel schützen dieses Format.</span>
+        </footer>
+      </form>
+    </section>
   );
 }
 

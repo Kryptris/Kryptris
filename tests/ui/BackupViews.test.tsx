@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BackupView } from '../../src/renderer/components/BackupAuditViews';
-import { ExportView } from '../../src/renderer/components/TransferViews';
+import { ExportView, VaultPackageExportPanel } from '../../src/renderer/components/TransferViews';
 import type { VaultaApi } from '../../src/shared/ipc';
 import type {
   AppState,
@@ -495,6 +495,60 @@ describe('Backup ohne unbrauchbare Anhänge', () => {
       'warning',
       'Verschlüsseltes Backup exportiert',
       `${BACKUP_INFO.path} – 2 Anhänge sind nicht enthalten.`,
+    );
+  });
+});
+
+describe('Export und Tresor-Paket: die Hauptaktion steht oben', () => {
+  const precedes = (first: Element, second: Element) =>
+    Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it('setzt „Exportziel wählen“ vor die Formatwahl und sendet damit das Formular', async () => {
+    const exportData = vi.fn(() => Promise.resolve(null));
+    window.vaulta = { transfer: { export: exportData } } as unknown as VaultaApi;
+    render(<ExportView state={state} notify={vi.fn()} />);
+
+    const submit = screen.getByRole('button', { name: 'Exportziel wählen' });
+    expect(precedes(submit, screen.getByRole('heading', { name: 'Format' }))).toBe(true);
+    // Klartext stays behind every confirmation, wherever the button sits.
+    fireEvent.click(screen.getByRole('button', { name: /^JSON/u }));
+    expect(submit).toBeDisabled();
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: 'Ich verstehe, dass die Datei unverschlüsselt ist.' }),
+    );
+    fireEvent.change(screen.getByLabelText('Zur Bestätigung EXPORTIEREN eingeben'), {
+      target: { value: 'EXPORTIEREN' },
+    });
+    fireEvent.change(screen.getByLabelText('Master-Passwort'), {
+      target: { value: 'nur-ein-testwert' },
+    });
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+    await waitFor(() =>
+      expect(exportData).toHaveBeenCalledWith(
+        expect.objectContaining({ format: 'json', confirmation: 'EXPORTIEREN' }),
+      ),
+    );
+  });
+
+  it('setzt „Paketexportziel wählen“ vor die Felder des Pakets', async () => {
+    const exportVaultPackage = vi.fn(() => Promise.resolve(null));
+    window.vaulta = { transfer: { exportVaultPackage } } as unknown as VaultaApi;
+    render(<VaultPackageExportPanel state={state} notify={vi.fn()} />);
+
+    const submit = screen.getByRole('button', { name: 'Paketexportziel wählen' });
+    expect(precedes(submit, screen.getByRole('combobox', { name: 'Tresor' }))).toBe(true);
+    expect(submit).toBeDisabled();
+    const [password, repeat] = screen.getAllByLabelText(/^Exportpasswort/u);
+    fireEvent.change(password!, { target: { value: 'nur-ein-testwert' } });
+    fireEvent.change(repeat!, { target: { value: 'nur-ein-testwert' } });
+    fireEvent.click(submit);
+    await waitFor(() =>
+      expect(exportVaultPackage).toHaveBeenCalledWith({
+        vaultId: 'vault-1',
+        exportPassword: 'nur-ein-testwert',
+        includeAttachments: true,
+      }),
     );
   });
 });

@@ -4372,17 +4372,6 @@ body:has(.batch-bar) .toast-region {
   border-color: var(--color-border-subtle);
 }
 
-.export-submit {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-}
-
-.export-submit .notice {
-  flex: 1;
-}
-
 .path-display {
   display: flex;
   align-items: center;

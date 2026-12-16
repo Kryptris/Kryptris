@@ -31,6 +31,7 @@ import { ImportView } from '../../src/renderer/components/TransferViews';
 import { useToasts, useVaultaState } from '../../src/renderer/hooks/useVaulta';
 import { useVaultData } from '../../src/renderer/hooks/useVaultData';
 import {
+  chooseDetailAction,
   chooseView,
   expectSecurityBadge,
   expectViewCount,
@@ -1730,7 +1731,7 @@ describe('Vaulta Renderer', () => {
     expect(within(entryList).queryByText('Synthetischer Eintrag 001')).not.toBeInTheDocument();
 
     // The user's own "Aktualisieren" is such a refresh, too.
-    fireEvent.click(screen.getByRole('button', { name: 'Aktualisieren' }));
+    await chooseDetailAction(await screen.findByLabelText(/^Details für/u), 'Aktualisieren');
     await waitFor(() => expect(api.entries.list).toHaveBeenCalledTimes(3));
     await settle();
     expect(screen.getByRole('listbox')).toBe(entryList);
@@ -3767,6 +3768,163 @@ describe('Vaulta Renderer', () => {
       expect(screen.queryByText('Eintrag konnte nicht geöffnet werden')).not.toBeInTheDocument();
     },
   );
+
+  it('öffnet „Weitere Aktionen“ per Tastatur und gibt den Fokus mit Escape zurück, ohne etwas zu löschen', async () => {
+    const api = createApi(unlockedState);
+    fakeVault(api, [alpha, beta, gamma]);
+    window.vaulta = api;
+    render(<App />);
+
+    const panel = await pickEntry('Beta');
+    await settle();
+    const trigger = within(panel).getByRole('button', { name: 'Weitere Aktionen' });
+    expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+    expect(trigger).toHaveAttribute('title', 'Weitere Aktionen');
+    trigger.focus();
+    // Enter reaches the button as a click.
+    fireEvent.click(trigger);
+    const menu = screen.getByRole('menu', { name: 'Weitere Aktionen' });
+    expect(within(menu).getByRole('menuitem', { name: 'In Ordner verschieben …' })).toHaveFocus();
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['In Ordner verschieben …', 'Aktualisieren', 'In Papierkorb verschieben']);
+    expect(api.entries.moveToTrash).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(trigger).toHaveFocus();
+    expect(api.entries.moveToTrash).not.toHaveBeenCalled();
+  });
+
+  it('nimmt einen aus dem Detail gelöschten Eintrag mit „Rückgängig“ zurück und wählt ihn wieder', async () => {
+    const api = createApi(unlockedState);
+    const vault = fakeVault(api, [alpha, beta, gamma]);
+    vi.mocked(api.entries.moveToTrash).mockImplementation(async () => vault.remove(beta));
+    vi.mocked(api.entries.restore).mockImplementation(async () => {
+      vault.entries = [alpha, beta, gamma];
+    });
+    window.vaulta = api;
+    render(<App />);
+
+    const panel = await pickEntry('Beta');
+    await settle();
+    await trashFromDetail(panel);
+    expect(await screen.findByLabelText('Details für Gamma')).toBeInTheDocument();
+    expect(api.entries.moveToTrash).toHaveBeenCalledTimes(1);
+    expect(api.entries.moveToTrash).toHaveBeenCalledWith({ vaultId: 'vault-1', entryId: beta.id });
+    const toast = (await screen.findByText('„Beta“ in den Papierkorb verschoben')).closest(
+      '.toast',
+    ) as HTMLElement;
+    await settle();
+
+    fireEvent.click(within(toast).getByRole('button', { name: 'Rückgängig' }));
+    expect(await screen.findByLabelText('Details für Beta')).toBeInTheDocument();
+    await settle();
+    expect(api.entries.restore).toHaveBeenCalledTimes(1);
+    expect(api.entries.restore).toHaveBeenCalledWith({ vaultId: 'vault-1', entryId: beta.id });
+    expect(api.productivity.batch).not.toHaveBeenCalled();
+    expect(currentOption()).toEqual(['Beta']);
+    expect(screen.queryByText('„Beta“ in den Papierkorb verschoben')).toBeNull();
+  });
+
+  it('meldet ein fehlgeschlagenes „Rückgängig“ als Fehler und lässt die Meldung stehen', async () => {
+    const api = createApi(unlockedState);
+    const vault = fakeVault(api, [alpha, beta, gamma]);
+    vi.mocked(api.entries.moveToTrash).mockImplementation(async () => vault.remove(beta));
+    vi.mocked(api.entries.restore).mockRejectedValue(
+      mainError('Der Eintrag wurde nicht gefunden.', null, 'NOT_FOUND'),
+    );
+    window.vaulta = api;
+    render(<App />);
+
+    const panel = await pickEntry('Beta');
+    await settle();
+    await trashFromDetail(panel);
+    const toast = (await screen.findByText('„Beta“ in den Papierkorb verschoben')).closest(
+      '.toast',
+    ) as HTMLElement;
+    fireEvent.click(within(toast).getByRole('button', { name: 'Rückgängig' }));
+
+    const error = (await screen.findByText('Wiederherstellung fehlgeschlagen')).closest(
+      '.toast',
+    ) as HTMLElement;
+    expect(error).toHaveClass('toast--error');
+    expect(error).toHaveTextContent('Der Eintrag wurde nicht gefunden.');
+    expect(api.entries.restore).toHaveBeenCalledTimes(1);
+    // The undo can be tried again; nothing was selected in its name.
+    await waitFor(() =>
+      expect(within(toast).getByRole('button', { name: 'Rückgängig' })).toBeEnabled(),
+    );
+    expect(currentOption()).toEqual(['Gamma']);
+  });
+
+  it('verschiebt den geöffneten Eintrag über „Weitere Aktionen“ in einen Ordner', async () => {
+    const api = createApi(unlockedState);
+    fakeVault(api, [alpha, beta, gamma]);
+    vi.mocked(api.vaults.listFolders).mockResolvedValue([
+      { id: 'folder-1', name: 'Arbeit', color: '#25d2c8', createdAt: '2026-07-14T02:00:00.000Z' },
+    ]);
+    window.vaulta = api;
+    render(<App />);
+
+    const panel = await pickEntry('Beta');
+    await settle();
+    await chooseDetailAction(panel, 'In Ordner verschieben …');
+    const dialog = await screen.findByRole('dialog', { name: 'In Ordner verschieben' });
+    const select = within(dialog).getByLabelText('Ordner');
+    expect(select).toHaveValue('');
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Ohne Ordner', 'Arbeit']);
+    fireEvent.change(select, { target: { value: 'folder-1' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Verschieben' }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'In Ordner verschieben' })).toBeNull(),
+    );
+    expect(api.productivity.batch).toHaveBeenCalledTimes(1);
+    expect(api.productivity.batch).toHaveBeenCalledWith({
+      vaultId: 'vault-1',
+      entryIds: [beta.id],
+      action: { type: 'folder-set', folderId: 'folder-1' },
+    });
+    expect(api.entries.moveToTrash).not.toHaveBeenCalled();
+  });
+
+  it('bietet das Kopieren in einen anderen Tresor nur mit mehr als einem Tresor an', async () => {
+    const api = createApi({
+      ...unlockedState,
+      vaults: [
+        unlockedState.vaults[0]!,
+        { ...unlockedState.vaults[0]!, id: 'vault-2', name: 'Arbeit' },
+      ],
+    });
+    fakeVault(api, [alpha, beta, gamma]);
+    window.vaulta = api;
+    render(<App />);
+
+    const panel = await pickEntry('Beta');
+    await settle();
+    await chooseDetailAction(panel, 'In anderen Tresor kopieren …');
+    const dialog = await screen.findByRole('dialog', { name: 'In anderen Tresor kopieren' });
+    expect(within(dialog).getByLabelText('Zieltresor')).toHaveValue('vault-2');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Kopieren' }));
+
+    await waitFor(() =>
+      expect(api.productivity.batch).toHaveBeenCalledWith({
+        vaultId: 'vault-1',
+        entryIds: [beta.id],
+        action: { type: 'copy-to-vault', targetVaultId: 'vault-2' },
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'In anderen Tresor kopieren' })).toBeNull(),
+    );
+  });
 
   it('wählt nach dem Löschen eines mittleren Eintrags den Nachbarn auf dem Bildschirm, nicht den in der Reihenfolge von Main', async () => {
     const api = createApi(unlockedState);

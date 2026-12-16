@@ -844,6 +844,34 @@ export function VaultWorkspace({
     }
   };
 
+  // An undo can run seconds after its toast appeared; it reveals with the list on screen then.
+  const revealEntriesRef = useRef(revealEntries);
+  useLayoutEffect(() => {
+    revealEntriesRef.current = revealEntries;
+  });
+
+  /**
+   * Takes entries that were just moved to the trash back out (`restore` asks main for exactly
+   * those) and shows them again. A failure is reported and rethrown, so the toast stays.
+   */
+  const undoTrash = async (
+    vaultId: string,
+    entryIds: string[],
+    restore: () => Promise<unknown>,
+  ): Promise<void> => {
+    try {
+      await restore();
+    } catch (error: unknown) {
+      notify('error', 'Wiederherstellung fehlgeschlagen', describeError(error));
+      throw error;
+    }
+    try {
+      await revealEntriesRef.current(vaultId, entryIds);
+    } catch (error: unknown) {
+      notify('error', 'Eintrag konnte nicht geöffnet werden', describeError(error));
+    }
+  };
+
   const changeSection = (next: WorkspaceSection) => {
     const importedEntryIds =
       next === 'all' && section === 'import' && importedEntryIdsRef.current.length > 0
@@ -1007,11 +1035,20 @@ export function VaultWorkspace({
     }
   };
 
-  const moveToTrash = async (entryId: string) => {
+  const moveToTrash = async (entryId: string, title: string) => {
     if (activeVaultId === null) return;
+    const vaultId = activeVaultId;
     try {
-      await window.vaulta.entries.moveToTrash({ vaultId: activeVaultId, entryId });
-      notify('success', 'Eintrag in den Papierkorb verschoben');
+      await window.vaulta.entries.moveToTrash({ vaultId, entryId });
+      notify('success', `„${title}“ in den Papierkorb verschoben`, undefined, {
+        action: {
+          label: 'Rückgängig',
+          run: () =>
+            undoTrash(vaultId, [entryId], () =>
+              window.vaulta.entries.restore({ vaultId, entryId }),
+            ),
+        },
+      });
     } catch (error: unknown) {
       notify('error', 'Eintrag konnte nicht gelöscht werden', describeError(error));
     }
@@ -1051,14 +1088,17 @@ export function VaultWorkspace({
     setEntrySelection(entryIds, primaryEntryId);
   };
 
-  const runBatch = async (action: BatchEntryAction): Promise<boolean> => {
-    if (!activeVaultId || selectedEntryIds.length === 0 || batchBusy) return false;
-    const entryIds = [...selectedEntryIds];
+  /** Runs a batch action for exactly these entries of the open vault. */
+  const runBatchFor = async (
+    entryIds: readonly string[],
+    action: BatchEntryAction,
+  ): Promise<boolean> => {
+    if (!activeVaultId || entryIds.length === 0 || batchBusy) return false;
     setBatchBusy(true);
     try {
       const result = await window.vaulta.productivity.batch({
         vaultId: activeVaultId,
-        entryIds,
+        entryIds: [...entryIds],
         action,
       });
       notify(
@@ -1073,6 +1113,8 @@ export function VaultWorkspace({
       setBatchBusy(false);
     }
   };
+
+  const runBatch = (action: BatchEntryAction) => runBatchFor(selectedEntryIds, action);
 
   const currentViewFilters = useMemo<SavedViewFilters>(
     () => ({
@@ -1955,13 +1997,18 @@ export function VaultWorkspace({
                   if (currentDetail) void toggleFavorite({ id: currentDetail.id });
                 }}
                 onMoveToTrash={() => {
-                  if (currentDetail) void moveToTrash(currentDetail.id);
+                  if (currentDetail) void moveToTrash(currentDetail.id, currentDetail.title);
                 }}
                 onRestore={() => {
                   if (currentDetail) void restore(currentDetail.id);
                 }}
                 onPurge={(password) =>
                   currentDetail ? purge(currentDetail.id, password) : Promise.resolve()
+                }
+                folders={folders}
+                actionBusy={batchBusy}
+                onRunAction={(action) =>
+                  currentDetail ? runBatchFor([currentDetail.id], action) : Promise.resolve(false)
                 }
                 onRefresh={data.refresh}
                 onBack={() => changeSelection([], null)}

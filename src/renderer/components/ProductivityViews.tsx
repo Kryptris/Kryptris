@@ -56,9 +56,8 @@ export function BatchToolbar({
   const [purgeOpen, setPurgeOpen] = useState(false);
   const [purgePassword, setPurgePassword] = useState('');
   const [purgeCount, setPurgeCount] = useState('');
-  const [transferMode, setTransferMode] = useState<'copy-to-vault' | 'move-to-vault' | null>(null);
-  const [targetVaultId, setTargetVaultId] = useState('');
-  const targetVaults = vaults.filter((vault) => vault.id !== activeVaultId);
+  const [transferMode, setTransferMode] = useState<TransferMode | null>(null);
+  const hasOtherVault = vaults.some((vault) => vault.id !== activeVaultId);
   if (selectedCount === 0) return null;
 
   const closeTags = () => {
@@ -70,11 +69,6 @@ export function BatchToolbar({
     setPurgeOpen(false);
     setPurgePassword('');
     setPurgeCount('');
-  };
-
-  const closeTransfer = () => {
-    setTransferMode(null);
-    setTargetVaultId('');
   };
 
   const runTags = async () => {
@@ -96,17 +90,6 @@ export function BatchToolbar({
     });
     if (!succeeded) return;
     closePurge();
-  };
-
-  const openTransfer = (mode: 'copy-to-vault' | 'move-to-vault') => {
-    setTransferMode(mode);
-    setTargetVaultId(targetVaults[0]?.id ?? '');
-  };
-
-  const transfer = async () => {
-    if (transferMode === null || targetVaultId.length === 0) return;
-    if (!(await onRun({ type: transferMode, targetVaultId }))) return;
-    closeTransfer();
   };
 
   return (
@@ -189,13 +172,13 @@ export function BatchToolbar({
               <MenuItem icon={<Tags />} onSelect={() => setTagMode('tags-remove')}>
                 Tags entfernen
               </MenuItem>
-              {targetVaults.length > 0 && (
+              {hasOtherVault && (
                 <>
                   <MenuSeparator />
-                  <MenuItem icon={<Copy />} onSelect={() => openTransfer('copy-to-vault')}>
+                  <MenuItem icon={<Copy />} onSelect={() => setTransferMode('copy-to-vault')}>
                     In Tresor kopieren …
                   </MenuItem>
-                  <MenuItem icon={<MoveRight />} onSelect={() => openTransfer('move-to-vault')}>
+                  <MenuItem icon={<MoveRight />} onSelect={() => setTransferMode('move-to-vault')}>
                     In Tresor verschieben …
                   </MenuItem>
                 </>
@@ -283,46 +266,93 @@ export function BatchToolbar({
         </div>
       </Modal>
 
-      <Modal
-        open={transferMode !== null}
-        title={
-          transferMode === 'copy-to-vault'
-            ? 'In anderen Tresor kopieren'
-            : 'In anderen Tresor verschieben'
-        }
+      <VaultTransferDialog
+        mode={transferMode}
+        vaults={vaults}
+        activeVaultId={activeVaultId}
         description={`Die Aktion gilt exakt für ${String(selectedCount)} ausgewählte Einträge.`}
-        size="small"
-        onClose={closeTransfer}
-        footer={
-          <>
-            <Button variant="ghost" onClick={closeTransfer}>
-              Abbrechen
-            </Button>
-            <Button
-              variant="primary"
-              busy={busy}
-              disabled={targetVaultId.length === 0}
-              onClick={() => void transfer()}
-            >
-              {transferMode === 'copy-to-vault' ? 'Kopieren' : 'Verschieben'}
-            </Button>
-          </>
-        }
-      >
-        <Field label="Zieltresor">
-          <select
-            value={targetVaultId}
-            onChange={(event) => setTargetVaultId(event.currentTarget.value)}
-          >
-            {targetVaults.map((vault) => (
-              <option value={vault.id} key={vault.id}>
-                {vault.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-      </Modal>
+        busy={busy}
+        onClose={() => setTransferMode(null)}
+        onRun={onRun}
+      />
     </>
+  );
+}
+
+type TransferMode = 'copy-to-vault' | 'move-to-vault';
+
+/** Copies or moves entries into another vault of the profile; shared by the batch bar and the detail. */
+export function VaultTransferDialog({
+  mode,
+  vaults,
+  activeVaultId,
+  description,
+  busy,
+  onClose,
+  onRun,
+}: {
+  mode: TransferMode | null;
+  vaults: VaultSummary[];
+  activeVaultId: string;
+  description: string;
+  busy: boolean;
+  onClose: () => void;
+  /** Resolves true once main has done it; the dialog then closes. */
+  onRun: (action: BatchEntryAction) => Promise<boolean>;
+}) {
+  const [chosen, setChosen] = useState('');
+  const targetVaults = vaults.filter((vault) => vault.id !== activeVaultId);
+  // Until the user picks one, the first other vault is the target.
+  const targetVaultId = targetVaults.some((vault) => vault.id === chosen)
+    ? chosen
+    : (targetVaults[0]?.id ?? '');
+
+  const close = () => {
+    setChosen('');
+    onClose();
+  };
+
+  const transfer = async () => {
+    if (mode === null || targetVaultId.length === 0) return;
+    if (!(await onRun({ type: mode, targetVaultId }))) return;
+    close();
+  };
+
+  return (
+    <Modal
+      open={mode !== null}
+      title={
+        mode === 'copy-to-vault' ? 'In anderen Tresor kopieren' : 'In anderen Tresor verschieben'
+      }
+      description={description}
+      size="small"
+      onClose={close}
+      footer={
+        <>
+          <Button variant="ghost" onClick={close}>
+            Abbrechen
+          </Button>
+          <Button
+            variant="primary"
+            busy={busy}
+            disabled={targetVaultId.length === 0}
+            onClick={() => void transfer()}
+          >
+            {mode === 'copy-to-vault' ? 'Kopieren' : 'Verschieben'}
+          </Button>
+        </>
+      }
+    >
+      <Field label="Zieltresor">
+        <select value={targetVaultId} onChange={(event) => setChosen(event.currentTarget.value)}>
+          {targetVaults.map((vault) => (
+            <option value={vault.id} key={vault.id}>
+              {vault.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+    </Modal>
   );
 }
 

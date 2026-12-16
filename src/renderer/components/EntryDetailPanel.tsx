@@ -6,10 +6,12 @@ import {
   EllipsisVertical,
   Eye,
   FileText,
+  FolderInput,
   Gauge,
   Image,
   Info,
   LockKeyhole,
+  MoveRight,
   OctagonX,
   Pencil,
   Plus,
@@ -29,8 +31,10 @@ import type {
   AppState,
   AttachmentMetadata,
   AttachmentPreview,
+  BatchEntryAction,
   EntryDetail,
   EntrySummary,
+  Folder,
   TotpCode,
 } from '../../shared/models';
 import type { Notify } from '../types';
@@ -42,6 +46,8 @@ import {
   formatDate,
 } from '../utils';
 import { EntryAvatar } from './EntryIcon';
+import { MenuButton, MenuItem, MenuSeparator } from './Menu';
+import { VaultTransferDialog } from './ProductivityViews';
 import {
   Button,
   EmptyState,
@@ -81,6 +87,12 @@ interface EntryDetailPanelProps {
   onMoveToTrash: () => void;
   onRestore: () => void;
   onPurge: (password: string) => Promise<void>;
+  /** The folders of the open vault, for "In Ordner verschieben …". */
+  folders: Folder[];
+  /** A batch action for this one entry (folder, other vault) is running. */
+  actionBusy: boolean;
+  /** Runs a batch action for exactly this entry; resolves true once main has done it. */
+  onRunAction: (action: BatchEntryAction) => Promise<boolean>;
   /** The user's own "Aktualisieren" and "Erneut versuchen". Changes made here arrive without it. */
   onRefresh: () => void;
   onBack: () => void;
@@ -103,6 +115,9 @@ export function EntryDetailPanel({
   onMoveToTrash,
   onRestore,
   onPurge,
+  folders,
+  actionBusy,
+  onRunAction,
   onRefresh,
   onBack,
   onOpenSecurity,
@@ -117,6 +132,10 @@ export function EntryDetailPanel({
   const revealedValues = revealed.entry === entryKey ? revealed.values : {};
   const [revealPath, setRevealPath] = useState<string | null>(null);
   const [purgeOpen, setPurgeOpen] = useState(false);
+  const [folderOpen, setFolderOpen] = useState(false);
+  // '' is "Ohne Ordner"; null: the entry's own folder until the user picks one.
+  const [targetFolderId, setTargetFolderId] = useState<string | null>(null);
+  const [transferMode, setTransferMode] = useState<'copy-to-vault' | 'move-to-vault' | null>(null);
   const [busyAttachment, setBusyAttachment] = useState<string | null>(null);
   const [preview, setPreview] = useState<{
     attachment: AttachmentMetadata;
@@ -142,6 +161,9 @@ export function EntryDetailPanel({
     // The open entry can change without the user picking another one (it left the list). A
     // confirmation that was opened for it must not end up acting on its successor.
     setPurgeOpen(false);
+    setFolderOpen(false);
+    setTargetFolderId(null);
+    setTransferMode(null);
     setPrivateKeyExportOpen(false);
     setPrivateKeyPassword('');
     setPrivateKeyConfirmation('');
@@ -315,6 +337,17 @@ export function EntryDetailPanel({
     }
   };
 
+  const shownFolderId = targetFolderId ?? detail.folderId ?? '';
+  const closeFolder = () => {
+    setFolderOpen(false);
+    setTargetFolderId(null);
+  };
+  const moveToFolder = async () => {
+    const folderId = shownFolderId === '' ? null : shownFolderId;
+    if (!(await onRunAction({ type: 'folder-set', folderId }))) return;
+    closeFolder();
+  };
+
   const securityState = summary?.securityState ?? 'info';
   const securityLabel = SECURITY_STATE_LABELS[securityState];
   const SecurityIcon = SECURITY_ICONS[securityState];
@@ -380,11 +413,46 @@ export function EntryDetailPanel({
               >
                 Kopieren
               </Button>
-              <IconButton label="In Papierkorb verschieben" onClick={onMoveToTrash}>
-                <EllipsisVertical />
-              </IconButton>
             </>
           )}
+          <MenuButton
+            iconOnly
+            label="Weitere Aktionen"
+            className="icon-button"
+            trigger={<EllipsisVertical aria-hidden="true" />}
+          >
+            {!detail.deletedAt && (
+              <>
+                <MenuItem icon={<FolderInput />} onSelect={() => setFolderOpen(true)}>
+                  In Ordner verschieben …
+                </MenuItem>
+                {state.vaults.length > 1 && (
+                  <>
+                    <MenuItem icon={<Copy />} onSelect={() => setTransferMode('copy-to-vault')}>
+                      In anderen Tresor kopieren …
+                    </MenuItem>
+                    <MenuItem
+                      icon={<MoveRight />}
+                      onSelect={() => setTransferMode('move-to-vault')}
+                    >
+                      In anderen Tresor verschieben …
+                    </MenuItem>
+                  </>
+                )}
+              </>
+            )}
+            <MenuItem icon={<RefreshCw />} onSelect={onRefresh}>
+              Aktualisieren
+            </MenuItem>
+            {!detail.deletedAt && (
+              <>
+                <MenuSeparator />
+                <MenuItem danger icon={<Trash2 />} onSelect={onMoveToTrash}>
+                  In Papierkorb verschieben
+                </MenuItem>
+              </>
+            )}
+          </MenuButton>
         </div>
       </header>
 
@@ -700,9 +768,6 @@ export function EntryDetailPanel({
           <footer className="detail-metadata">
             <span>Erstellt {formatDate(detail.createdAt)}</span>
             <span>Zuletzt geändert {formatDate(detail.updatedAt)}</span>
-            <Button variant="ghost" icon={<RefreshCw />} onClick={onRefresh}>
-              Aktualisieren
-            </Button>
           </footer>
         </div>
       </div>
@@ -825,6 +890,46 @@ export function EntryDetailPanel({
           </div>
         </div>
       </Modal>
+      <Modal
+        open={folderOpen}
+        title="In Ordner verschieben"
+        description={`„${detail.title}“ kommt in den gewählten Ordner.`}
+        size="small"
+        onClose={closeFolder}
+        footer={
+          <>
+            <Button variant="ghost" onClick={closeFolder}>
+              Abbrechen
+            </Button>
+            <Button variant="primary" busy={actionBusy} onClick={() => void moveToFolder()}>
+              Verschieben
+            </Button>
+          </>
+        }
+      >
+        <Field label="Ordner">
+          <select
+            value={shownFolderId}
+            onChange={(event) => setTargetFolderId(event.currentTarget.value)}
+          >
+            <option value="">Ohne Ordner</option>
+            {folders.map((folder) => (
+              <option value={folder.id} key={folder.id}>
+                {folder.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </Modal>
+      <VaultTransferDialog
+        mode={transferMode}
+        vaults={state.vaults}
+        activeVaultId={detail.vaultId}
+        description={`Die Aktion gilt für „${detail.title}“.`}
+        busy={actionBusy}
+        onClose={() => setTransferMode(null)}
+        onRun={onRunAction}
+      />
       <Modal
         open={Boolean(wifiQrData)}
         title="WLAN-QR-Code"

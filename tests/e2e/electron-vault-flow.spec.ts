@@ -242,7 +242,18 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
     });
     await expect(updatedEntry).toHaveAttribute('aria-current', 'true', { timeout: 30_000 });
 
-    await page.getByRole('button', { name: 'In Papierkorb verschieben' }).click();
+    const editedDetail = page.getByLabel(`Details für ${updatedTitle}`);
+    await editedDetail.getByRole('button', { name: 'Weitere Aktionen' }).click();
+    await page.getByRole('menuitem', { name: 'In Papierkorb verschieben' }).click();
+    await expect(updatedEntry).toHaveCount(0, { timeout: 30_000 });
+    // The trash can be undone from its toast; the entry comes back selected.
+    const trashToast = page
+      .locator('.toast')
+      .filter({ hasText: `„${updatedTitle}“ in den Papierkorb verschoben` });
+    await trashToast.getByRole('button', { name: 'Rückgängig' }).click();
+    await expect(updatedEntry).toHaveAttribute('aria-current', 'true', { timeout: 30_000 });
+    await editedDetail.getByRole('button', { name: 'Weitere Aktionen' }).click();
+    await page.getByRole('menuitem', { name: 'In Papierkorb verschieben' }).click();
     await expect(updatedEntry).toHaveCount(0, { timeout: 30_000 });
     await openSidebarNavigation(page);
     await page.getByRole('button', { name: 'Papierkorb', exact: true }).click();
@@ -425,7 +436,8 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
     await expect(finalEntry).toHaveAttribute('aria-current', 'true', { timeout: 30_000 });
     const finalDetail = page.getByLabel(`Details für ${updatedTitle}`);
     await expect(finalDetail).toBeVisible({ timeout: 30_000 });
-    await finalDetail.getByRole('button', { name: 'In Papierkorb verschieben' }).click();
+    await finalDetail.getByRole('button', { name: 'Weitere Aktionen' }).click();
+    await page.getByRole('menuitem', { name: 'In Papierkorb verschieben' }).click();
     await expect(finalEntry).toHaveCount(0, { timeout: 30_000 });
     await openSidebarNavigation(page);
     await page.getByRole('button', { name: 'Papierkorb', exact: true }).click();

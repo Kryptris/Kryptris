@@ -164,9 +164,15 @@ export async function runCommand(text: string): Promise<void> {
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Schnellzugriff' })).toBeNull());
 }
 
+/** Chooses an item of the detail panel's "Weitere Aktionen" menu. */
+export async function chooseDetailAction(panel: HTMLElement, item: Name): Promise<void> {
+  await click('Weitere Aktionen', panel);
+  fireEvent.click(await screen.findByRole('menuitem', { name: item }));
+}
+
 /** Moves the entry open in this detail panel to the trash. */
 export async function trashFromDetail(panel: HTMLElement): Promise<void> {
-  await click('In Papierkorb verschieben', panel);
+  await chooseDetailAction(panel, 'In Papierkorb verschieben');
 }
 
 /** The text after an intelligent view's name in the Ansicht menu (its count), or null. */

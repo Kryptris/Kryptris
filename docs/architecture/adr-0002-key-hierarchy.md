@@ -45,3 +45,28 @@ Mindestens zwei PRF-fähige Sicherheitsschlüssel werden empfohlen. Recovery ist
 ## Speicherlebensdauer
 
 Entschlüsselte Schlüssel liegen nur im Main-Prozess in überschreibbaren `Buffer`-Objekten. `lock()`, Prozessende, Windows-Sitzungssperre und Standby überschreiben sie und verwerfen abgeleitete Zustände. Ein Garbage-Collector kann frühere interne Kopien nicht absolut ausschließen; APIs vermeiden unnötige Konvertierung in Strings.
+
+## Nachtrag Stufe 5: Ableitung im Hauptprozess, wenn der Worker nicht startet
+
+Argon2id läuft in einem eigenen Worker-Thread (Stufe 2). Kann dieser Worker nicht gestartet oder
+geladen werden (Konstruktor wirft, Fehler vor `online`, fehlendes oder defektes Modul), endet das
+Entsperren nicht mehr mit einem Fehler. Dieselbe Ableitung läuft einmal im Hauptprozess, im selben
+Platz der Warteschlange:
+
+- exakt mit den Parametern, die der Worker erhalten hätte (Speicher, Iterationen, Parallelität,
+  Ausgabelänge); es gibt keine schwächeren oder abgeleiteten Ersatzparameter, und der Schlüssel ist
+  bytegleich mit dem des Workers;
+- nur bei einem Startfehler des Workers. Eine Zeitüberschreitung oder ein Absturz während der
+  Ableitung bleibt ein interner Fehler wie bisher und wird nicht im Hauptprozess wiederholt;
+- nach dem Hinweis „Die Schlüsselableitung läuft ausnahmsweise im Hauptprozess. Das Fenster kann
+  kurz nicht reagieren.“ (einmal je Sitzung) und einer Pause von 50 ms, damit die Oberfläche ihn
+  zeichnen kann, bevor der Hauptprozess rechnet;
+- die an `hash-wasm` übergebenen Kopien von Passwort und Salt werden danach überschrieben;
+- die nächste Ableitung versucht wieder den Worker;
+- fehlt auch `hash-wasm` im Hauptprozess, rät Kryptris zur Neuinstallation; ein gescheiterter
+  Rückfall ist ein interner Fehler und kein falsches Master-Passwort.
+
+Jeder Rückfall, jede Zeitüberschreitung und jeder Absturz der Ableitung hinterlässt eine Zeile im
+[Fehlerprotokoll](adr-0008-local-error-log.md). Die Build-Prüfung scheitert, wenn ihre eigene
+Ableitung den Rückfall gebraucht hat. Nachweise: Unit `key-derivation-fallback`,
+`key-derivation-equality`, Integration `unlock-derivation-count`.

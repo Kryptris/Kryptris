@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
 import { appendFile, mkdir, open, rename, stat } from 'node:fs/promises';
+import { constants } from 'node:os';
 import path from 'node:path';
 
 import type { VaultaErrorCode } from '../../shared/errors';
@@ -24,7 +25,53 @@ export interface SanitizedError {
 
 const TOKEN = /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/u;
 const VERSION = /^[0-9A-Za-z.+-]{1,32}$/u;
-const SYSCALL = /^[a-z][a-z0-9_]{0,23}$/u;
+/** The errno names of this platform (ENOENT, EACCES, …): a code shaped like one is not enough. */
+const ERRNO_CODES = new Set(Object.keys(constants.errno));
+/** The file, process and socket calls Node names in its errors; any other syscall is dropped. */
+const SYSCALLS = new Set([
+  'access',
+  'bind',
+  'chmod',
+  'chown',
+  'close',
+  'connect',
+  'copyfile',
+  'cp',
+  'fchmod',
+  'fchown',
+  'fdatasync',
+  'fstat',
+  'fsync',
+  'ftruncate',
+  'futime',
+  'getaddrinfo',
+  'kill',
+  'lchown',
+  'link',
+  'listen',
+  'lstat',
+  'lutime',
+  'mkdir',
+  'mkdtemp',
+  'open',
+  'opendir',
+  'read',
+  'readdir',
+  'readlink',
+  'realpath',
+  'rename',
+  'rm',
+  'rmdir',
+  'scandir',
+  'spawn',
+  'stat',
+  'statfs',
+  'symlink',
+  'unlink',
+  'utime',
+  'watch',
+  'write',
+]);
 /** Names that code sets; a name taken from data is logged as 'Error'. */
 const NAMES = new Set([
   'Error',
@@ -68,7 +115,7 @@ function isKnownCode(value: string): boolean {
   return (
     Object.hasOwn(VAULTA_CODES, value) ||
     value === 'MODULE_NOT_FOUND' ||
-    /^E[A-Z]{2,15}$/u.test(value) ||
+    ERRNO_CODES.has(value) ||
     /^ERR_[A-Z0-9_]{1,60}$/u.test(value)
   );
 }
@@ -120,8 +167,7 @@ export function sanitizeError(error: unknown, appRoot: string): SanitizedError[]
       frames: [],
     };
     if (typeof raw.code === 'string' && isKnownCode(raw.code)) entry.code = raw.code;
-    const syscall = token(raw.syscall, SYSCALL);
-    if (syscall !== undefined) entry.syscall = syscall;
+    if (typeof raw.syscall === 'string' && SYSCALLS.has(raw.syscall)) entry.syscall = raw.syscall;
     chain.push(entry);
     raws.push(raw);
     current = raw.cause;

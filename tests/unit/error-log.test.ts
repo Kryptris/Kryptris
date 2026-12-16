@@ -135,6 +135,18 @@ describe('OD5 Fehlerprotokoll: kein Inhalt im Protokoll', () => {
     expect(sanitizeError(spoofed, process.cwd())[0]).not.toHaveProperty('code');
   });
 
+  it('übernimmt nur echte errno-Codes und bekannte Syscalls, keine ähnlich geformten Daten', () => {
+    const real = Object.assign(new Error('x'), { code: 'ENOENT', syscall: 'open' });
+    const shaped = Object.assign(new Error('x'), { code: 'EGEHEIMTITEL', syscall: 'sparkasse' });
+    expect(sanitizeError(real, process.cwd())[0]).toMatchObject({
+      code: 'ENOENT',
+      syscall: 'open',
+    });
+    const [entry] = sanitizeError(shaped, process.cwd());
+    expect(entry).not.toHaveProperty('code');
+    expect(entry).not.toHaveProperty('syscall');
+  });
+
   it('nimmt echte Frames des App-Codes relativ auf', () => {
     const appRoot = path.resolve(__dirname, '..', '..');
     const [entry] = sanitizeError(new Error('Hunter2-Geheim!'), appRoot);

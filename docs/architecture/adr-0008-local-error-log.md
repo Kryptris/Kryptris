@@ -28,14 +28,18 @@ Jede Zeile ist ein JSON-Objekt mit genau diesen Feldern:
 - optional `reason` (nur ein Token wie ein Electron-Grund, eine Schadensart oder ein IPC-Kanal),
   `exitCode` und `dropped` (Zahl verworfener Zeilen);
 - optional `error`: die bereinigte Ursachenkette mit höchstens vier Gliedern. Je Glied stehen nur
-  ein bekannter Fehlername (Allowlist), ein bekannter Code (Kryptris-Codes, Node-errno-Codes wie
-  `ENOENT`, Node-Codes wie `ERR_WORKER_INIT_FAILED`), ein Syscall-Name und Stack-Frames innerhalb
-  des App-Verzeichnisses, relativ zu ihm und mit `/`, höchstens zwölf.
+  ein bekannter Fehlername (Allowlist), ein bekannter Code (Kryptris-Codes, die errno-Namen der
+  Plattform wie `ENOENT` aus `os.constants.errno`, Node-Codes nach dem Muster
+  `ERR_WORKER_INIT_FAILED`), ein Syscall-Name aus einer festen Liste (`open`, `rename`, `mkdir` …)
+  und Stack-Frames innerhalb des App-Verzeichnisses, relativ zu ihm und mit `/`, höchstens zwölf.
+  Der Funktionsname eines Frames ist ein Bezeichner aus dem Code und wird nur in dieser Form
+  (Buchstaben, Ziffern, `_$.<>`) übernommen.
 
 Fehlermeldungen, Aktionen, Pfade außerhalb des App-Verzeichnisses und alle anderen Eigenschaften
-eines Fehlers erreichen die Datei nie. Ein Name oder Code, der aus Daten stammen könnte, wird als
-`Error` beziehungsweise gar nicht übernommen; ein Stack wird erst nach der möglicherweise
-mehrzeiligen Meldung gelesen.
+eines Fehlers erreichen die Datei nie. Ein Name, Code oder Syscall, der aus Daten stammen könnte,
+wird als `Error` beziehungsweise gar nicht übernommen; nur ein `ERR_`-Code wird nach seiner Form
+und nicht nach einer Liste erkannt. Ein Stack wird erst nach der möglicherweise mehrzeiligen
+Meldung gelesen.
 
 Die Datei ist auf 256 KiB begrenzt. Überschreitet eine neue Zeile die Grenze, wird die Datei zu
 `kryptris-fehler.1.jsonl`; ältere Stände entfallen. Höchstens 30 Zeilen je Minute und 64 wartende

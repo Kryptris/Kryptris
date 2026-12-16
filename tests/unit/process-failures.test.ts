@@ -77,7 +77,7 @@ describe('Fehler, die im Hauptprozess niemand abgefangen hat', () => {
     const error = Object.assign(
       new SyntaxError('Unexpected token, "geheim-123" is not valid JSON'),
       {
-        code: 'ETEST',
+        code: 'EACCES',
       },
     );
     const exitBeforeStart = vi.fn();
@@ -86,7 +86,7 @@ describe('Fehler, die im Hauptprozess niemand abgefangen hat', () => {
     // Before the controller exists the start ends with a visible error, not only a log line.
     expect(exitBeforeStart).toHaveBeenCalledTimes(1);
     const logged = log.mock.calls.flat().join('\n');
-    expect(logged).toContain('SyntaxError ETEST');
+    expect(logged).toContain('SyntaxError EACCES');
     expect(logged).not.toContain('geheim');
     expect(describeForLog(error)).toMatch(/\n\s+at /);
   });

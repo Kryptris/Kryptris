@@ -1,59 +1,286 @@
 # Kryptris
 
-Kryptris ist ein lokaler, deutschsprachiger Passwort-Manager für Windows 10/11. Er arbeitet ohne Konto, Cloud oder externe Dienste und speichert alle fachlichen Daten verschlüsselt im lokalen Benutzerprofil. Das Produkt folgt dem verbindlichen [Konzept](docs/concept.md) und dem visuellen [UI-Prototyp](docs/assets/vaulta-ui-prototype.png).
+Kryptris ist ein kostenloser, deutschsprachiger Passwort-Manager für Windows 10 und 11. Er arbeitet
+vollständig lokal: ohne Konto, ohne Cloud, ohne Abo und ohne Internetverbindung. Alle Tresordaten
+liegen verschlüsselt auf deinem eigenen Rechner.
 
-## Funktionsumfang
+Kryptris ist freie Software unter der GNU General Public License Version 3 oder später
+([Lizenz](#lizenz)).
 
-- ein lokales Profil mit mehreren kryptografisch getrennten Tresoren
-- Zugangsdaten, sichere Notizen, Kreditkarten, Identitäten, WLAN, Lizenzen, SSH-Schlüssel, Dateien und freie Einträge
-- eigene Felder, Ordner, Tags, Favoriten, Papierkorb und Volltextsuche
-- Passwort-/Passphrasengenerator, Offline-TOTP und lokaler Sicherheitscheck
-- authentifiziert verschlüsselte Anhänge mit sicherem Dateigrößenlimit
-- Wiederherstellungsschlüssel, verschlüsselte Backups, Rotation und Restore-Prüfung
-- Import aus Bitwarden, 1Password, LastPass, KeePass, Proton Pass und Browser-CSV sowie generischem CSV/JSON
-- stark bestätigte Klartext-Exporte und verschlüsseltes Aktivitätsprotokoll
-- optionale TOTP-Sperre und FIDO2/WebAuthn-Sicherheitsschlüssel mit sichtbarer PRF-/Anwesenheits-Klassifizierung
-- wiederverwendbare Vorlagen und erweiterte lokale Berichte
-- Mehrfachauswahl, atomare Batch-/Cross-Vault-Aktionen mit „Rückgängig“ nach dem Verschieben in den
-  Papierkorb, gespeicherte Ansichten im Ansicht-Menü, zentrale Tagverwaltung und der Schnellzugriff
-  Strg+K für Einträge, Befehle, Ordner, Tags und Ansichten
-- Seite „Sicherheit“ mit den Reitern Übersicht, Dubletten (feldweiser Merge), Datenqualität
-  (bestätigte Korrekturvorschauen) und Bericht sowie Lebenszyklus-/Rotationshinweisen
-- optionale, standardmäßig deaktivierte Papierkorbfrist ohne Nachholen geschlossener Zeiträume
-- Sicherheit › Übersicht mit Recovery-Bereitschaftstest, vollständiger redigierter
-  Integritätsprüfung und einer optional importierbaren, strikt lokalen Datenleckliste ohne
-  Online-Abfrage
-- Werkzeuge › Sichern & Exportieren mit den Reitern Backup (redigierter Status,
-  Generationenübersicht, Warnung bei gleichem Laufwerk, isolierter, abbrechbarer Restore-Probelauf,
-  Rückfrage vor einem Backup ohne beschädigte Anhänge), Export und Tresor-Paket
-- portables, separat mit Argon2id und einem zufälligen Paket-Schlüssel verschlüsseltes Tresor-Paket
-  mit optionalen Anhängen, Vorschau und atomarem Import
-- Import für Dashlane, NordPass und RoboForm mit inhaltsbasierter Formaterkennung, wiederverwendbaren
-  CSV-Feldzuordnungen, Importzusammenfassung und sicherem Drag-and-drop
-- optionale Windows-Integration mit lokalem Tray-Status, reversiblen Autostart-Einstellungen und
-  Sperren vor dem Ausblenden beim Schließen
-- ausschließlich lokale, allgemeine Erinnerungen für Rotation, Abläufe und Backup-Prüfungen; sie
-  enthalten keine Tresor-, Eintrags- oder Geheimwerte
-- Fokusmodus, lokale Hilfe und überspringbares Onboarding sowie tastatur- und Screenreader-taugliche
-  Bedienpfade
-- virtualisierte Eintragsliste für große Tresore, entprellte Suche und Schutz vor veralteten
-  Listenantworten
-- Einstellungen in vier Reitern, die jede Änderung sofort übernehmen
-- lokales, inhaltsfreies Fehlerprotokoll (Einstellungen › Erweitert › Fehlerprotokoll), das nie
-  gesendet wird
-- NSIS-Installer und portable ZIP-Ausgabe
+## Was Kryptris kann
 
-## Sicherheitsmodell in Kürze
+- mehrere getrennt verschlüsselte Tresore in einem lokalen Profil
+- Zugangsdaten, sichere Notizen, Kreditkarten, Identitäten, WLAN-Zugänge, Lizenzen,
+  SSH-Schlüssel, Dateien und freie Einträge mit eigenen Feldern, Ordnern, Tags und Favoriten
+- verschlüsselte Anhänge, Papierkorb mit „Rückgängig“, Volltextsuche und Schnellzugriff mit Strg+K
+- Passwort- und Passphrasengenerator, TOTP-Codes (Zwei-Faktor) ohne Internet
+- Seite „Sicherheit“: schwache, mehrfach verwendete und alte Passwörter, Dubletten, Datenqualität,
+  Integritätsprüfung; eine Datenleckliste nur, wenn du sie selbst als Datei importierst
+- Master-Passwort, Wiederherstellungsschlüssel und optional ein FIDO2-Sicherheitsschlüssel oder eine
+  TOTP-Sperre
+- verschlüsselte Backups mit Probelauf, automatische Backups auf Wunsch
+- Import aus Bitwarden, 1Password, LastPass, KeePass/KeePassXC, Proton Pass, Dashlane, NordPass,
+  RoboForm, Chrome, Edge, Firefox sowie aus beliebigem CSV/JSON; verschlüsselter Export als
+  Tresor-Paket, Klartext-Export nur nach ausdrücklicher Bestätigung
+- optional: Symbol im Infobereich, Autostart, lokale Erinnerungen
 
-Das Master-Passwort wird mit Argon2id (mindestens 256 MiB Arbeitsspeicher im Produktprofil) abgeleitet. Es schützt einen zufälligen 256-Bit-Profil-Gate-Key; daraus werden getrennte Schlüssel abgeleitet. Tresore und Profilmetadaten nutzen AES-256-GCM, Anhänge authentifizierte AES-GCM-Chunks. Container werden erst verifiziert und dann transaktional ausgetauscht. Kryptografische Schlüssel bleiben im Main-Prozess und werden beim Sperren überschrieben, soweit JavaScript/Node dies zulässt.
+## Herunterladen
 
-Der Renderer läuft mit `contextIsolation`, ohne Node-Integration, im Chromium-Sandboxprozess. Seine API besteht aus einer festen, schema-validierten IPC-Allowlist. Datei-, Zwischenablage- und Kryptografieoperationen liegen im Main-Prozess. Die Oberfläche wird produktiv von einem ausschließlich an `127.0.0.1` gebundenen statischen Server ausgeliefert; dadurch steht für FIDO2 eine von Chromium akzeptierte lokale WebAuthn-Origin bereit. Es gibt keine Daten-API und keine Verbindung zu externen Netzen. Details: [ADR 0004](docs/architecture/adr-0004-electron-boundary.md) und [ADR 0005](docs/architecture/adr-0005-local-webauthn-origin.md).
+Die aktuelle Version steht auf der Seite
+[Releases](https://github.com/Kryptris/Kryptris/releases/latest). Wähle die passende Datei:
 
-Kryptris schützt Daten auf einer ausgeschalteten oder gesperrten Festplatte und erkennt manipulierte Container. Es kann ein bereits kompromittiertes Windows, Administrator-Schadsoftware, Keylogger, manipulierte Zwischenablagen oder Kameras nicht zuverlässig beherrschen. Ohne Master- oder gültigen Wiederherstellungsschlüssel existiert keine Hintertür.
+| Datei                            | Für                                                                          |
+| -------------------------------- | ---------------------------------------------------------------------------- |
+| `Kryptris-2.0.0-x64-Setup.exe`   | die meisten PCs (Intel/AMD), mit Installation                                |
+| `Kryptris-2.0.0-arm64-Setup.exe` | Windows-Geräte mit ARM-Prozessor (zum Beispiel Snapdragon), mit Installation |
+| `Kryptris-2.0.0-x64.zip`         | Intel/AMD, ohne Installation: entpacken und `Kryptris.exe` starten           |
+| `Kryptris-2.0.0-arm64.zip`       | ARM, ohne Installation                                                       |
+| `SHA256SUMS.txt`                 | Prüfsummen der vier Dateien                                                  |
 
-## Entwicklung
+Welchen Prozessor du hast, zeigt Einstellungen › System › Info › Systemtyp („x64-basierter
+Prozessor“ oder „ARM-basierter Prozessor“).
 
-Voraussetzungen: Windows 10/11, Node.js 24 und Corepack.
+Kryptris sucht nicht selbst nach Updates und baut keine Verbindung ins Internet auf. Neue Versionen
+erscheinen nur auf der Releases-Seite. Wer benachrichtigt werden möchte, wählt auf GitHub oben
+„Watch“ › „Custom“ › „Releases“.
+
+### Download prüfen
+
+`SHA256SUMS.txt` enthält für jede Datei eine SHA-256-Prüfsumme. So prüfst du in PowerShell im
+Download-Ordner, ob deine Datei unverändert angekommen ist (Dateiname anpassen):
+
+```powershell
+$datei = 'Kryptris-2.0.0-x64-Setup.exe'
+$soll = ((Get-Content .\SHA256SUMS.txt) | Where-Object { $_ -like "*  $datei" }).Split(' ')[0]
+$ist = (Get-FileHash -Algorithm SHA256 -LiteralPath ".\$datei").Hash
+if ($ist -eq $soll) { 'Prüfsumme stimmt.' } else { 'ACHTUNG: Prüfsumme stimmt nicht!' }
+```
+
+Ohne PowerShell geht es auch mit `certutil -hashfile Kryptris-2.0.0-x64-Setup.exe SHA256`;
+vergleiche die ausgegebene Zeichenfolge mit der Zeile in `SHA256SUMS.txt` (Groß- und
+Kleinschreibung spielen keine Rolle). Stimmt sie nicht überein, starte die Datei nicht und lade sie
+erneut herunter.
+
+Die Prüfsumme zeigt, dass die Datei vollständig und unverändert so angekommen ist, wie sie auf der
+Releases-Seite liegt. Sie stammt von derselben Seite und ersetzt deshalb keine Signatur.
+
+### Warnung „Der Computer wurde durch Windows geschützt“
+
+Kryptris ist derzeit **nicht digital signiert**. Eine kostenlose Signatur über ein Programm für
+Open-Source-Projekte ist geplant. Bis dahin zeigt Windows SmartScreen beim ersten Start des
+Installers (und beim ersten Start von `Kryptris.exe` aus dem ZIP) die Meldung „Der Computer wurde
+durch Windows geschützt“ mit „Herausgeber: Unbekannter Herausgeber“.
+
+Das heißt nur, dass Windows die Datei noch nicht kennt und ihren Herausgeber nicht bestätigen kann;
+es ist kein Befund über Schadsoftware. Wenn du die Prüfsumme wie oben geprüft hast, wähle „Weitere
+Informationen“ und dann „Trotzdem ausführen“.
+
+Ist unter Windows 11 die **intelligente App-Steuerung** (Smart App Control) eingeschaltet, blockiert
+Windows unsignierte Programme ohne diese Ausweichmöglichkeit. Kryptris lässt sich dann erst mit
+einer signierten Version starten. Wir empfehlen nicht, einen Schutzmechanismus von Windows für
+Kryptris abzuschalten.
+
+## Systemvoraussetzungen
+
+- Windows 10 oder Windows 11, 64 Bit (x64); Windows 11 auf ARM64 mit den `arm64`-Dateien
+- rund 350 MB freier Speicherplatz für das Programm, dazu Platz für Tresore, Anhänge und Backups
+- mindestens 4 GB Arbeitsspeicher empfohlen: Das Entsperren nutzt Argon2id mit mindestens 256 MiB
+- eine Bildschirmfläche von mindestens 1080 × 680 Pixel (nach Skalierung)
+- keine Internetverbindung, kein Konto, keine Administratorrechte (bei Installation „nur für mich“)
+
+Unter Windows 10 erhält Windows selbst nur noch eingeschränkt Sicherheitsupdates. Ein
+Passwort-Manager ist nur so sicher wie das System, auf dem er läuft.
+
+## Installieren und erster Start
+
+1. Starte `Kryptris-2.0.0-x64-Setup.exe` (oder die `arm64`-Datei) und wähle, ob Kryptris nur für
+   dich oder für alle Benutzer installiert wird. Für „nur für mich“ brauchst du keine
+   Administratorrechte.
+2. Beim ersten Start richtest du dein Profil ein: Name des ersten Tresors und ein Master-Passwort
+   mit mindestens 12 Zeichen. Wähle ein langes, einzigartiges Passwort, das du nirgends sonst
+   verwendest.
+3. Kryptris zeigt dann einen **Wiederherstellungsschlüssel** und lässt dich einige seiner Gruppen
+   bestätigen. Drucke ihn aus oder schreibe ihn vollständig ab und bewahre ihn getrennt vom Rechner
+   auf. Ohne Master-Passwort und ohne diesen Schlüssel kommt niemand mehr an deine Daten, auch wir
+   nicht. Es gibt keine Hintertür.
+4. Richte Backups ein (siehe [Backups](#backups)).
+
+Die ZIP-Version entpackst du in einen eigenen Ordner, etwa `Dokumente\Kryptris`, und startest dort
+`Kryptris.exe`. Sie ist keine „portable“ Version: Auch sie speichert deine Daten in
+`%APPDATA%\Kryptris`, nicht neben der EXE.
+
+### Update von einer älteren Version
+
+Schließe Kryptris vollständig (auch im Infobereich neben der Uhr) und erstelle vorher ein Backup
+(Werkzeuge › Sichern & Exportieren › Backup › „Backup jetzt erstellen“). Installiere dann die neue
+Version einfach über die alte; wähle dabei dieselbe Installationsart („nur für mich“ oder „für alle
+Benutzer“) wie bisher. Bei der ZIP-Version ersetzt du den entpackten Ordner. Deine Daten bleiben
+erhalten.
+
+**Ab Version 2.0 liegt der Datenordner in `%APPDATA%\Kryptris`** statt in `%APPDATA%\Vaulta`
+(„Vaulta“ war der frühere Arbeitstitel). Kryptris 2.0 benennt den alten Ordner beim ersten Start
+einmalig um; dabei wird nichts kopiert und nichts gelöscht.
+
+- Hält ein anderes Programm (etwa ein Virenscanner oder OneDrive) gerade eine Datei darin fest,
+  arbeitet Kryptris in dieser Sitzung mit dem alten Ordner weiter und versucht die Umbenennung beim
+  nächsten Start erneut.
+- Läuft noch eine ältere Version, benennt Kryptris nichts um, und das Fenster der älteren Version
+  erscheint. Beende sie vollständig und starte Kryptris erneut.
+- Gibt es beide Ordner mit Tresordaten, verwendet Kryptris `%APPDATA%\Kryptris` und weist einmal
+  mit „Älterer Datenordner gefunden“ auf den alten Ordner hin. Kryptris verändert ihn nicht; ob du
+  ihn sicherst oder löschst, entscheidest du selbst.
+- Hattest du als Ordner für automatische Backups einen Ordner innerhalb von `%APPDATA%\Vaulta`
+  gewählt, zeigt diese Einstellung nach dem Entsperren auf denselben Ordner in
+  `%APPDATA%\Kryptris`.
+
+Starte nach dem Update keine Version 1.x mehr: Sie kennt den neuen Ordner nicht, legt einen leeren
+Ordner `Vaulta` an und bietet eine Ersteinrichtung an. Deine Daten sind dann nicht weg, sondern
+liegen weiter in `%APPDATA%\Kryptris`; beende die alte Version und richte dort nichts ein. Musst du
+wirklich zu 1.x zurück: Kryptris beenden, einen neu entstandenen Ordner `%APPDATA%\Vaulta` umbenennen
+(etwa in `Vaulta-leer`) und dann `%APPDATA%\Kryptris` in `Vaulta` umbenennen.
+
+## Wo deine Daten liegen
+
+Alles liegt in deinem Windows-Benutzerprofil unter `%APPDATA%\Kryptris` (meist
+`C:\Users\<Name>\AppData\Roaming\Kryptris`). Du kannst den Pfad in die Adresszeile des Explorers
+eingeben.
+
+```text
+%APPDATA%\Kryptris\
+  data\                      deine Tresordaten (verschlüsselt)
+    profile.json             technische Parameter und verschlüsselte Profildaten
+    vaults\                  ein verschlüsselter Container je Tresor (*.vaulta)
+    attachments\             verschlüsselte Anhänge (sobald es welche gibt)
+    audit.vaulta             verschlüsseltes Aktivitätsprotokoll
+    security\                selbst importierte Datenleckliste (nur nach einem Import)
+  logs\kryptris-fehler.jsonl lokales Fehlerprotokoll ohne Inhalte (wird nie gesendet)
+  data-folder-note.json      Merker zum Umzug aus Vaulta, ohne Inhalte (nur nach Umzug oder Umzugsversuch)
+  ...                        Arbeitsdateien der Programmoberfläche (Chromium)
+```
+
+Tresornamen, Titel, Benutzernamen, Passwörter, Notizen, Tags, Dateinamen und das
+Aktivitätsprotokoll sind verschlüsselt. Unverschlüsselt sind nur technische Angaben wie
+Dateiformat, Schlüsselableitungsparameter und Zeitpunkte der Dateien.
+
+## Backups
+
+Ein Backup ist eine verschlüsselte Kopie aller Tresore, Anhänge und des Profils. Es lässt sich nur
+mit deinem Master-Passwort oder dem Wiederherstellungsschlüssel öffnen.
+
+- Ein Backup von Hand erstellst du unter Werkzeuge › Sichern & Exportieren › Backup mit „Backup
+  jetzt erstellen“; Kryptris fragt dabei, wo die Datei gespeichert werden soll. Dort prüfst du ein
+  Backup auch mit „Probelauf starten“.
+- Automatische Backups schaltest du unter Einstellungen › Backups ein. Sie laufen nur, wenn dort mit
+  „Ordner wählen“ ein Ordner festgelegt ist.
+- Speichere Backups auf einem anderen Datenträger, etwa einem USB-Stick oder einer externen
+  Festplatte. Ein Backup auf derselben Festplatte schützt nicht vor einem Festplattendefekt,
+  Diebstahl oder einem versehentlich gelöschten Datenordner.
+- Ein Backup hilft nicht, wenn du Master-Passwort und Wiederherstellungsschlüssel verloren hast.
+
+## Deinstallieren
+
+Einstellungen › Apps › Installierte Apps › Kryptris › Deinstallieren. Die ZIP-Version löschst du
+einfach als Ordner.
+
+Die Deinstallation **löscht deine Daten nicht**: `%APPDATA%\Kryptris` bleibt erhalten, damit eine
+spätere Installation sie wieder öffnet. Willst du Kryptris samt allen Daten entfernen, lösche
+diesen Ordner danach von Hand, und gegebenenfalls einen alten Ordner `%APPDATA%\Vaulta`. Prüfe
+vorher, ob darin Daten liegen, die du behalten willst.
+
+Achtung: Der Deinstallierer kennt den Schalter `--delete-app-data`. Wer `Uninstall Kryptris.exe`
+damit aufruft, etwa aus einem Skript oder einer Anleitung, löscht `%APPDATA%\Kryptris` mit allen
+Tresoren ohne Rückfrage. Kryptris selbst ruft ihn nie auf.
+
+## Datenschutz
+
+- Kryptris baut keine Verbindung ins Internet auf: keine Telemetrie, keine Absturzberichte, keine
+  Werbung, keine Update-Prüfung, keine nachgeladenen Schriften oder Bilder, keine Online-Abfrage
+  von Datenlecks.
+- Die Oberfläche wird von einem kleinen Server ausgeliefert, der nur an `127.0.0.1` gebunden und
+  damit nur von deinem eigenen Rechner aus erreichbar ist. Er ist nötig, damit die eingebaute
+  Chromium-Oberfläche Sicherheitsschlüssel (FIDO2) zulässt
+  ([ADR 0005](docs/architecture/adr-0005-local-webauthn-origin.md)).
+- Das Fehlerprotokoll enthält Zeitpunkt, Version und eine technische Fehlerkennung, aber keine
+  Titel, Feldwerte, Dateinamen, Pfade oder Meldungstexte. Es wird nie gesendet. Du kannst es unter
+  Einstellungen › Erweitert › Fehlerprotokoll öffnen und einer Fehlermeldung selbst beilegen.
+- Links in Einträgen werden nicht geöffnet, sondern nur zum Kopieren angezeigt.
+
+## Grenzen
+
+Kryptris schützt deine Daten auf einem ausgeschalteten oder gesperrten Rechner und erkennt
+veränderte Dateien. Es kann ein bereits kompromittiertes Windows, Schadsoftware mit deinen Rechten
+oder Administratorrechten, Keylogger oder eine manipulierte Zwischenablage nicht zuverlässig
+abwehren. Sperre Kryptris, wenn du deinen Platz verlässt. Kryptris hat keine Browser-Erweiterung und
+füllt Passwörter nicht automatisch aus.
+
+## Hilfe, Fehler und Sicherheitslücken
+
+- Fragen und Fehler: [Issues](https://github.com/Kryptris/Kryptris/issues). Hänge niemals
+  Tresordateien, Backups, Passwörter oder Bildschirmfotos mit echten Daten an. Das Fehlerprotokoll
+  darfst du beilegen; es enthält keine Inhalte.
+- Sicherheitslücken bitte **nicht** als Issue, sondern vertraulich melden, wie in
+  [SECURITY.md](SECURITY.md) beschrieben.
+- Was sich geändert hat, steht im [Changelog](CHANGELOG.md).
+
+## Lizenz
+
+Copyright © 2026 Kryptris contributors
+
+Kryptris ist freie Software. Du darfst es nutzen, weitergeben und verändern, und zwar unter den
+Bedingungen der GNU General Public License, wie von der Free Software Foundation veröffentlicht,
+entweder Version 3 der Lizenz oder (nach deiner Wahl) jeder späteren Version (SPDX-Kennung
+`GPL-3.0-or-later`, der Standardhinweis der Free Software Foundation). Wer Kryptris in veränderter
+oder unveränderter Form weitergibt, muss den Quellcode unter derselben Lizenz zugänglich machen.
+Kryptris wird **ohne jede Gewährleistung** bereitgestellt. Rechtlich verbindlich ist allein der
+englische Lizenztext in [LICENSE](LICENSE); diese Zusammenfassung ist keine Übersetzung.
+
+```text
+This program is free software: you can redistribute it and/or modify it under the terms of the
+GNU General Public License as published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License along with this program. If
+not, see <https://www.gnu.org/licenses/>.
+```
+
+Kryptris enthält Bibliotheken anderer Open-Source-Projekte (unter anderem Electron/Chromium,
+React, zod, hash-wasm und zxcvbn-ts mit ihren Wortlisten). Deren Lizenzen und Urheberangaben stehen
+in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt). Dieselbe Datei liegt zusammen mit
+`LICENSE.txt` im Programmordner neben `Kryptris.exe` und ist in der App unter Werkzeuge › Über
+Kryptris lesbar, auch schon vor dem Entsperren über „Über Kryptris“ unten auf dem Startbildschirm.
+Electrons eigene Lizenzen liegen im Programmordner als `LICENSE.electron.txt` und
+`LICENSES.chromium.html`. Den Quellcode jeder Version findest du auf der Releases-Seite beim
+jeweiligen Tag.
+
+---
+
+## Für Entwicklerinnen und Entwickler
+
+### Aufbau
+
+Electron 45 mit gehärtetem Renderer (Sandbox, `contextIsolation`, keine Node-Integration, CSP),
+React 19 und TypeScript. Kryptografie (Argon2id in einem Worker-Thread, HKDF, AES-256-GCM),
+Dateizugriffe und Zwischenablage liegen ausschließlich im Main-Prozess; der Renderer spricht nur
+über eine feste, mit zod validierte IPC-Allowlist (`window.vaulta`) mit ihm. Interne Bezeichner,
+Dateiendungen und Kanalnamen heißen aus historischen Gründen weiterhin `vaulta`.
+
+| Pfad           | Inhalt                                               |
+| -------------- | ---------------------------------------------------- |
+| `src/main`     | Main-Prozess: Dienste, Speicher, Kryptografie, IPC   |
+| `src/preload`  | Brücke `window.vaulta`                               |
+| `src/renderer` | React-Oberfläche                                     |
+| `src/shared`   | gemeinsame Modelle, IPC-Kanäle, Schemas              |
+| `tests`        | Unit-, Property-, Integrations-, UI- und E2E-Tests   |
+| `scripts`      | Build-, Lizenz-, Fuse- und Artefaktprüfungen         |
+| `docs`         | Konzept, Architekturentscheidungen (ADRs), Nachweise |
+
+### Entwickeln
+
+Voraussetzungen: Windows 10/11, Node.js 24 und Corepack (die pnpm-Version steht in `package.json`).
 
 ```powershell
 $env:COREPACK_HOME = Join-Path (Get-Location) '.corepack'
@@ -61,94 +288,60 @@ corepack pnpm install --frozen-lockfile --store-dir .pnpm-store
 corepack pnpm dev
 ```
 
-Die Paketauflösung ist in `pnpm-lock.yaml` festgeschrieben. pnpm führt nur explizit freigegebene Installationsskripte aus.
+Die Paketauflösung ist in `pnpm-lock.yaml` festgeschrieben. pnpm führt nur ausdrücklich
+freigegebene Installationsskripte aus.
 
-## Prüfen und bauen
+### Prüfen und bauen
 
 ```powershell
-corepack pnpm verify
-corepack pnpm test:e2e
-corepack pnpm benchmark:performance -- --output docs\performance-benchmark-YYYY-MM-DD.json
-corepack pnpm audit:prod
-corepack pnpm licenses:prod
-corepack pnpm make
+corepack pnpm verify                 # Prettier, ESLint, Typecheck, alle Vitest-Suiten
+corepack pnpm test:e2e               # baut und testet den Workspace mit Playwright
+corepack pnpm audit:prod             # Sicherheitsmeldungen zu allen ausgelieferten Paketen und Electron
+corepack pnpm licenses:prod          # Lizenz-Allowlist und aktuelle THIRD_PARTY_NOTICES.txt
+corepack pnpm make                   # NSIS-Installer und ZIPs für x64 und ARM64 unter release\
 corepack pnpm security:check-fuses
+corepack pnpm security:check-asar
+corepack pnpm security:check-notices
 corepack pnpm security:scan-artifacts
+corepack pnpm benchmark:performance -- --output docs\performance-benchmark-YYYY-MM-DD.json
 ```
+
+`THIRD_PARTY_NOTICES.txt` wird aus den ausgelieferten Paketen erzeugt. Ändert sich eine Abhängigkeit,
+erzeuge die Datei neu mit `node scripts/generate-third-party-notices.mjs` und committe sie;
+`pnpm licenses:prod` schlägt sonst fehl.
 
 `pnpm test:e2e` testet immer den unmittelbar zuvor gebauten Workspace. Der Windows-Release-Workflow
-startet den separaten Paket-Test direkt über Playwright mit `VAULTA_E2E_MODE=packaged` und
-`VAULTA_E2E_EXECUTABLE`, damit eine bereits installierte und für E2E vorbereitete EXE geprüft werden
-kann.
+startet den Paket-Test direkt über Playwright mit `VAULTA_E2E_MODE=packaged` und
+`VAULTA_E2E_EXECUTABLE`. Mit `KRYPTRIS_E2E_DATA_DIR` liegen Daten, Fehlerprotokoll und
+Chromium-Dateien eines Tests in einem eigenen Ordner; der Umzug aus `Vaulta` läuft dann nicht
+([ADR 0009](docs/architecture/adr-0009-data-folder.md)). Der Leistungsbenchmark nutzt nur
+erfundene Daten und misst nur Main-Prozess-Pfade
+([Leistungsnachweis](docs/performance-benchmark.md)).
 
-`pnpm benchmark:performance` erzeugt ausschließlich synthetische Daten mit 1.000, 5.000 und 10.000
-Einträgen und misst nur Main-Prozess-Pfade. Der Benchmark misst weder IPC-/Structured-Clone-Kosten
-noch React-/Chromium-Rendering, den ersten sichtbaren UI-Feedback-Zeitpunkt oder Renderer-Frames.
-Diese UI-Ziele bleiben deshalb ein separater manueller/extern messbarer Abnahmenachweis. Der bislang
-aufgezeichnete Einzellauf ist in [Leistungsnachweis Welle 12](docs/performance-benchmark.md) und als
-[Rohdatensatz](docs/performance-benchmark-2026-08-13.json) dokumentiert. Anschließend misst derselbe
-Befehl einen ebenfalls erfundenen Datensatz mit realistisch langen Passwörtern (100, 300 und 1.000
-Einträge, mit `--realistic-5000` zusätzlich 5.000).
+Wie eine Version veröffentlicht wird, steht in [docs/release.md](docs/release.md).
 
-`pnpm make` erzeugt unter `release/` einen NSIS-Installer und portable ZIPs für x64 und ARM64. Die erste Ausgabe ist gemäß Produktentscheidung nicht codesigniert; Windows SmartScreen kann warnen. Updates und Deinstallation löschen `%APPDATA%\Vaulta` niemals automatisch, damit bestehende Daten erhalten bleiben.
+### Beitragen
 
-## Datenablage
+Issues und Pull Requests sind willkommen. Beiträge werden unter derselben Lizenz
+(`GPL-3.0-or-later`) aufgenommen. Bitte keine neuen Netzwerkzugriffe, keine Telemetrie und keine
+Abhängigkeiten mit einer Lizenz, die nicht mit der GPL-3.0 vereinbar ist.
 
-```text
-%APPDATA%/Vaulta/
-  profile.json
-  vaults/<vault-id>.vaulta
-  attachments/<vault-id>/<attachment-id>.vatt
-  audit.vaulta
-  backups/
-  logs/kryptris-fehler.jsonl # inhaltsfreies Fehlerprotokoll, 256 KiB plus ein Vorgänger
-  security/offline-breach-v1.kbi # optionaler, binärer Offline-Datenleckindex; nie Teil eines Backups
-  migration-backups/ # bytegenaue, manifestgeschützte Vorab-Snapshots
-  .vaulta-migration-transaction/ # nur während einer atomaren Migration
-  .vaulta-multi-file-transaction/ # nur während eines fachlichen Mehrdatei-Commits
-```
+### Weitere Dokumente
 
-Die Datei `profile.json` enthält nur technische KDF-, Format- und Faktorparameter sowie
-verschlüsselte geschützte Metadaten. Tresornamen, Titel, Tags, Dateinamen, Auditereignisse und alle
-fachlichen Werte bleiben verschlüsselt. Ein Migrationsjournal enthält ausschließlich technische
-relative Pfade, Größen und Prüfsummen; seine Rollback-Sidecars bestehen aus den bereits
-verschlüsselten Originaldateien.
-
-Der Sicherungsstatus und gespeicherte CSV-Feldzuordnungen nutzen ausschließlich diesen bestehenden
-geschützten Metadatenpfad. Sie legen keinen zweiten Speicherort an und enthalten weder Importwerte
-noch Pfade, Dateinamen oder Fehlermeldungstexte. Das portable Paketformat ist dagegen eine bewusst
-separate, verschlüsselte Exportdatei; Details stehen in [ADR 0007](docs/architecture/adr-0007-portable-vault-package.md).
-
-Die Windows-Einstellungen, lokale Erinnerungs-Opt-ins, der Fokusmodus und der Onboarding-Marker liegen
-ebenfalls ausschließlich in den geschützten Profileinstellungen. Tray, Erinnerungstimer und
-revisionsgebundene Listen-/Sicherheitscaches bleiben flüchtig und werden beim Sperren verworfen; es
-entsteht kein zusätzlicher Klartext-Speicherpfad.
-
-Für Enpass gibt es absichtlich keinen geratenen Herstellerparser: Ohne ein belastbar dokumentiertes,
-anonymisiert testbares natives Exportlayout wird dessen CSV über die generische Feldzuordnung
-importiert. Die Dateiendung oder ein Herstellername reicht nie zur Formaterkennung.
-
-Weitere Nachweise:
-
-- [Erweiterungsroadmap ab Version 1.1](docs/extensions.md)
-- [Portables Tresor-Paket](docs/architecture/adr-0007-portable-vault-package.md)
-- [Bedrohungsmodell](docs/architecture/adr-0001-threat-model.md)
-- [Schlüsselhierarchie](docs/architecture/adr-0002-key-hierarchy.md)
-- [Containerformat](docs/architecture/adr-0003-container-format.md)
-- [Lokales Fehlerprotokoll](docs/architecture/adr-0008-local-error-log.md)
-- [Datenordner `%APPDATA%\Kryptris` und Umzug aus `Vaulta`](docs/architecture/adr-0009-data-folder.md)
+- [Konzept (Ausgangsstand, damals „Vaulta“)](docs/concept.md)
+- [Bedrohungsmodell](docs/architecture/adr-0001-threat-model.md),
+  [Schlüsselhierarchie](docs/architecture/adr-0002-key-hierarchy.md),
+  [Containerformat](docs/architecture/adr-0003-container-format.md),
+  [Electron-Grenze](docs/architecture/adr-0004-electron-boundary.md),
+  [Lokale WebAuthn-Origin](docs/architecture/adr-0005-local-webauthn-origin.md),
+  [Mehrdatei-Transaktionen](docs/architecture/adr-0006-multi-file-transactions.md),
+  [Portables Tresor-Paket](docs/architecture/adr-0007-portable-vault-package.md),
+  [Lokales Fehlerprotokoll](docs/architecture/adr-0008-local-error-log.md),
+  [Datenordner](docs/architecture/adr-0009-data-folder.md)
 - [Datenmigrationen und Format-Baseline](docs/data-migrations.md)
-- [Leistungsnachweis Welle 12](docs/performance-benchmark.md)
-- [Security-Testmatrix](docs/security-test-matrix.md)
-- [Manueller Sicherheitsreview](docs/security-review.md)
-- [Produktabnahme und Wellennachweise](docs/acceptance.md)
-- [Passkey-Untersuchung](docs/passkey-research.md)
-
-## Datenschutz
-
-Kryptris enthält keine Telemetrie, Werbung, Crash-Uploads, Remote-Schriften, Remote-Bilder oder
-Online-Datenleckabfragen. Eine optionale, vom Benutzer lokal importierte Datenleckliste wird weder
-hochgeladen noch abgefragt; Passwort-Hashes verlassen den Prozess nicht. Diagnosemeldungen und das
-lokale Fehlerprotokoll enthalten keine Feldwerte, Titel, Pfade oder Meldungstexte; das Protokoll
-wird nie übertragen ([ADR 0008](docs/architecture/adr-0008-local-error-log.md)). Websites bleiben kopierbar; Links in Markdown werden ausschließlich als nicht
-anklickbarer Text dargestellt.
+- [Security-Testmatrix](docs/security-test-matrix.md),
+  [Manueller Sicherheitsreview](docs/security-review.md),
+  [Artefakt- und Canary-Scan](docs/artifact-scanning.md)
+- [Produktabnahme](docs/acceptance.md), [Leistungsnachweis](docs/performance-benchmark.md)
+- [Erweiterungsplan](docs/extensions.md), [Passkey-Untersuchung](docs/passkey-research.md)
+- [Release-Ablauf](docs/release.md)

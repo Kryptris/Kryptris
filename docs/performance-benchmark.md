@@ -546,6 +546,52 @@ kann der Unterschied kleiner sein.
   während eines Hängers wurde die Anzeige 3 s später neu gestartet.
 - In keinem Electron-Lauf gab es Seitenfehler oder nicht behandelte Ablehnungen im Main-Prozess.
 
+## Stufe 5: Optik und Navigation
+
+Stand: 16. Dezember 2026
+
+Gemessen im selben Linux-Container wie Stufe 4, je ein Lauf. „Vorher“ ist der Stand vor Stufe 5,
+„nachher“ der Stand nach Stufe 5. Zeilen und Editor wurden im gebauten Workspace in Chromium mit
+Software-Rendering gemessen, die Stufe-4-Abläufe in Electron 43.1.0 unter Xvfb. Unter Windows, mit
+Grafikbeschleunigung, mit Segoe UI Variable oder mit 150–200 % Skalierung wurde nichts davon
+gemessen.
+
+### Zeilenhöhe und sichtbare Einträge
+
+Die virtualisierte Liste rechnet jetzt mit 60 px je Zeile (`ENTRY_ROW_HEIGHT`, vorher 90 px). Die
+Oberfläche über der Liste ist bei 1440 × 900 noch 101 px hoch (vorher 371 px).
+
+| Fenstergröße | vollständig sichtbare Zeilen vorher | nachher |
+| ------------ | ----------------------------------: | ------: |
+| 1080 × 680   |                                   3 |       9 |
+| 1280 × 720   |                                   3 |      10 |
+| 1440 × 900   |                                   5 |      13 |
+| 1920 × 1080  |                                   7 |      16 |
+
+### Editor eines sehr großen Eintrags öffnen
+
+Gemessen wird der Klick auf „Bearbeiten“ bei einem Eintrag mit 60 eigenen Feldern, einer Notiz mit
+rund 60.000 Zeichen, 25 Tags und 15 Webseiten, bis zwei Frames gezeichnet sind.
+
+| Lauf                                | vorher                        | nachher            |
+| ----------------------------------- | ----------------------------- | ------------------ |
+| ohne CPU-Drosselung, 4 Läufe        | 95–101 ms                     | 39–65 ms           |
+| Long Tasks über 50 ms, ungedrosselt | 51, 69, 67, 64 ms             | keine              |
+| 4-fache CPU-Drosselung, 3 Läufe     | 470–507 ms                    | 127–416 ms         |
+| Long Tasks, 4-fach gedrosselt       | 109/90/279, 354/72, 344/67 ms | 139, 288/88, 85 ms |
+| DOM-Knoten der Seite danach         | 1.388                         | 1.115              |
+
+Ohne Drosselung entsteht beim Öffnen kein Long Task mehr. Mit 4-facher Drosselung bleiben einzelne
+Long Tasks bis 288 ms; sie sind kürzer und seltener als vorher, aber nicht verschwunden.
+
+### Stufe-4-Abläufe nach Stufe 5
+
+Der Stufe-4-Harness lief auf dem Endstand von Stufe 5 erneut. Mit 1.000 Einträgen trat kein Long Task
+über 100 ms und keine Interaktion über 200 ms auf. Tippen im Schnellzugriff und in einer Notiz im
+Editor lag bei 16 ms im Median und 16 ms im Maximum, das Öffnen des Passwortgenerators bei 24 ms
+(Stufe 4: 32 ms). Entsperren bis zur ersten Zeile dauerte 1.930 ms (Stufe 4: 1.890 ms; ein einzelner
+Lauf, die Abweichung liegt im Rauschen dieser Umgebung). Es gab keine Seitenfehler.
+
 ## Bewusste Abnahmegrenze
 
 Die Renderer-Liste virtualisiert feste Zeilen, hält nur ein Fenster mit Overscan im DOM und besitzt

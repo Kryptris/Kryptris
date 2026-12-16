@@ -61,13 +61,44 @@ Die Zeit bis zur Sperre ist einstellbar. Empfohlene Auswahlwerte sind sofort, 1,
 
 ### 4.1 Hauptfenster
 
-Das Hauptfenster nutzt eine Drei-Spalten-Struktur:
+Das Hauptfenster besteht aus einer Titelleiste und drei Spalten:
 
-- **Navigation links:** Tresorauswahl, Alle Einträge, Favoriten, Kategorien, Sicherheitscheck und Papierkorb
-- **Liste in der Mitte:** Suchergebnisse und Einträge mit Typ, Titel, Untertitel und Favoritenstatus
-- **Detailansicht rechts:** Felder, Aktionen, TOTP-Code, Anhänge und Sicherheitsbewertung
+- **Titelleiste (56 px):** Kryptris-Zeichen, ab zwei Tresoren die Tresorauswahl mit „Tresore
+  verwalten“, die globale Suche („Suchen“, Strg+F oder `/`; Escape leert sie zuerst und springt
+  dann zur geöffneten Zeile), „Neuer Eintrag“ (Strg+N), „Sperren“ (Strg+L) und die
+  Fensterschaltflächen. Bis 1079 px Fensterbreite öffnet hier eine Schaltfläche die Navigation.
+- **Seitenleiste links (220 px):** Alle Einträge, Favoriten, Sicherheit (mit Zahl der Einträge mit
+  kritischen oder Warnbefunden) und Papierkorb, darunter die einklappbare Gruppe „Ordner“ mit den
+  Ordnerzeilen, „+“ und „Ordner verwalten“. Unten fest: Werkzeuge, Einstellungen und eine
+  Sperrzeile mit der verbleibenden Zeit bis zur automatischen Sperre. Ab 1080 px ist die
+  Seitenleiste angedockt, darunter liegt sie über dem Inhalt.
+- **Liste in der Mitte:** Kopfzeile mit dem Titel der Ansicht in einer 44 px hohen Zeile; der Titel
+  öffnet das Ansicht-Menü mit „Alle Einträge“, „Zuletzt verwendet“, den sechs intelligenten
+  Ansichten samt Zahlen und den gespeicherten Ansichten (speichern und verwalten). Daneben Typ-Menü,
+  Filter-Popover und Sortiermenü; aktive Filter erscheinen als entfernbare Chips. Zeilen sind 60 px
+  hoch mit Monogramm, Titel, Untertitel, Statussymbol und Favoritenstern. Strg+A wählt alle
+  gelisteten Einträge, eine Auswahlleiste unten bietet die Sammelaktionen.
+- **Detailansicht rechts:** Felder, Aktionen, TOTP-Code, Lebenszyklus, Anhänge und Sicherheitsstatus.
+  „Weitere Aktionen“ bietet Verschieben, Kopieren in einen anderen Tresor, Aktualisieren und „In
+  Papierkorb verschieben“; das Verschieben in den Papierkorb lässt sich im Hinweis rückgängig
+  machen.
 
-Oben befinden sich eine globale Suche, „Neuer Eintrag“, die manuelle Sperre und Einstellungen. Geheimnisse sind standardmäßig maskiert. Kopieren erfolgt über eindeutige Schaltflächen; erfolgreiche Kopiervorgänge werden knapp bestätigt.
+Die **Werkzeuge** sind eine eigene Seite mit Karten in drei Gruppen (Daten, Ordnung, Protokoll &
+Hilfe): Sichern & Exportieren (Backup, Export, Tresor-Paket), Importieren, Ordner, Tags, Tresore,
+gespeicherte Ansichten, eigene Vorlagen, Aktivitätsprotokoll sowie Hilfe & Datenschutz. Die Seite
+**Sicherheit** fasst Übersicht, Dubletten, Datenqualität und Bericht in Reitern zusammen.
+**Einstellungen** gliedern sich in die Reiter Sicherheit, Zwischenablage & Sichtschutz, Backups
+und Erweitert; jede Änderung gilt sofort ohne „Speichern“, eine
+abschwächende Änderung erst nach Bestätigung mit dem Master-Passwort.
+
+**Strg+K** öffnet den Schnellzugriff: Er findet Einträge (Titel und Untertitel, höchstens acht),
+alle Befehle, Ordner, Tags und gespeicherte Ansichten; `>` zeigt nur Befehle. Enter öffnet einen
+Eintrag, Strg+C und Strg+B kopieren Passwort beziehungsweise Benutzernamen über denselben Weg wie
+die Kopierschaltflächen. Jedes Ziel der Navigation ist in höchstens zwei Klicks oder über
+Strg+K erreichbar.
+
+Geheimnisse sind standardmäßig maskiert. Kopieren erfolgt über eindeutige Schaltflächen;
+erfolgreiche Kopiervorgänge werden knapp bestätigt.
 
 ### 4.2 Weitere Ansichten
 

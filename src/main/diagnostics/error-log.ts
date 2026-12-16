@@ -12,6 +12,8 @@ const MAX_FRAMES = 12;
 const MAX_CAUSES = 4;
 const MAX_QUEUE = 64;
 const MAX_LINES_PER_MINUTE = 30;
+/** "Protokoll öffnen" opens at most one file manager window in this time. */
+const REVEAL_INTERVAL_MS = 1500;
 
 export interface SanitizedError {
   name: string;
@@ -151,6 +153,7 @@ export class ErrorLog implements DiagnosticSink {
   private pending = 0;
   private dropped = 0;
   private windowStart = 0;
+  private lastReveal = Number.NEGATIVE_INFINITY;
   private windowCount = 0;
   private readonly file: string;
   private readonly previous: string;
@@ -218,7 +221,8 @@ export class ErrorLog implements DiagnosticSink {
 
   /**
    * "Protokoll öffnen": writes what is queued, creates an empty file if there is none and shows
-   * it in the file manager. The path never leaves main.
+   * it in the file manager. The path never leaves main. Repeated calls within a short time do
+   * not open another window, so a looping renderer cannot flood the desktop.
    */
   public async reveal(showItemInFolder: (file: string) => void): Promise<{ empty: boolean }> {
     await this.flush();
@@ -230,7 +234,11 @@ export class ErrorLog implements DiagnosticSink {
     } finally {
       await handle.close();
     }
-    showItemInFolder(this.file);
+    const nowMs = this.now().getTime();
+    if (nowMs - this.lastReveal >= REVEAL_INTERVAL_MS) {
+      this.lastReveal = nowMs;
+      showItemInFolder(this.file);
+    }
     return { empty: size === 0 };
   }
 

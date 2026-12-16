@@ -260,6 +260,27 @@ describe('OD5 Fehlerprotokoll: Ursachenkette, Sofortzeile, Öffnen', () => {
     });
   });
 
+  it('öffnet bei schnell wiederholtem Aufruf kein weiteres Fenster', async () => {
+    const directory = await mkdtemp(path.join(os.tmpdir(), 'kryptris-log-'));
+    dirs.push(directory);
+    let now = Date.parse('2026-07-14T10:00:00.000Z');
+    const log = new ErrorLog({
+      directory,
+      appRoot: process.cwd(),
+      version: '0.9.0',
+      now: () => new Date(now),
+    });
+    const shown: string[] = [];
+    const show = (file: string) => shown.push(file);
+    await expect(log.reveal(show)).resolves.toEqual({ empty: true });
+    now += 500;
+    await expect(log.reveal(show)).resolves.toEqual({ empty: true });
+    expect(shown).toHaveLength(1);
+    now += 1500;
+    await log.reveal(show);
+    expect(shown).toHaveLength(2);
+  });
+
   it('nimmt einen Grund nur als Token auf', async () => {
     const { directory, log } = await freshLog();
     log.record('storage.damaged', undefined, { reason: 'C:\\Users\\Max Mustermann' });

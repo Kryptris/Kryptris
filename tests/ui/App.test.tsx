@@ -2805,6 +2805,35 @@ describe('Vaulta Renderer', () => {
     ).toHaveAttribute('aria-current', 'page');
   });
 
+  it('blendet die Zahl am Sicherheit-Eintrag aus, wenn ein späterer Check fehlschlägt', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.security.scan).mockResolvedValue({
+      ...reportWithoutTwoFactor(0),
+      findings: [
+        {
+          id: 'finding-rotation',
+          entryId: 'entry-1',
+          entryTitle: 'Synthetischer Eintrag',
+          kind: 'rotation-due',
+          severity: 'warning',
+          title: 'Rotation fällig',
+          recommendation: 'Passwort wechseln.',
+        },
+      ],
+    });
+    window.vaulta = api;
+    render(<App />);
+    await expectSecurityBadge(1);
+
+    // The older answer stays in memory, but a number without a current check would be stale.
+    vi.mocked(api.security.scan).mockRejectedValue(mainError('Der Check ist fehlgeschlagen.'));
+    act(() => {
+      main(api).vaultChanged();
+    });
+    await waitFor(() => expect(api.security.scan).toHaveBeenCalledTimes(2));
+    await expectSecurityBadge(0);
+  });
+
   it('meldet den Sicherheitscheck weder nach dem Entsperren noch nach einem Tresorwechsel als Erfolg', async () => {
     const api = createApi(twoVaults);
     vi.mocked(api.system.getState)

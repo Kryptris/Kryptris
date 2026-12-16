@@ -1,9 +1,7 @@
 import {
-  Activity,
   ArchiveRestore,
   CalendarClock,
   Check,
-  Clock3,
   DatabaseBackup,
   FolderOpen,
   History,
@@ -11,7 +9,7 @@ import {
   RotateCcw,
   ShieldCheck,
 } from 'lucide-react';
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
 
 import type {
   AppState,
@@ -30,7 +28,7 @@ import {
   formatDate,
 } from '../utils';
 import { BackupRestoreModal } from './BackupRestoreModal';
-import { Button, EmptyState, InlineNotice } from './ui';
+import { Button, EmptyState, InlineNotice, ToolPage } from './ui';
 
 const BACKUP_FAILURE_COPY: Record<BackupHealthFailureCode, string> = {
   AUTH_FAILED: 'Zugang konnte nicht bestätigt werden',
@@ -517,6 +515,7 @@ export function AuditView({ notify }: { notify: Notify }) {
   const [hasMore, setHasMore] = useState(true);
   // A protocol that cannot be read (damaged file) is shown in place of the list.
   const [loadError, setLoadError] = useState<ErrorDetail | null>(null);
+  const listTitleId = useId();
 
   const load = async (reset = false) => {
     setLoading(true);
@@ -563,29 +562,20 @@ export function AuditView({ notify }: { notify: Notify }) {
   const eventTypes = useMemo(() => [...new Set(events.map((event) => event.type))], [events]);
 
   return (
-    <section className="tool-view" aria-labelledby="audit-title">
-      <header className="tool-view__header">
-        <div>
-          <span className="tool-view__icon">
-            <Activity />
-          </span>
-          <div>
-            <p className="eyebrow">Lokal und verschlüsselt</p>
-            <h1 id="audit-title">Aktivitätsprotokoll</h1>
-            <p>
-              Sicherheitsrelevante Ereignisse ohne Passwörter, Feldwerte oder Schlüsselmaterial.
-            </p>
-          </div>
-        </div>
+    <ToolPage
+      title="Aktivitätsprotokoll"
+      description="Sicherheitsrelevante Ereignisse ohne Passwörter, Feldwerte oder Schlüsselmaterial."
+      actions={
         <Button icon={<RefreshCw />} busy={loading} onClick={() => void load(true)}>
           Aktualisieren
         </Button>
-      </header>
+      }
+    >
       <section className="tool-card audit-card">
         <header>
           <div>
-            <History />
-            <h2>Ereignisse</h2>
+            <History aria-hidden="true" />
+            <h2 id={listTitleId}>Ereignisse</h2>
           </div>
           <select
             aria-label="Ereignistyp filtern"
@@ -617,22 +607,19 @@ export function AuditView({ notify }: { notify: Notify }) {
             description="Für diesen Filter liegen keine protokollierten Aktivitäten vor."
           />
         ) : (
-          <div className="timeline">
+          <ul className="audit-list" aria-labelledby={listTitleId}>
             {shown.map((event) => (
-              <article key={event.id}>
-                <span
-                  className={`timeline__dot timeline__dot--${event.type.includes('failed') ? 'danger' : event.type.includes('deleted') || event.type.includes('purged') ? 'warning' : 'normal'}`}
-                >
-                  <Clock3 />
-                </span>
-                <div>
-                  <strong>{AUDIT_LABELS[event.type]}</strong>
-                  <p>{event.summary}</p>
-                  <small>{formatDate(event.occurredAt)}</small>
-                </div>
-              </article>
+              <li
+                key={event.id}
+                className={`audit-row audit-row--${event.type.includes('failed') ? 'danger' : event.type.includes('deleted') || event.type.includes('purged') ? 'warning' : 'normal'}`}
+              >
+                <span className="audit-row__dot" aria-hidden="true" />
+                <strong>{AUDIT_LABELS[event.type]}</strong>
+                <span className="audit-row__summary">{event.summary}</span>
+                <time dateTime={event.occurredAt}>{formatDate(event.occurredAt)}</time>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
         {hasMore && loadError === null && (
           <footer>
@@ -642,6 +629,6 @@ export function AuditView({ notify }: { notify: Notify }) {
           </footer>
         )}
       </section>
-    </section>
+    </ToolPage>
   );
 }

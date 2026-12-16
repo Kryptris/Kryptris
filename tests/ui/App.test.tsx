@@ -7745,6 +7745,37 @@ describe('Beschädigte oder fehlende Dateien', () => {
 });
 
 describe('Ohne Hänger bei großen Listen und Takten', () => {
+  it('zeigt das Aktivitätsprotokoll als kompakte Liste und lädt in Schritten von 100 nach', async () => {
+    const api = createApi(unlockedState);
+    const auditEvent = (index: number) => ({
+      id: `audit-${String(index)}`,
+      occurredAt: '2026-07-14T02:00:00.000Z',
+      type: 'unlocked' as const,
+      vaultId: null,
+      entryId: null,
+      summary: `Synthetisches Ereignis ${String(index)}`,
+    });
+    vi.mocked(api.audit.list)
+      .mockResolvedValueOnce(Array.from({ length: 100 }, (_, index) => auditEvent(index)))
+      .mockResolvedValueOnce([auditEvent(100)]);
+    window.vaulta = api;
+    render(<App />);
+
+    await openTool('Aktivitätsprotokoll');
+    const list = await screen.findByRole('list', { name: 'Ereignisse' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(100);
+    // One row: what happened, the summary and the time, which the row names in machine form.
+    const [first] = within(list).getAllByRole('listitem');
+    expect(first).toHaveTextContent('Entsperrt');
+    expect(first).toHaveTextContent('Synthetisches Ereignis 0');
+    expect(first!.querySelector('time')).toHaveAttribute('dateTime', '2026-07-14T02:00:00.000Z');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Weitere laden' }));
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(101));
+    expect(api.audit.list).toHaveBeenLastCalledWith({ offset: 100, limit: 100 });
+    expect(screen.queryByRole('button', { name: 'Weitere laden' })).not.toBeInTheDocument();
+  });
+
   it('zeigt eine große Importvorschau in Schritten und wählt trotzdem alle Zeilen aus', async () => {
     const api = createApi(unlockedState);
     const candidates = Array.from({ length: 450 }, (_, sourceIndex) => ({

@@ -65,6 +65,7 @@ jobs:
       - run: pnpm test:e2e
       - run: pnpm make
       - run: pnpm security:check-fuses
+      - run: pnpm security:check-asar
       - name: NSIS installieren, installierte App prüfen und E2E-Kopie vorbereiten
         shell: pwsh
         run: |

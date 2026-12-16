@@ -39,6 +39,7 @@
     "security:check-preload": "node scripts/check-preload-bundle.mjs",
     "security:check-key-derivation-worker": "node scripts/check-key-derivation-worker.mjs",
     "security:check-fuses": "node scripts/check-fuses.cjs release/win-unpacked/Kryptris.exe release/win-arm64-unpacked/Kryptris.exe",
+    "security:check-asar": "node scripts/check-asar.cjs release/win-unpacked/resources/app.asar release/win-arm64-unpacked/resources/app.asar",
     "verify": "prettier --check . && eslint . --max-warnings 0 && npm run typecheck && vitest run",
     "postinstall": "electron-builder install-app-deps"
   },

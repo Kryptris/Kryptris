@@ -6406,6 +6406,29 @@ describe('Fehler sichtbar machen', () => {
     expect(result.current.messages).toHaveLength(3);
   });
 
+  it('behält zwei gleich lautende Meldungen, deren Aktionen Verschiedenes rückgängig machen', () => {
+    window.vaulta = createApi(unlockedState);
+    const { result } = renderHook(() => useToasts());
+    const first = vi.fn();
+    const second = vi.fn();
+    act(() => {
+      result.current.notify('success', '„Konto“ in den Papierkorb verschoben', undefined, {
+        action: { label: 'Rückgängig', run: first },
+      });
+      result.current.notify('success', '„Konto“ in den Papierkorb verschoben', undefined, {
+        action: { label: 'Rückgängig', run: first },
+      });
+      result.current.notify('success', '„Konto“ in den Papierkorb verschoben', undefined, {
+        action: { label: 'Rückgängig', run: second },
+      });
+    });
+    // The same action twice is one message; another entry's undo keeps its own.
+    expect(result.current.messages.map((message) => message.actionButton?.run)).toEqual([
+      first,
+      second,
+    ]);
+  });
+
   it('hält die Zeit an, solange eine Meldung gehalten wird, und leert alles beim Sperren', () => {
     vi.useFakeTimers();
     try {

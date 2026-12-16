@@ -99,7 +99,9 @@ function sameToast(a: ToastMessage, b: ToastMessage): boolean {
     a.title === b.title &&
     a.message === b.message &&
     a.action === b.action &&
-    a.actionButton?.label === b.actionButton?.label
+    a.actionButton?.label === b.actionButton?.label &&
+    // Two undo toasts with the same text undo different things: each keeps its own.
+    a.actionButton?.run === b.actionButton?.run
   );
 }
 

@@ -4170,6 +4170,32 @@ describe('Vaulta Renderer', () => {
     expect(api.productivity.batch).not.toHaveBeenCalled();
     expect(currentOption()).toEqual(['Beta']);
     expect(screen.queryByText('„Beta“ in den Papierkorb verschoben')).toBeNull();
+    // The toast and its button are gone: the keyboard focus is on the restored row.
+    const listbox = screen.getByRole('listbox', { name: 'Tresoreinträge' });
+    await waitFor(() =>
+      expect(within(listbox).getByRole('option', { name: /^Beta/u })).toHaveFocus(),
+    );
+  });
+
+  it('setzt den Fokus nach Enter im Schnellzugriff auf die Zeile des geöffneten Eintrags', async () => {
+    const api = createApi(unlockedState);
+    fakeVault(api, [alpha, beta, gamma]);
+    window.vaulta = api;
+    render(<App />);
+
+    const listbox = await screen.findByRole('listbox', { name: 'Tresoreinträge' });
+    await settle();
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const switcher = await screen.findByRole('dialog', { name: 'Schnellzugriff' });
+    const input = within(switcher).getByPlaceholderText('Eintrag oder Befehl suchen');
+    fireEvent.change(input, { target: { value: 'Gamma' } });
+    await within(switcher).findByRole('option', { name: /^Gamma/u });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(await screen.findByLabelText('Details für Gamma')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(listbox).getByRole('option', { name: /^Gamma/u })).toHaveFocus(),
+    );
   });
 
   it('meldet ein fehlgeschlagenes „Rückgängig“ als Fehler und lässt die Meldung stehen', async () => {

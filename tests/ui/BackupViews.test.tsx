@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BackupView } from '../../src/renderer/components/BackupAuditViews';
@@ -365,7 +365,9 @@ describe('Backup ohne unbrauchbare Anhänge', () => {
     const { notify } = renderBackupView(create, createSkipping);
     await screen.findByText('Backup-Ziel erreichbar');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Jetzt sichern' }));
+    const start = screen.getByRole('button', { name: 'Jetzt sichern' });
+    act(() => start.focus());
+    fireEvent.click(start);
     const dialog = await screen.findByRole('dialog', {
       name: 'Backup ohne unbrauchbare Anhänge erstellen?',
     });
@@ -388,6 +390,8 @@ describe('Backup ohne unbrauchbare Anhänge', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    // The busy button that asked gets the focus back once it can take it again.
+    await waitFor(() => expect(start).toHaveFocus());
     expect(createSkipping).not.toHaveBeenCalled();
     expect(notify).not.toHaveBeenCalledWith('success', expect.anything(), expect.anything());
     expect(screen.queryByText('Letztes Backup dieser Sitzung')).not.toBeInTheDocument();
@@ -401,13 +405,16 @@ describe('Backup ohne unbrauchbare Anhänge', () => {
     const { notify } = renderBackupView(create, createSkipping);
     await screen.findByText('Backup-Ziel erreichbar');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Jetzt sichern' }));
+    const start = screen.getByRole('button', { name: 'Jetzt sichern' });
+    act(() => start.focus());
+    fireEvent.click(start);
     const dialog = await screen.findByRole('dialog', {
       name: 'Backup ohne unbrauchbare Anhänge erstellen?',
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Ohne diese Anhänge sichern' }));
 
     const result = await screen.findByText('Backup erstellt. Nicht enthalten:');
+    await waitFor(() => expect(start).toHaveFocus());
     expect(createSkipping).toHaveBeenCalledWith({ token: QUESTION.token });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     const notice = result.closest('.notice') as HTMLElement;

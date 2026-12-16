@@ -55,7 +55,7 @@ interface EntryListProps {
   /** The last request for this list failed. Rows that were loaded before stay on screen. */
   error: ErrorDetail | null;
   /** Scrolls this row into view once per token, as soon as it is listed. */
-  reveal: { entryId: string; token: number } | null;
+  reveal: { entryId: string; token: number; focus: boolean } | null;
   /** The row of this token has been scrolled into view. */
   onRevealed: (token: number) => void;
   knownFolders: Folder[];
@@ -262,6 +262,10 @@ export function EntryList({
     if (index === undefined || listRef.current === null) return;
     revealedToken.current = reveal.token;
     scrollEntryIntoView(index);
+    if (reveal.focus) {
+      setFocusedEntryId(reveal.entryId);
+      pendingFocusEntryId.current = reveal.entryId;
+    }
     onRevealed(reveal.token);
   }, [onRevealed, reveal, scrollEntryIntoView, sortedIndexById]);
 

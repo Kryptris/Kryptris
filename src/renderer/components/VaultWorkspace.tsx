@@ -145,6 +145,8 @@ interface RevealIntent {
   cleared: boolean;
   probe: ListView | null;
   edit: boolean;
+  /** Move the keyboard focus to the shown row (the action that asked for it is gone). */
+  focus: boolean;
   order: string[];
 }
 
@@ -219,7 +221,11 @@ export function VaultWorkspace({
   const [reveal, setReveal] = useState<RevealIntent | null>(null);
   // The row the list scrolls into view, once per token. It is dropped once shown, so that a list
   // mounted again (back from a tool view) does not scroll to it a second time.
-  const [revealedRow, setRevealedRow] = useState<{ entryId: string; token: number } | null>(null);
+  const [revealedRow, setRevealedRow] = useState<{
+    entryId: string;
+    token: number;
+    focus: boolean;
+  } | null>(null);
   const [shownRevealToken, setShownRevealToken] = useState<number | null>(null);
   // Stars main confirmed, one per entry, each shown until the rows (or the open entry) it was
   // confirmed against are replaced by a list asked for after the change: the answer the change
@@ -560,8 +566,9 @@ export function VaultWorkspace({
       }
     } else if (outcome.reveal && outcome.selection.primaryEntryId !== null) {
       const entryId = outcome.selection.primaryEntryId;
+      const focus = pending?.focus ?? false;
       setReveal(null);
-      setRevealedRow((previous) => ({ entryId, token: (previous?.token ?? 0) + 1 }));
+      setRevealedRow((previous) => ({ entryId, token: (previous?.token ?? 0) + 1, focus }));
     }
     const { selection } = outcome;
     // A search that finds nothing parks the open entry instead of forgetting it.
@@ -835,6 +842,7 @@ export function VaultWorkspace({
     vaultId: string,
     entryIds: string[],
     edit = false,
+    focus = false,
   ): Promise<void> => {
     const primaryEntryId = entryIds[0];
     if (primaryEntryId === undefined) return;
@@ -844,6 +852,7 @@ export function VaultWorkspace({
       cleared: false,
       probe: null,
       edit,
+      focus,
       order: displayedEntries.map((entry) => entry.id),
     };
     setReveal(intent);
@@ -886,7 +895,8 @@ export function VaultWorkspace({
       throw error;
     }
     try {
-      await revealEntriesRef.current(vaultId, entryIds);
+      // The toast and its button are gone: the keyboard focus goes to the restored row.
+      await revealEntriesRef.current(vaultId, entryIds, false, true);
     } catch (error: unknown) {
       notify('error', 'Eintrag konnte nicht geöffnet werden', describeError(error));
     }
@@ -1097,7 +1107,8 @@ export function VaultWorkspace({
   const openEntryInVault = async (vaultId: string, entryId: string) => {
     setSidebarOpen(false);
     try {
-      await revealEntries(vaultId, [entryId]);
+      // Opened from a switcher, finding or report that is gone now: the focus follows the entry.
+      await revealEntries(vaultId, [entryId], false, true);
     } catch (error: unknown) {
       notify('error', 'Eintrag konnte nicht geöffnet werden', describeError(error));
     }

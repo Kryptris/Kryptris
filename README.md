@@ -136,6 +136,7 @@ Weitere Nachweise:
 - [Schlüsselhierarchie](docs/architecture/adr-0002-key-hierarchy.md)
 - [Containerformat](docs/architecture/adr-0003-container-format.md)
 - [Lokales Fehlerprotokoll](docs/architecture/adr-0008-local-error-log.md)
+- [Datenordner `%APPDATA%\Kryptris` und Umzug aus `Vaulta`](docs/architecture/adr-0009-data-folder.md)
 - [Datenmigrationen und Format-Baseline](docs/data-migrations.md)
 - [Leistungsnachweis Welle 12](docs/performance-benchmark.md)
 - [Security-Testmatrix](docs/security-test-matrix.md)

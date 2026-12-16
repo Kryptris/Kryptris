@@ -153,6 +153,10 @@
       "buildUniversalInstaller": false,
       "differentialPackage": false,
       "oneClick": false,
+      "installerLanguages": [
+        "de_DE"
+      ],
+      "language": "1031",
       "allowToChangeInstallationDirectory": true,
       "deleteAppDataOnUninstall": false,
       "createDesktopShortcut": true,

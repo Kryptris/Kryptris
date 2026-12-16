@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 
 import { describe, expect, it } from 'vitest';
 
@@ -32,5 +33,23 @@ describe('release metadata', () => {
   it('keeps the release artefact names', () => {
     expect(manifest.build?.artifactName).toBe('Kryptris-${version}-${arch}.${ext}');
     expect(manifest.build?.nsis?.artifactName).toBe('Kryptris-${version}-${arch}-Setup.${ext}');
+  });
+
+  it('builds a German-only NSIS installer without a language selector', () => {
+    const nsis = manifest.build?.nsis ?? {};
+    expect(nsis.installerLanguages).toEqual(['de_DE']);
+    expect(nsis.language).toBe('1031');
+    expect(nsis.oneClick).toBe(false);
+    expect(nsis.displayLanguageSelector).toBeUndefined();
+
+    // Ask electron-builder itself which MUI languages the installer script gets. Note that
+    // multiLanguageInstaller: false would silently fall back to English only.
+    const requireFromBuilder = createRequire(
+      createRequire(import.meta.url).resolve('electron-builder'),
+    );
+    const { LangConfigurator } = requireFromBuilder(
+      'app-builder-lib/out/targets/nsis/nsisLang',
+    ) as { LangConfigurator: new (options: unknown) => { langs: string[] } };
+    expect(new LangConfigurator(nsis).langs).toEqual(['de_DE']);
   });
 });

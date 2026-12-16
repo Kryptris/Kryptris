@@ -3927,23 +3927,6 @@ body:has(.modal-backdrop) .toast-region {
   gap: 18px;
 }
 
-.tool-view__icon {
-  display: grid;
-  width: 62px;
-  height: 62px;
-  flex: 0 0 auto;
-  place-items: center;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-lg);
-  color: var(--color-text-secondary);
-  background: var(--color-surface-2);
-}
-
-.tool-view__icon svg {
-  width: 30px;
-  height: 30px;
-}
-
 .tool-view__header h1 {
   margin: 0 0 6px;
   font-size: var(--font-size-title);
@@ -4559,44 +4542,6 @@ body:has(.modal-backdrop) .toast-region {
   white-space: nowrap;
 }
 
-.settings-layout {
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  gap: 18px;
-}
-
-.settings-tabs {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.settings-tabs > button {
-  display: flex;
-  min-height: 46px;
-  align-items: center;
-  gap: 12px;
-  padding: 0 13px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  color: var(--color-text-secondary);
-  background: transparent;
-  text-align: left;
-}
-
-.settings-tabs > button:hover,
-.settings-tabs > button.is-active {
-  border-color: var(--color-border-subtle);
-  color: var(--color-text-primary);
-  background: var(--color-selected);
-}
-
-.settings-tabs > button.is-active {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
-  background: var(--color-selected);
-}
-
 .settings-content {
   display: flex;
   min-width: 0;
@@ -4621,15 +4566,19 @@ body:has(.modal-backdrop) .toast-region {
   border-bottom: 1px solid var(--color-border-subtle);
 }
 
-.settings-section > header > svg {
-  width: 27px;
-  height: 27px;
-  color: var(--color-text-secondary);
-}
-
 .settings-section h2,
 .settings-section h3 {
   margin: 0;
+}
+
+.settings-section h2 {
+  font-size: var(--font-size-subtitle);
+  line-height: var(--line-height-subtitle);
+}
+
+.settings-section h3 {
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
 }
 
 .settings-subsection {
@@ -4776,15 +4725,6 @@ body:has(.modal-backdrop) .toast-region {
   color: var(--color-text-tertiary);
 }
 
-.settings-tabs [role='tab'] {
-  min-width: 0;
-}
-
-.settings-tabs [role='tab'] span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
 .retention-confirmation {
   display: flex;
   min-width: 0;
@@ -4821,23 +4761,13 @@ body:has(.modal-backdrop) .toast-region {
 .factor-list article,
 .security-key-list article {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 13px;
   padding: 13px;
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-md);
   background: var(--color-surface-2);
-}
-
-.factor-list article > span {
-  display: grid;
-  width: 42px;
-  height: 42px;
-  place-items: center;
-  border-radius: var(--radius-lg);
-  color: var(--color-text-secondary);
-  background: var(--color-surface-3);
 }
 
 .factor-list article > div,

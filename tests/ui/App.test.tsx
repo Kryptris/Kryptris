@@ -1400,6 +1400,15 @@ describe('Vaulta Renderer', () => {
         .getAllByRole('tab')
         .map((tab) => tab.textContent),
     ).toEqual(['Sicherheit', 'Zwischenablage & Sichtschutz', 'Backups', 'Erweitert']);
+    // The page template: underline tabs as on Sicherheit, no icon tile, no section or factor icons.
+    expect(tabs).toHaveClass('page-tabs');
+    expect(tabs).not.toHaveAttribute('aria-orientation', 'vertical');
+    expect(tabs.querySelector('svg')).toBeNull();
+    const page = tabs.closest<HTMLElement>('.settings-view')!;
+    expect(page).toHaveClass('tool-page');
+    expect(page.querySelector('.tool-view__icon')).toBeNull();
+    expect(page.querySelector('.settings-section > header > svg')).toBeNull();
+    expect(page.querySelector('.factor-list article > span')).toBeNull();
     const securityTab = within(tabs).getByRole('tab', { name: 'Sicherheit' });
     fireEvent.keyDown(securityTab, { key: 'ArrowRight' });
     const privacyTab = within(tabs).getByRole('tab', { name: 'Zwischenablage & Sichtschutz' });

@@ -1,22 +1,5 @@
 import { startRegistration } from '@simplewebauthn/browser';
-import {
-  AppWindow,
-  ArchiveRestore,
-  BellRing,
-  Check,
-  Clipboard,
-  EyeOff,
-  FileText,
-  Fingerprint,
-  HardDrive,
-  KeyRound,
-  LockKeyhole,
-  CircleAlert,
-  Plus,
-  Settings,
-  Smartphone,
-  Trash2,
-} from 'lucide-react';
+import { Check, FileText, Fingerprint, CircleAlert, Plus, Trash2 } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 
@@ -69,13 +52,6 @@ export interface SettingsRequest {
   section?: SettingsSection;
   changePassword?: boolean;
 }
-
-const TAB_ICONS: Record<SettingsTab, React.ReactNode> = {
-  security: <LockKeyhole />,
-  privacy: <EyeOff />,
-  backup: <ArchiveRestore />,
-  advanced: <HardDrive />,
-};
 
 interface TotpSetup {
   setupId: string;
@@ -186,9 +162,9 @@ export function SettingsView({
   const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
     const currentIndex = SETTINGS_TAB_ORDER.indexOf(tab);
     const nextIndex =
-      event.key === 'ArrowDown' || event.key === 'ArrowRight'
+      event.key === 'ArrowRight'
         ? (currentIndex + 1) % SETTINGS_TAB_ORDER.length
-        : event.key === 'ArrowUp' || event.key === 'ArrowLeft'
+        : event.key === 'ArrowLeft'
           ? (currentIndex - 1 + SETTINGS_TAB_ORDER.length) % SETTINGS_TAB_ORDER.length
           : event.key === 'Home'
             ? 0
@@ -202,37 +178,26 @@ export function SettingsView({
 
   if (loading)
     return (
-      <section className="tool-view">
+      <section className="tool-page settings-view">
         <LoadingState label="Einstellungen laden …" />
       </section>
     );
 
   return (
-    <section className="tool-view settings-view" aria-labelledby="settings-title">
-      <header className="tool-view__header">
-        <div>
-          <span className="tool-view__icon">
-            <Settings />
-          </span>
-          <div>
-            <h1 id="settings-title">Einstellungen</h1>
-            <p>Jede Änderung gilt sofort und wird lokal auf diesem Gerät gespeichert.</p>
-          </div>
+    <section className="tool-page tool-page--tabbed settings-view" aria-labelledby="settings-title">
+      <header className="tool-page__header">
+        <div className="tool-page__heading">
+          <h1 id="settings-title">Einstellungen</h1>
+          <p>Jede Änderung gilt sofort und wird lokal auf diesem Gerät gespeichert.</p>
         </div>
       </header>
-      <div className="settings-layout">
-        <nav
-          className="settings-tabs"
-          role="tablist"
-          aria-label="Einstellungsbereiche"
-          aria-orientation="vertical"
-        >
+      <div>
+        <nav className="page-tabs" role="tablist" aria-label="Einstellungsbereiche">
           {SETTINGS_TAB_ORDER.map((value) => (
             <SettingsTabButton
               key={value}
               value={value}
               current={tab}
-              icon={TAB_ICONS[value]}
               label={SETTINGS_TAB_LABELS[value]}
               onSelect={selectTab}
               onKeyDown={handleTabKeyDown}
@@ -430,7 +395,6 @@ export function SettingsView({
 function SettingsTabButton({
   value,
   current,
-  icon,
   label,
   onSelect,
   onKeyDown,
@@ -438,7 +402,6 @@ function SettingsTabButton({
 }: {
   value: SettingsTab;
   current: SettingsTab;
-  icon: React.ReactNode;
   label: string;
   onSelect: (value: SettingsTab, focus?: boolean) => void;
   onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => void;
@@ -460,7 +423,6 @@ function SettingsTabButton({
       onClick={() => onSelect(value)}
       onKeyDown={onKeyDown}
     >
-      {icon}
       <span>{label}</span>
     </button>
   );
@@ -486,7 +448,6 @@ function SecuritySettings({
   return (
     <section className="settings-section">
       <header>
-        <LockKeyhole />
         <div>
           <h2>Automatische Sperre</h2>
           <p>
@@ -573,7 +534,6 @@ function PrivacySettings({
     <>
       <section className="settings-section">
         <header>
-          <Clipboard />
           <div>
             <h2>Zwischenablage</h2>
             <p>
@@ -602,7 +562,6 @@ function PrivacySettings({
       </section>
       <section className="settings-section">
         <header>
-          <EyeOff />
           <div>
             <h2>Sichtschutz</h2>
             <p>Lege fest, welche Inhalte und Bewegungen auf dem Bildschirm sichtbar sind.</p>
@@ -671,7 +630,6 @@ function BackupSettings({
   return (
     <section className="settings-section">
       <header>
-        <ArchiveRestore />
         <div>
           <h2>Automatische Backups</h2>
           <p>Native Backups bleiben vollständig verschlüsselt.</p>
@@ -868,7 +826,6 @@ function FactorsSettings({
       aria-labelledby="settings-factors-title"
     >
       <header>
-        <Fingerprint />
         <div>
           <h2 id="settings-factors-title">Zugang & Faktoren</h2>
           <p>
@@ -878,9 +835,6 @@ function FactorsSettings({
       </header>
       <div className="factor-list">
         <article>
-          <span>
-            <Smartphone />
-          </span>
           <div>
             <strong>TOTP-App</strong>
             <p>
@@ -898,9 +852,6 @@ function FactorsSettings({
           </Button>
         </article>
         <article>
-          <span>
-            <KeyRound />
-          </span>
           <div>
             <strong>Wiederherstellungsschlüssel</strong>
             <p>Separater kryptografischer Zugang. Sicher und getrennt aufbewahren.</p>
@@ -967,7 +918,6 @@ function AdvancedSettings({
       {windows && (
         <section className="settings-section">
           <header>
-            <AppWindow />
             <div>
               <h2>Fenster & Windows-Start</h2>
               <p>Lege fest, wie Kryptris im Infobereich bleibt und mit Windows startet.</p>
@@ -1009,7 +959,6 @@ function AdvancedSettings({
       )}
       <section className="settings-section">
         <header>
-          <BellRing />
           <div>
             <h2>Lokale Erinnerungen</h2>
             <p>
@@ -1050,7 +999,6 @@ function AdvancedSettings({
       </section>
       <section className="settings-section">
         <header>
-          <HardDrive />
           <div>
             <h2>Speicher & Protokoll</h2>
             <p>Grenzen für lokale Anhänge und das verschlüsselte Aktivitätsprotokoll.</p>

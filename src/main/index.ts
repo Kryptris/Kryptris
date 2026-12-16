@@ -22,7 +22,12 @@ import {
   type DiagnosticArea,
 } from './diagnostics/diagnostics';
 import { ErrorLog } from './diagnostics/error-log';
-import { resolveDataFolder, stillSameFolder, type DataFolderDecision } from './data-folder';
+import {
+  dataFolderMove,
+  resolveDataFolder,
+  stillSameFolder,
+  type DataFolderDecision,
+} from './data-folder';
 import {
   LEGACY_FOLDER_HINT,
   markDataFolderHintShown,
@@ -425,6 +430,7 @@ async function createWindow(): Promise<void> {
     onClipboardCleared: () => sendEvent(IPC_CHANNELS.eventClipboardCleared),
     onBackgroundWarning: (warning) => backgroundWarnings.push(warning),
     desktopSettingsPolicy: windowsIntegration,
+    movedDataFolder: dataFolder === null ? null : dataFolderMove(dataFolder),
   });
   // Created once the reporter exists; its warning waits for the page like every other one.
   windowsIntegration.initialize();

@@ -8,6 +8,7 @@ import ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
+  dataFolderMove,
   holdsVaultData,
   pathAfterMove,
   resolveDataFolder,
@@ -640,6 +641,32 @@ describe('pathAfterMove', () => {
       '/home/n/.config/Kryptris/b',
     );
     expect(pathAfterMove('/home/n/.config/vaulta/b', posix, 'linux')).toBeNull();
+  });
+});
+
+describe('dataFolderMove', () => {
+  it('nennt alten und neuen Ordner nur, wenn dieser Start den umgezogenen Ordner nutzt', () => {
+    const appData = tempAppData();
+    const legacy = path.join(appData, 'Vaulta');
+    const target = path.join(appData, 'Kryptris');
+    seedProfileFolder(legacy);
+
+    const moved = resolveDataFolder({ appData });
+    expect(moved.outcome).toBe('moved');
+    expect(dataFolderMove(moved)).toEqual({ from: legacy, to: target });
+    const again = resolveDataFolder({ appData });
+    expect(again.outcome).toBe('already-moved');
+    expect(dataFolderMove(again)).toEqual({ from: legacy, to: target });
+  });
+
+  it('nennt nichts bei einem frischen Start oder einer Rückfalllösung', () => {
+    const appData = tempAppData();
+    expect(dataFolderMove(resolveDataFolder({ appData }))).toBeNull();
+    seedProfileFolder(path.join(appData, 'Vaulta'));
+    fs.writeFileSync(path.join(appData, 'Vaulta', 'lockfile'), '');
+    const inUse = resolveDataFolder({ appData, platform: 'win32' });
+    expect(inUse.outcome).toBe('legacy-in-use');
+    expect(dataFolderMove(inUse)).toBeNull();
   });
 });
 

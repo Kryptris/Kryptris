@@ -78,6 +78,7 @@ import {
 import { isSecurityWeakeningSettingsChange } from '../shared/settings-security';
 import { normalizeTags } from '../shared/tags';
 import { reportDiagnostic } from './diagnostics/diagnostics';
+import { pathAfterMove } from './data-folder';
 import {
   AttachmentService,
   UnusableAttachmentError,
@@ -519,6 +520,11 @@ export interface VaultaControllerOptions {
   desktopSettingsPolicy?: DesktopSettingsPolicy;
   /** Defaults to the running platform; tests pass one to check platform-specific state. */
   platform?: NodeJS.Platform;
+  /**
+   * ADR-0009: the old and the new data folder after the move at start. A backup folder inside the
+   * old one is moved along after unlock, so that no backup creates the old folder again.
+   */
+  movedDataFolder?: { readonly from: string; readonly to: string } | null;
 }
 
 /**
@@ -755,6 +761,7 @@ export class VaultaController {
   private readonly backgroundWarnings: BackgroundWarnings;
   private readonly desktopSettingsPolicy: DesktopSettingsPolicy | null;
   private readonly platform: AppPlatform;
+  private readonly movedDataFolder: { readonly from: string; readonly to: string } | null;
   private readonly profile: ProfileService;
   private readonly vaults: VaultService;
   private readonly attachments: AttachmentService;
@@ -850,6 +857,7 @@ export class VaultaController {
     this.backgroundWarnings = new BackgroundWarnings(options.onBackgroundWarning);
     this.desktopSettingsPolicy = options.desktopSettingsPolicy ?? null;
     this.platform = toAppPlatform(options.platform ?? process.platform);
+    this.movedDataFolder = options.movedDataFolder ?? null;
     this.transactions = new MultiFileTransactionService({
       rootDir: this.rootDir,
       onRollbackFailed: (recovered) => this.handleFailedRollback(recovered),
@@ -4348,6 +4356,23 @@ export class VaultaController {
     });
   }
 
+  /**
+   * ADR-0009: a backup folder inside the old data folder moves with it. Written straight through
+   * the protected settings, without the folder dialog: the user chose this folder before, and
+   * only its moved place changes. Nothing else is remapped.
+   */
+  private async followMovedDataFolder(epoch: number): Promise<void> {
+    const backupFolder = this.settings.backupFolder;
+    if (this.movedDataFolder === null || backupFolder === null) return;
+    const moved = pathAfterMove(backupFolder, this.movedDataFolder, this.platform);
+    if (moved === null) return;
+    const next = vaultaSettingsSchema.parse({ ...this.settings, backupFolder: moved });
+    await this.profile.setProtectedMetadata(SETTINGS_NAMESPACE, protectedValue(next));
+    this.authentication.assertEpoch(epoch);
+    this.settings = next;
+    reportDiagnostic('startup.data-folder', undefined, { reason: 'backup-folder-remapped' });
+  }
+
   private async loadUnlockedData(epoch: number): Promise<void> {
     if (!this.profile.isUnlocked()) throw new VaultaError('LOCKED', 'Kryptris ist gesperrt.');
     await this.migrations.migrate(() => this.authentication.assertEpoch(epoch));
@@ -4367,6 +4392,7 @@ export class VaultaController {
     if ('success' in parsed && !parsed.success)
       throw new VaultaError('CORRUPT_DATA', 'Die gespeicherten Einstellungen sind beschädigt.');
     this.settings = structuredClone('success' in parsed ? parsed.data : parsed);
+    await this.followMovedDataFolder(epoch);
     const rawTemplates =
       await this.profile.getProtectedMetadata<ProtectedMetadataValue>(TEMPLATES_NAMESPACE);
     this.authentication.assertEpoch(epoch);

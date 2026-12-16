@@ -242,6 +242,20 @@ export function stillSameFolder(decision: DataFolderDecision, fs: DataFolderFs =
 }
 
 /**
+ * The old and the new folder when this start uses the moved folder (moved now or at an earlier
+ * start), so that paths stored inside the old one can follow it. Null for every other outcome.
+ */
+export function dataFolderMove(
+  decision: DataFolderDecision,
+): { readonly from: string; readonly to: string } | null {
+  if (decision.outcome !== 'moved' && decision.outcome !== 'already-moved') return null;
+  return {
+    from: path.join(path.dirname(decision.folder), LEGACY_DATA_FOLDER),
+    to: decision.folder,
+  };
+}
+
+/**
  * A path inside the old data folder, moved along with it: the same path under the new folder.
  * Windows paths compare without case; any other path must match exactly. Null if not inside.
  */

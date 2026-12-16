@@ -29,7 +29,8 @@ Die fokussierten Tests liegen in `tests/unit/artifact-scanner.test.ts`. Sie deck
 komprimierte Canary-Inhalte, verschachtelte ASARs, Pfad-Canaries, das
 NSIS-Staging, Symlinks, hohe Kompressionsraten und harte Größenlimits ab.
 
-`npm run security:check-fuses` prüft parallel die gehärteten Electron-Fuses beider Architekturen.
+`npm run security:check-fuses` prüft parallel die Electron-Fuses beider Architekturen: alle neun
+Fuses der Fuse-Leitung einzeln, und eine Leitung mit mehr oder weniger Fuses schlägt fehl.
 Der Release-Workflow verifiziert dieselben Fuses nochmals an der unveränderten installierten EXE,
 deinstalliert Vaulta anschließend still und prüft über ein Sentinel, dass lokale Nutzerdaten gemäß
 Produktentscheidung erhalten bleiben.

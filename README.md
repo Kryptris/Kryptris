@@ -14,15 +14,18 @@ Kryptris ist ein lokaler, deutschsprachiger Passwort-Manager für Windows 10/11.
 - stark bestätigte Klartext-Exporte und verschlüsseltes Aktivitätsprotokoll
 - optionale TOTP-Sperre und FIDO2/WebAuthn-Sicherheitsschlüssel mit sichtbarer PRF-/Anwesenheits-Klassifizierung
 - wiederverwendbare Vorlagen und erweiterte lokale Berichte
-- Mehrfachauswahl, atomare Batch-/Cross-Vault-Aktionen, gespeicherte Ansichten, zentrale
-  Tagverwaltung und lokale Befehlspalette
-- lokale Dubletten-Zentrale mit feldweisem Merge, Lebenszyklus-/Rotationshinweise und
-  Datenqualitätsprüfung mit bestätigten Korrekturvorschauen
+- Mehrfachauswahl, atomare Batch-/Cross-Vault-Aktionen mit „Rückgängig“ nach dem Verschieben in den
+  Papierkorb, gespeicherte Ansichten im Ansicht-Menü, zentrale Tagverwaltung und der Schnellzugriff
+  Strg+K für Einträge, Befehle, Ordner, Tags und Ansichten
+- Seite „Sicherheit“ mit den Reitern Übersicht, Dubletten (feldweiser Merge), Datenqualität
+  (bestätigte Korrekturvorschauen) und Bericht sowie Lebenszyklus-/Rotationshinweisen
 - optionale, standardmäßig deaktivierte Papierkorbfrist ohne Nachholen geschlossener Zeiträume
-- Sicherheitszentrale mit Recovery-Bereitschaftstest, vollständiger redigierter Integritätsprüfung
-  und einer optional importierbaren, strikt lokalen Datenleckliste ohne Online-Abfrage
-- Backup-Gesundheitscenter mit redigiertem Status, Generationenübersicht, Warnung bei gleichem
-  Laufwerk und isoliertem, abbrechbarem Restore-Probelauf
+- Sicherheit › Übersicht mit Recovery-Bereitschaftstest, vollständiger redigierter
+  Integritätsprüfung und einer optional importierbaren, strikt lokalen Datenleckliste ohne
+  Online-Abfrage
+- Werkzeuge › Sichern & Exportieren mit den Reitern Backup (redigierter Status,
+  Generationenübersicht, Warnung bei gleichem Laufwerk, isolierter, abbrechbarer Restore-Probelauf,
+  Rückfrage vor einem Backup ohne beschädigte Anhänge), Export und Tresor-Paket
 - portables, separat mit Argon2id und einem zufälligen Paket-Schlüssel verschlüsseltes Tresor-Paket
   mit optionalen Anhängen, Vorschau und atomarem Import
 - Import für Dashlane, NordPass und RoboForm mit inhaltsbasierter Formaterkennung, wiederverwendbaren
@@ -35,6 +38,9 @@ Kryptris ist ein lokaler, deutschsprachiger Passwort-Manager für Windows 10/11.
   Bedienpfade
 - virtualisierte Eintragsliste für große Tresore, entprellte Suche und Schutz vor veralteten
   Listenantworten
+- Einstellungen in vier Reitern, die jede Änderung sofort übernehmen
+- lokales, inhaltsfreies Fehlerprotokoll (Einstellungen › Erweitert › Fehlerprotokoll), das nie
+  gesendet wird
 - NSIS-Installer und portable ZIP-Ausgabe
 
 ## Sicherheitsmodell in Kürze
@@ -95,6 +101,7 @@ Einträge, mit `--realistic-5000` zusätzlich 5.000).
   attachments/<vault-id>/<attachment-id>.vatt
   audit.vaulta
   backups/
+  logs/kryptris-fehler.jsonl # inhaltsfreies Fehlerprotokoll, 256 KiB plus ein Vorgänger
   security/offline-breach-v1.kbi # optionaler, binärer Offline-Datenleckindex; nie Teil eines Backups
   migration-backups/ # bytegenaue, manifestgeschützte Vorab-Snapshots
   .vaulta-migration-transaction/ # nur während einer atomaren Migration
@@ -128,6 +135,7 @@ Weitere Nachweise:
 - [Bedrohungsmodell](docs/architecture/adr-0001-threat-model.md)
 - [Schlüsselhierarchie](docs/architecture/adr-0002-key-hierarchy.md)
 - [Containerformat](docs/architecture/adr-0003-container-format.md)
+- [Lokales Fehlerprotokoll](docs/architecture/adr-0008-local-error-log.md)
 - [Datenmigrationen und Format-Baseline](docs/data-migrations.md)
 - [Leistungsnachweis Welle 12](docs/performance-benchmark.md)
 - [Security-Testmatrix](docs/security-test-matrix.md)
@@ -139,6 +147,7 @@ Weitere Nachweise:
 
 Kryptris enthält keine Telemetrie, Werbung, Crash-Uploads, Remote-Schriften, Remote-Bilder oder
 Online-Datenleckabfragen. Eine optionale, vom Benutzer lokal importierte Datenleckliste wird weder
-hochgeladen noch abgefragt; Passwort-Hashes verlassen den Prozess nicht. Diagnosemeldungen enthalten
-keine Feldwerte. Websites bleiben kopierbar; Links in Markdown werden ausschließlich als nicht
+hochgeladen noch abgefragt; Passwort-Hashes verlassen den Prozess nicht. Diagnosemeldungen und das
+lokale Fehlerprotokoll enthalten keine Feldwerte, Titel, Pfade oder Meldungstexte; das Protokoll
+wird nie übertragen ([ADR 0008](docs/architecture/adr-0008-local-error-log.md)). Websites bleiben kopierbar; Links in Markdown werden ausschließlich als nicht
 anklickbarer Text dargestellt.

@@ -1,0 +1,254 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type * as DataFolderModule from '../../src/main/data-folder';
+import type * as ErrorLogModule from '../../src/main/diagnostics/error-log';
+
+/** Every call of the mocked Electron app and of the data-folder steps, in order. */
+const calls = vi.hoisted(() => [] as string[]);
+const world = vi.hoisted(() => ({
+  appData: '',
+  onLock: (): boolean => true,
+}));
+
+vi.mock('electron', () => {
+  const record =
+    (name: string, result?: () => unknown) =>
+    (...args: unknown[]) => {
+      calls.push(`${name}(${args.map((arg) => JSON.stringify(arg)).join(', ')})`);
+      return result?.();
+    };
+  return {
+    app: {
+      setName: record('setName'),
+      getPath: (name: string) => {
+        calls.push(`getPath("${name}")`);
+        if (name === 'appData') return world.appData;
+        if (name === 'userData') {
+          const set = calls.findLast((call) => call.startsWith('setPath("userData"'));
+          // Electron's default; the real one creates this folder on the first read.
+          if (set === undefined) return `${world.appData}/kryptris`;
+          return (JSON.parse(`[${set.slice('setPath('.length, -1)}]`) as string[])[1];
+        }
+        throw new Error(`unexpected getPath(${name})`);
+      },
+      setPath: record('setPath'),
+      getAppPath: () => world.appData,
+      getVersion: () => '0.0.0-test',
+      enableSandbox: record('enableSandbox'),
+      commandLine: { appendSwitch: () => undefined },
+      requestSingleInstanceLock: () => {
+        calls.push('requestSingleInstanceLock()');
+        return world.onLock();
+      },
+      releaseSingleInstanceLock: record('releaseSingleInstanceLock'),
+      relaunch: record('relaunch'),
+      exit: record('exit'),
+      quit: record('quit'),
+    },
+    BrowserWindow: {},
+    dialog: {},
+    ipcMain: {},
+    Menu: {},
+    nativeImage: {},
+    Notification: {},
+    powerMonitor: {},
+    session: {},
+    shell: {},
+    Tray: {},
+  };
+});
+
+vi.mock('../../src/main/data-folder', async (importOriginal) => {
+  const original = await importOriginal<typeof DataFolderModule>();
+  return {
+    ...original,
+    resolveDataFolder: (options: DataFolderModule.ResolveDataFolderOptions) => {
+      calls.push('resolveDataFolder');
+      return original.resolveDataFolder(options);
+    },
+  };
+});
+
+vi.mock('../../src/main/diagnostics/error-log', async (importOriginal) => {
+  const original = await importOriginal<typeof ErrorLogModule>();
+  class RecordingErrorLog extends original.ErrorLog {
+    public constructor(options: ErrorLogModule.ErrorLogOptions) {
+      calls.push(
+        `new ErrorLog(${JSON.stringify(path.relative(world.appData, options.directory))})`,
+      );
+      super(options);
+    }
+  }
+  return { ...original, ErrorLog: RecordingErrorLog };
+});
+
+const savedEnv = {
+  VAULTA_E2E_MODE: process.env.VAULTA_E2E_MODE,
+  KRYPTRIS_E2E_DATA_DIR: process.env.KRYPTRIS_E2E_DATA_DIR,
+};
+const savedArgv = process.argv;
+
+beforeEach(() => {
+  calls.length = 0;
+  world.appData = fs.mkdtempSync(path.join(os.tmpdir(), 'kryptris-start-'));
+  world.onLock = () => true;
+  delete process.env.VAULTA_E2E_MODE;
+  delete process.env.KRYPTRIS_E2E_DATA_DIR;
+  vi.resetModules();
+});
+
+afterEach(async () => {
+  const diagnostics = await import('../../src/main/diagnostics/diagnostics');
+  diagnostics.installDiagnosticSink(null);
+  for (const [name, value] of Object.entries(savedEnv)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+  process.argv = savedArgv;
+  fs.rmSync(world.appData, { recursive: true, force: true });
+});
+
+/** Runs main's module body; every case ends before the app handlers are installed. */
+async function startMain(): Promise<void> {
+  await import('../../src/main/index');
+}
+
+function seedLegacyProfile(): string {
+  const legacy = path.join(world.appData, 'Vaulta');
+  fs.mkdirSync(path.join(legacy, 'data'), { recursive: true });
+  fs.writeFileSync(path.join(legacy, 'data', 'profile.json'), '{}');
+  return legacy;
+}
+
+describe('Start des Main-Prozesses: Datenordner (ADR-0009)', () => {
+  it('liest userData erst nach setPath und entscheidet vor Fehlerprotokoll und Sperre', async () => {
+    seedLegacyProfile();
+    world.onLock = () => false;
+
+    await startMain();
+
+    const userDataRead = calls.indexOf('getPath("userData")');
+    const userDataSet = calls.findIndex((call) => call.startsWith('setPath("userData"'));
+    expect(userDataSet).toBeGreaterThan(-1);
+    expect(userDataRead).toBeGreaterThan(userDataSet);
+    expect(calls.indexOf('resolveDataFolder')).toBeLessThan(userDataSet);
+    expect(calls.slice(0, 4)).toEqual([
+      'setName("Kryptris")',
+      'getPath("appData")',
+      'resolveDataFolder',
+      `setPath("userData", ${JSON.stringify(path.join(world.appData, 'Kryptris'))})`,
+    ]);
+    const errorLog = calls.findIndex((call) => call.startsWith('new ErrorLog'));
+    expect(calls[errorLog]).toBe(`new ErrorLog(${JSON.stringify(path.join('Kryptris', 'logs'))})`);
+    expect(errorLog).toBeGreaterThan(userDataSet);
+    expect(calls.indexOf('enableSandbox()')).toBeGreaterThan(errorLog);
+    expect(calls.indexOf('requestSingleInstanceLock()')).toBeGreaterThan(errorLog);
+    expect(calls.at(-1)).toBe('quit()');
+    expect(fs.existsSync(path.join(world.appData, 'Vaulta'))).toBe(false);
+    expect(fs.existsSync(path.join(world.appData, 'Kryptris', 'data', 'profile.json'))).toBe(true);
+  });
+
+  it('schreibt die Entscheidung als eine Zeile ohne Pfad in das Fehlerprotokoll', async () => {
+    seedLegacyProfile();
+    world.onLock = () => false;
+
+    await startMain();
+
+    const log = fs.readFileSync(
+      path.join(world.appData, 'Kryptris', 'logs', 'kryptris-fehler.jsonl'),
+      'utf8',
+    );
+    const lines = log
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ area: 'startup.data-folder', reason: 'moved' });
+    expect(lines[0]).not.toHaveProperty('error');
+    expect(log).not.toContain(world.appData);
+    expect(log).not.toMatch(/Vaulta/u);
+  });
+
+  it('setzt userData im E2E-Test auf den eigenen Testordner und zieht nichts um', async () => {
+    seedLegacyProfile();
+    const e2e = path.join(world.appData, 'e2e');
+    process.env.KRYPTRIS_E2E_DATA_DIR = e2e;
+    world.onLock = () => false;
+
+    await startMain();
+
+    expect(calls).not.toContain('resolveDataFolder');
+    expect(calls).not.toContain('getPath("appData")');
+    expect(calls).toContain(`setPath("userData", ${JSON.stringify(path.join(e2e, 'chromium'))})`);
+    expect(calls).toContain(`new ErrorLog(${JSON.stringify(path.join('e2e', 'logs'))})`);
+    expect(fs.existsSync(path.join(world.appData, 'Vaulta', 'data', 'profile.json'))).toBe(true);
+  });
+
+  it('lässt userData im reinen E2E-Modus wie bisher unverändert', async () => {
+    seedLegacyProfile();
+    process.env.VAULTA_E2E_MODE = 'workspace';
+    world.onLock = () => false;
+
+    await startMain();
+
+    expect(calls).not.toContain('resolveDataFolder');
+    expect(calls.some((call) => call.startsWith('setPath("userData"'))).toBe(false);
+    expect(fs.existsSync(path.join(world.appData, 'Vaulta'))).toBe(true);
+  });
+
+  it('startet einmal neu, wenn ein anderer Start den alten Ordner während der Sperre umbenannt hat', async () => {
+    const legacy = seedLegacyProfile();
+    fs.symlinkSync('rechner-1', path.join(legacy, 'SingletonLock')); // an older version runs
+    process.argv = ['/pfad/Kryptris', '--start-minimized'];
+    world.onLock = () => {
+      // The older version ends, another start moves the folder, the lock recreates Vaulta.
+      fs.unlinkSync(path.join(legacy, 'SingletonLock'));
+      fs.renameSync(legacy, path.join(world.appData, 'Kryptris'));
+      fs.mkdirSync(legacy);
+      return true;
+    };
+
+    await startMain();
+
+    const lock = calls.indexOf('requestSingleInstanceLock()');
+    expect(calls.slice(lock + 1)).toEqual([
+      'releaseSingleInstanceLock()',
+      'relaunch({"args":["--start-minimized","--kryptris-relaunched"]})',
+      'exit(0)',
+    ]);
+  });
+
+  it('startet nach dem einen Neustart nicht noch einmal neu', async () => {
+    const legacy = seedLegacyProfile();
+    fs.symlinkSync('rechner-1', path.join(legacy, 'SingletonLock'));
+    process.argv = ['/pfad/Kryptris', '--kryptris-relaunched'];
+    world.onLock = () => {
+      fs.unlinkSync(path.join(legacy, 'SingletonLock'));
+      fs.renameSync(legacy, path.join(world.appData, 'Kryptris'));
+      fs.mkdirSync(legacy);
+      return true;
+    };
+
+    await startMain();
+
+    const lock = calls.indexOf('requestSingleInstanceLock()');
+    expect(calls.slice(lock + 1)).toEqual(['releaseSingleInstanceLock()', 'exit(0)']);
+  });
+
+  it('beendet einen zweiten Start ohne Neustart, wenn der alte Ordner gleich geblieben ist', async () => {
+    const legacy = seedLegacyProfile();
+    fs.symlinkSync('rechner-1', path.join(legacy, 'SingletonLock'));
+    world.onLock = () => false;
+
+    await startMain();
+
+    expect(calls).toContain(`setPath("userData", ${JSON.stringify(legacy)})`);
+    const lock = calls.indexOf('requestSingleInstanceLock()');
+    expect(calls.slice(lock + 1)).toEqual(['quit()']);
+    expect(fs.existsSync(path.join(world.appData, 'Kryptris'))).toBe(false);
+  });
+});

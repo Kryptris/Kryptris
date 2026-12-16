@@ -1,0 +1,93 @@
+import nodeFs from 'node:fs';
+import path from 'node:path';
+
+import type { DataFolderDecision } from './data-folder';
+
+/** Content-free memory of the last logged decision, kept in the folder the session uses. */
+export const DATA_FOLDER_NOTE_FILE = 'data-folder-note.json';
+
+export interface DataFolderNote {
+  readonly outcome: string;
+  readonly code: string | null;
+  /** "dev:ino" of the old folder, never a path. */
+  readonly legacy: string | null;
+  readonly hintShownFor: string | null;
+}
+
+export type DataFolderNoteFs = Pick<typeof nodeFs, 'readFileSync' | 'writeFileSync' | 'renameSync'>;
+
+/** The normal states: they leave no log line and no note. */
+const QUIET_OUTCOMES: ReadonlySet<string> = new Set(['fresh', 'already-moved']);
+
+function stringOrNull(value: unknown): value is string | null {
+  return value === null || typeof value === 'string';
+}
+
+export function readDataFolderNote(
+  folder: string,
+  fs: DataFolderNoteFs = nodeFs,
+): DataFolderNote | null {
+  try {
+    const value = JSON.parse(
+      fs.readFileSync(path.join(folder, DATA_FOLDER_NOTE_FILE), 'utf8'),
+    ) as Record<string, unknown>;
+    if (
+      typeof value.outcome === 'string' &&
+      stringOrNull(value.code) &&
+      stringOrNull(value.legacy) &&
+      stringOrNull(value.hintShownFor)
+    ) {
+      return {
+        outcome: value.outcome,
+        code: value.code,
+        legacy: value.legacy,
+        hintShownFor: value.hintShownFor,
+      };
+    }
+  } catch {
+    // Missing or damaged: as if nothing was logged yet.
+  }
+  return null;
+}
+
+/** Write-then-rename inside the chosen folder only; a failure just logs the state again later. */
+function writeDataFolderNote(folder: string, note: DataFolderNote, fs: DataFolderNoteFs): void {
+  const file = path.join(folder, DATA_FOLDER_NOTE_FILE);
+  try {
+    fs.writeFileSync(`${file}.tmp`, `${JSON.stringify(note)}\n`, { mode: 0o600 });
+    fs.renameSync(`${file}.tmp`, file);
+  } catch {
+    // The note only saves duplicate log lines.
+  }
+}
+
+/**
+ * ADR-0009: one content-free log line per change of the decision. 'moved' is therefore logged
+ * once; a fallback that repeats on every start is logged again only when it changes. The report
+ * gets the outcome as the reason and, for a failed look or rename, an error with only the code.
+ */
+export function noteDataFolderDecision(
+  decision: DataFolderDecision,
+  report: (reason: string, error: Error | undefined) => void,
+  fs: DataFolderNoteFs = nodeFs,
+): void {
+  if (QUIET_OUTCOMES.has(decision.outcome)) return;
+  const previous = readDataFolderNote(decision.folder, fs);
+  if (previous?.outcome === decision.outcome && previous.code === decision.code) return;
+  report(
+    decision.outcome,
+    decision.code === null
+      ? undefined
+      : Object.assign(new Error('data folder'), { code: decision.code }),
+  );
+  writeDataFolderNote(
+    decision.folder,
+    {
+      outcome: decision.outcome,
+      code: decision.code,
+      legacy: decision.legacyIdentity,
+      hintShownFor: previous?.hintShownFor ?? null,
+    },
+    fs,
+  );
+}

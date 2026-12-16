@@ -104,17 +104,6 @@ function isIdentifierToken(text: string): boolean {
   return /^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(text);
 }
 
-/** The legacy data folder keeps its name so that existing installations find their data. */
-function isLegacyDataFolder(literal: Literal): boolean {
-  const call = literal.node.parent as ts.Node | undefined;
-  return (
-    literal.text === 'Vaulta' &&
-    call !== undefined &&
-    ts.isCallExpression(call) &&
-    call.expression.getText() === 'path.join'
-  );
-}
-
 /** ADR-0009: the name of the data folder before 2.0, defined once for the move. */
 function isLegacyDataFolderName(literal: Literal): boolean {
   const declaration = literal.node.parent as ts.Node | undefined;
@@ -155,12 +144,7 @@ describe('Texte in der Oberfläche und in Meldungen', () => {
 
   it('nennen das Produkt Kryptris', () => {
     const offending = all
-      .filter(
-        (literal) =>
-          OLD_PRODUCT_NAME.test(literal.text) &&
-          !isLegacyDataFolder(literal) &&
-          !isLegacyDataFolderName(literal),
-      )
+      .filter((literal) => OLD_PRODUCT_NAME.test(literal.text) && !isLegacyDataFolderName(literal))
       .map(describeHit);
 
     expect(offending).toEqual([]);

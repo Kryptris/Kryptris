@@ -642,3 +642,13 @@ describe('pathAfterMove', () => {
     expect(pathAfterMove('/home/n/.config/vaulta/b', posix, 'linux')).toBeNull();
   });
 });
+
+describe('Deinstallation', () => {
+  it('behält den Datenordner: deleteAppDataOnUninstall bleibt aus', () => {
+    // After the move %APPDATA%\Kryptris is the folder NSIS would delete with this option.
+    const manifest = JSON.parse(fs.readFileSync('package.json', 'utf8')) as {
+      build?: { nsis?: { deleteAppDataOnUninstall?: unknown } };
+    };
+    expect(manifest.build?.nsis?.deleteAppDataOnUninstall).toBe(false);
+  });
+});

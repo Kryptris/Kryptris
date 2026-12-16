@@ -22,6 +22,8 @@ import {
   type DiagnosticArea,
 } from './diagnostics/diagnostics';
 import { ErrorLog } from './diagnostics/error-log';
+import { resolveDataFolder, stillSameFolder, type DataFolderDecision } from './data-folder';
+import { noteDataFolderDecision } from './data-folder-note';
 import { IPC_CHANNELS } from '../shared/ipc';
 import type { AppState } from '../shared/models';
 import { registerIpcHandlers } from './ipc/register-handlers';
@@ -50,6 +52,8 @@ let quitting = false;
 let shuttingDown = false;
 /** How long quitting waits for the clipboard to be cleared. */
 const QUIT_CLIPBOARD_TIMEOUT_MS = 1_000;
+/** Marks the one restart after another start replaced the old data folder (ADR-0009). */
+const RELAUNCHED_ARGUMENT = '--kryptris-relaunched';
 let windowsIntegration: WindowsIntegrationService | null = null;
 let localReminders: LocalReminderService | null = null;
 let reminderPreferencesSignature: string | null = null;
@@ -59,17 +63,29 @@ const backgroundWarnings = new BackgroundWarningDelivery((warning) =>
 );
 
 app.setName('Kryptris');
-// Bestehende Vaulta-Installationen behalten ihren Datenordner nach der Umbenennung.
-if (process.env.VAULTA_E2E_MODE === undefined) {
-  app.setPath('userData', path.join(app.getPath('appData'), 'Vaulta'));
+// ADR-0009: nothing may read app.getPath('userData') before it is set below. Electron creates
+// the default <appData>\kryptris on the first read, and NTFS treats that as the new folder.
+const e2eDataDir = process.env.KRYPTRIS_E2E_DATA_DIR;
+let dataFolder: DataFolderDecision | null = null;
+if (process.env.VAULTA_E2E_MODE === undefined && e2eDataDir === undefined) {
+  dataFolder = resolveDataFolder({ appData: app.getPath('appData') });
+  app.setPath('userData', dataFolder.folder);
+} else if (e2eDataDir !== undefined) {
+  // Chromium state and the single-instance lock stay inside the test's own folder.
+  app.setPath('userData', path.join(e2eDataDir, 'chromium'));
 }
 // Installed before anything else can fail, so that a failed start leaves a line, too.
 const errorLog = new ErrorLog({
-  directory: path.join(process.env.KRYPTRIS_E2E_DATA_DIR ?? app.getPath('userData'), 'logs'),
+  directory: path.join(e2eDataDir ?? app.getPath('userData'), 'logs'),
   appRoot: app.getAppPath(),
   version: app.getVersion(),
 });
 installDiagnosticSink(errorLog);
+if (dataFolder !== null) {
+  noteDataFolderDecision(dataFolder, (reason, error) =>
+    reportDiagnosticSync('startup.data-folder', error, { reason }),
+  );
+}
 app.enableSandbox();
 app.commandLine.appendSwitch('disable-background-networking');
 app.commandLine.appendSwitch('disable-component-update');
@@ -77,7 +93,20 @@ app.commandLine.appendSwitch('disable-domain-reliability');
 app.commandLine.appendSwitch('disable-sync');
 
 const ownsInstance = app.requestSingleInstanceLock();
-if (!ownsInstance) app.quit();
+// A session on the old folder needs the same folder after the lock: if another start renamed it
+// meanwhile, the lock has just created an empty Vaulta. Start once more, then Kryptris is found.
+const dataFolderReplaced = ownsInstance && dataFolder !== null && !stillSameFolder(dataFolder);
+if (dataFolderReplaced) {
+  reportDiagnosticSync('startup.data-folder', undefined, { reason: 'identity-changed' });
+  app.releaseSingleInstanceLock();
+  if (!process.argv.includes(RELAUNCHED_ARGUMENT)) {
+    app.relaunch({ args: [...process.argv.slice(1), RELAUNCHED_ARGUMENT] });
+  }
+  app.exit(0);
+} else if (!ownsInstance) {
+  app.quit();
+}
+const startsApp = ownsInstance && !dataFolderReplaced;
 
 /** A crashed page has no frame to send to; the reloaded page asks for the state itself. */
 function canSend(window: BrowserWindow | null): window is BrowserWindow {
@@ -476,7 +505,7 @@ function exitWithStartupError(error: unknown, area: DiagnosticArea = 'startup.fa
   app.exit(1);
 }
 
-if (ownsInstance) {
+if (startsApp) {
   // Main keeps running after an error nobody caught; the session is locked and the user told.
   process.on('uncaughtException', (error) =>
     handleUncaughtException(controller, error, () => {

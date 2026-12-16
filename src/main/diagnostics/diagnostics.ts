@@ -5,6 +5,8 @@ export type DiagnosticArea =
   | 'main.uncaught'
   | 'main.rejection'
   | 'startup.failed'
+  /** ADR-0009: how the data folder was chosen or moved; the reason is the outcome token. */
+  | 'startup.data-folder'
   | 'renderer.gone'
   | 'renderer.unresponsive'
   | 'child.gone'

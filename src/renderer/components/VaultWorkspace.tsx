@@ -2054,7 +2054,7 @@ export function VaultWorkspace({
               {securityTab !== null && (
                 <TabbedPage
                   title="Sicherheit"
-                  description="Vorsorge, Dubletten, Datenqualität und Kennzahlen, lokal geprüft."
+                  description="Vorsorge, Einträge mit Handlungsbedarf, Dubletten, Datenqualität und Bericht."
                   tabs={[
                     { id: 'overview', label: 'Übersicht' },
                     {

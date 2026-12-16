@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronRight,
   CircleAlert,
   Database,
   FileCheck2,
@@ -10,11 +11,10 @@ import {
   RefreshCw,
   Save,
   Trash2,
-  WifiOff,
   X,
 } from 'lucide-react';
 import type { FormEvent, ReactNode } from 'react';
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import type {
   BreachListStatusDto,
@@ -31,6 +31,7 @@ import type {
   SecurityCenterEntryFindingDto,
   SecurityCenterFindingCode,
   SecurityCenterReportDto,
+  SecurityFindingKind,
   SecuritySeverity,
 } from '../../shared/models';
 import type { Notify, WorkspaceSection } from '../types';
@@ -71,8 +72,76 @@ export interface SecurityViewProps {
 }
 
 // Entry findings are rendered in steps, so a vault with a thousand findings
-// does not build and lay out every row at once.
+// does not build and lay out every row at once: an opened group shows its first
+// rows, 'Alle anzeigen' then shows them in steps of 100.
+const GROUP_PREVIEW = 5;
 const FINDINGS_STEP = 100;
+
+type FindingGroupId =
+  | 'weak'
+  | 'reused'
+  | 'old'
+  | 'two-factor'
+  | 'expiry'
+  | 'incomplete'
+  | 'unprotected-key'
+  | 'sensitive-field';
+
+// The groups in the order they show; every finding kind belongs to one group.
+const FINDING_GROUPS: { id: FindingGroupId; label: string }[] = [
+  { id: 'weak', label: 'Schwach' },
+  { id: 'reused', label: 'Wiederverwendet' },
+  { id: 'old', label: 'Alt/Rotation fällig' },
+  { id: 'two-factor', label: 'Ohne 2FA' },
+  { id: 'expiry', label: 'Ablauf fällig' },
+  { id: 'incomplete', label: 'Unvollständig' },
+  { id: 'unprotected-key', label: 'Schlüssel ohne Passphrase' },
+  { id: 'sensitive-field', label: 'Sichtbare sensible Felder' },
+];
+
+const FINDING_GROUP_OF: Record<SecurityFindingKind, FindingGroupId> = {
+  weak: 'weak',
+  reused: 'reused',
+  old: 'old',
+  'rotation-due': 'old',
+  'two-factor-missing': 'two-factor',
+  'expiry-reminder-due': 'expiry',
+  incomplete: 'incomplete',
+  'unprotected-key': 'unprotected-key',
+  'sensitive-field': 'sensitive-field',
+};
+
+const SEVERITY_RANK: Record<SecuritySeverity, number> = {
+  good: 0,
+  info: 1,
+  warning: 2,
+  critical: 3,
+};
+
+interface FindingGroupData {
+  id: FindingGroupId;
+  label: string;
+  severity: SecuritySeverity;
+  findings: SecurityCenterEntryFindingDto[];
+}
+
+function groupFindings(findings: SecurityCenterEntryFindingDto[]): FindingGroupData[] {
+  const byGroup = new Map<FindingGroupId, FindingGroupData>();
+  for (const finding of findings) {
+    const id = FINDING_GROUP_OF[finding.kind];
+    let group = byGroup.get(id);
+    if (group === undefined) {
+      const label = FINDING_GROUPS.find((candidate) => candidate.id === id)?.label ?? id;
+      group = { id, label, severity: finding.severity, findings: [] };
+      byGroup.set(id, group);
+    }
+    group.findings.push(finding);
+    if (SEVERITY_RANK[finding.severity] > SEVERITY_RANK[group.severity]) {
+      group.severity = finding.severity;
+    }
+  }
+  return FINDING_GROUPS.flatMap(({ id }) => byGroup.get(id) ?? []);
+}
 
 const CARD_COPY: Record<SecurityCenterCardId, { title: string; description: string }> = {
   credentials: {
@@ -230,7 +299,10 @@ export function SecurityView({
   const [removeConfirmed, setRemoveConfirmed] = useState(false);
   const [removeBusy, setRemoveBusy] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
-  const [visibleFindings, setVisibleFindings] = useState(FINDINGS_STEP);
+  // Open groups and how many of their rows show; a group that is not in the map is collapsed.
+  const [openGroups, setOpenGroups] = useState<ReadonlyMap<FindingGroupId, number>>(
+    () => new Map(),
+  );
   const activeJobRef = useRef<SecurityJob | null>(null);
   const mountedRef = useRef(true);
   const initialLoadStartedRef = useRef(false);
@@ -507,6 +579,27 @@ export function SecurityView({
   };
 
   const openEntry = useStableCallback(onOpenEntry);
+  const entryFindings = center?.entryFindings;
+  const findingGroups = useMemo(() => groupFindings(entryFindings ?? []), [entryFindings]);
+
+  const toggleGroup = useCallback((id: FindingGroupId) => {
+    setOpenGroups((current) => {
+      const next = new Map(current);
+      if (next.has(id)) next.delete(id);
+      else next.set(id, GROUP_PREVIEW);
+      return next;
+    });
+  }, []);
+
+  const showGroupRows = useCallback((id: FindingGroupId) => {
+    setOpenGroups((current) => {
+      const shown = current.get(id) ?? 0;
+      return new Map(current).set(
+        id,
+        shown <= GROUP_PREVIEW ? FINDINGS_STEP : shown + FINDINGS_STEP,
+      );
+    });
+  }, []);
 
   const handleCardAction = useStableCallback((card: SecurityCenterCardDto) => {
     switch (card.action) {
@@ -547,8 +640,34 @@ export function SecurityView({
       <p className="sr-only" aria-live="polite">
         {liveMessage}
       </p>
-      <header className="tool-view__header">
-        <p>Lokale Vorsorge, Wiederherstellung und technische Datenintegrität im Überblick.</p>
+      <header className="security-score">
+        {center === null ? (
+          <LoadingState label="Die lokale Sicherheitsbewertung wird vorbereitet …" />
+        ) : (
+          <>
+            <div
+              className="security-score__value"
+              aria-label={`Lokaler Vorsorgewert ${String(center.score)} von 100`}
+            >
+              <strong>{String(center.score)}</strong>
+              <span>von 100</span>
+            </div>
+            <div className="security-score__text">
+              <h2>
+                {center.score >= 80
+                  ? 'Gute lokale Vorsorge'
+                  : center.score >= 55
+                    ? 'Einige Bereiche brauchen Aufmerksamkeit'
+                    : 'Wichtige lokale Maßnahmen sind offen'}
+              </h2>
+              <p>
+                Berechnet am {formatDate(center.generatedAt)}. Der Wert bewertet nur lokale
+                Einstellungen und Tresordaten und ist keine Aussage über Malware, ein
+                kompromittiertes Windows-System oder andere Programme.
+              </p>
+            </div>
+          </>
+        )}
         <Button
           icon={<RefreshCw aria-hidden="true" />}
           busy={activeJob?.kind === 'security-center'}
@@ -558,12 +677,6 @@ export function SecurityView({
           Neu bewerten
         </Button>
       </header>
-
-      <InlineNotice kind="info" title="Was der Vorsorgewert aussagt">
-        Der Wert bewertet ausschließlich lokale Kryptris-Einstellungen und Tresordaten. Er ist keine
-        Aussage über Malware, ein kompromittiertes Windows-System oder die Sicherheit anderer
-        Programme.
-      </InlineNotice>
 
       {error !== null && (
         <InlineNotice kind="error" title="Aktion nicht abgeschlossen" detail={error} />
@@ -578,126 +691,83 @@ export function SecurityView({
         />
       )}
 
-      {center === null ? (
-        <LoadingState label="Die lokale Sicherheitsbewertung wird vorbereitet …" />
-      ) : (
+      {center !== null && (
         <>
-          <section className="security-center__overview" aria-labelledby="local-score-title">
-            <div
-              className="score-ring"
-              aria-label={`Lokaler Vorsorgewert ${String(center.score)} von 100`}
-            >
-              <strong>{String(center.score)}</strong>
-              <span>von 100</span>
-            </div>
-            <div>
-              <p className="eyebrow">Lokaler Vorsorgewert</p>
-              <h2 id="local-score-title">
-                {center.score >= 80
-                  ? 'Gute lokale Vorsorge'
-                  : center.score >= 55
-                    ? 'Einige Bereiche brauchen Aufmerksamkeit'
-                    : 'Wichtige lokale Maßnahmen sind offen'}
-              </h2>
-              <p>Berechnet am {formatDate(center.generatedAt)}</p>
-            </div>
-            <div className="offline-seal">
-              <WifiOff aria-hidden="true" />
-              <strong>Kein Netzwerk verwendet</strong>
-              <span>Passwörter, Hashes und Prüfergebnisse blieben auf diesem Gerät.</span>
-            </div>
-          </section>
-
-          <div className="security-center__cards" aria-label="Lokale Sicherheitsbereiche">
-            {center.cards.map((card) => (
-              <SecurityCenterCard
-                key={card.id}
-                card={card}
-                disabled={activeJob !== null}
-                onAction={handleCardAction}
-              />
-            ))}
-          </div>
-
           <section
-            className="tool-card security-center__findings"
+            className="security-center__section security-center__findings"
             aria-labelledby="credential-findings-title"
             ref={findingsRef}
             tabIndex={-1}
           >
-            <header>
-              <div>
-                <KeyRound aria-hidden="true" />
-                <div>
-                  <h2 id="credential-findings-title">Zugangsdaten mit Handlungsbedarf</h2>
-                  <p>Die Liste enthält keine Passwörter oder Hashwerte.</p>
-                </div>
-              </div>
-              <span>{String(center.entryFindings.length)}</span>
-            </header>
-            {center.entryFindings.length === 0 ? (
+            <h2 id="credential-findings-title">Einträge mit Handlungsbedarf</h2>
+            {findingGroups.length === 0 ? (
               <EmptyState
-                title="Keine Zugangsdaten-Befunde"
+                title="Keine Eintragsbefunde"
                 description="Die lokale Bewertung hat derzeit keine konkreten Eintragsempfehlungen."
               />
             ) : (
-              <>
-                <div className="security-center__finding-list">
-                  {center.entryFindings.slice(0, visibleFindings).map((finding) => (
-                    <EntryFindingRow key={finding.id} finding={finding} onOpenEntry={openEntry} />
-                  ))}
-                </div>
-                {visibleFindings < center.entryFindings.length && (
-                  <div className="security-center__more">
-                    <span>
-                      {String(visibleFindings)} von {String(center.entryFindings.length)} Befunden
-                      angezeigt
-                    </span>
-                    <Button
-                      variant="ghost"
-                      onClick={() => setVisibleFindings((current) => current + FINDINGS_STEP)}
-                    >
-                      {`Weitere ${String(
-                        Math.min(FINDINGS_STEP, center.entryFindings.length - visibleFindings),
-                      )} anzeigen`}
-                    </Button>
-                  </div>
-                )}
-              </>
+              <div className="finding-groups">
+                {findingGroups.map((group) => (
+                  <FindingGroup
+                    key={group.id}
+                    group={group}
+                    visible={openGroups.get(group.id) ?? 0}
+                    onToggle={toggleGroup}
+                    onShow={showGroupRows}
+                    onOpenEntry={openEntry}
+                  />
+                ))}
+              </div>
             )}
+          </section>
+
+          <section className="security-center__section" aria-labelledby="security-areas-title">
+            <h2 id="security-areas-title">Bereiche</h2>
+            <ul className="security-areas" aria-label="Lokale Sicherheitsbereiche">
+              {center.cards.map((card) => (
+                <SecurityAreaRow
+                  key={card.id}
+                  card={card}
+                  disabled={activeJob !== null}
+                  onAction={handleCardAction}
+                />
+              ))}
+            </ul>
           </section>
         </>
       )}
 
-      <section className="security-center__details" aria-label="Vertiefende lokale Prüfungen">
-        <RecoveryPanel
-          status={recovery}
+      <section className="security-center__section" aria-labelledby="security-deeper-title">
+        <h2 id="security-deeper-title">Vertiefende Prüfungen</h2>
+        <div className="security-center__details">
+          <RecoveryPanel
+            status={recovery}
+            loading={loadingMetadata}
+            disabled={activeJob !== null}
+            onTest={() => setRecoveryDialogOpen(true)}
+          />
+          <IntegrityPanel
+            report={integrity}
+            busy={activeJob?.kind === 'integrity'}
+            saveBusy={saveBusy}
+            disabled={activeJob !== null && activeJob.kind !== 'integrity'}
+            onScan={() => void runIntegrity(true)}
+            onSave={() => void saveIntegrityReport()}
+          />
+        </div>
+        <BreachPanel
+          status={breachStatus}
+          report={breachReport}
           loading={loadingMetadata}
+          busy={activeJob?.kind === 'breach-import' || activeJob?.kind === 'breach-scan'}
           disabled={activeJob !== null}
-          onTest={() => setRecoveryDialogOpen(true)}
-        />
-        <IntegrityPanel
-          report={integrity}
-          busy={activeJob?.kind === 'integrity'}
-          saveBusy={saveBusy}
-          disabled={activeJob !== null && activeJob.kind !== 'integrity'}
-          onScan={() => void runIntegrity(true)}
-          onSave={() => void saveIntegrityReport()}
+          findingsRef={breachFindingsRef}
+          onImport={() => setImportDialogOpen(true)}
+          onScan={() => void runBreachScan(true)}
+          onRemove={() => setRemoveDialogOpen(true)}
+          onOpenEntry={onOpenEntry}
         />
       </section>
-
-      <BreachPanel
-        status={breachStatus}
-        report={breachReport}
-        loading={loadingMetadata}
-        busy={activeJob?.kind === 'breach-import' || activeJob?.kind === 'breach-scan'}
-        disabled={activeJob !== null}
-        findingsRef={breachFindingsRef}
-        onImport={() => setImportDialogOpen(true)}
-        onScan={() => void runBreachScan(true)}
-        onRemove={() => setRemoveDialogOpen(true)}
-        onOpenEntry={onOpenEntry}
-      />
 
       <Modal
         open={recoveryDialogOpen}
@@ -877,9 +947,9 @@ const EntryFindingRow = memo(function EntryFindingRow({
     >
       <FindingIcon severity={finding.severity} />
       <span>
-        <strong>{finding.title}</strong>
+        <strong>{finding.entryTitle}</strong>
         <small>
-          {finding.entryTitle} · Tresor {finding.vaultName}
+          {finding.title} · Tresor {finding.vaultName}
         </small>
         <span>{finding.recommendation}</span>
       </span>
@@ -887,7 +957,67 @@ const EntryFindingRow = memo(function EntryFindingRow({
   );
 });
 
-const SecurityCenterCard = memo(function SecurityCenterCard({
+const FindingGroup = memo(function FindingGroup({
+  group,
+  visible,
+  onToggle,
+  onShow,
+  onOpenEntry,
+}: {
+  group: FindingGroupData;
+  /** Rows on screen; 0 while the group is collapsed. */
+  visible: number;
+  onToggle: (id: FindingGroupId) => void;
+  onShow: (id: FindingGroupId) => void;
+  onOpenEntry: (vaultId: string, entryId: string) => void;
+}) {
+  const panelId = useId();
+  const total = group.findings.length;
+  const expanded = visible > 0;
+  const shown = Math.min(visible, total);
+  return (
+    <section className={`finding-group finding-group--${group.severity}`}>
+      <h3>
+        <button
+          type="button"
+          className="finding-group__toggle"
+          aria-expanded={expanded}
+          aria-label={`${group.label}, ${String(total)} ${total === 1 ? 'Befund' : 'Befunde'}`}
+          {...(expanded ? { 'aria-controls': panelId } : {})}
+          onClick={() => onToggle(group.id)}
+        >
+          <ChevronRight className="finding-group__chevron" aria-hidden="true" />
+          <FindingIcon severity={group.severity} />
+          <span>{group.label}</span>
+          <span className="finding-group__count">{String(total)}</span>
+        </button>
+      </h3>
+      {expanded && (
+        <div id={panelId}>
+          <div className="security-center__finding-list">
+            {group.findings.slice(0, shown).map((finding) => (
+              <EntryFindingRow key={finding.id} finding={finding} onOpenEntry={onOpenEntry} />
+            ))}
+          </div>
+          {shown < total && (
+            <div className="security-center__more">
+              <span>
+                {String(shown)} von {String(total)} Befunden angezeigt
+              </span>
+              <Button variant="ghost" onClick={() => onShow(group.id)}>
+                {shown <= GROUP_PREVIEW
+                  ? 'Alle anzeigen'
+                  : `Weitere ${String(Math.min(FINDINGS_STEP, total - shown))} anzeigen`}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+});
+
+const SecurityAreaRow = memo(function SecurityAreaRow({
   card,
   disabled,
   onAction,
@@ -897,40 +1027,32 @@ const SecurityCenterCard = memo(function SecurityCenterCard({
   onAction: (card: SecurityCenterCardDto) => void;
 }) {
   const copy = CARD_COPY[card.id];
+  const detail =
+    card.findingCodes.length > 0
+      ? card.findingCodes.map((code) => FINDING_COPY[code]).join(' ')
+      : copy.description;
   return (
-    <article className={`security-center-card security-center-card--${card.severity}`}>
-      <header>
-        <FindingIcon severity={card.severity} />
-        <span>
-          <strong>{copy.title}</strong>
-          <small>{SECURITY_STATE_LABELS[card.severity]}</small>
-        </span>
-        <b aria-label={`${String(card.count)} Befunde`}>{String(card.count)}</b>
-      </header>
-      <p>{copy.description}</p>
-      {card.findingCodes.length > 0 && (
-        <ul>
-          {card.findingCodes.map((code) => (
-            <li key={code}>{FINDING_COPY[code]}</li>
-          ))}
-        </ul>
+    <li className={`security-area security-area--${card.severity}`}>
+      <FindingIcon severity={card.severity} />
+      <span className="security-area__text">
+        <strong>{copy.title}</strong>
+        <small>
+          {detail}
+          {card.calculatedAt === null ? ' Noch nicht berechnet.' : ''}
+        </small>
+      </span>
+      <span className="security-area__state">
+        {SECURITY_STATE_LABELS[card.severity]}
+        {card.count > 0 ? ` · ${String(card.count)}` : ''}
+      </span>
+      {card.action === 'none' ? (
+        <span className="security-area__complete">Kein Handlungsbedarf</span>
+      ) : (
+        <Button variant="secondary" disabled={disabled} onClick={() => onAction(card)}>
+          {ACTION_COPY[card.action]}
+        </Button>
       )}
-      <footer>
-        <span>
-          {card.calculatedAt === null ? 'Noch nicht berechnet' : formatDate(card.calculatedAt)}
-        </span>
-        {card.action === 'none' ? (
-          <span className="security-center-card__complete">
-            <CheckCircle2 aria-hidden="true" />
-            Kein Handlungsbedarf
-          </span>
-        ) : (
-          <Button variant="ghost" disabled={disabled} onClick={() => onAction(card)}>
-            {ACTION_COPY[card.action]}
-          </Button>
-        )}
-      </footer>
-    </article>
+    </li>
   );
 });
 
@@ -1217,10 +1339,6 @@ function BreachPanel({
                     ))}
                   </div>
                 )}
-                <p className="security-center__network-proof">
-                  <WifiOff aria-hidden="true" />
-                  Die Prüfung hat keinen Netzwerkzugriff verwendet.
-                </p>
               </>
             )}
           </div>

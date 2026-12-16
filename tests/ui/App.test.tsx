@@ -1134,6 +1134,7 @@ describe('Vaulta Renderer', () => {
     render(<App />);
 
     await openSecurity();
+    fireEvent.click(await screen.findByRole('button', { name: 'Alt/Rotation fällig, 1 Befund' }));
     fireEvent.click(
       await screen.findByRole('button', { name: /Rotation im Arbeitstresor prüfen/u }),
     );

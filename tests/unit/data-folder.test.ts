@@ -542,7 +542,8 @@ describe('resolveDataFolder', () => {
           const process_ = spawn(process.execPath, ['-e', child]);
           let out = '';
           process_.stdout.on('data', (chunk: Buffer) => (out += String(chunk)));
-          process_.on('exit', (code) => {
+          // 'close' (not 'exit') fires only after stdout is drained, so the JSON is complete.
+          process_.on('close', (code) => {
             if (code === 0) resolve(JSON.parse(out) as { outcome: string; folder: string });
             else reject(new Error(`exit ${String(code)}`));
           });

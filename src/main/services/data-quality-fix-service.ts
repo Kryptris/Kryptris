@@ -364,7 +364,7 @@ function requireEntryById(
   if (indexes.length !== 1) throw invalidInput('Eintrags-IDs sind nicht eindeutig.');
   const entry = input.document.entries[indexes[0]!]!;
   if (entry.vaultId !== vaultId || entry.vaultId !== input.document.id) {
-    throw invalidInput('Der Eintrag gehört nicht zum Vault-Dokument.');
+    throw invalidInput('Der Eintrag gehört nicht zum Tresor-Dokument.');
   }
   if (entry.updatedAt !== updatedAt) throw staleReference();
   return indexes[0]!;

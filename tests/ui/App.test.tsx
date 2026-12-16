@@ -5516,7 +5516,7 @@ describe('Vaulta Renderer', () => {
   };
   const markTwoFactorActive = (editor: HTMLElement) => {
     openEditorSection(editor, 'Lebenszyklus & Rotation');
-    fireEvent.change(within(editor).getByLabelText(/^Lokal bestätigter 2FA-Status/u), {
+    fireEvent.change(within(editor).getByLabelText(/^Lokal bestätigter Zwei-Faktor-Status/u), {
       target: { value: 'active' },
     });
   };

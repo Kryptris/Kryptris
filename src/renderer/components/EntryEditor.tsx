@@ -546,7 +546,7 @@ function LifecycleFields({
             </div>
           )}
           <Field
-            label="Lokal bestätigter 2FA-Status"
+            label="Lokal bestätigter Zwei-Faktor-Status"
             hint="Diese Markierung prüft keinen Anbieter und speichert kein neues Geheimnis."
           >
             <select

@@ -606,7 +606,7 @@ export function EntryDetailPanel({
               )}
               {detail.type === 'credential' && (
                 <div className="display-field">
-                  <span className="display-field__label">Lokal markierter 2FA-Status</span>
+                  <span className="display-field__label">Lokal markierter Zwei-Faktor-Status</span>
                   <div className="display-field__value">
                     <span>
                       {

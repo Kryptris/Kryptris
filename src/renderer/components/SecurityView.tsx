@@ -92,7 +92,7 @@ const FINDING_GROUPS: { id: FindingGroupId; label: string }[] = [
   { id: 'weak', label: 'Schwach' },
   { id: 'reused', label: 'Wiederverwendet' },
   { id: 'old', label: 'Alt/Rotation fällig' },
-  { id: 'two-factor', label: 'Ohne 2FA' },
+  { id: 'two-factor', label: 'Ohne Zwei-Faktor-Schutz' },
   { id: 'expiry', label: 'Ablauf fällig' },
   { id: 'incomplete', label: 'Unvollständig' },
   { id: 'unprotected-key', label: 'Schlüssel ohne Passphrase' },

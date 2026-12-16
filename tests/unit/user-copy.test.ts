@@ -24,6 +24,13 @@ const BANNED_TERMS: ReadonlyArray<{ readonly pattern: RegExp; readonly use: stri
   { pattern: /Kategorie/u, use: 'Typ' },
   { pattern: /Tastaturhilfe/u, use: 'Tastenkürzel' },
   { pattern: /Befehlspalette/u, use: 'Schnellzugriff' },
+  // "Vaulta" (identifiers) is checked separately; "Vault" alone is the English word for Tresor.
+  { pattern: /\bVault\b/u, use: 'Tresor' },
+  { pattern: /\b2FA\b/u, use: 'Zwei-Faktor' },
+  { pattern: /Duplikat/u, use: 'Dublette' },
+  { pattern: /Master ?passwort|Master Passwort/iu, use: 'Master-Passwort' },
+  { pattern: /Wiederherstellungscode/u, use: 'Wiederherstellungsschlüssel' },
+  { pattern: /Testlauf|Trockenlauf/u, use: 'Probelauf' },
 ];
 
 interface Literal {

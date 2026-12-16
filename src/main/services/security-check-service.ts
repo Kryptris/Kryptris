@@ -120,7 +120,7 @@ export class SecurityCheckService {
           entry,
           'two-factor-missing',
           'info',
-          'Kein lokal bestätigter 2FA-Schutz',
+          'Kein lokal bestätigter Zwei-Faktor-Schutz',
           'Prüfe den Anbieter und markiere den lokalen Zwei-Faktor-Status im Eintrag.',
         ),
       );

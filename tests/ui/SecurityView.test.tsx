@@ -339,7 +339,7 @@ describe('Sicherheit › Übersicht', () => {
       'Schwach, 7 Befunde',
       'Wiederverwendet, 2 Befunde',
       'Alt/Rotation fällig, 2 Befunde',
-      'Ohne 2FA, 1 Befund',
+      'Ohne Zwei-Faktor-Schutz, 1 Befund',
       'Sichtbare sensible Felder, 1 Befund',
     ]);
     // A collapsed group renders none of its rows.

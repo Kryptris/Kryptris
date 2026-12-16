@@ -322,7 +322,7 @@ function validateScanContext(
   options: DataQualityScanOptions,
 ): { now: Date; batchSize: number } {
   if (!input.document || typeof input.document.id !== 'string') {
-    throw new DataQualityError('INVALID_INPUT', 'Das Vault-Dokument ist ungültig.');
+    throw new DataQualityError('INVALID_INPUT', 'Das Tresor-Dokument ist ungültig.');
   }
   const now = validateNow(options.now);
   const batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;

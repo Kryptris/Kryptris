@@ -92,7 +92,7 @@ export class EntryLifecycleService {
       throw new VaultaError('INVALID_INPUT', 'Das Rotationsintervall ist ungültig.');
     }
     if (!['unknown', 'active', 'inactive'].includes(value.twoFactorStatus)) {
-      throw new VaultaError('INVALID_INPUT', 'Der lokale 2FA-Status ist ungültig.');
+      throw new VaultaError('INVALID_INPUT', 'Der lokale Zwei-Faktor-Status ist ungültig.');
     }
     this.assertDateOnly(value.nextRotationDate, 'Das nächste Rotationsdatum ist ungültig.');
     this.assertDateOnly(value.expiryReminderDate, 'Das Erinnerungsdatum ist ungültig.');

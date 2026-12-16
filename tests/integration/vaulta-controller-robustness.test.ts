@@ -258,8 +258,12 @@ describe('VaultaController: Sperren ist nie halb erledigt', () => {
     vi.spyOn(clipboard, 'readText').mockImplementationOnce(() => {
       throw new Error('Zwischenablage blockiert');
     });
+    vi.mocked(clipboard).clear.mockClear();
 
     await expect(harness.controller.lock()).resolves.toBeUndefined();
+
+    // Fail closed: the copied secret could not be compared, so the clipboard is cleared anyway.
+    expect(vi.mocked(clipboard).clear.mock.calls).toHaveLength(1);
 
     const profile = Reflect.get(harness.controller, 'profile') as ProfileService;
     expect(profile.isUnlocked()).toBe(false);
@@ -273,6 +277,42 @@ describe('VaultaController: Sperren ist nie halb erledigt', () => {
       message: 'Kryptris ist gesperrt, aber nicht alle Aufräumschritte sind gelungen.',
       action: 'Prüfe die Zwischenablage und starte Kryptris neu, falls etwas auffällig ist.',
     });
+  });
+});
+
+describe('VaultaController: Sperren wartet auf die Zwischenablage', () => {
+  it('meldet gesperrt erst, wenn der kopierte Wert aus der Zwischenablage entfernt ist', async () => {
+    const harness = await createUnlockedProfile();
+    const entry = await harness.controller.createEntry({
+      vaultId: harness.vaultId,
+      entry: credentialInput('Synthetischer Zugang'),
+    });
+    await harness.controller.copyEntryField({
+      vaultId: harness.vaultId,
+      entryId: entry.id,
+      fieldPath: 'data.password',
+    });
+    const copied = vi.mocked(clipboard).writeText.mock.lastCall?.[0] ?? '';
+    expect(copied).not.toBe('');
+    await settle();
+    harness.events.onLocked.mockClear();
+    harness.events.onStateChanged.mockClear();
+    vi.mocked(clipboard).clear.mockClear();
+    // Electron 44+: the clipboard answers asynchronously.
+    vi.spyOn(clipboard, 'readText').mockImplementationOnce(() => Promise.resolve(copied));
+
+    await harness.controller.lock();
+
+    expect(vi.mocked(clipboard).clear.mock.calls).toHaveLength(1);
+    expect(harness.events.onLocked).toHaveBeenCalledOnce();
+    const clearedAt = vi.mocked(clipboard).clear.mock.invocationCallOrder[0] ?? Infinity;
+    expect(clearedAt).toBeLessThan(harness.events.onLocked.mock.invocationCallOrder[0] ?? 0);
+    const lockedStateAt = harness.events.onStateChanged.mock.calls.findIndex(
+      ([state]) => state.locked,
+    );
+    expect(clearedAt).toBeLessThan(
+      harness.events.onStateChanged.mock.invocationCallOrder[lockedStateAt] ?? 0,
+    );
   });
 });
 

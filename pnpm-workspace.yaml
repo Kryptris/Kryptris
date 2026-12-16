@@ -3,3 +3,4 @@ allowBuilds:
   electron-winstaller: true
 minimumReleaseAgeExclude:
   - pnpm@11.13.0
+  - electron@45.8.0

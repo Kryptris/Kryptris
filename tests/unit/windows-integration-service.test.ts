@@ -1,5 +1,5 @@
-import type { Menu, MenuItemConstructorOptions, Tray } from 'electron';
-import { describe, expect, it, vi } from 'vitest';
+import type { App, Menu, MenuItemConstructorOptions, Tray } from 'electron';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import {
   createDesktopIntegrationErrorReporter,
@@ -57,6 +57,10 @@ function findMenuItem(
 }
 
 describe('WindowsIntegrationService', () => {
+  it('kennt kein openAsHidden mehr: Electron 44 hat es entfernt, minimiert startet über args', () => {
+    expectTypeOf<Parameters<App['setLoginItemSettings']>[0]>().not.toHaveProperty('openAsHidden');
+  });
+
   it('lässt den Start ohne Tray fortsetzen, wenn die optionale Shell-Oberfläche fehlschlägt', () => {
     const setLoginItemSettings = vi.fn();
     const onError = vi.fn();
@@ -89,7 +93,6 @@ describe('WindowsIntegrationService', () => {
     expect(service.shouldHideOnClose()).toBe(false);
     expect(setLoginItemSettings).toHaveBeenCalledWith({
       openAtLogin: true,
-      openAsHidden: false,
       args: [],
     });
   });
@@ -160,12 +163,10 @@ describe('WindowsIntegrationService', () => {
     expect(setLoginItemSettings).toHaveBeenCalledTimes(2);
     expect(setLoginItemSettings).toHaveBeenNthCalledWith(1, {
       openAtLogin: true,
-      openAsHidden: true,
       args: [START_MINIMIZED_ARGUMENT],
     });
     expect(setLoginItemSettings).toHaveBeenLastCalledWith({
       openAtLogin: false,
-      openAsHidden: false,
       args: [],
     });
   });

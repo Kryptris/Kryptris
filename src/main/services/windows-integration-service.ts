@@ -47,7 +47,6 @@ export function createDesktopIntegrationErrorReporter(options: {
 function loginItemSignature(settings: WindowsIntegrationSettings): string {
   return JSON.stringify({
     openAtLogin: settings.startWithWindows,
-    openAsHidden: settings.startWithWindows && settings.startMinimized,
     args: settings.startWithWindows && settings.startMinimized ? [START_MINIMIZED_ARGUMENT] : [],
   });
 }
@@ -107,7 +106,6 @@ export class WindowsIntegrationService {
     if (nextSignature !== this.lastLoginItemSignature) {
       this.app.setLoginItemSettings({
         openAtLogin: settings.startWithWindows,
-        openAsHidden: settings.startWithWindows && settings.startMinimized,
         args:
           settings.startWithWindows && settings.startMinimized ? [START_MINIMIZED_ARGUMENT] : [],
       });

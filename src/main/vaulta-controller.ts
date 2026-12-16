@@ -1148,6 +1148,7 @@ export class VaultaController {
     const previousState = this.authentication.getState();
     const wasAuthenticated = this.authentication.isAuthenticated(this.profile.isUnlocked());
     const failures: unknown[] = [];
+    let clipboardCleared: Promise<boolean> = Promise.resolve(false);
     const attempt = (step: () => void): void => {
       try {
         step();
@@ -1167,7 +1168,10 @@ export class VaultaController {
       attempt(() => this.cancelScheduledStatePush());
       attempt(() => this.cancelDayChangeSignal());
       attempt(() => this.autoLock.stop());
-      attempt(() => this.clipboard.clearOwnedValue());
+      // Ownership and the timer end here; the asynchronous read and clear is awaited below.
+      attempt(() => {
+        clipboardCleared = this.clipboard.clearOwnedValue();
+      });
       attempt(() => this.factors.clearPending());
       attempt(() => this.importer.clear());
       attempt(() => this.importMappingProfiles.clear());
@@ -1190,6 +1194,12 @@ export class VaultaController {
       attempt(() => this.profile.lock());
       this.activeVaultId = null;
     }
+    // The keys are gone; the renderer learns of the lock only once the clipboard is cleared.
+    try {
+      await clipboardCleared;
+    } catch (error) {
+      failures.push(error);
+    }
     attempt(() => this.configureAutomaticBackups());
     if (previousState !== 'locked' || wasAuthenticated) attempt(() => this.onLocked());
     try {
@@ -1209,8 +1219,13 @@ export class VaultaController {
     }
   }
 
-  public clearClipboard(): boolean {
+  public clearClipboard(): Promise<boolean> {
     return this.clipboard.clearManually();
+  }
+
+  /** Clears a copied secret and waits for running clipboard calls; will-quit awaits it. */
+  public clearClipboardBeforeQuit(): Promise<void> {
+    return this.clipboard.settle();
   }
 
   /** The desktop shell (tray, reminders) reports its background failures through the same rules. */
@@ -1698,7 +1713,7 @@ export class VaultaController {
       input.fieldPath,
     );
     this.assertAuthenticated(epoch);
-    this.clipboard.copySecret(value, this.settings.clipboardClearSeconds);
+    await this.clipboard.copySecret(value, this.settings.clipboardClearSeconds);
     await this.markEntryUsed(input.vaultId, input.entryId, epoch);
   }
 
@@ -1910,7 +1925,7 @@ export class VaultaController {
     const epoch = this.requireUnlocked();
     const code = await this.getTotpCode(input);
     this.assertAuthenticated(epoch);
-    this.clipboard.copySecret(code.code, this.settings.clipboardClearSeconds);
+    await this.clipboard.copySecret(code.code, this.settings.clipboardClearSeconds);
     await this.markEntryUsed(input.vaultId, input.entryId, epoch);
   }
 

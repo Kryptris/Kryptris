@@ -48,6 +48,8 @@ let hidingToTray = false;
 let quitting = false;
 /** Set once the app quits: controller is gone, but an error now is no failed start. */
 let shuttingDown = false;
+/** How long quitting waits for the clipboard to be cleared. */
+const QUIT_CLIPBOARD_TIMEOUT_MS = 1_000;
 let windowsIntegration: WindowsIntegrationService | null = null;
 let localReminders: LocalReminderService | null = null;
 let reminderPreferencesSignature: string | null = null;
@@ -509,7 +511,29 @@ if (ownsInstance) {
     .catch(exitWithStartupError);
 
   app.on('window-all-closed', () => app.quit());
-  app.on('will-quit', () => {
+  let quitReady = false;
+  app.on('will-quit', (event) => {
+    if (!quitReady) {
+      // Electron 44+ reads the clipboard asynchronously: a copied secret is cleared before the
+      // process ends. The quit waits for that at most QUIT_CLIPBOARD_TIMEOUT_MS, then continues.
+      event.preventDefault();
+      let timeout: NodeJS.Timeout | undefined;
+      void Promise.race([
+        controller?.clearClipboardBeforeQuit() ?? Promise.resolve(),
+        new Promise<void>((resolve) => {
+          timeout = setTimeout(resolve, QUIT_CLIPBOARD_TIMEOUT_MS);
+        }),
+      ])
+        .catch((error: unknown) =>
+          reportDiagnosticSync('main.rejection', error, { reason: 'clipboard-clear' }),
+        )
+        .finally(() => {
+          clearTimeout(timeout);
+          quitReady = true;
+          app.quit();
+        });
+      return;
+    }
     shuttingDown = true;
     localReminders?.dispose();
     localReminders = null;

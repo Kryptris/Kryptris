@@ -2,7 +2,8 @@
 // :root token block. A per-category BUDGET ratchets down while surfaces migrate; at the end of
 // stage 5 every budget is 0 except the documented exceptions in ALLOWED.
 // Dependency-free (no stylelint in devDependencies; no new dependency allowed).
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
@@ -70,10 +71,9 @@ const CHECKS: Record<string, Check> = {
       : 0,
 };
 
-// Ratchet: lower a budget with every migrated surface, never raise it.
-// (63ac29b: colour 263, gradient 45, fontSize 100, fontWeight 17, fontFamily 7, radius 115, shadow 16, duration 16)
-// shadow: the inset focus and selection bars and the colour-picker ring take only their colour
-// from a token. duration: the reduced-motion 0ms overrides and the spinner's loop period.
+// Final budgets of stage 5 (63ac29b: colour 263, gradient 45, fontSize 100, fontWeight 17,
+// fontFamily 7, radius 115, shadow 16, duration 16). Never raise them.
+// duration: the four reduced-motion 0ms overrides and the spinner's loop period.
 const BUDGET: Record<string, number> = {
   colour: 0,
   gradient: 0,
@@ -81,9 +81,27 @@ const BUDGET: Record<string, number> = {
   fontWeight: 0,
   fontFamily: 0,
   radius: 0,
-  shadow: 4,
+  shadow: 0,
   duration: 5,
 };
+
+/** Values every rule outside :root may use, per property: the tokens and nothing else. */
+const TOKEN_VALUES: Record<string, RegExp> = {
+  'font-size': /^var\(--font-size-(caption|small|body|subtitle|title|display)\)$/u,
+  'font-weight': /^var\(--font-weight-(regular|semibold)\)$/u,
+  'border-radius': /^var\(--radius-(sm|md|lg|round)\)$/u,
+  'box-shadow': /^var\(--elevation-[23]\)$/u,
+};
+
+/**
+ * Variable names of the styles before the token set (and the inline colour variables of the
+ * entry types). They must not come back, in the style sheet or as inline styles.
+ */
+const LEGACY_VARIABLE =
+  /(?<![\w-])--(teal|violet|blue|panel|panel-bright|surface|surface-raised|surface-strong|text|text-soft|text-muted|border|border-soft|shadow|radius|success|warning|danger|info|accent|entry-accent|category-color|progress|totp-progress|score|entry-row-height|topbar-height)(?![\w-])/u;
+
+/** Custom properties set outside :root: the row pitch from ENTRY_ROW_HEIGHT and the toast kind. */
+const LOCAL_VARIABLES = new Set(['--list-row-height', '--toast-color']);
 
 describe('Design-Tokens', () => {
   it('halten Farb-, Schrift-, Radius-, Schatten- und Bewegungswerte im :root-Block', () => {
@@ -107,6 +125,52 @@ describe('Design-Tokens', () => {
         `${name}: ${(offenders[name] ?? []).slice(0, 5).join(' | ')}`,
       ).toBeLessThanOrEqual(budget);
     }
+  });
+
+  it('setzen Schriftgröße, Gewicht, Radius und Schatten nur über Tokens', () => {
+    const offending = OTHER_RULES.flatMap((rule) =>
+      declarations(rule)
+        .filter(
+          ([prop, value]) => TOKEN_VALUES[prop] !== undefined && !TOKEN_VALUES[prop].test(value),
+        )
+        .map(([prop, value]) => `${rule.selector} { ${prop}: ${value} }`),
+    );
+    expect(offending).toEqual([]);
+  });
+
+  it('verwenden nur definierte Variablen und keine alten Namen', () => {
+    const defined = new Set(
+      RULES.flatMap(declarations)
+        .map(([prop]) => prop)
+        .filter((prop) => prop.startsWith('--')),
+    );
+    const used = new Set([...CSS.matchAll(/var\((--[\w-]+)/gu)].map((match) => match[1]));
+    expect([...used].filter((name) => !defined.has(name) && !LOCAL_VARIABLES.has(name))).toEqual(
+      [],
+    );
+    expect([...defined, ...used].filter((name) => LEGACY_VARIABLE.test(name))).toEqual([]);
+    const renderer = readdirSync('src/renderer', { recursive: true, encoding: 'utf8' })
+      .filter((file) => /\.tsx?$/u.test(file))
+      .map((file) => readFileSync(path.join('src/renderer', file), 'utf8'));
+    expect(renderer.filter((text) => LEGACY_VARIABLE.test(text))).toEqual([]);
+  });
+
+  it('definieren Tokens nur im :root-Block', () => {
+    const tokenNames = new Set(
+      TOKEN_RULES.flatMap(declarations)
+        .map(([prop]) => prop)
+        .filter((prop) => prop.startsWith('--')),
+    );
+    const redefined = OTHER_RULES.flatMap((rule) =>
+      declarations(rule)
+        .filter(([prop]) => prop.startsWith('--') && !LOCAL_VARIABLES.has(prop))
+        .filter(
+          ([prop]) =>
+            !(rule.selector === ":root[data-reduced-motion='true']" && tokenNames.has(prop)),
+        )
+        .map(([prop]) => `${rule.selector} { ${prop} }`),
+    );
+    expect(redefined).toEqual([]);
   });
 
   it('nutzen nur Schriftgrößen der Skala, mindestens 12 px, und nur die Gewichte 400/600', () => {

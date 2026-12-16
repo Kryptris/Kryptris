@@ -104,7 +104,7 @@ export function Brand({ compact = false }: { compact?: boolean }) {
 export function WindowControls({ notify }: { notify: Notify }) {
   return (
     <div className="window-controls no-drag" aria-label="Fenstersteuerung">
-      <IconButton
+      <WindowButton
         label="Minimieren"
         onClick={() =>
           runDetached(
@@ -115,8 +115,8 @@ export function WindowControls({ notify }: { notify: Notify }) {
         }
       >
         <Minus />
-      </IconButton>
-      <IconButton
+      </WindowButton>
+      <WindowButton
         label="Maximieren oder wiederherstellen"
         onClick={() =>
           runDetached(
@@ -127,10 +127,10 @@ export function WindowControls({ notify }: { notify: Notify }) {
         }
       >
         <Maximize2 />
-      </IconButton>
-      <IconButton
+      </WindowButton>
+      <WindowButton
         label="Kryptris schließen"
-        className="window-controls__close"
+        className="window-control--close"
         onClick={() =>
           runDetached(
             () => window.vaulta.window.close(),
@@ -140,8 +140,33 @@ export function WindowControls({ notify }: { notify: Notify }) {
         }
       >
         <X />
-      </IconButton>
+      </WindowButton>
     </div>
+  );
+}
+
+/** A square Windows caption button: full title-bar height, no radius, no border. */
+function WindowButton({
+  label,
+  className = '',
+  onClick,
+  children,
+}: {
+  label: string;
+  className?: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className={`window-control ${className}`}
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+    >
+      {children}
+    </button>
   );
 }
 

@@ -1632,6 +1632,9 @@ body:has(.workspace) .toast-region {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 6px;
+}
+
+.setup-form__password > .password-meter {
   margin-top: -8px;
 }
 
@@ -3415,49 +3418,71 @@ body:has(.batch-bar) .toast-region {
 .entry-editor {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--space-5);
 }
 
-.type-picker {
-  padding: 0;
-  border: 0;
+.entry-editor__wide {
+  grid-column: 1 / -1;
 }
 
-.type-picker legend {
-  margin-bottom: 10px;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-semibold);
-}
-
-.type-picker > div {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.type-picker button {
+.website-fields {
   display: flex;
-  min-height: 75px;
-  align-items: center;
+  min-width: 0;
   flex-direction: column;
-  gap: 7px;
-  padding: 9px 4px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-md);
-  color: var(--color-text-secondary);
-  background: var(--color-surface-2);
-  font-size: var(--font-size-caption);
+  gap: var(--space-2);
 }
 
-.type-picker button:hover,
-.type-picker button.is-active {
-  border-color: var(--color-accent);
+/* The editor's sections below the first fields, closed until asked for. */
+.entry-editor__sections {
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+/* Progressive disclosure: a heading row that opens its content below. */
+.disclosure {
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.disclosure > h3 {
+  margin: 0;
+  font-size: inherit;
+}
+
+.disclosure__toggle {
+  display: flex;
+  width: 100%;
+  min-height: 36px;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 0;
   color: var(--color-text-primary);
-  background: var(--color-selected);
+  background: transparent;
+  font-weight: var(--font-weight-semibold);
+  text-align: left;
 }
 
-.editor-section,
+.disclosure__toggle:hover {
+  background: var(--color-fill-hover);
+}
+
+.disclosure__toggle > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+.disclosure__toggle[aria-expanded='true'] > svg {
+  transform: rotate(90deg);
+}
+
+.disclosure__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-2) var(--space-5);
+}
+
 .inset-form {
   display: flex;
   flex-direction: column;
@@ -3468,7 +3493,6 @@ body:has(.batch-bar) .toast-region {
   background: var(--color-surface-1);
 }
 
-.editor-section > header,
 .subsection-heading {
   display: flex;
   align-items: center;
@@ -3476,26 +3500,18 @@ body:has(.batch-bar) .toast-region {
   gap: 16px;
 }
 
-.editor-section > header > div,
 .subsection-heading > div {
   display: flex;
   align-items: center;
   gap: 12px;
 }
 
-.editor-section > header > div > svg {
-  color: var(--color-text-secondary);
-}
-
-.editor-section h3,
-.editor-section h4,
 .subsection-heading h3,
 .subsection-heading h4 {
   margin: 0;
   font-size: var(--font-size-subtitle);
 }
 
-.editor-section header p,
 .subsection-heading p {
   margin: 3px 0 0;
   color: var(--color-text-tertiary);
@@ -3573,6 +3589,12 @@ body:has(.batch-bar) .toast-region {
 
 .password-textarea textarea.is-masked {
   -webkit-text-security: disc;
+}
+
+/* A shown secret reads character by character (l, 1, I, O, 0). */
+.input-with-action > input.secret-value,
+.password-textarea > textarea:not(.is-masked) {
+  font-family: var(--font-mono);
 }
 
 .address-editor {

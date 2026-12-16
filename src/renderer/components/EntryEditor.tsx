@@ -1,7 +1,6 @@
 import {
   ArrowDown,
   ArrowUp,
-  GripVertical,
   ImagePlus,
   Plus,
   Save,
@@ -9,7 +8,7 @@ import {
   ScanLine,
   Trash2,
 } from 'lucide-react';
-import type { FormEvent, PropsWithChildren } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 
 import {
@@ -32,9 +31,17 @@ import {
   describeError,
   newCustomField,
 } from '../utils';
-import { EntryIcon } from './EntryIcon';
 import { SecretGenerator } from './SecretGenerator';
-import { Button, Field, IconButton, InlineNotice, Modal, PasswordInput } from './ui';
+import {
+  Button,
+  Disclosure,
+  Field,
+  IconButton,
+  InlineNotice,
+  Modal,
+  PasswordInput,
+  PasswordMeter,
+} from './ui';
 
 /** Mounted once per opening (keyed by the caller), so its state always starts from `initial`. */
 interface EntryEditorProps {
@@ -52,6 +59,62 @@ interface EntryEditorProps {
 
 type EntryMutator = (entry: EntryInput) => void;
 
+type SectionId = 'totp' | 'tags' | 'note' | 'more' | 'custom-fields' | 'lifecycle';
+
+const SECTION_TITLES: Record<Exclude<SectionId, 'custom-fields'>, string> = {
+  totp: 'Zwei-Faktor (TOTP)',
+  tags: 'Tags & Favorit',
+  note: 'Notiz',
+  more: 'Weitere Angaben',
+  lifecycle: 'Lebenszyklus & Rotation',
+};
+
+/** More own fields than this stay closed on opening; their editors render on expand (RS-7). */
+const OPEN_CUSTOM_FIELDS_LIMIT = 10;
+
+const EXPIRY_TYPES: readonly EntryType[] = ['credit-card', 'software-license', 'file'];
+
+/** Types that show the folder with their first fields; the others under "Weitere Angaben". */
+const FOLDER_UP_FRONT: readonly EntryType[] = ['credential', 'credit-card', 'secure-note'];
+
+/** The values of each type under "Weitere Angaben" (everything but its first fields). */
+const MORE_KEYS: Record<EntryType, readonly string[]> = {
+  credential: ['appNames'],
+  'secure-note': [],
+  'credit-card': [
+    'cardName',
+    'issuer',
+    'pin',
+    'cardType',
+    'servicePhone',
+    'website',
+    'billingAddress',
+  ],
+  identity: [
+    'salutation',
+    'middleName',
+    'birthDate',
+    'idNumber',
+    'passportNumber',
+    'taxNumber',
+    'addresses',
+  ],
+  wifi: ['routerAddress', 'routerUsername', 'hidden'],
+  'software-license': [
+    'manufacturer',
+    'version',
+    'orderNumber',
+    'purchaseDate',
+    'activationDate',
+    'expiryDate',
+    'downloadUrl',
+    'purchasePrice',
+  ],
+  'ssh-key': ['port', 'keyType', 'fingerprint', 'publicKey'],
+  file: [],
+  custom: [],
+};
+
 export function EntryEditor({
   vaultId,
   entryId,
@@ -68,6 +131,7 @@ export function EntryEditor({
   );
   // What the editor opened with; a close request compares the input against it (dirty guard).
   const [pristine, setPristine] = useState(() => JSON.stringify(entry));
+  const [expanded, setExpanded] = useState(() => initiallyExpanded(entry, initial !== undefined));
   const [discardOpen, setDiscardOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | ErrorDetail | null>(null);
@@ -138,100 +202,55 @@ export function EntryEditor({
     // Choosing another type is no input of its own.
     if (JSON.stringify(entry) === pristine) setPristine(JSON.stringify(replacement));
     setEntry(replacement);
+    // Sonstige starts with its own fields open; another type closes them again while empty.
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (type === 'custom') next.add('custom-fields');
+      else if (entry.data.type === 'custom' && entry.customFields.length === 0) {
+        next.delete('custom-fields');
+      }
+      return next;
+    });
   };
 
-  return (
-    <>
-      <Modal
-        open
-        title={entryId ? 'Eintrag bearbeiten' : 'Neuen Eintrag anlegen'}
-        description="Geheimnisse bleiben standardmäßig maskiert und werden verschlüsselt gespeichert."
-        size="wide"
-        onClose={onClose}
-        onRequestClose={requestClose}
-        footer={
-          <div className="entry-editor__footer">
-            {error && (
-              <div className="entry-editor__error" ref={errorRef} tabIndex={-1}>
-                <InlineNotice kind="error" detail={error} />
-              </div>
-            )}
-            <div className="entry-editor__actions">
-              <Button type="button" variant="ghost" onClick={requestClose}>
-                Abbrechen
-              </Button>
-              <Button type="submit" form={formId} variant="primary" icon={<Save />} busy={busy}>
-                Speichern
-              </Button>
-            </div>
-          </div>
-        }
-      >
-        <form id={formId} className="entry-editor" onSubmit={(event) => void submit(event)}>
-          {!entryId && (
-            <fieldset className="type-picker">
-              <legend>Eintragstyp</legend>
-              <div>
-                {ENTRY_TYPES.map((type) => (
-                  <button
-                    type="button"
-                    className={entry.data.type === type ? 'is-active' : ''}
-                    aria-pressed={entry.data.type === type}
-                    key={type}
-                    onClick={() => replaceType(type)}
-                  >
-                    <EntryIcon type={type} size="small" />
-                    <span>{ENTRY_TYPE_LABELS[type]}</span>
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-          )}
+  const toggleSection = (section: SectionId) =>
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (!next.delete(section)) next.add(section);
+      return next;
+    });
 
-          <section className="editor-section">
-            <header>
-              <div>
-                <EntryIcon type={entry.data.type} />
-                <div>
-                  <h3>Allgemein</h3>
-                  <p>Titel, Organisation und Favoritenstatus</p>
-                </div>
-              </div>
-            </header>
-            <div className="form-grid form-grid--two">
-              <Field label="Titel">
-                <input
-                  value={entry.title}
-                  maxLength={160}
-                  autoFocus
-                  onChange={(event) => {
-                    const next = event.currentTarget.value;
-                    mutate((draft) => void (draft.title = next));
-                  }}
-                />
-              </Field>
-              <Field
-                label="Ordner"
-                {...(knownFolders.length === 0
-                  ? { hint: 'In diesem Tresor wurde noch kein Ordner angelegt.' }
-                  : {})}
-              >
-                <select
-                  value={entry.folderId ?? ''}
-                  onChange={(event) => {
-                    const next = event.currentTarget.value || null;
-                    mutate((draft) => void (draft.folderId = next));
-                  }}
-                >
-                  <option value="">Ohne Ordner</option>
-                  {knownFolders.map((folder) => (
-                    <option value={folder.id} key={folder.id}>
-                      {folder.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </div>
+  const folderField = (
+    <Field
+      label="Ordner"
+      {...(knownFolders.length === 0
+        ? { hint: 'In diesem Tresor wurde noch kein Ordner angelegt.' }
+        : {})}
+    >
+      <select
+        value={entry.folderId ?? ''}
+        onChange={(event) => {
+          const next = event.currentTarget.value || null;
+          mutate((draft) => void (draft.folderId = next));
+        }}
+      >
+        <option value="">Ohne Ordner</option>
+        {knownFolders.map((folder) => (
+          <option value={folder.id} key={folder.id}>
+            {folder.name}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+
+  const sectionContent = (section: SectionId) => {
+    switch (section) {
+      case 'totp':
+        return <TotpFields entry={entry} mutate={mutate} notify={notify} />;
+      case 'tags':
+        return (
+          <>
             <Field label="Tags" hint="Mehrere Tags mit Komma trennen.">
               <input
                 value={entry.tags.join(', ')}
@@ -258,38 +277,29 @@ export function EntryEditor({
               />
               <span>Als Favorit markieren</span>
             </label>
-          </section>
-
-          <TypeFields
-            entry={entry}
-            mutate={mutate}
-            notify={notify}
-            onOpenGenerator={() => setGeneratorOpen(true)}
-          />
-
-          <LifecycleFields entry={entry} mutate={mutate} />
-
-          <section className="editor-section">
-            <header>
-              <div>
-                <Plus />
-                <div>
-                  <h3>Eigene Felder</h3>
-                  <p>Text, Geheimnis, URL, Zahl, Datum oder Ein/Aus</p>
-                </div>
-              </div>
-              <Button
-                type="button"
-                icon={<Plus />}
-                onClick={() =>
-                  mutate((draft) => {
-                    draft.customFields.push(newCustomField(draft.customFields.length));
-                  })
-                }
-              >
-                Feld hinzufügen
-              </Button>
-            </header>
+          </>
+        );
+      case 'note':
+        return (
+          <>
+            <textarea
+              rows={6}
+              aria-label="Notiz"
+              value={entry.note}
+              placeholder="Zusätzliche sichere Informationen …"
+              onChange={(event) => {
+                const next = event.currentTarget.value;
+                mutate((draft) => void (draft.note = next));
+              }}
+            />
+            <p className="field__hint">Sichere Markdown-Teilmenge, kein ausführbares HTML</p>
+          </>
+        );
+      case 'more':
+        return <MoreFields entry={entry} mutate={mutate} folder={folderField} />;
+      case 'custom-fields':
+        return (
+          <>
             <div className="custom-fields">
               {entry.customFields.map((field, index) => (
                 <CustomFieldEditor
@@ -323,33 +333,110 @@ export function EntryEditor({
                 />
               ))}
               {entry.customFields.length === 0 && (
-                <p className="muted-copy">Noch keine eigenen Felder.</p>
+                <p className="muted-copy">
+                  Noch keine eigenen Felder: Text, Geheimnis, URL, Zahl, Datum oder Ein/Aus.
+                </p>
               )}
             </div>
-          </section>
+            <div>
+              <Button
+                type="button"
+                icon={<Plus />}
+                onClick={() =>
+                  mutate((draft) => {
+                    draft.customFields.push(newCustomField(draft.customFields.length));
+                  })
+                }
+              >
+                Feld hinzufügen
+              </Button>
+            </div>
+          </>
+        );
+      case 'lifecycle':
+        return <LifecycleFields entry={entry} mutate={mutate} />;
+    }
+  };
 
-          <section className="editor-section">
-            <header>
-              <div>
-                <GripVertical />
-                <div>
-                  <h3>Notizen</h3>
-                  <p>Sichere Markdown-Teilmenge, kein ausführbares HTML</p>
-                </div>
+  return (
+    <>
+      <Modal
+        open
+        title={entryId ? 'Eintrag bearbeiten' : 'Neuen Eintrag anlegen'}
+        description="Geheimnisse bleiben standardmäßig maskiert und werden verschlüsselt gespeichert."
+        size="wide"
+        onClose={onClose}
+        onRequestClose={requestClose}
+        footer={
+          <div className="entry-editor__footer">
+            {error && (
+              <div className="entry-editor__error" ref={errorRef} tabIndex={-1}>
+                <InlineNotice kind="error" detail={error} />
               </div>
-            </header>
-            <Field label="Notiz">
-              <textarea
-                rows={6}
-                value={entry.note}
-                placeholder="Zusätzliche sichere Informationen …"
+            )}
+            <div className="entry-editor__actions">
+              <Button type="button" variant="ghost" onClick={requestClose}>
+                Abbrechen
+              </Button>
+              <Button type="submit" form={formId} variant="primary" icon={<Save />} busy={busy}>
+                Speichern
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <form id={formId} className="entry-editor" onSubmit={(event) => void submit(event)}>
+          <div className="form-grid form-grid--two">
+            {!entryId && (
+              <Field label="Typ">
+                <select
+                  aria-label="Typ"
+                  value={entry.data.type}
+                  onChange={(event) => replaceType(event.currentTarget.value as EntryType)}
+                >
+                  {ENTRY_TYPES.map((type) => (
+                    <option value={type} key={type}>
+                      {ENTRY_TYPE_LABELS[type]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+            <Field label="Titel" className={entryId ? 'entry-editor__wide' : ''}>
+              <input
+                value={entry.title}
+                maxLength={160}
+                autoFocus
                 onChange={(event) => {
                   const next = event.currentTarget.value;
-                  mutate((draft) => void (draft.note = next));
+                  mutate((draft) => void (draft.title = next));
                 }}
               />
             </Field>
-          </section>
+            <PrimaryFields
+              entry={entry}
+              mutate={mutate}
+              folder={folderField}
+              onOpenGenerator={() => setGeneratorOpen(true)}
+            />
+          </div>
+
+          <div className="entry-editor__sections">
+            {sectionsOf(entry).map((section) => (
+              <Disclosure
+                key={section}
+                title={
+                  section === 'custom-fields'
+                    ? `Eigene Felder (${String(entry.customFields.length)})`
+                    : SECTION_TITLES[section]
+                }
+                expanded={expanded.has(section)}
+                onToggle={() => toggleSection(section)}
+              >
+                {sectionContent(section)}
+              </Disclosure>
+            ))}
+          </div>
         </form>
       </Modal>
       <Modal
@@ -392,17 +479,14 @@ function LifecycleFields({
   mutate: (mutator: EntryMutator) => void;
 }) {
   const lifecycle = entry.lifecycle ?? createDefaultEntryLifecycleMetadata();
-  const supportsExpiry = ['credit-card', 'software-license', 'file'].includes(entry.data.type);
-  if (entry.data.type !== 'credential' && !supportsExpiry) return null;
+  const supportsExpiry = EXPIRY_TYPES.includes(entry.data.type);
 
   const ensureLifecycle = (draft: EntryInput) =>
     (draft.lifecycle ??= createDefaultEntryLifecycleMetadata());
 
   return (
-    <EditorSection
-      title="Lebenszyklus"
-      description="Lokale Erinnerungen ohne Passwort- oder Geheimnishistorie"
-    >
+    <>
+      <p className="field__hint">Lokale Erinnerungen ohne Passwort- oder Geheimnishistorie</p>
       {entry.data.type === 'credential' && (
         <>
           <label className="check-row">
@@ -490,227 +574,125 @@ function LifecycleFields({
           />
         </Field>
       )}
-    </EditorSection>
+    </>
   );
 }
 
-function TypeFields({
+/** The collapsible sections of an entry, in their fixed order. */
+function sectionsOf(entry: EntryInput): SectionId[] {
+  const type = entry.data.type;
+  const sections: SectionId[] = [];
+  if (type === 'credential') sections.push('totp');
+  sections.push('tags');
+  // A secure note is its own text; the extra note shows only when an older entry has one.
+  if (type !== 'secure-note' || entry.note !== '') sections.push('note');
+  if (MORE_KEYS[type].length > 0 || !FOLDER_UP_FRONT.includes(type)) sections.push('more');
+  sections.push('custom-fields');
+  if (type === 'credential' || EXPIRY_TYPES.includes(type)) sections.push('lifecycle');
+  return sections;
+}
+
+function holdsData(entry: EntryInput, section: SectionId): boolean {
+  switch (section) {
+    case 'totp':
+      return entry.data.type === 'credential' && entry.data.value.totp !== undefined;
+    case 'tags':
+      return entry.tags.length > 0 || entry.favorite;
+    case 'note':
+      return entry.note !== '';
+    case 'more': {
+      const type = entry.data.type;
+      const value = entry.data.value as unknown as Record<string, unknown>;
+      const empty = createEmptyEntry(type).data.value as unknown as Record<string, unknown>;
+      return (
+        MORE_KEYS[type].some((key) => JSON.stringify(value[key]) !== JSON.stringify(empty[key])) ||
+        (!FOLDER_UP_FRONT.includes(type) && entry.folderId !== null)
+      );
+    }
+    case 'custom-fields':
+      return entry.customFields.length > 0;
+    case 'lifecycle':
+      return (
+        entry.lifecycle !== undefined &&
+        JSON.stringify(entry.lifecycle) !== JSON.stringify(createDefaultEntryLifecycleMetadata())
+      );
+  }
+}
+
+/** A new entry opens with every section closed; an existing one with those that hold data. */
+function initiallyExpanded(entry: EntryInput, existing: boolean): Set<SectionId> {
+  return new Set(
+    sectionsOf(entry).filter((section) => {
+      if (section === 'custom-fields') {
+        const wanted = entry.data.type === 'custom' || (existing && holdsData(entry, section));
+        return wanted && entry.customFields.length <= OPEN_CUSTOM_FIELDS_LIMIT;
+      }
+      return existing && holdsData(entry, section);
+    }),
+  );
+}
+
+/** The first fields of each type, in the grid after "Typ" and "Titel". */
+function PrimaryFields({
   entry,
   mutate,
-  notify,
+  folder,
   onOpenGenerator,
 }: {
   entry: EntryInput;
   mutate: (mutator: EntryMutator) => void;
-  notify: Notify;
+  folder: ReactNode;
   onOpenGenerator: () => void;
 }) {
   switch (entry.data.type) {
     case 'credential': {
       const value = entry.data.value;
-      const importTotp = async (source: 'file' | 'screen') => {
-        try {
-          const configuration = await window.vaulta.totp.importQr(source);
-          if (!configuration) return;
-          mutate((draft) => {
-            if (draft.data.type === 'credential') draft.data.value.totp = configuration;
-          });
-          notify('success', 'TOTP-Konfiguration lokal importiert');
-        } catch (error: unknown) {
-          notify('error', 'QR-Code konnte nicht importiert werden', describeError(error));
-        }
-      };
       return (
-        <EditorSection
-          title="Zugangsdaten"
-          description="Anmeldung, Webseiten und optionaler TOTP-Seed"
-        >
-          <div className="form-grid form-grid--two">
-            <TextField
-              label="Benutzername oder E-Mail"
-              name="username"
-              value={value.username}
-              onChange={(next) =>
-                mutate((draft) => {
-                  if (draft.data.type === 'credential') draft.data.value.username = next;
-                })
-              }
-            />
-            <Field label="Passwort">
-              <div className="field-with-button">
-                <PasswordInput
-                  value={value.password}
-                  name="password"
-                  ariaLabel="Passwort"
-                  onChange={(next) =>
-                    mutate((draft) => {
-                      if (draft.data.type === 'credential') draft.data.value.password = next;
-                    })
-                  }
-                />
-                <Button type="button" icon={<Sparkles />} onClick={onOpenGenerator}>
-                  Generator
-                </Button>
-              </div>
-            </Field>
-          </div>
-          <ListField
-            label="Webseiten"
-            values={value.websites}
-            placeholder="https://example.de"
-            onChange={(values) =>
+        <>
+          <TextField
+            label="Benutzername oder E-Mail"
+            name="username"
+            value={value.username}
+            onChange={(next) =>
               mutate((draft) => {
-                if (draft.data.type === 'credential') draft.data.value.websites = values;
+                if (draft.data.type === 'credential') draft.data.value.username = next;
               })
             }
           />
-          <ListField
-            label="App-Bezeichnungen"
-            values={value.appNames}
-            placeholder="z. B. Desktop-App"
-            onChange={(values) =>
-              mutate((draft) => {
-                if (draft.data.type === 'credential') draft.data.value.appNames = values;
-              })
-            }
-          />
-          <label className="check-row">
-            <input
-              type="checkbox"
-              checked={Boolean(value.totp)}
-              onChange={(event) => {
-                const checked = event.currentTarget.checked;
-                mutate((draft) => {
-                  if (draft.data.type !== 'credential') return;
-                  if (checked) {
-                    draft.data.value.totp = {
-                      secret: '',
-                      issuer: '',
-                      account: '',
-                      algorithm: 'SHA1',
-                      digits: 6,
-                      period: 30,
-                    };
-                  } else {
-                    delete draft.data.value.totp;
-                  }
-                });
-              }}
-            />
-            <span>
-              <strong>TOTP-Code erzeugen</strong>
-              <small>Seed bleibt verschlüsselt im Eintrag.</small>
-            </span>
-          </label>
-          {value.totp && (
-            <div className="inset-form">
-              <div className="subsection-heading">
-                <div>
-                  <h4>TOTP-Konfiguration</h4>
-                  <p>QR-Codes werden ausschließlich lokal ausgewertet.</p>
-                </div>
-                <div className="button-row">
-                  <Button
-                    type="button"
-                    icon={<ImagePlus />}
-                    onClick={() => void importTotp('file')}
-                  >
-                    Aus Bilddatei
-                  </Button>
-                  <Button
-                    type="button"
-                    icon={<ScanLine />}
-                    onClick={() => void importTotp('screen')}
-                  >
-                    Bildschirmbereich
-                  </Button>
-                </div>
-              </div>
-              <div className="form-grid form-grid--two">
-                <Field label="TOTP-Seed">
-                  <PasswordInput
-                    value={value.totp.secret}
-                    onChange={(next) =>
-                      mutate((draft) => {
-                        if (draft.data.type === 'credential' && draft.data.value.totp)
-                          draft.data.value.totp.secret = next.replace(/\s/gu, '').toUpperCase();
-                      })
-                    }
-                  />
-                </Field>
-                <TextField
-                  label="Aussteller"
-                  value={value.totp.issuer}
-                  onChange={(next) =>
-                    mutate((draft) => {
-                      if (draft.data.type === 'credential' && draft.data.value.totp)
-                        draft.data.value.totp.issuer = next;
-                    })
-                  }
-                />
-                <TextField
-                  label="Konto"
-                  value={value.totp.account}
-                  onChange={(next) =>
-                    mutate((draft) => {
-                      if (draft.data.type === 'credential' && draft.data.value.totp)
-                        draft.data.value.totp.account = next;
-                    })
-                  }
-                />
-                <Field label="Algorithmus">
-                  <select
-                    value={value.totp.algorithm}
-                    onChange={(event) => {
-                      const next = event.currentTarget.value as 'SHA1' | 'SHA256' | 'SHA512';
-                      mutate((draft) => {
-                        if (draft.data.type === 'credential' && draft.data.value.totp)
-                          draft.data.value.totp.algorithm = next;
-                      });
-                    }}
-                  >
-                    <option>SHA1</option>
-                    <option>SHA256</option>
-                    <option>SHA512</option>
-                  </select>
-                </Field>
-                <NumberInput
-                  label="Stellen"
-                  min={6}
-                  max={8}
-                  value={value.totp.digits}
-                  onChange={(next) =>
-                    mutate((draft) => {
-                      if (draft.data.type === 'credential' && draft.data.value.totp)
-                        draft.data.value.totp.digits = next <= 6 ? 6 : 8;
-                    })
-                  }
-                />
-                <NumberInput
-                  label="Zeitraum (Sekunden)"
-                  min={15}
-                  max={120}
-                  value={value.totp.period}
-                  onChange={(next) =>
-                    mutate((draft) => {
-                      if (draft.data.type === 'credential' && draft.data.value.totp)
-                        draft.data.value.totp.period = next;
-                    })
-                  }
-                />
-              </div>
+          <Field label="Passwort">
+            <div className="field-with-button">
+              <PasswordInput
+                value={value.password}
+                name="password"
+                ariaLabel="Passwort"
+                onChange={(next) =>
+                  mutate((draft) => {
+                    if (draft.data.type === 'credential') draft.data.value.password = next;
+                  })
+                }
+              />
+              <Button type="button" icon={<Sparkles />} onClick={onOpenGenerator}>
+                Generieren
+              </Button>
             </div>
-          )}
-        </EditorSection>
+            {value.password !== '' && <PasswordMeter password={value.password} />}
+          </Field>
+          <WebsiteFields
+            websites={value.websites}
+            onChange={(websites) =>
+              mutate((draft) => {
+                if (draft.data.type === 'credential') draft.data.value.websites = websites;
+              })
+            }
+          />
+          {folder}
+        </>
       );
     }
     case 'secure-note':
       return (
-        <EditorSection
-          title="Sichere Notiz"
-          description="Formatierbarer Inhalt in sicherem Markdown"
-        >
-          <Field label="Inhalt">
+        <>
+          <Field label="Inhalt" className="entry-editor__wide">
             <textarea
               rows={12}
               value={entry.data.value.markdown}
@@ -722,12 +704,288 @@ function TypeFields({
               }}
             />
           </Field>
-        </EditorSection>
+          {folder}
+        </>
       );
     case 'credit-card': {
       const value = entry.data.value;
       return (
-        <EditorSection title="Kreditkarte" description="Kartendaten und Rechnungsinformationen">
+        <>
+          <TextField
+            label="Karteninhaber"
+            value={value.cardholder}
+            onChange={(next) =>
+              mutate((draft) => {
+                if (draft.data.type === 'credit-card') draft.data.value.cardholder = next;
+              })
+            }
+          />
+          <SecretField
+            label="Kartennummer"
+            value={value.number}
+            onChange={(next) =>
+              mutate((draft) => {
+                if (draft.data.type === 'credit-card') draft.data.value.number = next;
+              })
+            }
+          />
+          <NumberInput
+            label="Ablaufmonat"
+            min={1}
+            max={12}
+            value={value.expiryMonth}
+            onChange={(next) =>
+              mutate((draft) => {
+                if (draft.data.type === 'credit-card') draft.data.value.expiryMonth = next;
+              })
+            }
+          />
+          <NumberInput
+            label="Ablaufjahr"
+            min={new Date().getFullYear()}
+            max={2200}
+            value={value.expiryYear}
+            onChange={(next) =>
+              mutate((draft) => {
+                if (draft.data.type === 'credit-card') draft.data.value.expiryYear = next;
+              })
+            }
+          />
+          <SecretField
+            label="CVC/CVV"
+            value={value.cvc}
+            onChange={(next) =>
+              mutate((draft) => {
+                if (draft.data.type === 'credit-card') draft.data.value.cvc = next;
+              })
+            }
+          />
+          {folder}
+        </>
+      );
+    }
+    case 'identity': {
+      const value = entry.data.value;
+      return (
+        <>
+          <TextField
+            label="Vorname"
+            value={value.firstName}
+            onChange={(next) =>
+              mutate((draft) => {
+                if (draft.data.type === 'identity') draft.data.value.firstName = next;
+              })
+            }
+          />
+          <TextField
+            label="Nachname"
+            value={value.lastName}
+            onChange={(next) =>
+              mutate((draft) => {
+                if (draft.data.type === 'identity') draft.data.value.lastName = next;
+              })
+            }
+          />
+          <ListField
+            label="E-Mail-Adressen"
+            values={value.emails}
+            placeholder="name@example.de"
+            onChange={(values) =>
+              mutate((draft) => {
+                if (draft.data.type === 'identity') draft.data.value.emails = values;
+              })
+            }
+          />
+          <ListField
+            label="Telefonnummern"
+            values={value.phones}
+            placeholder="+49 …"
+            onChange={(values) =>
+              mutate((draft) => {
+                if (draft.data.type === 'identity') draft.data.value.phones = values;
+              })
+            }
+          />
+        </>
+      );
+    }
+    case 'wifi': {
+      const value = entry.data.value;
+      return (
+        <>
+          <TextField
+            label="SSID"
+            value={value.ssid}
+            onChange={(next) =>
+              mutate((draft) => {
+                if (draft.data.type === 'wifi') draft.data.value.ssid = next;
+              })
+            }
+          />
+          <SecretField
+            label="WLAN-Passwort"
+            value={value.password}
+            onChange={(next) =>
+              mutate((draft) => {
+                if (draft.data.type === 'wifi') draft.data.value.password = next;
+              })
+            }
+          />
+          <Field label="Sicherheitsart">
+            <select
+              value={value.security}
+              onChange={(event) => {
+                const next = event.currentTarget.value as typeof value.security;
+                mutate((draft) => {
+                  if (draft.data.type === 'wifi') draft.data.value.security = next;
+                });
+              }}
+            >
+              {['WPA3', 'WPA2', 'WPA', 'WEP', 'Offen', 'Andere'].map((item) => (
+                <option key={item}>{item}</option>
+              ))}
+            </select>
+          </Field>
+        </>
+      );
+    }
+    case 'software-license': {
+      const value = entry.data.value;
+      return (
+        <>
+          <TextField
+            label="Produkt"
+            value={value.product}
+            onChange={(next) =>
+              mutate((draft) => {
+                if (draft.data.type === 'software-license') draft.data.value.product = next;
+              })
+            }
+          />
+          <SecretField
+            label="Lizenzschlüssel"
+            value={value.licenseKey}
+            onChange={(next) =>
+              mutate((draft) => {
+                if (draft.data.type === 'software-license') draft.data.value.licenseKey = next;
+              })
+            }
+          />
+          <TextField
+            label="Lizenziert für"
+            value={value.licensedTo}
+            onChange={(next) =>
+              mutate((draft) => {
+                if (draft.data.type === 'software-license') draft.data.value.licensedTo = next;
+              })
+            }
+          />
+        </>
+      );
+    }
+    case 'ssh-key': {
+      const value = entry.data.value;
+      return (
+        <>
+          <TextField
+            label="Host"
+            value={value.host}
+            onChange={(next) =>
+              mutate((draft) => {
+                if (draft.data.type === 'ssh-key') draft.data.value.host = next;
+              })
+            }
+          />
+          <TextField
+            label="Benutzername"
+            value={value.username}
+            onChange={(next) =>
+              mutate((draft) => {
+                if (draft.data.type === 'ssh-key') draft.data.value.username = next;
+              })
+            }
+          />
+          <Field label="Privater Schlüssel" className="entry-editor__wide">
+            <PasswordTextarea
+              value={value.privateKey}
+              onChange={(next) =>
+                mutate((draft) => {
+                  if (draft.data.type === 'ssh-key') draft.data.value.privateKey = next;
+                })
+              }
+            />
+          </Field>
+          <SecretField
+            label="Passphrase"
+            value={value.passphrase}
+            onChange={(next) =>
+              mutate((draft) => {
+                if (draft.data.type === 'ssh-key') draft.data.value.passphrase = next;
+              })
+            }
+          />
+          <div className="entry-editor__wide">
+            <InlineNotice kind="warning">
+              Der private Schlüssel bleibt maskiert und erfordert für einen Export eine bewusste
+              Bestätigung.
+            </InlineNotice>
+          </div>
+        </>
+      );
+    }
+    case 'file':
+    case 'custom':
+      return (
+        <Field label="Beschreibung" className="entry-editor__wide">
+          <textarea
+            rows={5}
+            value={entry.data.value.description}
+            onChange={(event) => {
+              const next = event.currentTarget.value;
+              mutate((draft) => {
+                if (draft.data.type === 'file' || draft.data.type === 'custom')
+                  draft.data.value.description = next;
+              });
+            }}
+          />
+        </Field>
+      );
+  }
+}
+
+/** "Weitere Angaben": the remaining values of each type, and the folder where it is not first. */
+function MoreFields({
+  entry,
+  mutate,
+  folder,
+}: {
+  entry: EntryInput;
+  mutate: (mutator: EntryMutator) => void;
+  folder: ReactNode;
+}) {
+  const folderHere = !FOLDER_UP_FRONT.includes(entry.data.type) && folder;
+  switch (entry.data.type) {
+    case 'credential': {
+      const value = entry.data.value;
+      return (
+        <ListField
+          label="App-Bezeichnungen"
+          values={value.appNames}
+          placeholder="z. B. Desktop-App"
+          onChange={(values) =>
+            mutate((draft) => {
+              if (draft.data.type === 'credential') draft.data.value.appNames = values;
+            })
+          }
+        />
+      );
+    }
+    case 'secure-note':
+      return null;
+    case 'credit-card': {
+      const value = entry.data.value;
+      return (
+        <>
           <div className="form-grid form-grid--two">
             <TextField
               label="Kartenname"
@@ -739,60 +997,11 @@ function TypeFields({
               }
             />
             <TextField
-              label="Karteninhaber"
-              value={value.cardholder}
-              onChange={(next) =>
-                mutate((draft) => {
-                  if (draft.data.type === 'credit-card') draft.data.value.cardholder = next;
-                })
-              }
-            />
-            <SecretField
-              label="Kartennummer"
-              value={value.number}
-              onChange={(next) =>
-                mutate((draft) => {
-                  if (draft.data.type === 'credit-card') draft.data.value.number = next;
-                })
-              }
-            />
-            <TextField
               label="Herausgeber"
               value={value.issuer}
               onChange={(next) =>
                 mutate((draft) => {
                   if (draft.data.type === 'credit-card') draft.data.value.issuer = next;
-                })
-              }
-            />
-            <NumberInput
-              label="Ablaufmonat"
-              min={1}
-              max={12}
-              value={value.expiryMonth}
-              onChange={(next) =>
-                mutate((draft) => {
-                  if (draft.data.type === 'credit-card') draft.data.value.expiryMonth = next;
-                })
-              }
-            />
-            <NumberInput
-              label="Ablaufjahr"
-              min={new Date().getFullYear()}
-              max={2200}
-              value={value.expiryYear}
-              onChange={(next) =>
-                mutate((draft) => {
-                  if (draft.data.type === 'credit-card') draft.data.value.expiryYear = next;
-                })
-              }
-            />
-            <SecretField
-              label="CVC/CVV"
-              value={value.cvc}
-              onChange={(next) =>
-                mutate((draft) => {
-                  if (draft.data.type === 'credit-card') draft.data.value.cvc = next;
                 })
               }
             />
@@ -845,16 +1054,14 @@ function TypeFields({
               }}
             />
           </Field>
-        </EditorSection>
+        </>
       );
     }
     case 'identity': {
       const value = entry.data.value;
       return (
-        <EditorSection
-          title="Identität"
-          description="Personen-, Kontakt- und optionale Ausweisdaten"
-        >
+        <>
+          {folderHere}
           <div className="form-grid form-grid--three">
             <TextField
               label="Anrede"
@@ -862,15 +1069,6 @@ function TypeFields({
               onChange={(next) =>
                 mutate((draft) => {
                   if (draft.data.type === 'identity') draft.data.value.salutation = next;
-                })
-              }
-            />
-            <TextField
-              label="Vorname"
-              value={value.firstName}
-              onChange={(next) =>
-                mutate((draft) => {
-                  if (draft.data.type === 'identity') draft.data.value.firstName = next;
                 })
               }
             />
@@ -884,15 +1082,6 @@ function TypeFields({
               }
             />
             <TextField
-              label="Nachname"
-              value={value.lastName}
-              onChange={(next) =>
-                mutate((draft) => {
-                  if (draft.data.type === 'identity') draft.data.value.lastName = next;
-                })
-              }
-            />
-            <TextField
               label="Geburtsdatum"
               type="date"
               value={value.birthDate}
@@ -902,28 +1091,6 @@ function TypeFields({
                 })
               }
             />
-          </div>
-          <ListField
-            label="E-Mail-Adressen"
-            values={value.emails}
-            placeholder="name@example.de"
-            onChange={(values) =>
-              mutate((draft) => {
-                if (draft.data.type === 'identity') draft.data.value.emails = values;
-              })
-            }
-          />
-          <ListField
-            label="Telefonnummern"
-            values={value.phones}
-            placeholder="+49 …"
-            onChange={(values) =>
-              mutate((draft) => {
-                if (draft.data.type === 'identity') draft.data.value.phones = values;
-              })
-            }
-          />
-          <div className="form-grid form-grid--three">
             <SecretField
               label="Ausweisnummer"
               value={value.idNumber}
@@ -960,47 +1127,15 @@ function TypeFields({
               })
             }
           />
-        </EditorSection>
+        </>
       );
     }
     case 'wifi': {
       const value = entry.data.value;
       return (
-        <EditorSection title="WLAN-Zugang" description="Netzwerkdaten und Routerzugang">
+        <>
+          {folderHere}
           <div className="form-grid form-grid--two">
-            <TextField
-              label="SSID"
-              value={value.ssid}
-              onChange={(next) =>
-                mutate((draft) => {
-                  if (draft.data.type === 'wifi') draft.data.value.ssid = next;
-                })
-              }
-            />
-            <Field label="Sicherheitsart">
-              <select
-                value={value.security}
-                onChange={(event) => {
-                  const next = event.currentTarget.value as typeof value.security;
-                  mutate((draft) => {
-                    if (draft.data.type === 'wifi') draft.data.value.security = next;
-                  });
-                }}
-              >
-                {['WPA3', 'WPA2', 'WPA', 'WEP', 'Offen', 'Andere'].map((item) => (
-                  <option key={item}>{item}</option>
-                ))}
-              </select>
-            </Field>
-            <SecretField
-              label="WLAN-Passwort"
-              value={value.password}
-              onChange={(next) =>
-                mutate((draft) => {
-                  if (draft.data.type === 'wifi') draft.data.value.password = next;
-                })
-              }
-            />
             <TextField
               label="Router-Adresse"
               value={value.routerAddress}
@@ -1033,23 +1168,15 @@ function TypeFields({
             />
             <span>Verstecktes Netzwerk</span>
           </label>
-        </EditorSection>
+        </>
       );
     }
     case 'software-license': {
       const value = entry.data.value;
       return (
-        <EditorSection title="Softwarelizenz" description="Produkt-, Lizenz- und Kaufdaten">
+        <>
+          {folderHere}
           <div className="form-grid form-grid--three">
-            <TextField
-              label="Produkt"
-              value={value.product}
-              onChange={(next) =>
-                mutate((draft) => {
-                  if (draft.data.type === 'software-license') draft.data.value.product = next;
-                })
-              }
-            />
             <TextField
               label="Hersteller"
               value={value.manufacturer}
@@ -1065,24 +1192,6 @@ function TypeFields({
               onChange={(next) =>
                 mutate((draft) => {
                   if (draft.data.type === 'software-license') draft.data.value.version = next;
-                })
-              }
-            />
-            <SecretField
-              label="Lizenzschlüssel"
-              value={value.licenseKey}
-              onChange={(next) =>
-                mutate((draft) => {
-                  if (draft.data.type === 'software-license') draft.data.value.licenseKey = next;
-                })
-              }
-            />
-            <TextField
-              label="Lizenziert für"
-              value={value.licensedTo}
-              onChange={(next) =>
-                mutate((draft) => {
-                  if (draft.data.type === 'software-license') draft.data.value.licensedTo = next;
                 })
               }
             />
@@ -1145,30 +1254,15 @@ function TypeFields({
               }
             />
           </div>
-        </EditorSection>
+        </>
       );
     }
     case 'ssh-key': {
       const value = entry.data.value;
       return (
-        <EditorSection
-          title="SSH-Schlüssel"
-          description="Verbindung und kryptografisches Schlüsselmaterial"
-        >
-          <InlineNotice kind="warning">
-            Der private Schlüssel bleibt maskiert und erfordert für einen Export eine bewusste
-            Bestätigung.
-          </InlineNotice>
+        <>
+          {folderHere}
           <div className="form-grid form-grid--three">
-            <TextField
-              label="Host"
-              value={value.host}
-              onChange={(next) =>
-                mutate((draft) => {
-                  if (draft.data.type === 'ssh-key') draft.data.value.host = next;
-                })
-              }
-            />
             <NumberInput
               label="Port"
               min={1}
@@ -1177,15 +1271,6 @@ function TypeFields({
               onChange={(next) =>
                 mutate((draft) => {
                   if (draft.data.type === 'ssh-key') draft.data.value.port = next;
-                })
-              }
-            />
-            <TextField
-              label="Benutzername"
-              value={value.username}
-              onChange={(next) =>
-                mutate((draft) => {
-                  if (draft.data.type === 'ssh-key') draft.data.value.username = next;
                 })
               }
             />
@@ -1207,15 +1292,6 @@ function TypeFields({
                 })
               }
             />
-            <SecretField
-              label="Passphrase"
-              value={value.passphrase}
-              onChange={(next) =>
-                mutate((draft) => {
-                  if (draft.data.type === 'ssh-key') draft.data.value.passphrase = next;
-                })
-              }
-            />
           </div>
           <Field label="Öffentlicher Schlüssel">
             <textarea
@@ -1230,84 +1306,225 @@ function TypeFields({
               }}
             />
           </Field>
-          <Field label="Privater Schlüssel">
-            <PasswordTextarea
-              value={value.privateKey}
-              onChange={(next) =>
-                mutate((draft) => {
-                  if (draft.data.type === 'ssh-key') draft.data.value.privateKey = next;
-                })
-              }
-            />
-          </Field>
-        </EditorSection>
+        </>
       );
     }
     case 'file':
       return (
-        <EditorSection
-          title="Datei oder Dokument"
-          description="Anhänge können nach dem ersten Speichern hinzugefügt werden"
-        >
-          <Field label="Beschreibung">
-            <textarea
-              rows={5}
-              value={entry.data.value.description}
-              onChange={(event) => {
-                const next = event.currentTarget.value;
-                mutate((draft) => {
-                  if (draft.data.type === 'file') draft.data.value.description = next;
-                });
-              }}
-            />
-          </Field>
+        <>
+          {folderHere}
           <InlineNotice kind="info">
-            Dateien werden in gestreamten, authentifizierten Chunks verschlüsselt. Das Größenlimit
-            wird vor dem Hinzufügen geprüft.
+            Anhänge können nach dem ersten Speichern hinzugefügt werden. Dateien werden in
+            gestreamten, authentifizierten Chunks verschlüsselt. Das Größenlimit wird vor dem
+            Hinzufügen geprüft.
           </InlineNotice>
-        </EditorSection>
+        </>
       );
     case 'custom':
-      return (
-        <EditorSection
-          title="Sonstiger Eintrag"
-          description="Freier Basistyp für beliebige eigene Felder"
-        >
-          <Field label="Beschreibung">
-            <textarea
-              rows={5}
-              value={entry.data.value.description}
-              onChange={(event) => {
-                const next = event.currentTarget.value;
-                mutate((draft) => {
-                  if (draft.data.type === 'custom') draft.data.value.description = next;
-                });
-              }}
-            />
-          </Field>
-        </EditorSection>
-      );
+      return folderHere;
   }
 }
 
-function EditorSection({
-  title,
-  description,
-  children,
-}: PropsWithChildren<{ title: string; description: string }>) {
+/** Web addresses one per field; "Weitere Webseite" (+) adds a field, empty ones are not saved. */
+function WebsiteFields({
+  websites,
+  onChange,
+}: {
+  websites: string[];
+  onChange: (websites: string[]) => void;
+}) {
+  // The fields as typed, empty ones included; the entry keeps the filled ones.
+  const [rows, setRows] = useState(() => (websites.length > 0 ? websites : ['']));
+  const change = (next: string[]) => {
+    setRows(next);
+    onChange(next.map((row) => row.trim()).filter(Boolean));
+  };
   return (
-    <section className="editor-section">
-      <header>
-        <div>
-          <Sparkles />
-          <div>
-            <h3>{title}</h3>
-            <p>{description}</p>
+    <div className="website-fields">
+      {rows.map((row, index) => {
+        const label = index === 0 ? 'Webseite' : `Webseite ${String(index + 1)}`;
+        return (
+          <Field label={label} key={index}>
+            <div className="field-with-button">
+              <input
+                value={row}
+                aria-label={label}
+                placeholder="https://example.de"
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  change(rows.map((current, at) => (at === index ? value : current)));
+                }}
+              />
+              {index === 0 ? (
+                <IconButton
+                  type="button"
+                  label="Weitere Webseite"
+                  onClick={() => setRows([...rows, ''])}
+                >
+                  <Plus />
+                </IconButton>
+              ) : (
+                <IconButton
+                  type="button"
+                  label={`${label} entfernen`}
+                  onClick={() => change(rows.filter((_, at) => at !== index))}
+                >
+                  <Trash2 />
+                </IconButton>
+              )}
+            </div>
+          </Field>
+        );
+      })}
+    </div>
+  );
+}
+
+function TotpFields({
+  entry,
+  mutate,
+  notify,
+}: {
+  entry: EntryInput;
+  mutate: (mutator: EntryMutator) => void;
+  notify: Notify;
+}) {
+  if (entry.data.type !== 'credential') return null;
+  const value = entry.data.value;
+  const importTotp = async (source: 'file' | 'screen') => {
+    try {
+      const configuration = await window.vaulta.totp.importQr(source);
+      if (!configuration) return;
+      mutate((draft) => {
+        if (draft.data.type === 'credential') draft.data.value.totp = configuration;
+      });
+      notify('success', 'TOTP-Konfiguration lokal importiert');
+    } catch (error: unknown) {
+      notify('error', 'QR-Code konnte nicht importiert werden', describeError(error));
+    }
+  };
+  return (
+    <>
+      <label className="check-row">
+        <input
+          type="checkbox"
+          checked={Boolean(value.totp)}
+          onChange={(event) => {
+            const checked = event.currentTarget.checked;
+            mutate((draft) => {
+              if (draft.data.type !== 'credential') return;
+              if (checked) {
+                draft.data.value.totp = {
+                  secret: '',
+                  issuer: '',
+                  account: '',
+                  algorithm: 'SHA1',
+                  digits: 6,
+                  period: 30,
+                };
+              } else {
+                delete draft.data.value.totp;
+              }
+            });
+          }}
+        />
+        <span>
+          <strong>TOTP-Code erzeugen</strong>
+          <small>Seed bleibt verschlüsselt im Eintrag.</small>
+        </span>
+      </label>
+      {value.totp && (
+        <div className="inset-form">
+          <div className="subsection-heading">
+            <div>
+              <h4>TOTP-Konfiguration</h4>
+              <p>QR-Codes werden ausschließlich lokal ausgewertet.</p>
+            </div>
+            <div className="button-row">
+              <Button type="button" icon={<ImagePlus />} onClick={() => void importTotp('file')}>
+                Aus Bilddatei
+              </Button>
+              <Button type="button" icon={<ScanLine />} onClick={() => void importTotp('screen')}>
+                Bildschirmbereich
+              </Button>
+            </div>
+          </div>
+          <div className="form-grid form-grid--two">
+            <Field label="TOTP-Seed">
+              <PasswordInput
+                value={value.totp.secret}
+                onChange={(next) =>
+                  mutate((draft) => {
+                    if (draft.data.type === 'credential' && draft.data.value.totp)
+                      draft.data.value.totp.secret = next.replace(/\s/gu, '').toUpperCase();
+                  })
+                }
+              />
+            </Field>
+            <TextField
+              label="Aussteller"
+              value={value.totp.issuer}
+              onChange={(next) =>
+                mutate((draft) => {
+                  if (draft.data.type === 'credential' && draft.data.value.totp)
+                    draft.data.value.totp.issuer = next;
+                })
+              }
+            />
+            <TextField
+              label="Konto"
+              value={value.totp.account}
+              onChange={(next) =>
+                mutate((draft) => {
+                  if (draft.data.type === 'credential' && draft.data.value.totp)
+                    draft.data.value.totp.account = next;
+                })
+              }
+            />
+            <Field label="Algorithmus">
+              <select
+                value={value.totp.algorithm}
+                onChange={(event) => {
+                  const next = event.currentTarget.value as 'SHA1' | 'SHA256' | 'SHA512';
+                  mutate((draft) => {
+                    if (draft.data.type === 'credential' && draft.data.value.totp)
+                      draft.data.value.totp.algorithm = next;
+                  });
+                }}
+              >
+                <option>SHA1</option>
+                <option>SHA256</option>
+                <option>SHA512</option>
+              </select>
+            </Field>
+            <NumberInput
+              label="Stellen"
+              min={6}
+              max={8}
+              value={value.totp.digits}
+              onChange={(next) =>
+                mutate((draft) => {
+                  if (draft.data.type === 'credential' && draft.data.value.totp)
+                    draft.data.value.totp.digits = next <= 6 ? 6 : 8;
+                })
+              }
+            />
+            <NumberInput
+              label="Zeitraum (Sekunden)"
+              min={15}
+              max={120}
+              value={value.totp.period}
+              onChange={(next) =>
+                mutate((draft) => {
+                  if (draft.data.type === 'credential' && draft.data.value.totp)
+                    draft.data.value.totp.period = next;
+                })
+              }
+            />
           </div>
         </div>
-      </header>
-      {children}
-    </section>
+      )}
+    </>
   );
 }
 

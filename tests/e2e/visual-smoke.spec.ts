@@ -279,7 +279,7 @@ test('öffnet in Chromium einen neuen Zugangsdaten-Eintrag mit stabilen Formular
   await page.locator('.topbar__new').click();
   const dialog = page.getByRole('dialog', { name: 'Neuen Eintrag anlegen' });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Zugangsdaten', exact: true }).click();
+  await dialog.getByLabel('Typ', { exact: true }).selectOption('credential');
   await dialog.locator('input[name="username"]').fill('smoke@example.test');
   await dialog.locator('input[name="password"]').fill('Smoke-Test-Passwort!123');
 

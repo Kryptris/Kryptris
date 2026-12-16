@@ -29,6 +29,7 @@ import { SettingsView } from '../../src/renderer/components/SettingsView';
 import { Sidebar } from '../../src/renderer/components/Sidebar';
 import { ImportView } from '../../src/renderer/components/TransferViews';
 import { useToasts, useVaultaState } from '../../src/renderer/hooks/useVaulta';
+import { createEmptyEntry, newCustomField } from '../../src/renderer/utils';
 import { useVaultData } from '../../src/renderer/hooks/useVaultData';
 import {
   chooseDetailAction,
@@ -37,6 +38,7 @@ import {
   expectViewCount,
   goTo,
   manageInList,
+  openEditorSection,
   openFilters,
   openSecurity,
   openSettings,
@@ -336,7 +338,7 @@ describe('Vaulta Renderer', () => {
       await within(entryList).findByRole('button', { name: 'Ersten Eintrag anlegen' }),
     );
     const dialog = screen.getByRole('dialog', { name: 'Neuen Eintrag anlegen' });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Zugangsdaten' }));
+    fireEvent.change(within(dialog).getByLabelText('Typ'), { target: { value: 'credential' } });
 
     expect(within(dialog).getByLabelText('Titel', { exact: true })).toBeInTheDocument();
     expect(
@@ -513,12 +515,12 @@ describe('Vaulta Renderer', () => {
     const icons = [...container.querySelectorAll('.entry-icon, .entry-avatar')];
     expect(icons.length).toBeGreaterThan(1);
     for (const icon of icons) expect(icon).not.toHaveAttribute('style');
-    // One icon per entry type, in the type picker of a new entry.
+    // A new entry chooses its type in a select, one option per entry type: no coloured tiles.
     fireEvent.click(screen.getByRole('button', { name: 'Neuer Eintrag' }));
     const editor = await screen.findByRole('dialog', { name: 'Neuen Eintrag anlegen' });
-    const typeIcons = [...editor.querySelectorAll('fieldset .entry-icon')];
-    expect(typeIcons).toHaveLength(9);
-    for (const icon of typeIcons) expect(icon).not.toHaveAttribute('style');
+    const typeOptions = within(within(editor).getByLabelText('Typ')).getAllByRole('option');
+    expect(typeOptions).toHaveLength(9);
+    expect(editor.querySelector('[style]')).toBeNull();
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
@@ -5222,10 +5224,12 @@ describe('Vaulta Renderer', () => {
       return saved;
     });
   };
-  const markTwoFactorActive = (editor: HTMLElement) =>
+  const markTwoFactorActive = (editor: HTMLElement) => {
+    openEditorSection(editor, 'Lebenszyklus & Rotation');
     fireEvent.change(within(editor).getByLabelText(/^Lokal bestätigter 2FA-Status/u), {
       target: { value: 'active' },
     });
+  };
   const openWithoutTwoFactor = async (api: VaultaApi) => {
     await chooseView('Ohne Zwei-Faktor-Schutz');
     await waitFor(() =>
@@ -5414,11 +5418,12 @@ describe('Vaulta Renderer', () => {
     vi.mocked(api.entries.list).mockClear();
     vi.mocked(api.entries.getDetail).mockClear();
 
-    await editOpenEntry((editor) =>
+    await editOpenEntry((editor) => {
+      openEditorSection(editor, 'Notiz');
       fireEvent.change(within(editor).getByLabelText('Notiz'), {
         target: { value: 'Nur die Notiz ist neu.' },
-      }),
-    );
+      });
+    });
 
     await waitFor(() => expect(api.entries.update).toHaveBeenCalledTimes(1));
     await waitFor(() =>
@@ -7819,7 +7824,7 @@ describe('Passwortgenerator: jeder Wert frisch', () => {
     };
     const { unmount } = render(<EntryEditor {...props} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Generator' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Generieren' }));
     expect(await screen.findByText('Generiert-1-xyz')).toBeInTheDocument();
     const take = screen.getByRole('button', { name: 'Wert übernehmen' });
     await waitFor(() => expect(take).toBeEnabled());
@@ -7829,7 +7834,7 @@ describe('Passwortgenerator: jeder Wert frisch', () => {
     // The workspace mounts a fresh editor for the next entry.
     unmount();
     render(<EntryEditor {...props} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Generator' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Generieren' }));
     const dialog = await screen.findByRole('dialog', { name: GENERATOR_TITLE });
 
     expect(within(dialog).queryByText('Generiert-1-xyz')).toBeNull();
@@ -7894,7 +7899,7 @@ describe('Dialogebenen: ein Escape schließt eine Ebene', () => {
     window.vaulta = createApi(unlockedState);
     const props = editorProps();
     render(<EntryEditor {...props} />);
-    const generatorButton = screen.getByRole('button', { name: 'Generator' });
+    const generatorButton = screen.getByRole('button', { name: 'Generieren' });
     generatorButton.focus();
     fireEvent.click(generatorButton);
     await screen.findByRole('dialog', { name: 'Passwort- und Passphrasengenerator' });
@@ -8154,6 +8159,165 @@ describe('Eintragseditor', () => {
     expect(failure.closest('.modal__footer')).not.toBeNull();
     await waitFor(() => expect(failure.parentElement).toHaveFocus());
     expect(props.onSaved).not.toHaveBeenCalled();
+  });
+
+  /** The labels of the fields the editor shows outside its closed sections, in order. */
+  const shownFields = (editor: HTMLElement) =>
+    [...editor.querySelectorAll<HTMLElement>('input, select, textarea')]
+      .filter((field) => field.closest('.disclosure') === null)
+      .map(
+        (field) =>
+          field.getAttribute('aria-label') ?? field.closest('label')?.firstChild?.textContent,
+      );
+  const sectionToggles = (editor: HTMLElement) =>
+    [...editor.querySelectorAll<HTMLElement>('.disclosure__toggle')].map((toggle) => [
+      toggle.textContent,
+      toggle.getAttribute('aria-expanded'),
+    ]);
+
+  it('zeigt im neuen Login nur die ersten Felder und den Rest in geschlossenen Abschnitten', () => {
+    window.vaulta = createApi(unlockedState);
+    render(<EntryEditor {...editorProps()} />);
+    const editor = screen.getByRole('dialog', { name: 'Neuen Eintrag anlegen' });
+
+    expect(shownFields(editor)).toEqual([
+      'Typ',
+      'Titel',
+      'Benutzername oder E-Mail',
+      'Passwort',
+      'Webseite',
+      'Ordner',
+    ]);
+    expect(within(editor).getByLabelText('Typ')).toHaveValue('credential');
+    expect(within(editor).getByLabelText('Titel')).toHaveFocus();
+    expect(sectionToggles(editor)).toEqual([
+      ['Zwei-Faktor (TOTP)', 'false'],
+      ['Tags & Favorit', 'false'],
+      ['Notiz', 'false'],
+      ['Weitere Angaben', 'false'],
+      ['Eigene Felder (0)', 'false'],
+      ['Lebenszyklus & Rotation', 'false'],
+    ]);
+
+    const notes = within(editor).getByRole('button', { name: 'Notiz' });
+    fireEvent.click(notes);
+    expect(notes).toHaveAttribute('aria-expanded', 'true');
+    expect(within(editor).getByLabelText('Notiz')).toBeInTheDocument();
+    fireEvent.click(notes);
+    expect(within(editor).queryByLabelText('Notiz')).toBeNull();
+  });
+
+  it.each([
+    [
+      'credit-card',
+      [
+        'Typ',
+        'Titel',
+        'Karteninhaber',
+        'Kartennummer',
+        'Ablaufmonat',
+        'Ablaufjahr',
+        'CVC/CVV',
+        'Ordner',
+      ],
+    ],
+    ['identity', ['Typ', 'Titel', 'Vorname', 'Nachname', 'E-Mail-Adressen', 'Telefonnummern']],
+    ['wifi', ['Typ', 'Titel', 'SSID', 'WLAN-Passwort', 'Sicherheitsart']],
+    ['software-license', ['Typ', 'Titel', 'Produkt', 'Lizenzschlüssel', 'Lizenziert für']],
+    ['ssh-key', ['Typ', 'Titel', 'Host', 'Benutzername', 'Privater Schlüssel', 'Passphrase']],
+    ['file', ['Typ', 'Titel', 'Beschreibung']],
+    ['custom', ['Typ', 'Titel', 'Beschreibung']],
+    ['secure-note', ['Typ', 'Titel', 'Inhalt', 'Ordner']],
+  ])('zeigt für den Typ %s die festgelegten ersten Felder', (type, fields) => {
+    window.vaulta = createApi(unlockedState);
+    const props = editorProps();
+    render(<EntryEditor {...props} />);
+    const editor = screen.getByRole('dialog', { name: 'Neuen Eintrag anlegen' });
+    fireEvent.change(within(editor).getByLabelText('Typ'), { target: { value: type } });
+
+    expect(shownFields(editor)).toEqual(fields);
+    const toggles = sectionToggles(editor);
+    // Sonstige opens its own fields at once; a secure note is its own text, without "Notiz".
+    expect(toggles.find(([name]) => name === 'Eigene Felder (0)')?.[1]).toBe(
+      type === 'custom' ? 'true' : 'false',
+    );
+    expect(toggles.some(([name]) => name === 'Notiz')).toBe(type !== 'secure-note');
+    fireEvent.change(within(editor).getByLabelText('Typ'), { target: { value: 'credential' } });
+    expect(within(editor).getByRole('button', { name: 'Eigene Felder (0)' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    // Choosing a type is no input: the editor still closes without asking.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('öffnet beim Bearbeiten die Abschnitte mit Daten, mehr als zehn eigene Felder erst auf Wunsch', () => {
+    window.vaulta = createApi(unlockedState);
+    const initial = createEmptyEntry('credential');
+    initial.title = 'GitHub';
+    initial.note = 'Wiederherstellung über das Büro.';
+    initial.customFields = Array.from({ length: 11 }, (_, order) => ({
+      ...newCustomField(order),
+      label: `Feld ${String(order + 1)}`,
+    }));
+    render(<EntryEditor {...editorProps()} entryId="entry-1" initial={initial} />);
+    const editor = screen.getByRole('dialog', { name: 'Eintrag bearbeiten' });
+
+    expect(within(editor).queryByLabelText('Typ')).toBeNull();
+    expect(sectionToggles(editor)).toEqual([
+      ['Zwei-Faktor (TOTP)', 'false'],
+      ['Tags & Favorit', 'false'],
+      ['Notiz', 'true'],
+      ['Weitere Angaben', 'false'],
+      ['Eigene Felder (11)', 'false'],
+      ['Lebenszyklus & Rotation', 'false'],
+    ]);
+    expect(within(editor).getByLabelText('Notiz')).toHaveValue('Wiederherstellung über das Büro.');
+    expect(within(editor).queryByDisplayValue('Feld 1')).toBeNull();
+
+    fireEvent.click(within(editor).getByRole('button', { name: 'Eigene Felder (11)' }));
+    expect(within(editor).getAllByLabelText('Bezeichnung')).toHaveLength(11);
+  });
+
+  it('nimmt weitere Webseiten in eigenen Feldern auf und speichert nur die ausgefüllten', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    render(<EntryEditor {...editorProps()} />);
+    const editor = screen.getByRole('dialog', { name: 'Neuen Eintrag anlegen' });
+    fireEvent.change(within(editor).getByLabelText('Titel'), { target: { value: 'Konto' } });
+    fireEvent.change(within(editor).getByLabelText('Webseite'), {
+      target: { value: ' https://a.example ' },
+    });
+    fireEvent.click(within(editor).getByRole('button', { name: 'Weitere Webseite' }));
+    fireEvent.click(within(editor).getByRole('button', { name: 'Weitere Webseite' }));
+    fireEvent.change(within(editor).getByLabelText('Webseite 3'), {
+      target: { value: 'https://c.example' },
+    });
+    expect(within(editor).getByLabelText('Webseite 2')).toHaveValue('');
+    fireEvent.click(within(editor).getByRole('button', { name: 'Speichern' }));
+
+    await waitFor(() => expect(api.entries.create).toHaveBeenCalledTimes(1));
+    const saved = vi.mocked(api.entries.create).mock.calls[0]![0].entry;
+    expect(saved.data).toMatchObject({
+      type: 'credential',
+      value: { websites: ['https://a.example', 'https://c.example'] },
+    });
+  });
+
+  it('zeigt die Stärke eines eingegebenen Passworts und ein sichtbares Passwort in Festbreitenschrift', () => {
+    window.vaulta = createApi(unlockedState);
+    render(<EntryEditor {...editorProps()} />);
+    const editor = screen.getByRole('dialog', { name: 'Neuen Eintrag anlegen' });
+    const password = within(editor).getByLabelText('Passwort');
+    expect(within(editor).queryByLabelText(/^Passwortstärke/u)).toBeNull();
+
+    fireEvent.change(password, { target: { value: 'Kurz1' } });
+    expect(within(editor).getByLabelText('Passwortstärke 2 von 4')).toBeInTheDocument();
+    expect(password).not.toHaveClass('secret-value');
+    fireEvent.click(within(editor).getAllByRole('button', { name: 'Wert anzeigen' })[0]!);
+    expect(password).toHaveAttribute('type', 'text');
+    expect(password).toHaveClass('secret-value');
   });
 
   it('zeigt schon im ersten Bild des neuen Eintrags nichts vom zuvor bearbeiteten', async () => {

@@ -152,16 +152,17 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
       .click();
     const newEntryDialog = page.getByRole('dialog', { name: 'Neuen Eintrag anlegen' });
     await expect(newEntryDialog).toBeVisible();
-    await newEntryDialog.getByRole('button', { name: 'Zugangsdaten', exact: true }).click();
+    await newEntryDialog.getByLabel('Typ', { exact: true }).selectOption('credential');
     await newEntryDialog.getByLabel('Titel', { exact: true }).fill(originalTitle);
     const editorDiagnostics = await page.evaluate(() => ({
       readyState: document.readyState,
       url: window.location.href,
       dialogs: Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"]')).map(
         (dialog) => ({
-          activeTypes: Array.from(dialog.querySelectorAll<HTMLButtonElement>('.type-picker button'))
-            .filter((button) => button.getAttribute('aria-pressed') === 'true')
-            .map((button) => button.textContent?.trim() ?? ''),
+          activeType:
+            Array.from(dialog.querySelectorAll<HTMLLabelElement>('label.field'))
+              .find((label) => label.firstChild?.textContent === 'Typ')
+              ?.querySelector('select')?.value ?? null,
           headings: Array.from(dialog.querySelectorAll('h2, h3')).map(
             (heading) => heading.textContent?.trim() ?? '',
           ),

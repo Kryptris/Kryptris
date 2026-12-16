@@ -218,3 +218,9 @@ export async function expectSecurityBadge(count: number): Promise<void> {
     }
   });
 }
+
+/** Opens a section of the entry editor ('Notiz', 'Lebenszyklus & Rotation', …) unless it is. */
+export function openEditorSection(editor: HTMLElement, section: Name): void {
+  const toggle = within(editor).getByRole('button', { name: section });
+  if (toggle.getAttribute('aria-expanded') !== 'true') fireEvent.click(toggle);
+}

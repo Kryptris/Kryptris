@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   Check,
   ChevronLeft,
+  ChevronRight,
   CircleAlert,
   Copy,
   Eye,
@@ -390,6 +391,7 @@ export function PasswordInput({
     <span className="input-with-action">
       <input
         type={visible ? 'text' : 'password'}
+        className={visible ? 'secret-value' : undefined}
         value={value}
         name={name}
         placeholder={placeholder}
@@ -408,6 +410,53 @@ export function PasswordInput({
         {visible ? <EyeOff /> : <Eye />}
       </IconButton>
     </span>
+  );
+}
+
+/** A section that shows its content only on request; closed, it renders nothing of it. */
+export function Disclosure({
+  title,
+  expanded,
+  onToggle,
+  children,
+}: PropsWithChildren<{ title: string; expanded: boolean; onToggle: () => void }>) {
+  const panelId = useId();
+  return (
+    <section className="disclosure">
+      <h3>
+        <button
+          type="button"
+          className="disclosure__toggle"
+          aria-expanded={expanded}
+          {...(expanded ? { 'aria-controls': panelId } : {})}
+          onClick={onToggle}
+        >
+          <ChevronRight aria-hidden="true" />
+          {title}
+        </button>
+      </h3>
+      {expanded && (
+        <div className="disclosure__panel" id={panelId}>
+          {children}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** A rough strength in four steps, from the length and the mix of character classes. */
+export function PasswordMeter({ password }: { password: string }) {
+  let score = 0;
+  if (password.length >= 12) score++;
+  if (password.length >= 18) score++;
+  if (/[a-z]/u.test(password) && /[A-Z]/u.test(password)) score++;
+  if (/\d/u.test(password) || /[^\p{L}\p{N}]/u.test(password)) score++;
+  return (
+    <div className="password-meter" aria-label={`Passwortstärke ${String(score)} von 4`}>
+      {[1, 2, 3, 4].map((part) => (
+        <span className={part <= score ? 'is-filled' : ''} key={part} />
+      ))}
+    </div>
   );
 }
 

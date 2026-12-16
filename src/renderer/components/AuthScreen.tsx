@@ -13,12 +13,20 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { FormEvent } from 'react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import type { AppState, RecoverySetup, StartupProblem, UnlockResult } from '../../shared/models';
 import type { Notify } from '../types';
 import { type ErrorDetail, describeError } from '../utils';
-import { Brand, Button, Field, InlineNotice, PasswordInput, WindowControls } from './ui';
+import {
+  Brand,
+  Button,
+  Field,
+  InlineNotice,
+  PasswordInput,
+  PasswordMeter,
+  WindowControls,
+} from './ui';
 import { BackupRestoreModal } from './BackupRestoreModal';
 
 interface AuthScreenProps {
@@ -98,15 +106,6 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
       }),
     [],
   );
-
-  const score = useMemo(() => {
-    let value = 0;
-    if (password.length >= 12) value++;
-    if (password.length >= 18) value++;
-    if (/[a-z]/u.test(password) && /[A-Z]/u.test(password)) value++;
-    if (/\d/u.test(password) || /[^\p{L}\p{N}]/u.test(password)) value++;
-    return value;
-  }, [password]);
 
   const begin = async (event: FormEvent) => {
     event.preventDefault();
@@ -264,11 +263,7 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
               onChange={setPassword}
             />
           </Field>
-          <div className="password-meter" aria-label={`Passwortstärke ${String(score)} von 4`}>
-            {[1, 2, 3, 4].map((part) => (
-              <span className={part <= score ? 'is-filled' : ''} key={part} />
-            ))}
-          </div>
+          <PasswordMeter password={password} />
         </div>
         <Field label="Master-Passwort wiederholen">
           <PasswordInput

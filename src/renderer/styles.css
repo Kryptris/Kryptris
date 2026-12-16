@@ -4974,28 +4974,25 @@ body:has(.batch-bar) .toast-region {
 
 .template-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: var(--space-4);
 }
 
 .template-card {
   margin: 0;
 }
 
-.template-card > header > span {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  flex: 0 0 auto;
-  place-items: center;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-lg);
+.template-card > header > div > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
   color: var(--color-text-secondary);
-  background: var(--color-surface-2);
 }
 
-.template-card > header > div {
-  display: block;
+.template-card > footer {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: var(--space-2);
 }
 
 .template-card ul {
@@ -5935,10 +5932,6 @@ body:has(.batch-bar) .toast-region {
     display: block;
     border: 0;
     background: var(--color-scrim);
-  }
-
-  .template-grid {
-    grid-template-columns: repeat(2, 1fr);
   }
 }
 

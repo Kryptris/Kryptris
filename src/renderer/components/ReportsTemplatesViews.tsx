@@ -29,7 +29,16 @@ import {
   formatBytes,
   formatDate,
 } from '../utils';
-import { Button, EmptyState, Field, IconButton, InlineNotice, LoadingState, Modal } from './ui';
+import {
+  Button,
+  EmptyState,
+  Field,
+  IconButton,
+  InlineNotice,
+  LoadingState,
+  Modal,
+  ToolPage,
+} from './ui';
 
 export function ReportsView({
   report,
@@ -226,18 +235,10 @@ export function TemplatesView({
   };
 
   return (
-    <section className="tool-view" aria-labelledby="templates-title">
-      <header className="tool-view__header">
-        <div>
-          <span className="tool-view__icon">
-            <Blocks />
-          </span>
-          <div>
-            <p className="eyebrow">Welle 6</p>
-            <h1 id="templates-title">Eigene Vorlagen</h1>
-            <p>Wiederverwendbare Feldstrukturen für häufig benötigte Einträge.</p>
-          </div>
-        </div>
+    <ToolPage
+      title="Eigene Vorlagen"
+      description="Wiederverwendbare Feldstrukturen für häufig benötigte Einträge."
+      actions={
         <Button
           variant="primary"
           icon={<Plus />}
@@ -248,7 +249,8 @@ export function TemplatesView({
         >
           Neue Vorlage
         </Button>
-      </header>
+      }
+    >
       {loadError !== null ? (
         <InlineNotice kind="error" title="Vorlagen konnten nicht geladen werden" detail={loadError}>
           {' '}
@@ -273,15 +275,15 @@ export function TemplatesView({
           {templates.map((template) => (
             <article className="tool-card template-card" key={template.id}>
               <header>
-                <span>
-                  <Blocks />
-                </span>
                 <div>
-                  <h2>{template.name}</h2>
-                  <p>
-                    {ENTRY_TYPE_LABELS[template.entryType]} · {String(template.fields.length)}{' '}
-                    Felder
-                  </p>
+                  <Blocks aria-hidden="true" />
+                  <div>
+                    <h2>{template.name}</h2>
+                    <p>
+                      {ENTRY_TYPE_LABELS[template.entryType]} · {String(template.fields.length)}{' '}
+                      Felder
+                    </p>
+                  </div>
                 </div>
               </header>
               <ul>
@@ -454,6 +456,6 @@ export function TemplatesView({
           </div>
         </form>
       </Modal>
-    </section>
+    </ToolPage>
   );
 }

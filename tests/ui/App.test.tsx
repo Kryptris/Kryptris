@@ -722,7 +722,7 @@ describe('Vaulta Renderer', () => {
 
     await openTool('Eigene Vorlagen');
     await screen.findByRole('heading', { name: 'Serverzugang' });
-    const templateIcon = container.querySelector('.template-card > header > span');
+    const templateIcon = container.querySelector('.template-card > header svg');
     expect(templateIcon).not.toBeNull();
     expect(templateIcon).not.toHaveAttribute('style');
 

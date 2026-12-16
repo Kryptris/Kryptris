@@ -2619,6 +2619,13 @@ body:has(.batch-bar) .toast-region {
   bottom: calc(var(--space-4) + 56px);
 }
 
+/* A centred dialog keeps its actions at its bottom: toasts move to the top-left while it is open. */
+body:has(.modal-backdrop) .toast-region {
+  top: var(--space-4);
+  bottom: auto;
+  left: var(--space-4);
+}
+
 .entry-list {
   flex: 1 1 auto;
   min-height: 0;

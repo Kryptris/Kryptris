@@ -65,8 +65,8 @@ Das Hauptfenster besteht aus einer Titelleiste und drei Spalten:
 
 - **Titelleiste (56 px):** Kryptris-Zeichen, ab zwei Tresoren die Tresorauswahl mit „Tresore
   verwalten“, die globale Suche („Suchen“, Strg+F oder `/`; Escape leert sie zuerst und springt
-  dann zur geöffneten Zeile), „Neuer Eintrag“ (Strg+N), „Sperren“ (Strg+L) und die
-  Fensterschaltflächen. Bis 1079 px Fensterbreite öffnet hier eine Schaltfläche die Navigation.
+  dann zur geöffneten Zeile), „Neuer Eintrag“ (Strg+N), das Schloss „Kryptris sperren“ (Strg+L)
+  und die Fensterschaltflächen. Bis 1079 px Fensterbreite öffnet hier eine Schaltfläche die Navigation.
 - **Seitenleiste links (220 px):** Alle Einträge, Favoriten, Sicherheit (mit Zahl der Einträge mit
   kritischen oder Warnbefunden) und Papierkorb, darunter die einklappbare Gruppe „Ordner“ mit den
   Ordnerzeilen, „+“ und „Ordner verwalten“. Unten fest: Werkzeuge, Einstellungen und eine

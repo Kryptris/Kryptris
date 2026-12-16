@@ -69,9 +69,9 @@ Versionierung wird erst mit einem ausdrücklich freigegebenen Release vorgenomme
   Listenzeilen sind 60 px hoch mit Monogramm, Titel, Untertitel und Statussymbol; Tags stehen nicht
   mehr in den Zeilen. Hinweise zeigen Art, Symbol und Farbbalken, bleiben bei Fehlern stehen und
   rücken bei offenem Dialog nach oben links.
-- Neue Navigation: Titelleiste mit Suche, „Neuer Eintrag“ und „Sperren“; Seitenleiste mit Alle
-  Einträge, Favoriten, Sicherheit, Papierkorb, einklappbaren Ordnern sowie Werkzeuge, Einstellungen
-  und Sperrzeile. Zuletzt verwendet, intelligente und gespeicherte Ansichten liegen im Ansicht-Menü
+- Neue Navigation: Titelleiste mit Suche, „Neuer Eintrag“ und dem Schloss „Kryptris sperren“;
+  Seitenleiste mit Alle Einträge, Favoriten, Sicherheit, Papierkorb, einklappbaren Ordnern sowie
+  Werkzeuge, Einstellungen und Sperrzeile. Zuletzt verwendet, intelligente und gespeicherte Ansichten liegen im Ansicht-Menü
   am Listentitel, die Eintragstypen im Typ-Menü. Die Seitenleiste bleibt ab 1080 px Fensterbreite
   angedockt. Der Hinweisbalken „Lebenszyklus im Blick“ entfällt; die Zahl der Befunde steht an
   „Sicherheit“.

@@ -3355,10 +3355,6 @@ body:has(.batch-bar) .toast-region {
   font-variant-numeric: tabular-nums;
 }
 
-.detail-metadata .button {
-  margin-left: auto;
-}
-
 .attachment-preview {
   margin-bottom: 16px;
   overflow: auto;

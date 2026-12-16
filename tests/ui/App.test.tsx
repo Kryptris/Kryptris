@@ -325,7 +325,9 @@ describe('Vaulta Renderer', () => {
     render(<App />);
 
     const entryList = await screen.findByLabelText('Eintragsliste');
-    fireEvent.click(await within(entryList).findByRole('button', { name: 'Neuer Eintrag' }));
+    fireEvent.click(
+      await within(entryList).findByRole('button', { name: 'Ersten Eintrag anlegen' }),
+    );
     const dialog = screen.getByRole('dialog', { name: 'Neuen Eintrag anlegen' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Zugangsdaten' }));
 
@@ -499,8 +501,10 @@ describe('Vaulta Renderer', () => {
     const { container } = render(<App />);
 
     await screen.findByRole('option', { name: /^GitHub/u });
-    const icons = [...container.querySelectorAll('.entry-icon')];
-    expect(icons.length).toBeGreaterThan(0);
+    // Rows show a monogram, the open entry its type icon: neither carries a colour of its own.
+    await screen.findByLabelText('Details für GitHub');
+    const icons = [...container.querySelectorAll('.entry-icon, .entry-avatar')];
+    expect(icons.length).toBeGreaterThan(1);
     for (const icon of icons) expect(icon).not.toHaveAttribute('style');
     // One icon per entry type, in the type picker of a new entry.
     fireEvent.click(screen.getByRole('button', { name: 'Neuer Eintrag' }));
@@ -541,6 +545,8 @@ describe('Vaulta Renderer', () => {
         primaryEntryId={null}
         selectedEntryIds={[]}
         filters={{ types: [], tags: [], folderId: null, security: [] }}
+        search=""
+        viewActive={false}
         loading={false}
         refreshing={false}
         error={null}
@@ -553,6 +559,8 @@ describe('Vaulta Renderer', () => {
         onSortChange={vi.fn()}
         onSelectionChange={vi.fn()}
         onNew={vi.fn()}
+        onImport={vi.fn()}
+        onClearSearch={vi.fn()}
         onRetry={vi.fn()}
         onRevealed={vi.fn()}
         onToggleFavorite={vi.fn()}
@@ -1793,6 +1801,8 @@ describe('Vaulta Renderer', () => {
         primaryEntryId={null}
         selectedEntryIds={[]}
         filters={{ types: [], tags: [], folderId: null, security: [] }}
+        search=""
+        viewActive={false}
         loading={false}
         refreshing={false}
         error={null}
@@ -1805,6 +1815,8 @@ describe('Vaulta Renderer', () => {
         onSortChange={vi.fn()}
         onSelectionChange={vi.fn()}
         onNew={vi.fn()}
+        onImport={vi.fn()}
+        onClearSearch={vi.fn()}
         onRetry={vi.fn()}
         onRevealed={onRevealed}
         onToggleFavorite={vi.fn()}
@@ -1853,6 +1865,8 @@ describe('Vaulta Renderer', () => {
         primaryEntryId={null}
         selectedEntryIds={[entries[0]!.id]}
         filters={{ types: [], tags: [], folderId: null, security: [] }}
+        search=""
+        viewActive={false}
         loading={false}
         refreshing={false}
         error={null}
@@ -1866,6 +1880,8 @@ describe('Vaulta Renderer', () => {
         onSortChange={vi.fn()}
         onSelectionChange={vi.fn()}
         onNew={vi.fn()}
+        onImport={vi.fn()}
+        onClearSearch={vi.fn()}
         onRetry={vi.fn()}
         onRevealed={vi.fn()}
         onToggleFavorite={vi.fn()}
@@ -4432,6 +4448,10 @@ describe('Vaulta Renderer', () => {
     expect(screen.getAllByRole('option')).toHaveLength(2);
   });
 
+  /** Every title of an empty list: vault, section, view, filters and search. */
+  const EMPTY_LIST_TITLE =
+    /^(Noch keine|Noch nichts|Keine Einträge|Keine Treffer|Papierkorb ist leer)/u;
+
   it('zeigt eine Liste, die nicht geladen werden konnte, als Fehler und nicht als leeren Tresor', async () => {
     const api = createApi(unlockedState);
     const vault = fakeVault(api, [alpha, beta, gamma]);
@@ -4450,10 +4470,12 @@ describe('Vaulta Renderer', () => {
     ).toBeInTheDocument();
     await settle();
     expect(within(panel).getByText(/Der Tresor ist gerade nicht lesbar\./u)).toBeInTheDocument();
-    // Nothing says that the vault is empty, and nothing offers to fill it.
-    expect(screen.queryByText('Keine Einträge gefunden')).not.toBeInTheDocument();
-    expect(screen.queryByText(/Lege deinen ersten sicheren Eintrag/u)).not.toBeInTheDocument();
-    expect(within(panel).queryByRole('button', { name: 'Neuer Eintrag' })).not.toBeInTheDocument();
+    // Nothing says that the vault (or the section) is empty, and nothing offers to fill it.
+    expect(within(panel).queryByText(EMPTY_LIST_TITLE)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Lege deinen ersten/u)).not.toBeInTheDocument();
+    expect(
+      within(panel).queryByRole('button', { name: 'Ersten Eintrag anlegen' }),
+    ).not.toBeInTheDocument();
     expect(panel.querySelector('.entry-count')).toBeNull();
     expect(screen.queryByText('Einträge werden entschlüsselt …')).not.toBeInTheDocument();
     expect(document.querySelector('.toast')).toBeNull();
@@ -4465,7 +4487,7 @@ describe('Vaulta Renderer', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Erneut versuchen' }));
     expect(await within(panel).findByText('Einträge werden entschlüsselt …')).toBeInTheDocument();
     expect(screen.queryByText('Einträge konnten nicht geladen werden')).not.toBeInTheDocument();
-    expect(screen.queryByText('Keine Einträge gefunden')).not.toBeInTheDocument();
+    expect(within(panel).queryByText(EMPTY_LIST_TITLE)).not.toBeInTheDocument();
 
     await act(async () => {
       answer.resolve(vault.entries);
@@ -4762,6 +4784,161 @@ describe('Vaulta Renderer', () => {
         .filter((option) => option.getAttribute('aria-selected') === 'true'),
     ).toEqual([]);
     expect(screen.queryByRole('region', { name: 'Batch-Aktionen' })).toBeNull();
+  });
+
+  it('nennt bei einer Suche ohne Treffer den Suchbegriff und öffnet nach dem Zurücksetzen den vorherigen Eintrag', async () => {
+    const api = createApi(unlockedState);
+    fakeVault(api, [alpha, beta, gamma]);
+    window.vaulta = api;
+    render(<App />);
+    await pickEntry('Gamma');
+    await settle();
+    const panel = screen.getByLabelText('Eintragsliste');
+
+    await typeSearch(api, 'xyz');
+    expect(
+      within(panel).getByRole('heading', { name: 'Keine Treffer für „xyz“' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Lege deinen ersten/u)).toBeNull();
+    expect(within(panel).queryByRole('button', { name: 'Ersten Eintrag anlegen' })).toBeNull();
+    expect(within(panel).queryByRole('button', { name: 'Filter entfernen' })).toBeNull();
+    // Nothing to choose from: the detail does not ask for a choice.
+    expect(screen.queryByText('Eintrag auswählen')).toBeNull();
+    expect(screen.queryByLabelText('Details für Gamma')).toBeNull();
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Suche zurücksetzen' }));
+    expect(screen.getByLabelText('Tresor durchsuchen')).toHaveValue('');
+    expect(await screen.findByLabelText('Details für Gamma')).toBeInTheDocument();
+    await settle();
+    expect(currentOption()).toEqual(['Gamma']);
+  });
+
+  it('zeigt für Filter, Ansichten, Bereiche und den leeren Tresor je einen eigenen leeren Zustand', async () => {
+    const api = createApi(unlockedState);
+    fakeVault(api, [alpha, beta, gamma]);
+    const listed = vi.mocked(api.entries.list).getMockImplementation()!;
+    vi.mocked(api.entries.list).mockImplementation(async (query) =>
+      query.types.length > 0 || (query.smartView ?? null) !== null || query.view === 'favorites'
+        ? []
+        : listed(query),
+    );
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für Beta');
+    await settle();
+    const panel = screen.getByLabelText('Eintragsliste');
+    const emptyState = () => {
+      const state = panel.querySelector('.empty-state') as HTMLElement;
+      return {
+        title: within(state).getByRole('heading').textContent,
+        description: state.querySelector('p')?.textContent,
+        buttons: within(state)
+          .queryAllByRole('button')
+          .map((button) => button.textContent),
+      };
+    };
+
+    // Filters only.
+    await setTypes('WLAN');
+    await waitFor(() =>
+      expect(emptyState()).toEqual({
+        title: 'Keine Einträge für diese Filter',
+        description: 'Entferne Filter, um wieder mehr Einträge zu sehen.',
+        buttons: ['Filter entfernen'],
+      }),
+    );
+    // A search under filters offers both ways out.
+    await typeSearch(api, 'xyz');
+    expect(emptyState().buttons).toEqual(['Suche zurücksetzen', 'Filter entfernen']);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Filter entfernen' }));
+    await waitFor(() => expect(emptyState().title).toBe('Keine Treffer für „xyz“'));
+    expect(emptyState().buttons).toEqual(['Suche zurücksetzen']);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Suche zurücksetzen' }));
+    expect(await screen.findByRole('option', { name: /Alpha/u })).toBeInTheDocument();
+
+    // An intelligent view.
+    await chooseView('Ohne Zwei-Faktor-Schutz');
+    await waitFor(() =>
+      expect(emptyState()).toEqual({
+        title: 'Keine Einträge in dieser Ansicht',
+        description: 'Einträge, die zu dieser Ansicht passen, erscheinen hier.',
+        buttons: [],
+      }),
+    );
+
+    // The sections.
+    await goTo('Favoriten');
+    await waitFor(() =>
+      expect(emptyState()).toEqual({
+        title: 'Noch keine Favoriten',
+        description: 'Markiere Einträge mit dem Stern, um sie hier zu sehen.',
+        buttons: [],
+      }),
+    );
+    await chooseView('Zuletzt verwendet');
+    await waitFor(() => expect(emptyState().title).toBe('Noch nichts verwendet'));
+    await goTo('Papierkorb');
+    await waitFor(() =>
+      expect(emptyState()).toEqual({
+        title: 'Papierkorb ist leer',
+        description: 'Gelöschte Einträge erscheinen hier und können wiederhergestellt werden.',
+        buttons: [],
+      }),
+    );
+    expect(screen.queryByText('Eintrag auswählen')).toBeNull();
+  });
+
+  it('bietet im leeren Tresor das Anlegen und den Import an, ohne eine Auswahl zu verlangen', async () => {
+    const api = createApi(unlockedState);
+    fakeVault(api, []);
+    window.vaulta = api;
+    render(<App />);
+    const panel = await screen.findByLabelText('Eintragsliste');
+    expect(
+      await within(panel).findByRole('heading', { name: 'Noch keine Einträge' }),
+    ).toBeInTheDocument();
+    const create = within(panel).getByRole('button', { name: 'Ersten Eintrag anlegen' });
+    expect(create).toHaveClass('button--primary');
+    expect(within(panel).getByRole('button', { name: 'Importieren' })).not.toHaveClass(
+      'button--primary',
+    );
+    expect(screen.queryByText('Eintrag auswählen')).toBeNull();
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Importieren' }));
+    expect(await screen.findByRole('heading', { name: 'Daten importieren' })).toBeInTheDocument();
+  });
+
+  it('zeigt beim Laden der Liste Ladezeilen, aber weder Anzahl noch „Eintrag auswählen“', async () => {
+    const api = createApi(unlockedState);
+    const answer = deferred<EntrySummary[]>();
+    vi.mocked(api.entries.list).mockImplementation(() => answer.promise);
+    vi.mocked(api.entries.getDetail).mockImplementation(async ({ entryId }) => ({
+      ...entryDetail,
+      id: entryId,
+      title: [alpha, beta, gamma].find((entry) => entry.id === entryId)!.title,
+    }));
+    window.vaulta = api;
+    render(<App />);
+    const panel = await screen.findByLabelText('Eintragsliste');
+    expect(
+      await within(panel).findByRole('status', { name: 'Einträge werden entschlüsselt …' }),
+    ).toBeInTheDocument();
+    expect(panel.querySelector('.entry-count')).toBeNull();
+    expect(screen.queryByText('Eintrag auswählen')).toBeNull();
+    // The skeleton rows follow after a short delay.
+    await waitFor(() => expect(panel.querySelectorAll('.skeleton-row').length).toBeGreaterThan(0));
+    expect(panel.querySelector('.entry-count')).toBeNull();
+    expect(screen.queryByText('Eintrag auswählen')).toBeNull();
+
+    await act(async () => {
+      answer.resolve([alpha, beta, gamma]);
+      await Promise.resolve();
+    });
+    expect(await screen.findByLabelText(/^Details für /u)).toBeInTheDocument();
+    expect(panel.querySelector('.entry-count')).toHaveTextContent('3');
+    // Loaded, with rows and nothing open: now the detail asks for a choice.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(await screen.findByText('Eintrag auswählen')).toBeInTheDocument();
   });
 
   it('zeigt einen unter einer Suche angelegten Eintrag, indem es nur die Suche leert', async () => {

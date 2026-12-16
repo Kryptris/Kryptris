@@ -193,6 +193,9 @@ export function VaultWorkspace({
   const [recentSort, setRecentSort] = useState<SortMode>('used');
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   const [selectedEntryIds, setSelectedEntryIds] = useState<string[]>([]);
+  // The entry that was open when a search found nothing. Clearing or changing the search opens it
+  // again if the new list shows it; any selection by the user forgets it.
+  const [parkedEntryId, setParkedEntryId] = useState<string | null>(null);
   // What the selection was last reconciled with: the accepted list answer, its query and rows.
   const [reconciled, setReconciled] = useState<{
     version: object | null;
@@ -272,6 +275,7 @@ export function VaultWorkspace({
     if (revealed.length === 0) setReveal(null);
     setSelectedEntryIds(revealedChecks(revealed));
     setSelectedEntryId(revealed[0] ?? null);
+    setParkedEntryId(null);
     // The next list answer of this vault is another list, even when it is one that was kept from
     // before (switched away and back before the other vault answered, or from a tool view).
     setReconciled({ version: null, queryKey: null, rows: [] });
@@ -303,6 +307,7 @@ export function VaultWorkspace({
   const setEntrySelection = useCallback((entryIds: string[], primaryEntryId: string | null) => {
     setSelectedEntryIds([...entryIds]);
     setSelectedEntryId(primaryEntryId);
+    setParkedEntryId(null);
   }, []);
 
   useEffect(() => {
@@ -482,7 +487,10 @@ export function VaultWorkspace({
   ) {
     const queryKey = entryQueryKey(query);
     const pending = reveal !== null && reveal.vaultId === query.vaultId ? reveal : null;
-    const current = { entryIds: selectedEntryIds, primaryEntryId: selectedEntryId };
+    const current = {
+      entryIds: selectedEntryIds,
+      primaryEntryId: selectedEntryId ?? parkedEntryId,
+    };
     const orders = {
       previousOrder: sortEntries(reconciled.rows, sort).map((entry) => entry.id),
       nextOrder: displayedEntries.map((entry) => entry.id),
@@ -537,6 +545,14 @@ export function VaultWorkspace({
       setRevealedRow((previous) => ({ entryId, token: (previous?.token ?? 0) + 1 }));
     }
     const { selection } = outcome;
+    // A search that finds nothing parks the open entry instead of forgetting it.
+    const parked =
+      selection.primaryEntryId === null &&
+      orders.nextOrder.length === 0 &&
+      query.search.trim() !== ''
+        ? current.primaryEntryId
+        : null;
+    if (parked !== parkedEntryId) setParkedEntryId(parked);
     if (
       selection.primaryEntryId !== selectedEntryId ||
       !sameEntryIds(selection.entryIds, selectedEntryIds)
@@ -1876,6 +1892,8 @@ export function VaultWorkspace({
               primaryEntryId={selectedEntryId}
               selectedEntryIds={selectedEntryIds}
               filters={filters}
+              search={debouncedSearch}
+              viewActive={activeSavedViewId !== null || smartView !== null}
               loading={data.entriesLoading}
               refreshing={listRefreshing}
               error={data.entriesError}
@@ -1915,6 +1933,8 @@ export function VaultWorkspace({
               onSortChange={section === 'recent' ? setRecentSort : setListSort}
               onSelectionChange={changeSelection}
               onNew={() => setEditor({ type: filters.types[0] ?? 'credential' })}
+              onImport={() => changeSection('import')}
+              onClearSearch={() => updateSearch('', true)}
               onToggleFavorite={(entry) => void toggleFavorite(entry)}
             />
             <ErrorBoundary variant="panel" notify={notify} resetKey={currentDetail?.id}>
@@ -1925,6 +1945,7 @@ export function VaultWorkspace({
                 state={state}
                 loading={data.detailLoading}
                 error={data.detailError}
+                canChoose={!data.entriesLoading && displayedEntries.length > 0}
                 focusMode={focusMode}
                 notify={notify}
                 onEdit={() => {

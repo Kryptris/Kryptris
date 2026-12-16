@@ -146,7 +146,10 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
     await onboarding.getByRole('button', { name: 'Einführung überspringen' }).click();
     await expect(onboarding).toHaveCount(0);
     await expect(page.getByLabel('Tresor durchsuchen')).toBeVisible({ timeout: 45_000 });
-    await page.getByLabel('Eintragsliste').getByRole('button', { name: 'Neuer Eintrag' }).click();
+    await page
+      .getByLabel('Eintragsliste')
+      .getByRole('button', { name: 'Ersten Eintrag anlegen' })
+      .click();
     const newEntryDialog = page.getByRole('dialog', { name: 'Neuen Eintrag anlegen' });
     await expect(newEntryDialog).toBeVisible();
     await newEntryDialog.getByRole('button', { name: 'Zugangsdaten', exact: true }).click();

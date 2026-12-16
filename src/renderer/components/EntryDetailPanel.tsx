@@ -55,6 +55,8 @@ interface EntryDetailPanelProps {
   loading: boolean;
   /** The last request for the open entry failed. */
   error: ErrorDetail | null;
+  /** The list is loaded and has rows: only then does an empty panel ask to choose one. */
+  canChoose: boolean;
   focusMode: boolean;
   notify: Notify;
   onEdit: () => void;
@@ -76,6 +78,7 @@ export function EntryDetailPanel({
   state,
   loading,
   error,
+  canChoose,
   focusMode,
   notify,
   onEdit,
@@ -190,10 +193,12 @@ export function EntryDetailPanel({
   if (!detail) {
     return (
       <section className="detail-panel detail-panel--empty">
-        <EmptyState
-          title="Eintrag auswählen"
-          description="Wähle links einen Eintrag aus, um seine sicheren Details anzuzeigen."
-        />
+        {canChoose && (
+          <EmptyState
+            title="Eintrag auswählen"
+            description="Wähle links einen Eintrag aus, um seine sicheren Details anzuzeigen."
+          />
+        )}
       </section>
     );
   }

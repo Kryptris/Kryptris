@@ -619,7 +619,11 @@ describe('Vorlagen', () => {
       act(() => {
         vi.advanceTimersByTime(149);
       });
-      expect(screen.queryByRole('status')).toBeNull();
+      // The status is announced at once; only the rows wait.
+      expect(screen.getByRole('status', { name: 'Einträge werden geladen …' })).toHaveTextContent(
+        'Einträge werden geladen …',
+      );
+      expect(document.querySelectorAll('.skeleton-row')).toHaveLength(0);
       act(() => {
         vi.advanceTimersByTime(1);
       });

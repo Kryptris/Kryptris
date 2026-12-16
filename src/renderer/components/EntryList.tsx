@@ -1,13 +1,17 @@
 import {
   ArrowUpDown,
   ChevronDown,
+  History,
   Info,
+  KeyRound,
   ListFilter,
   OctagonX,
   Plus,
   Shapes,
   Star,
+  Trash2,
   TriangleAlert,
+  Upload,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -26,7 +30,7 @@ import { type ErrorDetail, SECURITY_STATE_LABELS } from '../utils';
 import type { SortMode } from '../view-policy';
 import { EntryAvatar, EntryTypeGlyph } from './EntryIcon';
 import { MenuButton, MenuItemCheckbox, MenuItemRadio, MenuSeparator, Popover } from './Menu';
-import { Button, EmptyState, IconButton, InlineNotice, LoadingState } from './ui';
+import { Button, EmptyState, IconButton, InlineNotice, SkeletonRows } from './ui';
 
 interface EntryListProps {
   section: WorkspaceSection;
@@ -40,6 +44,10 @@ interface EntryListProps {
   primaryEntryId: string | null;
   selectedEntryIds: string[];
   filters: EntryFilters;
+  /** The search the rows answer (not the one being typed). */
+  search: string;
+  /** A saved or an intelligent view is shown. */
+  viewActive: boolean;
   /** No rows for this list (yet). */
   loading: boolean;
   /** The rows on screen are being asked for again. They stay, and so does the scroll position. */
@@ -61,6 +69,8 @@ interface EntryListProps {
   onSortChange: (sort: SortMode) => void;
   onSelectionChange: (entryIds: string[], primaryEntryId: string | null) => void;
   onNew: () => void;
+  onImport: () => void;
+  onClearSearch: () => void;
   onRetry: () => void;
   onToggleFavorite: (entry: EntrySummary) => void;
 }
@@ -81,6 +91,8 @@ export function EntryList({
   primaryEntryId,
   selectedEntryIds,
   filters,
+  search,
+  viewActive,
   loading,
   refreshing,
   error,
@@ -94,6 +106,8 @@ export function EntryList({
   onSortChange,
   onSelectionChange,
   onNew,
+  onImport,
+  onClearSearch,
   onRetry,
   onRevealed,
   onToggleFavorite,
@@ -446,24 +460,17 @@ export function EntryList({
         </InlineNotice>
       )}
       {!countKnown ? (
-        error === null && <LoadingState label="Einträge werden entschlüsselt …" />
+        error === null && <SkeletonRows label="Einträge werden entschlüsselt …" />
       ) : entries.length === 0 ? (
-        <EmptyState
-          title={section === 'trash' ? 'Papierkorb ist leer' : 'Keine Einträge gefunden'}
-          description={
-            filterCount > 0
-              ? 'Passe deine Filter an oder setze sie zurück.'
-              : section === 'trash'
-                ? 'Gelöschte Einträge erscheinen hier und können wiederhergestellt werden.'
-                : 'Lege deinen ersten sicheren Eintrag in diesem Tresor an.'
-          }
-          action={
-            section !== 'trash' && filterCount === 0 ? (
-              <Button variant="primary" icon={<Plus />} onClick={onNew}>
-                Neuer Eintrag
-              </Button>
-            ) : undefined
-          }
+        <ListEmptyState
+          section={section}
+          search={search}
+          filterCount={filterCount}
+          viewActive={viewActive}
+          onClearSearch={onClearSearch}
+          onClearFilters={() => onFiltersChange(NO_FILTERS)}
+          onNew={onNew}
+          onImport={onImport}
         />
       ) : (
         <div
@@ -574,6 +581,106 @@ export function EntryList({
       )}
       {toolbar}
     </section>
+  );
+}
+
+const NO_FILTERS: EntryFilters = { types: [], tags: [], folderId: null, security: [] };
+
+/** Why the list is empty, and the way out: a search, filters, a view, a section or the vault. */
+function ListEmptyState({
+  section,
+  search,
+  filterCount,
+  viewActive,
+  onClearSearch,
+  onClearFilters,
+  onNew,
+  onImport,
+}: {
+  section: WorkspaceSection;
+  search: string;
+  filterCount: number;
+  viewActive: boolean;
+  onClearSearch: () => void;
+  onClearFilters: () => void;
+  onNew: () => void;
+  onImport: () => void;
+}) {
+  const clearFilters = (
+    <Button variant={search.trim() === '' ? 'primary' : 'ghost'} onClick={onClearFilters}>
+      Filter entfernen
+    </Button>
+  );
+  if (search.trim() !== '')
+    return (
+      <EmptyState
+        title={`Keine Treffer für „${search.trim()}“`}
+        description="Prüfe die Schreibweise oder suche nach einem anderen Begriff."
+        action={
+          <Button variant="primary" onClick={onClearSearch}>
+            Suche zurücksetzen
+          </Button>
+        }
+        secondaryAction={filterCount > 0 && !viewActive ? clearFilters : undefined}
+      />
+    );
+  if (viewActive)
+    return (
+      <EmptyState
+        icon={<Shapes />}
+        title="Keine Einträge in dieser Ansicht"
+        description="Einträge, die zu dieser Ansicht passen, erscheinen hier."
+      />
+    );
+  if (filterCount > 0)
+    return (
+      <EmptyState
+        icon={<ListFilter />}
+        title="Keine Einträge für diese Filter"
+        description="Entferne Filter, um wieder mehr Einträge zu sehen."
+        action={clearFilters}
+      />
+    );
+  if (section === 'favorites')
+    return (
+      <EmptyState
+        icon={<Star />}
+        title="Noch keine Favoriten"
+        description="Markiere Einträge mit dem Stern, um sie hier zu sehen."
+      />
+    );
+  if (section === 'recent')
+    return (
+      <EmptyState
+        icon={<History />}
+        title="Noch nichts verwendet"
+        description="Einträge, deren Daten du kopierst oder anzeigst, erscheinen hier."
+      />
+    );
+  if (section === 'trash')
+    return (
+      <EmptyState
+        icon={<Trash2 />}
+        title="Papierkorb ist leer"
+        description="Gelöschte Einträge erscheinen hier und können wiederhergestellt werden."
+      />
+    );
+  return (
+    <EmptyState
+      icon={<KeyRound />}
+      title="Noch keine Einträge"
+      description="Lege deinen ersten Eintrag an oder importiere vorhandene Zugangsdaten."
+      action={
+        <Button variant="primary" icon={<Plus />} onClick={onNew}>
+          Ersten Eintrag anlegen
+        </Button>
+      }
+      secondaryAction={
+        <Button variant="ghost" icon={<Upload />} onClick={onImport}>
+          Importieren
+        </Button>
+      }
+    />
   );
 }
 

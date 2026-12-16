@@ -512,7 +512,10 @@ export function EmptyState({
   );
 }
 
-/** Rows in the list geometry while a list loads; nothing for the first 150 ms. */
+/**
+ * Rows in the list geometry while a list loads. The status and its label are there at once (for
+ * assistive technology); the rows appear after 150 ms, so that a fast answer does not flash.
+ */
 export function SkeletonRows({
   rows = 8,
   label = 'Wird geladen …',
@@ -527,14 +530,14 @@ export function SkeletonRows({
     const timer = window.setTimeout(() => setShown(true), 150);
     return () => window.clearTimeout(timer);
   }, []);
-  if (!shown) return null;
   return (
     <div
       className={`skeleton-rows ${pulse ? 'skeleton-rows--pulse' : ''}`}
       role="status"
       aria-label={label}
     >
-      {Array.from({ length: rows }, (_row, index) => (
+      <span className="sr-only">{label}</span>
+      {Array.from({ length: shown ? rows : 0 }, (_row, index) => (
         <div className="skeleton-row" key={index} aria-hidden="true">
           <span className="skeleton skeleton--square" />
           <span className="skeleton-row__lines">

@@ -7282,8 +7282,14 @@ describe('Fehler sichtbar machen', () => {
     window.vaulta = api;
     render(<App />);
     await openSettings('Sicherheit');
-    fireEvent.click(await screen.findByRole('button', { name: 'Entfernen' }));
+    const remove = await screen.findByRole('button', { name: 'Entfernen' });
+    // The danger fill is kept for the confirmation in the dialog.
+    expect(remove).toHaveClass('button--danger-ghost');
+    fireEvent.click(remove);
     const dialog = screen.getByRole('dialog', { name: 'TOTP-Zugangssperre entfernen?' });
+    expect(within(dialog).getByRole('button', { name: 'TOTP entfernen' })).toHaveClass(
+      'button--danger',
+    );
     fireEvent.change(within(dialog).getByLabelText('Master-Passwort'), {
       target: { value: 'Master-Passwort' },
     });

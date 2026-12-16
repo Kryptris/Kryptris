@@ -845,7 +845,7 @@ function FactorsSettings({
             {factors.totpEnabled ? 'Aktiv' : 'Inaktiv'}
           </em>
           <Button
-            variant={factors.totpEnabled ? 'danger' : 'secondary'}
+            variant={factors.totpEnabled ? 'danger-ghost' : 'secondary'}
             onClick={factors.totpEnabled ? onRemoveTotp : onAddTotp}
           >
             {factors.totpEnabled ? 'Entfernen' : 'Einrichten'}

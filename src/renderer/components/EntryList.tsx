@@ -262,10 +262,8 @@ export function EntryList({
     if (index === undefined || listRef.current === null) return;
     revealedToken.current = reveal.token;
     scrollEntryIntoView(index);
-    if (reveal.focus) {
-      setFocusedEntryId(reveal.entryId);
-      pendingFocusEntryId.current = reveal.entryId;
-    }
+    // The row's own focus handler then makes it the roving Tab stop.
+    if (reveal.focus) pendingFocusEntryId.current = reveal.entryId;
     onRevealed(reveal.token);
   }, [onRevealed, reveal, scrollEntryIntoView, sortedIndexById]);
 

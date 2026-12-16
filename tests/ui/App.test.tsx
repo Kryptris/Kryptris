@@ -316,6 +316,12 @@ describe('Vaulta Renderer', () => {
       }),
     );
     expect(api.entries.reveal).not.toHaveBeenCalled();
+
+    // The header copy action keeps its name and tooltip when it shows only the icon.
+    const copy = screen.getByRole('button', { name: 'Kopieren' });
+    expect(copy).toHaveAttribute('aria-label', 'Kopieren');
+    expect(copy).toHaveAttribute('title', 'Kopieren');
+    expect(copy).toHaveTextContent('Kopieren');
   });
 
   it('beschriftet die Zugangsdatenfelder im neuen Eintrag eindeutig', async () => {
@@ -4691,6 +4697,8 @@ describe('Vaulta Renderer', () => {
     await settle();
     fireEvent.click(within(panel).getByRole('button', { name: 'Passwort anzeigen' }));
     expect(await within(panel).findByText('altes-passwort')).toBeInTheDocument();
+    // Revealed secrets use the monospace secret style.
+    expect(within(panel).getByText('altes-passwort')).toHaveClass('secret-value');
 
     await editOpenEntry((editor) => {
       fireEvent.change(within(editor).getByLabelText('Passwort', { exact: true }), {
@@ -7500,6 +7508,7 @@ describe('Ein Fehler sieht nie wie Daten aus', () => {
     );
     expect(await screen.findByText('TOTP-Code')).toBeInTheDocument();
     expect(screen.queryByText('TOTP-Code konnte nicht erzeugt werden')).not.toBeInTheDocument();
+    expect(await screen.findByText('123 456')).toHaveClass('secret-value');
   });
 
   it('zeigt nach dem Sperren keinen Anhangsnamen aus einer späten Antwort', async () => {

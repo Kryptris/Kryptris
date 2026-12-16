@@ -32,7 +32,7 @@ import type {
 } from '../../shared/models';
 import type { Notify } from '../types';
 import { type ErrorDetail, describeError, formatBytes, formatDate } from '../utils';
-import { EntryIcon } from './EntryIcon';
+import { EntryAvatar } from './EntryIcon';
 import {
   Button,
   EmptyState,
@@ -311,7 +311,7 @@ export function EntryDetailPanel({
         <IconButton label="Zurück zur Liste" className="detail-back" onClick={onBack}>
           <X />
         </IconButton>
-        <EntryIcon type={detail.type} size="large" />
+        <EntryAvatar title={detail.title} large />
         <div className="detail-header__title">
           <div>
             <h1>{detail.title}</h1>
@@ -349,9 +349,13 @@ export function EntryDetailPanel({
               <Button icon={<Pencil />} onClick={onEdit} data-testid="edit-entry-button">
                 Bearbeiten
               </Button>
+              {/* Below 1280 px only the icon shows; the name and the tooltip stay. */}
               <Button
                 variant="primary"
                 icon={<Copy />}
+                className="detail-header__copy"
+                aria-label="Kopieren"
+                title="Kopieren"
                 disabled={!detail.fields.some((field) => field.copyable)}
                 onClick={() => {
                   const primary =
@@ -371,316 +375,320 @@ export function EntryDetailPanel({
       </header>
 
       <div className="detail-scroll">
-        {failure}
-        <div className="detail-fields">
-          {detail.fields.map((field) => {
-            const visibleValue = field.secret ? revealedValues[field.path] : field.value;
-            return (
-              <div className="display-field" key={field.path}>
-                <span className="display-field__label">{field.label}</span>
-                <div
-                  className={`display-field__value ${field.kind === 'multiline' || field.kind === 'markdown' ? 'is-multiline' : ''}`}
-                >
-                  {field.kind === 'boolean' ? (
-                    <span>{visibleValue === 'true' ? 'Ja' : 'Nein'}</span>
-                  ) : field.kind === 'markdown' ? (
-                    <div className="markdown-content">
-                      <SafeMarkdown value={visibleValue ?? ''} />
-                    </div>
-                  ) : field.secret && !visibleValue ? (
-                    <span className="secret-dots" aria-label="Maskierter Wert">
-                      ••••••••••••••••
-                    </span>
-                  ) : (
-                    <span>{visibleValue || '—'}</span>
-                  )}
-                  <span className="display-field__actions">
-                    {field.secret && (
-                      <IconButton
-                        label={
-                          visibleValue ? `${field.label} ausblenden` : `${field.label} anzeigen`
-                        }
-                        onClick={() => {
-                          if (visibleValue) {
-                            setRevealed((current) => {
-                              const values = { ...current.values };
-                              delete values[field.path];
-                              return { ...current, values };
-                            });
-                          } else if (state.settings?.requireMasterForReveal) {
-                            setRevealPath(field.path);
-                          } else {
-                            void reveal(field.path);
+        <div className="detail-content">
+          {failure}
+          <div className="detail-fields">
+            {detail.fields.map((field) => {
+              const visibleValue = field.secret ? revealedValues[field.path] : field.value;
+              return (
+                <div className="display-field" key={field.path}>
+                  <span className="display-field__label">{field.label}</span>
+                  <div
+                    className={`display-field__value ${field.kind === 'multiline' || field.kind === 'markdown' ? 'is-multiline' : ''}`}
+                  >
+                    {field.kind === 'boolean' ? (
+                      <span>{visibleValue === 'true' ? 'Ja' : 'Nein'}</span>
+                    ) : field.kind === 'markdown' ? (
+                      <div className="markdown-content">
+                        <SafeMarkdown value={visibleValue ?? ''} />
+                      </div>
+                    ) : field.secret && !visibleValue ? (
+                      <span className="secret-dots" aria-label="Maskierter Wert">
+                        ••••••••••••••••
+                      </span>
+                    ) : field.secret ? (
+                      <span className="secret-value">{visibleValue}</span>
+                    ) : (
+                      <span>{visibleValue || '—'}</span>
+                    )}
+                    <span className="display-field__actions">
+                      {field.secret && (
+                        <IconButton
+                          label={
+                            visibleValue ? `${field.label} ausblenden` : `${field.label} anzeigen`
                           }
-                        }}
+                          onClick={() => {
+                            if (visibleValue) {
+                              setRevealed((current) => {
+                                const values = { ...current.values };
+                                delete values[field.path];
+                                return { ...current, values };
+                              });
+                            } else if (state.settings?.requireMasterForReveal) {
+                              setRevealPath(field.path);
+                            } else {
+                              void reveal(field.path);
+                            }
+                          }}
+                        >
+                          <Eye />
+                        </IconButton>
+                      )}
+                      {field.copyable && (
+                        <IconButton
+                          label={`${field.label} kopieren`}
+                          onClick={() => void copy(field.path, field.label)}
+                        >
+                          <Copy />
+                        </IconButton>
+                      )}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+            {totp && (
+              <div className="display-field">
+                <span className="display-field__label">TOTP-Code</span>
+                <div className="display-field__value totp-field">
+                  <strong className="secret-value">{totp.code.replace(/(.{3})/u, '$1 ')}</strong>
+                  <span
+                    className="totp-ring"
+                    aria-label={`${String(totp.remainingSeconds)} Sekunden verbleibend`}
+                  >
+                    {totp.remainingSeconds}
+                  </span>
+                  <IconButton
+                    label="TOTP-Code kopieren"
+                    onClick={() => {
+                      void window.vaulta.totp
+                        .copy({ vaultId: detail.vaultId, entryId: detail.id })
+                        .then(() => notify('success', 'TOTP-Code kopiert'))
+                        .catch((error: unknown) =>
+                          notify('error', 'Kopieren fehlgeschlagen', describeError(error)),
+                        );
+                    }}
+                  >
+                    <Copy />
+                  </IconButton>
+                </div>
+              </div>
+            )}
+            {totpError !== null && (
+              <InlineNotice
+                kind="error"
+                title="TOTP-Code konnte nicht erzeugt werden"
+                detail={totpError}
+              >
+                {' '}
+                <Button variant="ghost" onClick={() => void refreshTotp()}>
+                  Erneut versuchen
+                </Button>
+              </InlineNotice>
+            )}
+            {!focusMode && detail.tags.length > 0 && (
+              <div className="display-field display-field--tags">
+                <span className="display-field__label">Tags</span>
+                <div className="tag-list">
+                  {detail.tags.map((tag) => (
+                    <span className="tag" key={tag}>
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {!focusMode && detail.note && (
+            <section className="info-card">
+              <header>
+                <FileText />
+                <h2>Notizen</h2>
+              </header>
+              <div className="markdown-content">
+                <SafeMarkdown value={detail.note} />
+              </div>
+            </section>
+          )}
+
+          {(detail.type === 'credential' || detail.lifecycle.expiryReminderDate !== null) && (
+            <section className="info-card">
+              <header>
+                <RefreshCw />
+                <h2>Lebenszyklus</h2>
+              </header>
+              {detail.type === 'credential' && (
+                <div className="display-field">
+                  <span className="display-field__label">Rotation</span>
+                  <div className="display-field__value">
+                    <span>
+                      {detail.lifecycle.rotationExcluded
+                        ? 'Bewusst ausgenommen'
+                        : detail.lifecycle.rotationIntervalDays === null
+                          ? 'Keine Erinnerung'
+                          : `Alle ${String(detail.lifecycle.rotationIntervalDays)} Tage${detail.lifecycle.nextRotationDate ? ` · nächste am ${formatDateOnly(detail.lifecycle.nextRotationDate)}` : ''}`}
+                    </span>
+                  </div>
+                </div>
+              )}
+              {detail.type === 'credential' && (
+                <div className="display-field">
+                  <span className="display-field__label">Lokal markierter 2FA-Status</span>
+                  <div className="display-field__value">
+                    <span>
+                      {
+                        { unknown: 'Unbekannt', active: 'Aktiv', inactive: 'Nicht aktiv' }[
+                          detail.lifecycle.twoFactorStatus
+                        ]
+                      }
+                    </span>
+                  </div>
+                </div>
+              )}
+              {detail.lifecycle.expiryReminderDate !== null && (
+                <div className="display-field">
+                  <span className="display-field__label">Ablauf-Erinnerung</span>
+                  <div className="display-field__value">
+                    <span>{formatDateOnly(detail.lifecycle.expiryReminderDate)}</span>
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
+          {detail.type === 'ssh-key' && !detail.deletedAt && (
+            <section className="sensitive-action-card">
+              <div>
+                <LockKeyhole />
+                <span>
+                  <strong>Privaten Schlüssel exportieren</strong>
+                  <small>
+                    Der Export wird unverschlüsselt geschrieben und benötigt Master-Passwort plus
+                    bewusste Bestätigung.
+                  </small>
+                </span>
+              </div>
+              <Button
+                variant="danger"
+                icon={<Download />}
+                onClick={() => setPrivateKeyExportOpen(true)}
+              >
+                Export vorbereiten
+              </Button>
+            </section>
+          )}
+
+          {detail.type === 'wifi' && !detail.deletedAt && (
+            <section className="sensitive-action-card">
+              <div>
+                <Wifi />
+                <span>
+                  <strong>WLAN-QR-Code anzeigen</strong>
+                  <small>
+                    Der QR-Code enthält SSID und Passwort und wird ausschließlich lokal erzeugt.
+                  </small>
+                </span>
+              </div>
+              <Button
+                icon={<QrCode />}
+                onClick={() => {
+                  void window.vaulta.entries
+                    .wifiQr({ vaultId: detail.vaultId, entryId: detail.id })
+                    .then(setWifiQrData)
+                    .catch((error: unknown) =>
+                      notify('error', 'QR-Code konnte nicht erzeugt werden', describeError(error)),
+                    );
+                }}
+              >
+                QR-Code anzeigen
+              </Button>
+            </section>
+          )}
+
+          <div className="detail-cards">
+            <section className="info-card attachment-card">
+              <header>
+                <div>
+                  <FileText />
+                  <h2>Anhänge</h2>
+                </div>
+                <span>{String(detail.attachments.length)}</span>
+              </header>
+              <div className="attachment-list">
+                {detail.attachments.map((attachment) => (
+                  <article key={attachment.id}>
+                    <FileText />
+                    <div>
+                      <strong>{attachment.name}</strong>
+                      <small>
+                        {formatBytes(attachment.size)} · {formatDate(attachment.createdAt)}
+                      </small>
+                    </div>
+                    {!focusMode && attachment.previewable && (
+                      <IconButton
+                        label={`${attachment.name} sicher ansehen`}
+                        disabled={busyAttachment === attachment.id}
+                        onClick={() => void previewAttachment(attachment)}
                       >
                         <Eye />
                       </IconButton>
                     )}
-                    {field.copyable && (
-                      <IconButton
-                        label={`${field.label} kopieren`}
-                        onClick={() => void copy(field.path, field.label)}
-                      >
-                        <Copy />
-                      </IconButton>
-                    )}
-                  </span>
-                </div>
+                    <IconButton
+                      label={`${attachment.name} exportieren`}
+                      disabled={busyAttachment === attachment.id}
+                      onClick={() => void exportAttachment(attachment)}
+                    >
+                      <Download />
+                    </IconButton>
+                    <IconButton
+                      label={`${attachment.name} entfernen`}
+                      disabled={busyAttachment === attachment.id}
+                      onClick={() => void removeAttachment(attachment)}
+                    >
+                      <Trash2 />
+                    </IconButton>
+                  </article>
+                ))}
+                {detail.attachments.length === 0 && <p>Noch keine Anhänge.</p>}
               </div>
-            );
-          })}
-          {totp && (
-            <div className="display-field">
-              <span className="display-field__label">TOTP-Code</span>
-              <div className="display-field__value totp-field">
-                <strong>{totp.code.replace(/(.{3})/u, '$1 ')}</strong>
-                <span
-                  className="totp-ring"
-                  aria-label={`${String(totp.remainingSeconds)} Sekunden verbleibend`}
+              {!detail.deletedAt && (
+                <Button
+                  icon={<Plus />}
+                  busy={busyAttachment === 'add'}
+                  onClick={() => void addAttachment()}
                 >
-                  {totp.remainingSeconds}
-                </span>
-                <IconButton
-                  label="TOTP-Code kopieren"
-                  onClick={() => {
-                    void window.vaulta.totp
-                      .copy({ vaultId: detail.vaultId, entryId: detail.id })
-                      .then(() => notify('success', 'TOTP-Code kopiert'))
-                      .catch((error: unknown) =>
-                        notify('error', 'Kopieren fehlgeschlagen', describeError(error)),
-                      );
-                  }}
-                >
-                  <Copy />
-                </IconButton>
-              </div>
-            </div>
-          )}
-          {totpError !== null && (
-            <InlineNotice
-              kind="error"
-              title="TOTP-Code konnte nicht erzeugt werden"
-              detail={totpError}
+                  Anhang hinzufügen
+                </Button>
+              )}
+            </section>
+
+            <section
+              className={`info-card security-card security-card--${summary?.securityState ?? 'info'}`}
             >
-              {' '}
-              <Button variant="ghost" onClick={() => void refreshTotp()}>
-                Erneut versuchen
-              </Button>
-            </InlineNotice>
-          )}
-          {!focusMode && detail.tags.length > 0 && (
-            <div className="display-field display-field--tags">
-              <span className="display-field__label">Tags</span>
-              <div className="tag-list">
-                {detail.tags.map((tag, index) => (
-                  <span className={`tag tag--${String((index % 3) + 1)}`} key={tag}>
-                    {tag}
-                  </span>
+              <header>
+                <div>
+                  <ShieldCheck />
+                  <h2>Sicherheit</h2>
+                </div>
+                <span>
+                  <Check /> {securityLabel}
+                </span>
+              </header>
+              <div className="security-bars" aria-label={`Sicherheitsstatus: ${securityLabel}`}>
+                {[1, 2, 3, 4, 5].map((value) => (
+                  <span key={value} />
                 ))}
               </div>
-            </div>
-          )}
-        </div>
-
-        {!focusMode && detail.note && (
-          <section className="detail-note info-card">
-            <header>
-              <FileText />
-              <h2>Notizen</h2>
-            </header>
-            <div className="markdown-content">
-              <SafeMarkdown value={detail.note} />
-            </div>
-          </section>
-        )}
-
-        {(detail.type === 'credential' || detail.lifecycle.expiryReminderDate !== null) && (
-          <section className="info-card">
-            <header>
-              <RefreshCw />
-              <h2>Lebenszyklus</h2>
-            </header>
-            {detail.type === 'credential' && (
-              <div className="display-field">
-                <span className="display-field__label">Rotation</span>
-                <div className="display-field__value">
-                  <span>
-                    {detail.lifecycle.rotationExcluded
-                      ? 'Bewusst ausgenommen'
-                      : detail.lifecycle.rotationIntervalDays === null
-                        ? 'Keine Erinnerung'
-                        : `Alle ${String(detail.lifecycle.rotationIntervalDays)} Tage${detail.lifecycle.nextRotationDate ? ` · nächste am ${formatDateOnly(detail.lifecycle.nextRotationDate)}` : ''}`}
-                  </span>
-                </div>
-              </div>
-            )}
-            {detail.type === 'credential' && (
-              <div className="display-field">
-                <span className="display-field__label">Lokal markierter 2FA-Status</span>
-                <div className="display-field__value">
-                  <span>
-                    {
-                      { unknown: 'Unbekannt', active: 'Aktiv', inactive: 'Nicht aktiv' }[
-                        detail.lifecycle.twoFactorStatus
-                      ]
-                    }
-                  </span>
-                </div>
-              </div>
-            )}
-            {detail.lifecycle.expiryReminderDate !== null && (
-              <div className="display-field">
-                <span className="display-field__label">Ablauf-Erinnerung</span>
-                <div className="display-field__value">
-                  <span>{formatDateOnly(detail.lifecycle.expiryReminderDate)}</span>
-                </div>
-              </div>
-            )}
-          </section>
-        )}
-
-        {detail.type === 'ssh-key' && !detail.deletedAt && (
-          <section className="sensitive-action-card">
-            <div>
-              <LockKeyhole />
-              <span>
-                <strong>Privaten Schlüssel exportieren</strong>
-                <small>
-                  Der Export wird unverschlüsselt geschrieben und benötigt Master-Passwort plus
-                  bewusste Bestätigung.
-                </small>
-              </span>
-            </div>
-            <Button
-              variant="danger"
-              icon={<Download />}
-              onClick={() => setPrivateKeyExportOpen(true)}
-            >
-              Export vorbereiten
-            </Button>
-          </section>
-        )}
-
-        {detail.type === 'wifi' && !detail.deletedAt && (
-          <section className="sensitive-action-card">
-            <div>
-              <Wifi />
-              <span>
-                <strong>WLAN-QR-Code anzeigen</strong>
-                <small>
-                  Der QR-Code enthält SSID und Passwort und wird ausschließlich lokal erzeugt.
-                </small>
-              </span>
-            </div>
-            <Button
-              icon={<QrCode />}
-              onClick={() => {
-                void window.vaulta.entries
-                  .wifiQr({ vaultId: detail.vaultId, entryId: detail.id })
-                  .then(setWifiQrData)
-                  .catch((error: unknown) =>
-                    notify('error', 'QR-Code konnte nicht erzeugt werden', describeError(error)),
-                  );
-              }}
-            >
-              QR-Code anzeigen
-            </Button>
-          </section>
-        )}
-
-        <div className="detail-cards">
-          <section className="info-card attachment-card">
-            <header>
-              <div>
-                <FileText />
-                <h2>Anhänge</h2>
-              </div>
-              <span>{String(detail.attachments.length)}</span>
-            </header>
-            <div className="attachment-list">
-              {detail.attachments.map((attachment) => (
-                <article key={attachment.id}>
-                  <FileText />
-                  <div>
-                    <strong>{attachment.name}</strong>
-                    <small>
-                      {formatBytes(attachment.size)} · {formatDate(attachment.createdAt)}
-                    </small>
-                  </div>
-                  {!focusMode && attachment.previewable && (
-                    <IconButton
-                      label={`${attachment.name} sicher ansehen`}
-                      disabled={busyAttachment === attachment.id}
-                      onClick={() => void previewAttachment(attachment)}
-                    >
-                      <Eye />
-                    </IconButton>
-                  )}
-                  <IconButton
-                    label={`${attachment.name} exportieren`}
-                    disabled={busyAttachment === attachment.id}
-                    onClick={() => void exportAttachment(attachment)}
-                  >
-                    <Download />
-                  </IconButton>
-                  <IconButton
-                    label={`${attachment.name} entfernen`}
-                    disabled={busyAttachment === attachment.id}
-                    onClick={() => void removeAttachment(attachment)}
-                  >
-                    <Trash2 />
-                  </IconButton>
-                </article>
-              ))}
-              {detail.attachments.length === 0 && <p>Noch keine Anhänge.</p>}
-            </div>
-            {!detail.deletedAt && (
-              <Button
-                icon={<Plus />}
-                busy={busyAttachment === 'add'}
-                onClick={() => void addAttachment()}
-              >
-                Anhang hinzufügen
+              <p>
+                {summary?.securityState === 'good'
+                  ? 'Keine unmittelbaren lokalen Risiken für diesen Eintrag erkannt.'
+                  : 'Unter „Sicherheit“ findest du konkrete lokale Empfehlungen.'}
+              </p>
+              <Button variant="ghost" icon={<Gauge />} onClick={onOpenSecurity}>
+                Details anzeigen
               </Button>
-            )}
-          </section>
+            </section>
+          </div>
 
-          <section
-            className={`info-card security-card security-card--${summary?.securityState ?? 'info'}`}
-          >
-            <header>
-              <div>
-                <ShieldCheck />
-                <h2>Sicherheit</h2>
-              </div>
-              <span>
-                <Check /> {securityLabel}
-              </span>
-            </header>
-            <div className="security-bars" aria-label={`Sicherheitsstatus: ${securityLabel}`}>
-              {[1, 2, 3, 4, 5].map((value) => (
-                <span key={value} />
-              ))}
-            </div>
-            <p>
-              {summary?.securityState === 'good'
-                ? 'Keine unmittelbaren lokalen Risiken für diesen Eintrag erkannt.'
-                : 'Unter „Sicherheit“ findest du konkrete lokale Empfehlungen.'}
-            </p>
-            <Button variant="ghost" icon={<Gauge />} onClick={onOpenSecurity}>
-              Details anzeigen
+          <footer className="detail-metadata">
+            <span>Erstellt {formatDate(detail.createdAt)}</span>
+            <span>Zuletzt geändert {formatDate(detail.updatedAt)}</span>
+            <Button variant="ghost" icon={<RefreshCw />} onClick={onRefresh}>
+              Aktualisieren
             </Button>
-          </section>
+          </footer>
         </div>
-
-        <footer className="detail-metadata">
-          <span>Erstellt {formatDate(detail.createdAt)}</span>
-          <span>Zuletzt geändert {formatDate(detail.updatedAt)}</span>
-          <Button variant="ghost" icon={<RefreshCw />} onClick={onRefresh}>
-            Aktualisieren
-          </Button>
-        </footer>
       </div>
 
       <PasswordConfirm

@@ -30,7 +30,7 @@ export function EntryIcon({
   size = 'medium',
 }: {
   type: EntryType;
-  size?: 'small' | 'medium' | 'large';
+  size?: 'small' | 'medium';
 }) {
   const Icon = icons[type];
   return (
@@ -47,9 +47,12 @@ export function EntryTypeGlyph({ type }: { type: EntryType }) {
 }
 
 /** A monogram of the title on one of eight muted colour pairs; decorative, the title is text. */
-export function EntryAvatar({ title }: { title: string }) {
+export function EntryAvatar({ title, large = false }: { title: string; large?: boolean }) {
   return (
-    <span className={`entry-avatar avatar--h${String(avatarHue(title))}`} aria-hidden="true">
+    <span
+      className={`entry-avatar ${large ? 'entry-avatar--large' : ''} avatar--h${String(avatarHue(title))}`}
+      aria-hidden="true"
+    >
       {avatarLetter(title)}
     </span>
   );

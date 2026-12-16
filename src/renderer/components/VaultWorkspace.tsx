@@ -193,6 +193,12 @@ export function VaultWorkspace({
 }: VaultWorkspaceProps) {
   const notify = useSessionNotify(notifyApp);
   const [section, setSection] = useState<WorkspaceSection>('all');
+  // Every tool page shares one scroller; a page opens at its top, not at the offset of the
+  // page before (Werkzeuge scrolled to a lower card, a long Sicherheit page).
+  const toolHostRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (toolHostRef.current !== null) toolHostRef.current.scrollTop = 0;
+  }, [section]);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filters, setFilters] = useState<EntryFilters>(EMPTY_FILTERS);
@@ -2049,7 +2055,7 @@ export function VaultWorkspace({
             </ErrorBoundary>
           </>
         ) : (
-          <div className="tool-host">
+          <div className="tool-host" ref={toolHostRef}>
             <ErrorBoundary variant="panel" notify={notify} resetKey={pageOf(section)}>
               {securityTab !== null && (
                 <TabbedPage

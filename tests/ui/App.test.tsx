@@ -9113,6 +9113,33 @@ describe('Sichern & Exportieren: eine Seite mit Tabs', () => {
 });
 
 describe('Werkzeuge', () => {
+  it('öffnet ein Werkzeug oben auf seiner Seite, nicht beim Versatz der Werkzeugseite', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für GitHub');
+
+    await goTo('Werkzeuge');
+    const page = await screen.findByRole('region', { name: 'Werkzeuge' });
+    // jsdom does not scroll: the host records the offsets it is given.
+    const host = page.closest<HTMLElement>('.tool-host')!;
+    let scrollTop = 0;
+    Object.defineProperty(host, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTop,
+      set: (value: number) => {
+        scrollTop = value;
+      },
+    });
+    host.scrollTop = 420;
+
+    fireEvent.click(within(page).getByRole('button', { name: 'Aktivitätsprotokoll' }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Aktivitätsprotokoll' }),
+    ).toBeInTheDocument();
+    expect(scrollTop).toBe(0);
+  });
+
   it('zeigt jedes Werkzeug als Karte und öffnet Dialoge über der Seite', async () => {
     const api = createApi(unlockedState);
     window.vaulta = api;

@@ -1206,6 +1206,33 @@ describe('Vaulta Renderer', () => {
     ).toBeInTheDocument();
   });
 
+  it('nennt eine einzelne unlesbare Zeile der Importvorschau in der Einzahl', async () => {
+    const api = createApi(unlockedState);
+    let droppedImportListener: ((drop: { token: string }) => void) | undefined;
+    vi.mocked(api.transfer.onDroppedImport).mockImplementation((listener) => {
+      droppedImportListener = listener;
+      return vi.fn();
+    });
+    vi.mocked(api.transfer.previewDroppedImport).mockResolvedValue({
+      token: '00000000-0000-4000-8000-000000000714',
+      format: 'bitwarden-json',
+      sourceName: 'synthetic-import.csv',
+      candidates: [],
+      errors: [{ row: 4, message: 'Ungültiges Feld.' }],
+      detectedColumns: [],
+      mapping: null,
+    });
+    window.vaulta = api;
+    render(<App />);
+
+    await openTool('Importieren');
+    await waitFor(() => expect(droppedImportListener).toBeDefined());
+    act(() => droppedImportListener?.({ token: '00000000-0000-4000-8000-000000000712' }));
+
+    expect(await screen.findByText('Eine Zeile konnte nicht gelesen werden')).toBeInTheDocument();
+    expect(screen.getByText(/Zeile 4: Ungültiges Feld\./u)).toBeInTheDocument();
+  });
+
   it('meldet eine abgelegte Datei, solange schon eine Importvorschau offen ist', async () => {
     const api = createApi(unlockedState);
     let droppedImportListener: ((drop: { token: string }) => void) | undefined;

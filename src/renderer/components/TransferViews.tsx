@@ -672,7 +672,11 @@ export function ImportView({
           {preview.errors.length > 0 && (
             <InlineNotice
               kind="warning"
-              title={`${String(preview.errors.length)} Zeilen konnten nicht gelesen werden`}
+              title={
+                preview.errors.length === 1
+                  ? 'Eine Zeile konnte nicht gelesen werden'
+                  : `${String(preview.errors.length)} Zeilen konnten nicht gelesen werden`
+              }
             >
               {preview.errors.slice(0, 3).map((error) => (
                 <span className="notice-line" key={`${String(error.row)}-${error.message}`}>

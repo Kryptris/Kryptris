@@ -55,7 +55,7 @@ interface EntryListProps {
   /** The last request for this list failed. Rows that were loaded before stay on screen. */
   error: ErrorDetail | null;
   /** Scrolls this row into view once per token, as soon as it is listed. */
-  reveal: { entryId: string; token: number; focus: boolean } | null;
+  reveal: { entryId: string; token: number; focus?: boolean } | null;
   /** The row of this token has been scrolled into view. */
   onRevealed: (token: number) => void;
   knownFolders: Folder[];
@@ -263,7 +263,7 @@ export function EntryList({
     revealedToken.current = reveal.token;
     scrollEntryIntoView(index);
     // The row's own focus handler then makes it the roving Tab stop.
-    if (reveal.focus) pendingFocusEntryId.current = reveal.entryId;
+    if (reveal.focus === true) pendingFocusEntryId.current = reveal.entryId;
     onRevealed(reveal.token);
   }, [onRevealed, reveal, scrollEntryIntoView, sortedIndexById]);
 

@@ -300,6 +300,70 @@ Nichts aus Stufe 5 wurde unter Windows ausgeführt. Vor einem Release offen sind
 7. Skalierung mit 150 % bis 200 %;
 8. der E2E-Ablauf `electron-vault-flow`, der nur auf dem Windows-Runner läuft.
 
+## Stufe 6 – Veröffentlichung
+
+Stand: 16. Dezember 2026
+
+**Lokal unter Linux geprüft; Windows-Prüfungen offen.** Stufe 6 bereitet Kryptris 2.0.0 als erste
+öffentliche Version vor: Lizenz GPL-3.0-or-later mit `LICENSE` und `THIRD_PARTY_NOTICES.txt` neben
+`Kryptris.exe`, Electron 45.8.0 mit electron-builder 26.18.1, ein schlankeres `app.asar`, „Über
+Kryptris“ vor und nach dem Entsperren sowie der einmalige Umzug des Datenordners von
+`%APPDATA%\Vaulta` nach `%APPDATA%\Kryptris` ([ADR-0009](architecture/adr-0009-data-folder.md)).
+Der Ablauf bis zum Release steht in [docs/release.md](release.md).
+
+### Lokale Prüfungen
+
+- `pnpm format:check`, `pnpm lint`, `pnpm typecheck` und `pnpm build` bestanden.
+- `pnpm test`: 155 Testdateien bestanden, 1 übersprungen; 1.585 Tests bestanden, 4 übersprungen
+  (IPv6-Loopback fehlt im Container, drei Tests laufen nur unter Windows).
+- `pnpm audit:prod`: 118 ausgelieferte Pakete einschließlich Electron, kein Hinweis der Stufe high
+  oder critical.
+- `pnpm licenses:prod`: 117 ausgelieferte Pakete unter erlaubten Lizenzen,
+  `THIRD_PARTY_NOTICES.txt` aktuell.
+- actionlint und der PowerShell-Parser fanden in beiden Workflows keinen Fehler.
+
+### Linux-Paket und echter Ablauf in Electron 45.8.0
+
+Gemessen mit einem Linux-`--dir`-Paket im Container; „vorher“ ist der Stand vor Stufe 6 mit
+Electron 43.1.0.
+
+| Wert                                            |       vorher |      nachher |
+| ----------------------------------------------- | -----------: | -----------: |
+| Größe von `app.asar`                            | 54.101.307 B | 16.127.408 B |
+| Dateien / Pakete in `app.asar`                  |    7.486/154 |     1.471/61 |
+| Quellkarten in `app.asar`                       |        2.694 |            0 |
+| nur von der Oberfläche genutzte Pakete im Paket |            9 |            0 |
+| Sprachdateien von Chromium                      |           55 |            2 |
+| `LICENSE.txt` und Drittanbieter-Hinweise        |         nein |           ja |
+| Sicherheitsabläufe in Electron (300 / 1.000)    | 24/25, 24/25 | 25/25, 25/25 |
+
+Die neun Fuses sind vor und nach dem Wechsel gleich gesetzt. Beide Profile ließen sich aus dem
+gepackten `app.asar` mit einem Argon2-Worker entsperren. Der vorher fehlgeschlagene Ablauf
+„Zwischenablage beim Beenden leeren“ besteht jetzt. Der E2E-Ablauf `electron-vault-flow` bestand
+1/1. Bei 1.000 Einträgen gab es keinen Renderer-Task über 100 ms und keine Interaktion über
+200 ms; die Importvorschau mit 1.000 Zeilen brauchte 1.431 ms.
+
+Die Szenarien zum Datenordner bestanden 26/26: Umzug mit gleichem Inhalt und gleicher Inode,
+Entsperren danach, Chromium-Zustand mitgezogen, genau eine Protokollzeile ohne Pfad, zweiter Start
+ohne Änderung, Rückstufung auf 1.x, beide Ordner mit Daten samt Hinweis, laufende ältere Version,
+gleichzeitige Starts, echter `EPERM` beim Umbenennen mit Rückfall auf den alten Ordner, ein
+Kryptris-Ordner ohne Daten und kein zusätzlicher Ordner `kryptris`.
+
+### Offene Prüfungen unter Windows
+
+Nichts aus Stufe 6 wurde unter Windows ausgeführt. Vor dem Release prüfen `ci.yml` und
+`windows-release.yml` auf `windows-2025` beziehungsweise von Hand:
+
+1. NSIS-Installation und -Deinstallation, deutscher Installer ohne Lizenzseite, Datenerhalt nach der
+   Deinstallation;
+2. Versionsinformationen von `Kryptris.exe` und den Setup-Dateien, `Kryptris_wer.dll` statt
+   `electron_wer.dll` und der 7z-Filter der Installer-Nutzlast;
+3. der Umzug mit dem echten AppData-Ordner: blockierte Datei, Sperrdatei von Chromium, Groß- und
+   Kleinschreibung unter NTFS;
+4. dass der DPAPI-Schlüssel in `Local State` den Umzug übersteht (nicht automatisch geprüft);
+5. die Zwischenablage mit Electron 45 unter Windows, auch mit Zwischenablageverlauf;
+6. die echte Sandbox, SmartScreen, Smart App Control und der Start auf ARM64.
+
 ## Festgelegte Produktentscheidungen
 
 Alle Entscheidungen aus Abschnitt 16 des Konzepts sind eingehalten: Kryptris ist eine deutsche,

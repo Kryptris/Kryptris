@@ -6,12 +6,12 @@ import {
   Check,
   CircleAlert,
   Fingerprint,
+  Info,
   KeyRound,
   LockKeyhole,
   Printer,
   RotateCcw,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useEffect, useRef, useState } from 'react';
@@ -229,10 +229,6 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
 
   return (
     <section className="auth-card auth-card--setup" aria-labelledby="setup-title">
-      <div className="auth-card__icon">
-        <Sparkles />
-      </div>
-      <p className="eyebrow">Willkommen bei Kryptris</p>
       <h1 id="setup-title">Dein sicherer, lokaler Tresor</h1>
       <p className="auth-card__lead">
         Richte ein lokales Profil ein. Deine Daten verlassen dieses Gerät nicht.
@@ -285,10 +281,10 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
             <small>Empfohlen. Er wird nur einmal vollständig angezeigt.</small>
           </span>
         </label>
-        <InlineNotice kind="info">
-          Ohne Master-Passwort oder Wiederherstellungsschlüssel können deine Daten nicht
-          wiederhergestellt werden. Es gibt keine Hintertür.
-        </InlineNotice>
+        <p className="setup-form__info">
+          <Info aria-hidden="true" />
+          Keine Hintertür: Bewahre Master-Passwort und Schlüssel sicher auf.
+        </p>
         {error && <InlineNotice kind="error" detail={error} />}
         <Button
           type="submit"
@@ -299,17 +295,12 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
         >
           Profil sicher einrichten
         </Button>
-        <div className="auth-alternative">
-          <span>Du hast bereits ein verschlüsseltes Backup?</span>
-          <Button
-            type="button"
-            variant="ghost"
-            icon={<ArchiveRestore />}
-            onClick={() => setRestoreOpen(true)}
-          >
+        <p className="auth-alternative">
+          Du hast bereits ein verschlüsseltes Backup?{' '}
+          <button type="button" className="link-button" onClick={() => setRestoreOpen(true)}>
             Backup wiederherstellen
-          </Button>
-        </div>
+          </button>
+        </p>
       </form>
       <BackupRestoreModal
         open={restoreOpen}

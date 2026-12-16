@@ -185,6 +185,21 @@ test('hält das Setup in der minimalen Fenstergröße vollständig bedienbar', a
   const submit = page.getByRole('button', { name: 'Profil sicher einrichten' });
   await expect(submit).toBeEnabled();
   await expect(submit).toBeInViewport({ ratio: 1 });
+  // The first step stays one column of at most 560 px with its primary action in view.
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 1280, height: 720 },
+    { width: 1080, height: 680 },
+  ]) {
+    await page.setViewportSize(size);
+    const card = await page.locator('.auth-card--setup').boundingBox();
+    const button = await submit.boundingBox();
+    expect(card?.width, `${String(size.width)}×${String(size.height)}`).toBeLessThanOrEqual(560);
+    expect(
+      (button?.y ?? Infinity) + (button?.height ?? 0),
+      `${String(size.width)}×${String(size.height)}`,
+    ).toBeLessThanOrEqual(size.height - 24);
+  }
 
   const screenshotPath = testInfo.outputPath('vaulta-setup-minimum-window.png');
   await page.screenshot({

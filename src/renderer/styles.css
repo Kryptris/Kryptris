@@ -5070,14 +5070,28 @@ body:has(.batch-bar) .toast-region {
 }
 
 .auth-alternative {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--color-border-subtle);
+  margin: 0;
   color: var(--color-text-tertiary);
-  font-size: var(--font-size-body);
+  font-size: var(--font-size-small);
+  text-align: center;
+}
+
+/* The one line of setup's information, instead of a boxed notice. */
+.setup-form__info {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-small);
+}
+
+.setup-form__info svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 1px;
 }
 
 .template-field-editor,
@@ -6038,32 +6052,6 @@ body:has(.batch-bar) .toast-region {
   }
 
   .auth-card .button--primary[type='submit'] {
-    min-height: 44px;
-  }
-
-  .auth-card .auth-alternative {
-    padding-top: 8px;
-  }
-}
-
-@media (max-height: 720px) {
-  .auth-card--setup {
-    width: min(900px, 100%);
-  }
-
-  .setup-form {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-    column-gap: 18px;
-  }
-
-  .setup-form > .notice,
-  .setup-form > .auth-alternative {
-    grid-column: 1 / -1;
-  }
-
-  .setup-form > .auth-alternative {
     min-height: 44px;
   }
 }

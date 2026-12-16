@@ -821,16 +821,18 @@ describe('Vaulta Renderer', () => {
     for (const [title, label] of [
       ['Zustand critical', 'Kritisch'],
       ['Zustand warning', 'Warnung'],
-      ['Zustand info', 'Hinweis'],
     ] as const) {
       const row = await screen.findByRole('option', { name: new RegExp(`^${title}`, 'u') });
       expect(
         within(row).getByRole('img', { name: `Sicherheitszustand: ${label}` }),
       ).toBeInTheDocument();
     }
-    // A row without anything to do shows no status at all.
-    const good = await screen.findByRole('option', { name: /^Zustand good/u });
-    expect(within(good).queryByRole('img', { name: /Sicherheitszustand/u })).toBeNull();
+    // A row without anything to do, or with a mere Hinweis, shows no status at all: the icon is
+    // kept for what needs action, so it does not sit on almost every row.
+    for (const title of ['Zustand good', 'Zustand info']) {
+      const row = await screen.findByRole('option', { name: new RegExp(`^${title}`, 'u') });
+      expect(within(row).queryByRole('img', { name: /Sicherheitszustand/u })).toBeNull();
+    }
     expect(screen.queryByRole('img', { name: /Sicherheitszustand: (good|critical)/u })).toBeNull();
   });
 

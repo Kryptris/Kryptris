@@ -2852,10 +2852,6 @@ body:has(.modal-backdrop) .toast-region {
   color: var(--color-warning);
 }
 
-.entry-row__status--info {
-  color: var(--color-info);
-}
-
 .filter-popover .popover__body {
   display: flex;
   flex-direction: column;

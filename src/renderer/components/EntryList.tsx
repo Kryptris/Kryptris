@@ -2,7 +2,6 @@ import {
   ArrowUpDown,
   ChevronDown,
   History,
-  Info,
   KeyRound,
   ListFilter,
   OctagonX,
@@ -689,11 +688,15 @@ function ListEmptyState({
   );
 }
 
-const STATUS_ICONS = { critical: OctagonX, warning: TriangleAlert, info: Info } as const;
+const STATUS_ICONS = { critical: OctagonX, warning: TriangleAlert } as const;
 
-/** The row's security state as an icon with its glossary label; nothing when it is "Sicher". */
+/**
+ * The row's security state as an icon with its glossary label, only when it needs action
+ * (Warnung, Kritisch). "Hinweis" (e.g. no second factor) applies to most entries; an icon on
+ * nearly every row would say nothing. The filter, the detail and Sicherheit still show it.
+ */
 function SecurityStatus({ state }: { state: SecuritySeverity }) {
-  if (state === 'good') return <span className="entry-row__status" />;
+  if (state === 'good' || state === 'info') return <span className="entry-row__status" />;
   const Icon = STATUS_ICONS[state];
   const label = `Sicherheitszustand: ${SECURITY_STATE_LABELS[state]}`;
   return (

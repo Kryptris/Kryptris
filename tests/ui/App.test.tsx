@@ -8824,7 +8824,12 @@ describe('Eintragseditor', () => {
     expect(within(editor).queryByLabelText(/^Passwortstärke/u)).toBeNull();
 
     fireEvent.change(password, { target: { value: 'Kurz1' } });
-    expect(within(editor).getByLabelText('Passwortstärke 2 von 4')).toBeInTheDocument();
+    // A meter, so assistive technology announces the strength (aria-label alone is not allowed
+    // on a role-less div).
+    expect(within(editor).getByRole('meter', { name: 'Passwortstärke 2 von 4' })).toHaveAttribute(
+      'aria-valuenow',
+      '2',
+    );
     expect(password).not.toHaveClass('secret-value');
     fireEvent.click(within(editor).getAllByRole('button', { name: 'Wert anzeigen' })[0]!);
     expect(password).toHaveAttribute('type', 'text');

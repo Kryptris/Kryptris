@@ -494,7 +494,14 @@ export function PasswordMeter({ password }: { password: string }) {
   if (/[a-z]/u.test(password) && /[A-Z]/u.test(password)) score++;
   if (/\d/u.test(password) || /[^\p{L}\p{N}]/u.test(password)) score++;
   return (
-    <div className="password-meter" aria-label={`Passwortstärke ${String(score)} von 4`}>
+    <div
+      className="password-meter"
+      role="meter"
+      aria-label={`Passwortstärke ${String(score)} von 4`}
+      aria-valuemin={0}
+      aria-valuemax={4}
+      aria-valuenow={score}
+    >
       {[1, 2, 3, 4].map((part) => (
         <span className={part <= score ? 'is-filled' : ''} key={part} />
       ))}

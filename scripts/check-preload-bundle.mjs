@@ -17,6 +17,19 @@ if (unexpectedModules.length > 0) {
     `Sandbox-Preload enthält unerlaubte Laufzeitabhängigkeiten: ${unexpectedModules.join(', ')}`,
   );
 }
+// Electron 45 runs sandboxed preloads without these globals; using one breaks the bridge.
+const removedGlobals = [
+  ...new Set(
+    [...source.matchAll(/(?<![\w$.])(Buffer|setImmediate|clearImmediate)(?![\w$])/gu)].map(
+      (match) => match[1],
+    ),
+  ),
+];
+if (removedGlobals.length > 0) {
+  throw new Error(
+    `Sandbox-Preload verwendet in Electron 45 entfernte Globale: ${removedGlobals.join(', ')}`,
+  );
+}
 if (!source.includes('exposeInMainWorld')) {
   throw new Error('Das Preload-Bundle exponiert die Vaulta-API nicht.');
 }

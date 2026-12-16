@@ -10,8 +10,9 @@ Der React-Renderer ist eine nicht vertrauenswürdige Darstellungsschicht. Er erh
 
 Da Electron-Sandbox-Preloads keine lokalen CommonJS-Abhängigkeiten laden dürfen, wird der Preload
 separat zu genau einer Datei gebündelt. Der Build bricht ab, wenn das Ergebnis neben `electron` einen
-weiteren Laufzeitimport enthält oder die Vaulta-API in einer isolierten Sandbox-Ausführung nicht
-exponiert werden kann.
+weiteren Laufzeitimport enthält, die seit Electron 45 in Sandbox-Preloads fehlenden Globalen
+`Buffer`, `setImmediate` oder `clearImmediate` verwendet oder die Vaulta-API in einer isolierten
+Sandbox-Ausführung nicht exponiert werden kann.
 
 Jeder IPC-Handler:
 

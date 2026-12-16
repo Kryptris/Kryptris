@@ -3493,6 +3493,57 @@ describe('Vaulta Renderer', () => {
     expect(api.entries.list).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'recent' }));
   });
 
+  it('nimmt eine Auswahl aus dem Papierkorb mit „Rückgängig“ genau so zurück, wie sie gelöscht wurde', async () => {
+    const api = createApi(unlockedState);
+    const vault = fakeVault(api, [alpha, beta, gamma]);
+    vi.mocked(api.productivity.batch).mockImplementation(async ({ entryIds, action }) => {
+      if (action.type === 'trash')
+        vault.entries = vault.entries.filter((entry) => !entryIds.includes(entry.id));
+      if (action.type === 'restore') vault.entries = [alpha, beta, gamma];
+      return { affected: entryIds.length, entryIds };
+    });
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Details für Beta');
+    await settle();
+
+    fireEvent.click(screen.getByRole('option', { name: /Beta/u }));
+    fireEvent.click(screen.getByRole('option', { name: /Alpha/u }), { ctrlKey: true });
+    const bar = await screen.findByRole('region', { name: 'Batch-Aktionen' });
+    expect(await within(bar).findByText('2 ausgewählt')).toBeInTheDocument();
+    fireEvent.click(within(bar).getByRole('button', { name: 'In Papierkorb' }));
+    const toast = (await screen.findByText('2 Einträge in den Papierkorb verschoben')).closest(
+      '.toast',
+    ) as HTMLElement;
+    const trashCall = vi.mocked(api.productivity.batch).mock.calls[0]![0];
+    expect(trashCall.action).toEqual({ type: 'trash' });
+    await waitFor(() => expect(shownTitles()).toEqual(['Gamma']));
+    await settle();
+    // What is checked now does not change what the undo restores.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Gamma auswählen' }));
+
+    fireEvent.click(within(toast).getByRole('button', { name: 'Rückgängig' }));
+    await waitFor(() => expect(api.productivity.batch).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.productivity.batch).mock.calls[1]![0]).toEqual({
+      vaultId: 'vault-1',
+      entryIds: trashCall.entryIds,
+      action: { type: 'restore' },
+    });
+    expect(api.entries.restore).not.toHaveBeenCalled();
+    await waitFor(() => expect(shownTitles()).toHaveLength(3));
+    await settle();
+    // The restored entries are shown and checked again.
+    expect(
+      within(screen.getByRole('listbox', { name: 'Tresoreinträge' }))
+        .getAllByRole('option', { selected: true })
+        .map((option) => within(option).getByRole('strong').textContent)
+        .sort(),
+    ).toEqual(['Alpha', 'Beta']);
+    await waitFor(() =>
+      expect(screen.queryByText('2 Einträge in den Papierkorb verschoben')).toBeNull(),
+    );
+  });
+
   it('wählt alle Einträge mit Strg+A in der Liste oder „Alle auswählen“ in der Auswahlleiste', async () => {
     const api = createApi(unlockedState);
     fakeVault(api, [alpha, beta, gamma]);

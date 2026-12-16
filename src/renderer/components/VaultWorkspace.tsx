@@ -1094,17 +1094,34 @@ export function VaultWorkspace({
     action: BatchEntryAction,
   ): Promise<boolean> => {
     if (!activeVaultId || entryIds.length === 0 || batchBusy) return false;
+    const vaultId = activeVaultId;
     setBatchBusy(true);
     try {
       const result = await window.vaulta.productivity.batch({
-        vaultId: activeVaultId,
+        vaultId,
         entryIds: [...entryIds],
         action,
       });
-      notify(
-        'success',
-        `${String(result.affected)} ${result.affected === 1 ? 'Eintrag' : 'Einträge'} aktualisiert`,
-      );
+      const count = `${String(result.affected)} ${result.affected === 1 ? 'Eintrag' : 'Einträge'}`;
+      if (action.type === 'trash') {
+        // The undo restores exactly the entries main moved, nothing checked since.
+        const trashedIds = [...result.entryIds];
+        notify('success', `${count} in den Papierkorb verschoben`, undefined, {
+          action: {
+            label: 'Rückgängig',
+            run: () =>
+              undoTrash(vaultId, trashedIds, () =>
+                window.vaulta.productivity.batch({
+                  vaultId,
+                  entryIds: trashedIds,
+                  action: { type: 'restore' },
+                }),
+              ),
+          },
+        });
+      } else {
+        notify('success', `${count} aktualisiert`);
+      }
       return true;
     } catch (error: unknown) {
       notify('error', 'Batch-Aktion fehlgeschlagen', describeError(error));

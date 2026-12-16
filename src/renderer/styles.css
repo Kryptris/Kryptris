@@ -3928,44 +3928,43 @@ body:has(.batch-bar) .toast-region {
   color: var(--color-text-secondary);
 }
 
-.help-view {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
+.help-view > .notice {
+  margin-bottom: var(--space-4);
 }
 
 .help-view__sections {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.help-view .card-actions {
-  flex-wrap: wrap;
-  justify-content: flex-start;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  align-items: start;
+  gap: var(--space-4);
 }
 
 .help-view__section {
-  display: grid;
+  display: flex;
   min-width: 0;
-  grid-template-columns: 34px minmax(0, 1fr);
-  align-items: start;
-  gap: 12px;
-  padding: 18px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-4);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-lg);
-  background: var(--color-surface-1);
-}
-
-.help-view__section > svg {
-  width: 24px;
-  height: 24px;
-  color: var(--color-text-secondary);
+  background: var(--color-surface-2);
 }
 
 .help-view__section h2 {
-  margin: 0 0 7px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
   font-size: var(--font-size-subtitle);
+  font-weight: var(--font-weight-semibold);
+}
+
+.help-view__section h2 > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--color-text-secondary);
 }
 
 .help-view__section p,
@@ -3974,21 +3973,21 @@ body:has(.batch-bar) .toast-region {
   color: var(--color-text-secondary);
 }
 
-.help-view__section p + p,
-.help-view__section p + ul {
-  margin-top: 10px;
-}
-
 .help-view__section ul {
   padding-left: 18px;
 }
 
 .help-view__section li + li {
-  margin-top: 5px;
+  margin-top: var(--space-1);
+}
+
+.help-view__section > .button {
+  margin-top: var(--space-2);
 }
 
 .help-view__shortcuts {
   display: grid;
+  width: 100%;
   grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   margin: 0;

@@ -68,8 +68,8 @@ export function OnboardingModal({
         </li>
       </ol>
       <InlineNotice kind="info">
-        Du kannst diese Hinweise später unter „Hilfe & Datenschutz“ und die Optionen unter „Windows
-        & Sichtschutz“ erneut aufrufen.
+        Du kannst diese Hinweise später unter Werkzeuge › Hilfe & Datenschutz und die Optionen unter
+        Einstellungen › Zwischenablage & Sichtschutz erneut aufrufen.
       </InlineNotice>
     </Modal>
   );

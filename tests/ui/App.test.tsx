@@ -1535,6 +1535,7 @@ describe('Vaulta Renderer', () => {
 
     const onboarding = await screen.findByRole('dialog', { name: 'Willkommen bei Kryptris' });
     expect(within(onboarding).getByText('Sichtschutz bewusst wählen')).toBeInTheDocument();
+    expect(onboarding.textContent).toContain('Einstellungen › Zwischenablage & Sichtschutz');
     fireEvent.click(within(onboarding).getByRole('button', { name: 'Einführung überspringen' }));
 
     await waitFor(() =>
@@ -1710,6 +1711,25 @@ describe('Vaulta Renderer', () => {
     expect(
       screen.getByRole('heading', { name: 'Klartext-Exporte sind riskant' }),
     ).toBeInTheDocument();
+
+    const help = screen.getByRole('region', { name: 'Hilfe & Datenschutz' });
+    // The offline promise is made once, here, and the texts name today's paths.
+    expect(within(help).getByText('Offline-Zusage')).toBeInTheDocument();
+    expect(within(help).queryByText('Ohne Verbindung')).not.toBeInTheDocument();
+    for (const path of [
+      'Sicherheit › Übersicht',
+      'Einstellungen › Sicherheit',
+      'Einstellungen › Zwischenablage & Sichtschutz',
+      'Einstellungen › Backups',
+      'Einstellungen › Erweitert',
+      'Einstellungen › Sicherheit › Zugang & Faktoren',
+      'Werkzeuge › Sichern & Exportieren › Backup',
+      'Werkzeuge › Sichern & Exportieren › Export',
+      'Werkzeuge › Aktivitätsprotokoll',
+    ]) {
+      expect(help.textContent).toContain(path);
+    }
+    expect(help.textContent).not.toMatch(/Windows & Sichtschutz/);
 
     const scrolled = scrollIntoViewSpy();
     fireEvent.click(screen.getByRole('button', { name: 'Wiederherstellung öffnen' }));

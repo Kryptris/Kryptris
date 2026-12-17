@@ -8,7 +8,7 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
 
 ## [Unreleased]
 
-## [2.0.0] – JJJJ-MM-TT
+## [2.0.0] – 2026-12-17
 
 Erste öffentliche Version für alle: Kryptris ist jetzt freie Software, schneller, robuster und
 übersichtlicher.

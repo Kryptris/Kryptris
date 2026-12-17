@@ -13,7 +13,9 @@ import {
   pathAfterMove,
   resolveDataFolder,
   stillSameFolder,
+  type DataFolderDecision,
   type DataFolderFs,
+  type DataFolderOutcome,
 } from '../../src/main/data-folder';
 
 const roots: string[] = [];
@@ -696,6 +698,37 @@ describe('dataFolderMove', () => {
     const inUse = resolveDataFolder({ appData, platform: 'win32' });
     expect(inUse.outcome).toBe('legacy-in-use');
     expect(dataFolderMove(inUse)).toBeNull();
+  });
+});
+
+describe('dataFolderMove für jedes andere Ergebnis', () => {
+  const others: readonly DataFolderOutcome[] = [
+    'fresh',
+    'same-folder',
+    'moved-by-other',
+    'both-legacy-without-data',
+    'target-without-data',
+    'both-with-data',
+    'target-unreadable',
+    'legacy-unreadable',
+    'legacy-not-directory',
+    'legacy-in-use',
+    'rename-failed',
+    'raced',
+    'resolver-error',
+  ];
+
+  it.each(others)('verschiebt bei %s keinen gespeicherten Pfad', (outcome) => {
+    const decision: DataFolderDecision = {
+      folder: path.join(tempAppData(), 'Kryptris'),
+      outcome,
+      code: null,
+      identity: null,
+      legacyIdentity: null,
+      showHint: outcome === 'both-with-data',
+      legacyHoldsData: false,
+    };
+    expect(dataFolderMove(decision)).toBeNull();
   });
 });
 

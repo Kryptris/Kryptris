@@ -141,6 +141,11 @@ import {
 } from './services/persistent-migration-service';
 import { ProfileService, type ProtectedMetadataValue } from './services/profile-service';
 import { ProductivityService } from './services/productivity-service';
+import {
+  isZipImportSource,
+  readProtonPassArchive,
+  zipImportFormat,
+} from './services/proton-pass-archive';
 import { ReportService } from './services/report-service';
 import {
   RECOVERY_READINESS_NAMESPACE,
@@ -153,7 +158,7 @@ import {
   type SecurityCenterIntegrityStatus,
 } from './services/security-center-service';
 import { SecurityCheckService } from './services/security-check-service';
-import { SafeImportSourceReader } from './services/safe-import-source-reader';
+import { decodeImportText, SafeImportSourceReader } from './services/safe-import-source-reader';
 import { TemplateService } from './services/template-service';
 import { createTimeSlicer } from './services/time-slice';
 import { TotpService } from './services/totp-service';
@@ -2952,7 +2957,14 @@ export class VaultaController {
         title: 'Passwortdaten importieren',
         properties: ['openFile'],
         filters: [
-          { name: 'Passwort-Exporte', extensions: ['json', 'csv'] },
+          {
+            name: 'Passwort-Exporte',
+            // Only the Proton Pass export comes as a ZIP file.
+            extensions:
+              input.format === undefined || input.format === 'protonpass-json'
+                ? ['zip', 'json', 'csv']
+                : ['json', 'csv'],
+          },
           { name: 'Alle Dateien', extensions: ['*'] },
         ],
       });
@@ -2983,11 +2995,24 @@ export class VaultaController {
   }
 
   private async previewImportSource(input: ImportPreviewInput, sourcePath: string, epoch: number) {
-    const content = await this.importSourceReader.readUtf8(sourcePath, () =>
+    const sourceBytes = await this.importSourceReader.readBytes(sourcePath, () =>
       this.assertAuthenticated(epoch),
     );
+    let content: string;
+    let requestedFormat = input.format;
+    try {
+      if (isZipImportSource(sourceBytes, path.basename(sourcePath))) {
+        requestedFormat = zipImportFormat(input.format);
+        content = await readProtonPassArchive(sourceBytes);
+      } else {
+        content = decodeImportText(sourceBytes);
+      }
+    } finally {
+      sourceBytes.fill(0);
+    }
     this.assertAuthenticated(epoch);
-    const format = input.format ?? this.importer.detectFormat(path.basename(sourcePath), content);
+    const format =
+      requestedFormat ?? this.importer.detectFormat(path.basename(sourcePath), content);
     if (format === null)
       throw new VaultaError('UNSUPPORTED_FORMAT', 'Das Importformat wurde nicht erkannt.');
     const document = await this.vaults.readVault(input.vaultId);

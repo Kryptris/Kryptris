@@ -19,9 +19,10 @@ Erste öffentliche Version für alle: Kryptris ist jetzt freie Software, schnell
   `%APPDATA%\Vaulta`. Kryptris benennt den alten Ordner beim ersten Start einmalig um; es wird
   nichts kopiert und nichts gelöscht. Gelingt das nicht, weil ein anderes Programm gerade eine Datei
   darin festhält, arbeitet Kryptris mit dem alten Ordner weiter und versucht es beim nächsten Start
-  erneut. Läuft noch die ältere Version, holt Kryptris deren Fenster nach vorn und beendet sich. Liegen in beiden Ordnern Tresordaten, nutzt Kryptris
-  den neuen und weist einmal mit „Älterer Datenordner gefunden“ auf den alten hin, ohne ihn
-  anzufassen. Ein Ordner für automatische Backups innerhalb von `%APPDATA%\Vaulta` zieht mit um.
+  erneut. Läuft noch die ältere Version, holt Kryptris deren Fenster nach vorn und beendet sich.
+  Liegen in beiden Ordnern Tresordaten, nutzt Kryptris den neuen und weist einmal mit „Älterer
+  Datenordner gefunden“ auf den alten hin, ohne ihn anzufassen. Ein Ordner für automatische Backups
+  innerhalb von `%APPDATA%\Vaulta` zieht mit um.
 - **Keine Rückkehr zu 1.x.** Eine nach dem Update gestartete Version 1.x findet den alten Ordner
   nicht mehr, legt einen leeren Ordner `Vaulta` an und bietet eine Ersteinrichtung an. Deine Daten
   liegen dann unverändert in `%APPDATA%\Kryptris`; richte in der alten Version nichts ein. Den Weg
@@ -43,8 +44,8 @@ Erste öffentliche Version für alle: Kryptris ist jetzt freie Software, schnell
   ohne sie erstellt werden soll, statt abzubrechen; ein solches Backup lässt sich wiederherstellen.
 - Lokales, inhaltsfreies Fehlerprotokoll unter Einstellungen › Erweitert › Fehlerprotokoll, das
   nie gesendet wird.
-- Sperrbildschirm und Ersteinrichtung bieten „Backup wiederherstellen“ an; bei beschädigten Daten startet Kryptris
-  in eine Wiederherstellungsansicht, statt sich zu beenden.
+- Sperrbildschirm und Ersteinrichtung bieten „Backup wiederherstellen“ an; bei beschädigten Daten
+  startet Kryptris in eine Wiederherstellungsansicht, statt sich zu beenden.
 
 ### Geändert
 

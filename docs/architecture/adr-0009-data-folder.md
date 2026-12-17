@@ -73,7 +73,7 @@ Höchstens zwei Durchläufe; „alt“ ist `%APPDATA%\Vaulta`, „neu“ ist `%A
 | beide vorhanden, nur alt mit Tresordaten                  | `target-without-data`      | alt, nichts wird angefasst      |
 | beide mit Tresordaten                                     | `both-with-data`           | neu, einmaliger Hinweis         |
 | nichts vorhanden                                          | `fresh`                    | neu                             |
-| alt lässt sich nicht prüfen                               | `legacy-unreadable`        | neu                             |
+| alt lässt sich nicht prüfen                               | `legacy-unreadable`        | alt, nichts wird angefasst      |
 | alt ist weder Ordner noch Link                            | `legacy-not-directory`     | neu                             |
 | eine ältere Version läuft (Sperrdatei in alt)             | `legacy-in-use`            | alt                             |
 | Umbenennen gelungen                                       | `moved`                    | neu                             |

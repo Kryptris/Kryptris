@@ -204,9 +204,11 @@ export function resolveDataFolder(options: ResolveDataFolderOptions): DataFolder
       }
 
       if (legacyLook.info === null) {
+        // Vaulta cannot be looked at (Defender, an ACL): it may hold the vault, so this session
+        // stays on it rather than showing the setup screen in an empty Kryptris.
         return legacyLook.code === 'ENOENT'
           ? decide(target, 'fresh')
-          : decide(target, 'legacy-unreadable', legacyLook.code);
+          : decide(legacy, 'legacy-unreadable', legacyLook.code);
       }
       if (!legacyLook.info.isDirectory() && !legacyLook.info.isSymbolicLink()) {
         return decide(target, 'legacy-not-directory');

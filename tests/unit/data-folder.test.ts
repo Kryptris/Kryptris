@@ -456,11 +456,13 @@ describe('resolveDataFolder', () => {
     expect(counting.renames).toBe(0);
   });
 
-  it('nimmt Kryptris, wenn Vaulta nicht geprüft werden kann', () => {
+  it('behält Vaulta, wenn Vaulta nicht geprüft werden kann, und zeigt keine Einrichtung', () => {
     const appData = tempAppData();
     const legacy = path.join(appData, 'Vaulta');
+    seedProfileFolder(legacy);
+    const counting = failingRename('EPERM');
     const faulty: DataFolderFs = {
-      ...failingRename('EPERM'),
+      ...counting,
       lstatSync: ((file: fs.PathLike, options?: fs.StatSyncOptions) => {
         if (file === legacy) throw errno('EACCES');
         return fs.lstatSync(file, options);
@@ -470,8 +472,10 @@ describe('resolveDataFolder', () => {
     expect(resolveDataFolder({ appData, platform: 'win32', fs: faulty })).toMatchObject({
       outcome: 'legacy-unreadable',
       code: 'EACCES',
-      folder: path.join(appData, 'Kryptris'),
+      folder: legacy,
     });
+    expect(counting.renames).toBe(0);
+    expect(fs.existsSync(path.join(appData, 'Kryptris'))).toBe(false);
   });
 
   it('wirft nie: ein unerwarteter Fehler wählt den vorhandenen alten Ordner', () => {

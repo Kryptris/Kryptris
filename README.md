@@ -19,9 +19,9 @@ Kryptris ist freie Software unter der GNU General Public License Version 3 oder 
 - Master-Passwort, Wiederherstellungsschlüssel und optional ein FIDO2-Sicherheitsschlüssel oder eine
   TOTP-Sperre
 - verschlüsselte Backups mit Probelauf, automatische Backups auf Wunsch
-- Import aus Bitwarden, 1Password, LastPass, KeePass/KeePassXC, Proton Pass, Dashlane, NordPass,
-  RoboForm, Chrome, Edge, Firefox sowie aus beliebigem CSV/JSON; verschlüsselter Export als
-  Tresor-Paket, Klartext-Export nur nach ausdrücklicher Bestätigung
+- Import aus Bitwarden, 1Password, LastPass, KeePass/KeePassXC, Proton Pass (ZIP oder CSV),
+  Dashlane, NordPass, RoboForm, Chrome, Edge, Firefox sowie aus beliebigem CSV/JSON; verschlüsselter
+  Export als Tresor-Paket, Klartext-Export nur nach ausdrücklicher Bestätigung
 - optional: Symbol im Infobereich, Autostart, lokale Erinnerungen
 
 ## Herunterladen

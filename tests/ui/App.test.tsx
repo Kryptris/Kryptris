@@ -1175,6 +1175,31 @@ describe('Vaulta Renderer', () => {
     );
   });
 
+  it('bietet Proton Pass als ZIP- oder JSON-Export und als CSV-Export an', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    render(<App />);
+
+    await openTool('Importieren');
+    const step = screen.getByRole('region', { name: 'Quelle und Datei' });
+    const source = within(step).getByRole('combobox', { name: 'Quelle' });
+    expect(
+      within(source).getByRole('option', { name: 'Proton Pass · ZIP- oder JSON-Export' }),
+    ).toHaveValue('protonpass-json');
+    expect(within(source).getByRole('option', { name: 'Proton Pass · CSV-Export' })).toHaveValue(
+      'protonpass-csv',
+    );
+    fireEvent.change(source, { target: { value: 'protonpass-csv' } });
+    fireEvent.click(within(step).getByRole('button', { name: 'Datei auswählen und lokal prüfen' }));
+
+    await waitFor(() =>
+      expect(api.transfer.previewImport).toHaveBeenCalledWith({
+        vaultId: 'vault-1',
+        format: 'protonpass-csv',
+      }),
+    );
+  });
+
   it('uebergibt beim abgelegten Import nur den Preload-Token, nie einen Dateipfad', async () => {
     const api = createApi(unlockedState);
     let droppedImportListener: ((drop: { token: string }) => void) | undefined;

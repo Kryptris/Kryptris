@@ -285,6 +285,20 @@ describe('check-build-variant.cjs', () => {
   });
 });
 
+describe('pnpm make und pnpm package', () => {
+  it('packen unter der Release-Identität nur einen Release-Build', () => {
+    // KRYPTRIS_BUILD_VARIANT left set in the shell would otherwise pass the build's own check.
+    const { scripts } = JSON.parse(readFileSync('package.json', 'utf8')) as {
+      scripts: Record<string, string>;
+    };
+    for (const name of ['make', 'package']) {
+      expect(scripts[name]).toMatch(
+        /(?:^|&& )npm run build && node scripts\/check-build-variant\.cjs --variant=release dist && electron-builder /u,
+      );
+    }
+  });
+});
+
 describe('electron-builder.experimental.cjs', () => {
   it('packt den Testbuild unter der Identität von write-features.mjs, nur als ZIP', () => {
     const { build } = JSON.parse(readFileSync('package.json', 'utf8')) as {

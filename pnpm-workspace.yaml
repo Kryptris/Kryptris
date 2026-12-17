@@ -12,4 +12,6 @@ overrides:
   'minimatch@>=9.0.0 <11.0.8': 11.0.13
   # tar: every fix for app-builder-lib's and node-gyp's tar 7 needs tar 8, a new API they cannot
   # use. 7.5.21 is the 7.x with the fewest advisories: 7.5.22 to 7.5.24 add four new ones.
+  # GHSA-ph3c-p786-j4rp (fixed in 7.5.24) stays open on purpose; check this pin again when a
+  # tar 7.x newer than 7.5.24 is released.
   'tar@>=7.0.0 <8.0.0': 7.5.21

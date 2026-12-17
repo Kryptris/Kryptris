@@ -29,7 +29,10 @@ Job `build` (Windows, nur Leserechte):
 
 1. „Release-Tag und Paketversion abgleichen“: Tag beziehungsweise `release_tag` muss
    `v<package.json-Version>` sein.
-2. pnpm, Node 24 und die Abhängigkeiten mit `--frozen-lockfile`; `pnpm verify`, `pnpm audit:prod`,
+2. pnpm, Node 24 und die Abhängigkeiten mit `--frozen-lockfile`. „Veröffentlichungsdatum im
+   CHANGELOG prüfen“: Bei einem Tag-Push oder mit `publish` bricht der Lauf ab, solange der
+   Abschnitt der Version noch `JJJJ-MM-TT` trägt; im Probebau ist das nur eine Warnung.
+   Dann `pnpm verify`, `pnpm audit:prod`,
    `pnpm licenses:prod` und `pnpm test:e2e`.
 3. „Echten AppData-Ordner prüfen und Datenordner einer 1.x anlegen“: Im echten Roaming-AppData des
    Runners darf noch kein Ordner `Vaulta` oder `Kryptris` liegen (das belegt zugleich, dass die

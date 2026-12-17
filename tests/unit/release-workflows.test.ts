@@ -81,6 +81,18 @@ describe('release workflows', () => {
     }
   });
 
+  it('requires the CHANGELOG date for a tag push or a draft, before the long build', () => {
+    const dated = step(release, 'Veröffentlichungsdatum im CHANGELOG prüfen');
+    expect(dated).toContain(
+      "RELEASE_PUBLISH: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.publish }}",
+    );
+    expect(dated).toContain("if ($env:RELEASE_PUBLISH -eq 'true') { '--strict' }");
+    expect(dated).toContain('node scripts/check-release-changelog.mjs $mode');
+    expect(release.indexOf('Veröffentlichungsdatum im CHANGELOG prüfen')).toBeLessThan(
+      release.indexOf('- run: pnpm verify'),
+    );
+  });
+
   it('uploads kryptris-windows-<tag> and publishes only a draft with curated notes', () => {
     expect(release).not.toContain('vaulta-windows-');
     expect(release.match(/name: kryptris-windows-\$\{\{/gu)).toHaveLength(2);

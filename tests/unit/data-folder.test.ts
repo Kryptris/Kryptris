@@ -396,6 +396,30 @@ describe('resolveDataFolder', () => {
     expect(fingerprint(elsewhere)).toBe(before);
   });
 
+  for (const linked of ['Kryptris', 'Vaulta'] as const) {
+    it(`meldet keinen zweiten Tresor, wenn ${linked} ein Link auf den anderen Ordner ist`, () => {
+      const appData = tempAppData();
+      const other = linked === 'Kryptris' ? 'Vaulta' : 'Kryptris';
+      seedProfileFolder(path.join(appData, other));
+      fs.symlinkSync(path.join(appData, other), path.join(appData, linked), 'junction');
+      const before = fingerprint(path.join(appData, other));
+      const counting = failingRename('EPERM');
+
+      const decision = resolveDataFolder({ appData, platform: 'linux', fs: counting });
+
+      expect(decision).toMatchObject({
+        outcome: 'same-folder',
+        folder: path.join(appData, 'Kryptris'),
+        showHint: false,
+        legacyHoldsData: false,
+      });
+      expect(dataFolderMove(decision)).toBeNull();
+      expect(counting.renames).toBe(0);
+      expect(fs.lstatSync(path.join(appData, linked)).isSymbolicLink()).toBe(true);
+      expect(fingerprint(path.join(appData, other))).toBe(before);
+    });
+  }
+
   it('lässt eine Datei namens Vaulta unberührt', () => {
     const appData = tempAppData();
     fs.writeFileSync(path.join(appData, 'Vaulta'), 'kein Ordner');

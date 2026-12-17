@@ -11,6 +11,7 @@ export const DATA_FOLDER = 'Kryptris';
 export type DataFolderOutcome =
   | 'fresh'
   | 'already-moved'
+  | 'same-folder'
   | 'moved'
   | 'moved-by-other'
   | 'both-legacy-without-data'
@@ -185,6 +186,11 @@ export function resolveDataFolder(options: ResolveDataFolderOptions): DataFolder
 
       if (targetLook.info !== null) {
         if (legacyLook.info === null) return decide(target, 'already-moved');
+        const targetIdentity = identityOf(fs, target);
+        if (targetIdentity !== null && targetIdentity === identityOf(fs, legacy)) {
+          // A link or junction makes both names one folder: no second vault, nothing to hint at.
+          return decide(target, 'same-folder');
+        }
         const legacyData =
           (legacyLook.info.isDirectory() || legacyLook.info.isSymbolicLink()) &&
           holdsVaultData(legacy, fs);

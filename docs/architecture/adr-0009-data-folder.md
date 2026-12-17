@@ -68,6 +68,7 @@ Höchstens zwei Durchläufe; „alt“ ist `%APPDATA%\Vaulta`, „neu“ ist `%A
 | --------------------------------------------------------- | -------------------------- | ------------------------------- |
 | neu lässt sich nicht prüfen (anderer Fehler als `ENOENT`) | `target-unreadable`        | alt, falls vorhanden, sonst neu |
 | neu vorhanden, alt fehlt                                  | `already-moved`            | neu                             |
+| beide Namen zeigen auf denselben Ordner (Link, Junction)  | `same-folder`              | neu, kein Hinweis               |
 | beide vorhanden, alt ohne Tresordaten                     | `both-legacy-without-data` | neu                             |
 | beide vorhanden, nur alt mit Tresordaten                  | `target-without-data`      | alt, nichts wird angefasst      |
 | beide mit Tresordaten                                     | `both-with-data`           | neu, einmaliger Hinweis         |

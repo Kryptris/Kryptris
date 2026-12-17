@@ -745,6 +745,36 @@ describe('FactorService: Code nach dem Master-Passwort', () => {
     expect(profile.gates).toEqual([{ closed: true, unlockCount: 1 }]);
   });
 
+  it('haelt das Gate mit Sicherheitsschluessel insgesamt hoechstens zwei Minuten', async () => {
+    vi.useFakeTimers();
+    try {
+      const { profile, service } = totpProfile([prfKey]);
+      const pendingId = await requireTotp(service);
+      await vi.advanceTimersByTimeAsync(119_000);
+
+      const challenge = await service.completeTotpUnlock(pendingId, currentCode());
+      expect(challenge.status).toBe('security-key-required');
+      // The key prompt gets only the time the code step had left.
+      expect(webauthn.generateAuthenticationOptions).toHaveBeenCalledWith(
+        expect.objectContaining({ timeout: 1_000 }),
+      );
+      await vi.advanceTimersByTimeAsync(999);
+      expect(profile.gates[0]?.closed).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(profile.gates).toEqual([{ closed: true, unlockCount: 0 }]);
+      await expect(
+        service.completeUnlock({
+          challengeId: requiredChallengeId(challenge),
+          response: { id: prfKey.credentialId },
+          prfResult: Buffer.alloc(32, 9).toString('base64url'),
+        }),
+      ).rejects.toMatchObject({ code: 'AUTH_FAILED' });
+      expect(profile.unlocked).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('prueft den Code mit Sicherheitsschluessel nach dem Schluessel und sperrt bei falschem Code', async () => {
     const { profile, service } = totpProfile([prfKey]);
     const pendingId = await requireTotp(service);

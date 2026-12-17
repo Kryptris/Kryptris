@@ -248,11 +248,14 @@ export class FactorService {
     let gateHandedOver = false;
     try {
       if (allowedKeys.length > 0) {
+        // The key challenge keeps the code step's deadline: the gate opened by the password is
+        // held at most PENDING_LIFETIME_MS in all.
         const result = await this.createAuthenticationChallenge(
           allowedKeys,
           pending.publicData,
           pending.gate,
           totpCode,
+          pending.expiresAt,
         );
         gateHandedOver = true;
         return result;
@@ -643,12 +646,14 @@ export class FactorService {
     publicData: PublicFactorData,
     gate: MasterGate,
     totpCode: string | null | undefined,
+    deadline = Number.POSITIVE_INFINITY,
   ): Promise<UnlockResult> {
+    const expiresAt = Math.min(this.now() + PENDING_LIFETIME_MS, deadline);
     const options = await generateAuthenticationOptions({
       rpID: RP_ID,
       allowCredentials: keys.map((key) => ({ id: key.credentialId, transports: key.transports })),
       userVerification: 'preferred',
-      timeout: 60_000,
+      timeout: Math.min(60_000, expiresAt - this.now()),
     });
     const id = randomUUID();
     const pending: PendingAuthentication = {
@@ -658,10 +663,13 @@ export class FactorService {
       allowedKeyIds: keys.map((key) => key.keyId),
       gate,
       totpCode: totpCode === null || totpCode === undefined ? null : Buffer.from(totpCode, 'utf8'),
-      expiresAt: this.now() + PENDING_LIFETIME_MS,
+      expiresAt,
       timer: null,
     };
-    pending.timer = this.setTimer(() => this.expireAuthentication(id), PENDING_LIFETIME_MS);
+    pending.timer = this.setTimer(
+      () => this.expireAuthentication(id),
+      Math.max(0, expiresAt - this.now()),
+    );
     pending.timer.unref?.();
     this.authentications.set(id, pending);
     return {

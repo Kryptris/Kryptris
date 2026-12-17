@@ -68,9 +68,11 @@ Passwort) für den Code bereit, so wie seit Stufe 2 für die Abfrage des Sicherh
 - der Code wird wie bisher gegen den Seed in den geschützten Profilmetadaten geprüft; dafür ist der
   Profilschlüssel kurz geladen und wird bei einem falschen Code sofort wieder gelöscht.
 
-Mit Sicherheitsschlüssel folgt auf den Code die Abfrage des Schlüssels mit demselben Gate. Der Seed
-ist dann erst nach dem Schlüssel lesbar, deshalb prüft Kryptris den Code wie bisher nach dem
-Schlüssel; ist er falsch, ist das Master-Passwort erneut nötig.
+Mit Sicherheitsschlüssel folgt auf den Code die Abfrage des Schlüssels mit demselben Gate. Sie
+übernimmt die Restzeit der Codeabfrage und keine neuen zwei Minuten: Das Gate bleibt auch dann
+höchstens zwei Minuten nach dem Master-Passwort offen. Der Seed ist dann erst nach dem Schlüssel
+lesbar, deshalb prüft Kryptris den Code wie bisher nach dem Schlüssel; ist er falsch, ist das
+Master-Passwort erneut nötig.
 
 Sicherheitswirkung: neutral. Der Gate-Key liegt nicht länger im Speicher als bei der Abfrage des
 Sicherheitsschlüssels; Schadsoftware mit Zugriff auf den Kryptris-Prozess bleibt außerhalb des

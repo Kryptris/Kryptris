@@ -46,6 +46,22 @@ export class SafeImportSourceReader {
     sourcePath: string,
     assertAuthorized?: () => Promise<void> | void,
   ): Promise<string> {
+    const content = await this.readBytes(sourcePath, assertAuthorized);
+    try {
+      return decodeImportText(content);
+    } finally {
+      content.fill(0);
+    }
+  }
+
+  /**
+   * Reads the exact bytes of the checked file, at most `maxBytes`, for an archive that is not
+   * text. The caller owns the returned buffer and overwrites it once it is no longer needed.
+   */
+  public async readBytes(
+    sourcePath: string,
+    assertAuthorized?: () => Promise<void> | void,
+  ): Promise<Buffer> {
     if (
       typeof sourcePath !== 'string' ||
       !path.isAbsolute(sourcePath) ||
@@ -100,9 +116,11 @@ export class SafeImportSourceReader {
         throw this.sourceChanged('Die Importquelle wurde während des Einlesens verändert.');
       }
       await assertAuthorized?.();
-      return decodeImportText(content);
-    } finally {
+      return content;
+    } catch (error) {
       content?.fill(0);
+      throw error;
+    } finally {
       await handle?.close().catch(() => undefined);
     }
   }
@@ -190,7 +208,7 @@ export class SafeImportSourceReader {
  * with NUL or other binary control characters is no export and is refused instead of being
  * previewed as rows of garbage.
  */
-function decodeImportText(content: Buffer): string {
+export function decodeImportText(content: Buffer): string {
   let text: string;
   if (content.length >= 2 && content[0] === 0xff && content[1] === 0xfe) {
     text = content.toString('utf16le', 2);

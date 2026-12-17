@@ -161,6 +161,40 @@ describe('SafeImportSourceReader', () => {
     expect(handle.read).toHaveBeenCalledTimes(2);
     expect(handle.close).toHaveBeenCalledTimes(1);
   });
+
+  it('liest ein Binärarchiv unverändert über denselben geprüften Handle', async () => {
+    const content = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0x01, 0xff, 0x1a]);
+    const stable = regularFile(601, content.length);
+    const handle = handleFor(content, [stable, stable]);
+    fsMocks.lstat.mockResolvedValue(stable);
+    fsMocks.open.mockResolvedValue(handle);
+    const reader = new SafeImportSourceReader();
+
+    await expect(reader.readBytes(SOURCE_PATH)).resolves.toEqual(content);
+    expect(handle.close).toHaveBeenCalledTimes(1);
+    await expect(reader.readUtf8(SOURCE_PATH)).rejects.toMatchObject({
+      code: 'UNSUPPORTED_FORMAT',
+    });
+  });
+
+  it('begrenzt auch das Binärlesen auf die Importgrenze und erkennt Wachstum', async () => {
+    const tooLarge = regularFile(701, 9);
+    fsMocks.lstat.mockResolvedValue(tooLarge);
+    await expect(
+      new SafeImportSourceReader({ maxBytes: 8 }).readBytes(SOURCE_PATH),
+    ).rejects.toMatchObject({ code: 'FILE_TOO_LARGE' });
+    expect(fsMocks.open).not.toHaveBeenCalled();
+
+    const content = Buffer.from([0x50, 0x4b, 0x05, 0x06]);
+    const stable = regularFile(702, content.length);
+    const handle = handleFor(content, [stable], true);
+    fsMocks.lstat.mockResolvedValue(stable);
+    fsMocks.open.mockResolvedValue(handle);
+    await expect(new SafeImportSourceReader().readBytes(SOURCE_PATH)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    expect(handle.close).toHaveBeenCalledTimes(1);
+  });
 });
 
 function regularFile(ino: number, size: number, symbolicLink = false): Stats {

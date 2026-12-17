@@ -92,6 +92,9 @@ Erste öffentliche Version für alle: Kryptris ist jetzt freie Software, schnell
   lange Werte enthalten. Zu lange Titel werden gekürzt, zu lange Tags und ungültige TOTP-Werte mit
   Hinweis ausgelassen. Ist ein Passwort, Benutzername, eine Webseite oder Notiz zu lang, wird nur
   diese Zeile nicht importiert und in der Vorschau genannt.
+- Der Import eines JSON-Exports von Proton Pass übernimmt Notizen, Kreditkarten und Identitäten
+  als eigene Eintragstypen statt als leere Zugangsdaten, dazu E-Mail-Adressen, alle Webseiten,
+  Zusatzfelder und die Ordner innerhalb eines Tresors; Proton-Aliasse werden übersprungen.
 - Viele weitere Korrekturen an Auswahl, Scrollposition, Ladeanzeigen und Hinweisen.
 
 ### Sicherheit
@@ -129,6 +132,10 @@ Die vollständige Liste der Änderungen seit 1.1.0, nach Art geordnet.
 - Seite Werkzeuge mit allen Werkzeugen als Karten und Seite Sicherheit mit den Reitern Übersicht,
   Dubletten, Datenqualität und Bericht.
 - Rückfrage „Änderungen verwerfen?“, bevor ein Eintragseditor mit Eingaben geschlossen wird.
+- Import aus Proton Pass direkt aus der unverschlüsselten ZIP-Datei (nur `data.json` wird in den
+  Speicher entpackt und gegen Größe und CRC-32 geprüft) und aus dem CSV-Export als eigenes Format
+  „Proton Pass · CSV-Export“, das vor Chrome-CSV erkannt wird. Ein mit PGP verschlüsselter Export
+  und eine ZIP-Datei über 50 MB nennen, wie Proton Pass passend exportiert.
 
 #### Geändert
 
@@ -358,6 +365,13 @@ Die vollständige Liste der Änderungen seit 1.1.0, nach Art geordnet.
   blockiert. Konnte die Messung gar nicht ausgeführt werden, meldet Kryptris das wie beim Entsperren
   als „Die Schlüsselableitung konnte nicht ausgeführt werden.“ und zählt bei der Wiederherstellung
   keinen Fehlversuch mehr.
+- Der Proton-Pass-JSON-Import las den Eintragstyp nur aus einem Feld, das echte Exporte nicht
+  schreiben: Notizen, Kreditkarten, Identitäten und Aliasse wurden zu leeren Zugangsdaten. Jetzt
+  werden Notizen, Kreditkarten und Identitäten als solche übernommen, Aliasse als nicht importierte
+  Zeile genannt und Einträge unbekannten Typs mit ihrem Inhalt in verborgenen Feldern als
+  Zugangsdaten übernommen. Die E-Mail-Adresse wird Benutzername oder Feld „E-Mail“, alle
+  Autofill-Adressen werden Webseiten, Zusatzfelder behalten ihre Werte, und Ordner innerhalb eines
+  Tresors landen im Ordner „Tresor/Ordner“.
 
 #### Sicherheit
 

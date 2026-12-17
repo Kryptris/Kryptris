@@ -5,9 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BackupView } from '../../src/renderer/components/BackupAuditViews';
 import { ExportView, VaultPackageExportPanel } from '../../src/renderer/components/TransferViews';
+import { useManualBackup } from '../../src/renderer/hooks/useManualBackup';
 import type { VaultaApi } from '../../src/shared/ipc';
 import type {
   AppState,
+  BackupCreateResult,
   BackupHealthSnapshot,
   LocalJobProgressEvent,
 } from '../../src/shared/models';
@@ -429,6 +431,49 @@ describe('Backup ohne unbrauchbare Anhänge', () => {
     );
     expect(JSON.stringify(notify.mock.calls)).not.toContain('Dienstlicher Zugang');
     expect(JSON.stringify(notify.mock.calls)).not.toContain('anhang.txt');
+  });
+
+  it('gibt den Fokus zurück, auch wenn vor dem Besetztzustand noch einmal gerendert wird', async () => {
+    function Harness({
+      busy,
+      create,
+    }: {
+      busy: boolean;
+      create: () => Promise<BackupCreateResult | null>;
+    }) {
+      const manualBackup = useManualBackup();
+      return (
+        <>
+          <button type="button" disabled={busy} onClick={() => void manualBackup.run(create)}>
+            Sichern
+          </button>
+          {manualBackup.dialog}
+        </>
+      );
+    }
+    const create = vi.fn(() => Promise.resolve(QUESTION));
+    const createSkipping = vi.fn(() =>
+      Promise.resolve({ ...BACKUP_INFO, skippedAttachments: QUESTION.items }),
+    );
+    window.vaulta = createApi({ create, createSkipping }).api;
+    const { rerender } = render(<Harness busy={false} create={create} />);
+
+    const start = screen.getByRole('button', { name: 'Sichern' });
+    act(() => start.focus());
+    fireEvent.click(start);
+    // A render between the click and the busy button, as when the effects of an earlier render
+    // were still pending at the click; the opener must survive it.
+    rerender(<Harness busy={false} create={create} />);
+    rerender(<Harness busy create={create} />);
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Backup ohne unbrauchbare Anhänge erstellen?',
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ohne diese Anhänge sichern' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(createSkipping).toHaveBeenCalledWith({ token: QUESTION.token });
+
+    rerender(<Harness busy={false} create={create} />);
+    await waitFor(() => expect(start).toHaveFocus());
   });
 
   it('fragt erneut, wenn beim Schreiben ein weiterer Anhang unbrauchbar wurde', async () => {

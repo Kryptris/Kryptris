@@ -30,10 +30,13 @@ export function useManualBackup() {
   // The button that started the backup. It is busy (disabled) while the backup and the question
   // run, so neither the question nor Chromium can keep the focus on it; it gets it back here.
   const opener = useRef<HTMLElement | null>(null);
+  // True from the click until run() returns. A render in between (one whose effects were still
+  // pending at the click, or the one before the button turns busy) must not take the opener yet.
+  const running = useRef(false);
 
   useEffect(() => {
     const target = opener.current;
-    if (target === null || question !== null) return;
+    if (target === null || running.current || question !== null) return;
     const active = document.activeElement;
     if (active !== null && active !== document.body && active !== target) {
       opener.current = null;
@@ -54,9 +57,10 @@ export function useManualBackup() {
     ): Promise<ManualBackupOutcome | null> => {
       const active = document.activeElement;
       opener.current = active instanceof HTMLElement && active !== document.body ? active : null;
-      let result = await create();
-      let skipped: UnusableAttachmentItem[] = [];
+      running.current = true;
       try {
+        let result = await create();
+        let skipped: UnusableAttachmentItem[] = [];
         while (result !== null && needsBackupConfirmation(result)) {
           const { items, token } = result;
           const confirmed = await new Promise<boolean>((answer) => {
@@ -72,10 +76,11 @@ export function useManualBackup() {
             setWriting(false);
           }
         }
+        return result === null ? null : { backup: result, skipped };
       } finally {
         setQuestion(null);
+        running.current = false;
       }
-      return result === null ? null : { backup: result, skipped };
     },
     [],
   );

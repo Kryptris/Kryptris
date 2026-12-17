@@ -4,6 +4,7 @@
 //
 //   node scripts/generate-third-party-notices.mjs            writes THIRD_PARTY_NOTICES.txt
 //   node scripts/generate-third-party-notices.mjs --check    fails if the file is stale
+//   add --file=<path> to check or write another copy
 //
 // Licence, NOTICE and third-party files are copied verbatim. Packages without a licence file get
 // a reviewed supplement from scripts/third-party-notices, pinned per exact version, so an update
@@ -23,7 +24,11 @@ import {
 
 const root = process.cwd();
 const check = process.argv.slice(2).includes('--check');
-const OUTPUT = path.join(root, 'THIRD_PARTY_NOTICES.txt');
+// --file=<path> checks or writes another copy (used by the tests); default is the repo's file.
+const fileArgument = process.argv.slice(2).find((argument) => argument.startsWith('--file='));
+const OUTPUT = fileArgument
+  ? path.resolve(fileArgument.slice('--file='.length))
+  : path.join(root, 'THIRD_PARTY_NOTICES.txt');
 const SUPPLEMENT_DIR = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   'third-party-notices',

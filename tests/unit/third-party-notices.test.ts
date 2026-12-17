@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
-import { copyFile, cp, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -67,20 +67,12 @@ describe('THIRD_PARTY_NOTICES.txt', () => {
   });
 
   it('schlägt bei einer veralteten Datei fehl', async () => {
-    // A copy of the sources the build reads, with an edited THIRD_PARTY_NOTICES.txt.
+    // An edited copy, checked from the repo root so pnpm reads the real install on every platform.
     const dir = await mkdtemp(path.join(os.tmpdir(), 'kryptris-notices-'));
     directories.push(dir);
-    for (const entry of await readdir('.', { withFileTypes: true })) {
-      if (entry.isFile()) await copyFile(entry.name, path.join(dir, entry.name));
-    }
-    await cp('src', path.join(dir, 'src'), { recursive: true });
-    await symlink(path.resolve('node_modules'), path.join(dir, 'node_modules'), 'junction');
-    await writeFile(
-      path.join(dir, 'THIRD_PARTY_NOTICES.txt'),
-      NOTICES.replace(/^zod@\S+.*\n/mu, ''),
-    );
-    const result = spawnSync(process.execPath, [GENERATOR, '--check'], {
-      cwd: dir,
+    const stale = path.join(dir, 'THIRD_PARTY_NOTICES.txt');
+    await writeFile(stale, NOTICES.replace(/^zod@\S+.*\n/mu, ''));
+    const result = spawnSync(process.execPath, [GENERATOR, '--check', `--file=${stale}`], {
       encoding: 'utf8',
     });
     expect(result.status).toBe(1);

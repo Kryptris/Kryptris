@@ -86,8 +86,10 @@ Erste öffentliche Version für alle: Kryptris ist jetzt freie Software, schnell
 - Das Symbol im Infobereich erscheint wieder; lokale Erinnerungen werden tatsächlich angezeigt.
 - Der Passwortgenerator schlägt bei jedem Öffnen einen neuen Wert vor.
 - Echte Umlaute und einheitliche Begriffe in allen Texten.
-- Ein Import bricht nicht mehr ab, wenn einzelne Zeilen zu lange Werte enthalten: Zu lange Titel
-  und Tags werden gekürzt, andere zu lange Werte werden als Fehler der Zeile gemeldet.
+- Ein Import bricht nicht mehr mit „Der V2-Tresorinhalt ist ungültig“ ab, wenn einzelne Zeilen zu
+  lange Werte enthalten. Zu lange Titel werden gekürzt, zu lange Tags und ungültige TOTP-Werte mit
+  Hinweis ausgelassen. Ist ein Passwort, Benutzername, eine Webseite oder Notiz zu lang, wird nur
+  diese Zeile nicht importiert und in der Vorschau genannt.
 - Viele weitere Korrekturen an Auswahl, Scrollposition, Ladeanzeigen und Hinweisen.
 
 ### Sicherheit

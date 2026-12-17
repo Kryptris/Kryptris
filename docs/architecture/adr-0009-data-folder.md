@@ -96,8 +96,13 @@ bleiben, wo der Link hinzeigt.
 
 ## Gleichzeitige Starts und Identitätsprüfung
 
-Starten zwei Instanzen gleichzeitig, benennt genau eine um; die andere findet danach `Kryptris`
-(`already-moved` oder `moved-by-other`). Danach entscheidet die Sperre der Einzelinstanz, welche
+Starten zwei Instanzen gleichzeitig, wird der Ordner genau einmal umbenannt, und beide wählen
+`Kryptris`. Die andere meldet meist `already-moved` oder `moved-by-other`, unter Windows aber unter
+Umständen ebenfalls `moved`: `MoveFileExW` öffnet erst `Vaulta` und benennt dann den geöffneten
+Ordner um. Hat sie ihn geöffnet, bevor der erste Start umbenannt hat, benennt sie ihn danach auf
+den Namen um, den er schon trägt, und NTFS meldet dafür Erfolg, ohne etwas zu ändern (MS-FSA,
+Abschnitt 2.1.5.15.12). Fallen ihre beiden Blicke auf die Ordner genau um das Umbenennen herum,
+sieht sie keinen und meldet `fresh`. Danach entscheidet die Sperre der Einzelinstanz, welche
 weiterläuft.
 
 Eine Instanz, die den alten Ordner gewählt hat, merkt sich dessen Kennung (`dev:ino`). Hat ein
@@ -122,8 +127,10 @@ nie darin (ADR-0008).
 Damit dieselbe Lage nicht bei jedem Start eine Zeile schreibt, liegt im gewählten Ordner die Datei
 `data-folder-note.json` mit `outcome`, `code`, `legacy` (Kennung `dev:ino` des alten Ordners) und
 `hintShownFor`. Eine Zeile entsteht nur, wenn sich Ergebnis oder Code gegenüber dieser Notiz
-ändern; `moved` steht also genau einmal im Protokoll. Die Notiz enthält keinen Pfad, wird erst in
-eine temporäre Datei geschrieben und dann umbenannt, und nur im gewählten Ordner, nie im anderen.
+ändern; `moved` steht also nach einem Umzug genau einmal im Protokoll. Gleichzeitige Starts
+schreiben ihre Zeile vor der Sperre und können sie deshalb wiederholen, unter Windows auch als
+weitere Zeile `moved`. Die Notiz enthält keinen Pfad, wird erst in eine temporäre Datei geschrieben
+und dann umbenannt, und nur im gewählten Ordner, nie im anderen.
 
 Haben beide Ordner Tresordaten (`both-with-data`), zeigt Kryptris einmal je altem Ordner einen
 ruhigen Hinweis „Älterer Datenordner gefunden“. Er nennt beide Pfade in der Form

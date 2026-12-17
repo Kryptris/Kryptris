@@ -545,6 +545,7 @@ describe('resolveDataFolder', () => {
     const appData = tempAppData();
     seedProfileFolder(path.join(appData, 'Vaulta'));
     const before = fingerprint(path.join(appData, 'Vaulta'));
+    const inode = fs.statSync(path.join(appData, 'Vaulta'), { bigint: true }).ino;
     // The resolver needs only node:fs and node:path: transpiled on its own, plain node runs it.
     const moduleFile = path.join(tempAppData(), 'data-folder.cjs');
     const source = fs.readFileSync('src/main/data-folder.ts', 'utf8');
@@ -584,11 +585,59 @@ describe('resolveDataFolder', () => {
 
     const results = await Promise.all(runs);
 
-    expect(results.filter((result) => result.outcome === 'moved')).toHaveLength(1);
+    // The folder is renamed once: same directory, same content, no Vaulta left. How many starts
+    // report 'moved' depends on the platform. rename(2) resolves both paths in one call, so the
+    // losers fail with ENOENT. MoveFileExW opens Vaulta first and renames the open handle
+    // afterwards; a start whose handle was opened before the winner's rename then renames the
+    // folder to the name it already has, which NTFS completes as a no-op with success (MS-FSA
+    // 2.1.5.15.12), so on Windows several starts can report 'moved'. A start whose two looks
+    // straddle the rename sees neither folder and reports 'fresh'. Every outcome picks Kryptris.
+    const outcomes = results.map((result) => result.outcome);
+    expect(outcomes).toContain('moved');
+    for (const outcome of outcomes) {
+      expect(['moved', 'moved-by-other', 'already-moved', 'fresh']).toContain(outcome);
+    }
+    if (process.platform !== 'win32') {
+      expect(outcomes.filter((outcome) => outcome === 'moved')).toHaveLength(1);
+    }
     expect(results.every((result) => result.folder === path.join(appData, 'Kryptris'))).toBe(true);
+    expect(fs.statSync(path.join(appData, 'Kryptris'), { bigint: true }).ino).toBe(inode);
     expect(fingerprint(path.join(appData, 'Kryptris'))).toBe(before);
     expect(fs.existsSync(path.join(appData, 'Vaulta'))).toBe(false);
   }, 60_000);
+
+  it("meldet 'moved', wenn MoveFileExW den schon umbenannten Ordner auf seinen Namen umbenennt", () => {
+    // The Windows race above, deterministic: this start opened Vaulta before another start renamed
+    // it, so its own rename to Kryptris succeeds as a no-op. The decision is that of a real move.
+    const appData = tempAppData();
+    const legacy = path.join(appData, 'Vaulta');
+    const target = path.join(appData, 'Kryptris');
+    seedProfileFolder(legacy);
+    const before = fingerprint(legacy);
+    const noOpRename: DataFolderFs & { renames: number } = {
+      ...fs,
+      renames: 0,
+      renameSync: (from: fs.PathLike, to: fs.PathLike) => {
+        noOpRename.renames += 1;
+        fs.renameSync(from, to); // the other start
+      },
+    };
+
+    const decision = resolveDataFolder({ appData, platform: 'win32', fs: noOpRename });
+
+    expect(noOpRename.renames).toBe(1);
+    expect(decision).toMatchObject({
+      outcome: 'moved',
+      folder: target,
+      identity: null,
+      legacyIdentity: null,
+      showHint: false,
+    });
+    expect(stillSameFolder(decision)).toBe(true);
+    expect(dataFolderMove(decision)).toEqual({ from: legacy, to: target });
+    expect(fingerprint(target)).toBe(before);
+    expect(fs.existsSync(legacy)).toBe(false);
+  });
 });
 
 describe('stillSameFolder', () => {

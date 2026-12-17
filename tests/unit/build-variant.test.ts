@@ -1,0 +1,242 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+
+import ts from 'typescript';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { writeAsar } from './asar-fixture';
+
+type Features = Record<string, string | boolean>;
+interface WriteFeaturesModule {
+  BUILD_VARIANTS: string[];
+  featuresFor(variant?: string): Features;
+  renderFeatures(variant: string): string;
+}
+
+const WRITE_FEATURES = path.resolve('scripts/write-features.mjs');
+const CHECK_BUILD_VARIANT = path.resolve('scripts/check-build-variant.cjs');
+const MARKER = 'KRYPTRIS_FAKE_ADAPTER_DO_NOT_SHIP';
+const FLAGS = ['KEY_UNLOCK_AVAILABLE', 'WINDOWS_HELLO_AVAILABLE', 'BROWSER_BRIDGE_AVAILABLE'];
+const IDENTITY = [
+  'APP_ID',
+  'PRODUCT_NAME',
+  'DATA_DIR_NAME',
+  'BROWSER_HOST_NAME',
+  'PIPE_PREFIX',
+  'HELLO_CREDENTIAL_PREFIX',
+];
+
+const generator = (await import(pathToFileURL(WRITE_FEATURES).href)) as WriteFeaturesModule;
+
+/** The generated module as main sees it after tsc, with its re-exports stubbed. */
+function evaluate(source: string): Features {
+  const js = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2023 },
+  }).outputText;
+  const exports: Features = {};
+  runInNewContext(js, { exports, require: () => ({ FAKE_ADAPTER_MARKER: MARKER }) });
+  return exports;
+}
+
+const directories: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(directories.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
+async function tempDir(): Promise<string> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'kryptris-variant-'));
+  directories.push(dir);
+  return dir;
+}
+
+/** The compiled features file as tsc writes it into dist/main/shared. */
+function compiledFeatures(variant: string): string {
+  return ts.transpileModule(generator.renderFeatures(variant), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2023 },
+  }).outputText;
+}
+
+async function distFolder(variant: string, extra: Record<string, string> = {}): Promise<string> {
+  const dist = path.join(await tempDir(), 'dist');
+  const files = {
+    'main/shared/features.generated.js': compiledFeatures(variant),
+    'main/main/index.js': 'main',
+    'renderer/index.html': '<!doctype html>',
+    ...extra,
+  };
+  for (const [name, text] of Object.entries(files)) {
+    await mkdir(path.dirname(path.join(dist, name)), { recursive: true });
+    await writeFile(path.join(dist, name), text);
+  }
+  return dist;
+}
+
+function checkVariant(args: string[], variant?: string) {
+  const env = { ...process.env };
+  if (variant === undefined) delete env.KRYPTRIS_BUILD_VARIANT;
+  else env.KRYPTRIS_BUILD_VARIANT = variant;
+  return spawnSync(process.execPath, [CHECK_BUILD_VARIANT, ...args], { encoding: 'utf8', env });
+}
+
+describe('write-features.mjs', () => {
+  it('schaltet im Release-Build jede Funktion aus und behält die Identität von 2.0.0', () => {
+    const release = generator.featuresFor();
+    expect(generator.featuresFor('')).toEqual(release);
+    expect(release).toEqual({
+      BUILD_VARIANT: 'release',
+      KEY_UNLOCK_AVAILABLE: false,
+      WINDOWS_HELLO_AVAILABLE: false,
+      BROWSER_BRIDGE_AVAILABLE: false,
+      APP_ID: 'de.kryptris.desktop',
+      PRODUCT_NAME: 'Kryptris',
+      DATA_DIR_NAME: 'Kryptris',
+      BROWSER_HOST_NAME: 'org.kryptris.browser',
+      PIPE_PREFIX: 'kryptris-browser-',
+      HELLO_CREDENTIAL_PREFIX: 'Kryptris-',
+    });
+  });
+
+  it('gibt Testbuilds alle Funktionen und eine eigene Identität', () => {
+    const release = generator.featuresFor('release');
+    const identities = new Set<string>();
+    for (const variant of ['experimental', 'e2e-flags']) {
+      const values = generator.featuresFor(variant);
+      expect(values.BUILD_VARIANT).toBe(variant);
+      for (const flag of FLAGS) expect(values[flag], flag).toBe(true);
+      for (const key of IDENTITY) {
+        expect(values[key], key).not.toBe(release[key]);
+        identities.add(`${key}=${String(values[key])}`);
+      }
+      // NTFS compares without case: neither the old nor the release folder.
+      expect(['vaulta', 'kryptris']).not.toContain(String(values.DATA_DIR_NAME).toLowerCase());
+    }
+    expect(identities.size).toBe(2 * IDENTITY.length);
+    expect(generator.featuresFor('experimental')).toMatchObject({
+      APP_ID: 'de.kryptris.desktop.experimental',
+      PRODUCT_NAME: 'Kryptris Experimentell',
+      DATA_DIR_NAME: 'Kryptris-Experimentell',
+      BROWSER_HOST_NAME: 'org.kryptris.browser.experimental',
+      PIPE_PREFIX: 'kryptris-browser-exp-',
+      HELLO_CREDENTIAL_PREFIX: 'Kryptris-Experimentell-',
+    });
+  });
+
+  it.each(['release', 'experimental', 'e2e-flags'])(
+    'erzeugt für %s ein Modul mit genau diesen Werten',
+    (variant) => {
+      const source = generator.renderFeatures(variant);
+      const values = evaluate(source);
+      const expected: Features = { ...generator.featuresFor(variant) };
+      if (variant === 'e2e-flags') expected.FAKE_ADAPTER_MARKER = MARKER;
+      expect(values).toEqual(expected);
+      // Only the e2e-flags build may reach the fakes.
+      expect(source.includes("from '../e2e-support'")).toBe(variant === 'e2e-flags');
+    },
+  );
+
+  it('bricht bei einer unbekannten Variante und bei e2e-flags außerhalb des eigenen Builds ab', async () => {
+    const file = path.resolve('src/shared/features.generated.ts');
+    const before = await readFile(file, 'utf8');
+    expect(() => generator.featuresFor('Release')).toThrow('Unbekannte KRYPTRIS_BUILD_VARIANT');
+    const result = spawnSync(process.execPath, [WRITE_FEATURES], {
+      encoding: 'utf8',
+      env: { ...process.env, KRYPTRIS_BUILD_VARIANT: 'nightly' },
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Unbekannte KRYPTRIS_BUILD_VARIANT "nightly"');
+    // pnpm build, test or lint never write the variant that reaches the fakes.
+    const fakes = spawnSync(process.execPath, [WRITE_FEATURES], {
+      encoding: 'utf8',
+      env: { ...process.env, KRYPTRIS_BUILD_VARIANT: 'e2e-flags' },
+    });
+    expect(fakes.status).toBe(1);
+    expect(fakes.stderr).toContain('nur mit pnpm build:e2e-flags');
+    expect(await readFile(file, 'utf8')).toBe(before);
+  });
+
+  it('nutzt dieselbe Markierung wie src/e2e-support', async () => {
+    const support = await readFile('src/e2e-support/index.ts', 'utf8');
+    const check = await readFile(CHECK_BUILD_VARIANT, 'utf8');
+    expect(support).toContain(`export const FAKE_ADAPTER_MARKER = '${MARKER}';`);
+    expect(check).toContain(`const FAKE_ADAPTER_MARKER = '${MARKER}';`);
+    const mainBuild = JSON.parse(await readFile('tsconfig.main-build.json', 'utf8')) as {
+      include: string[];
+    };
+    expect(mainBuild.include.join('\n')).not.toContain('e2e-support');
+  });
+});
+
+describe('check-build-variant.cjs', () => {
+  it('akzeptiert einen Release-Ordner ohne Testattrappen und mit ausgeschalteten Funktionen', async () => {
+    const dist = await distFolder('release');
+    const result = checkVariant(['--variant=release', '--features-off', dist]);
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('Build-Variante release geprüft');
+  });
+
+  it('erwartet ohne Angabe die Variante aus KRYPTRIS_BUILD_VARIANT, sonst release', async () => {
+    const experimental = await distFolder('experimental');
+    expect(checkVariant([experimental]).status).toBe(1);
+    expect(checkVariant([experimental], 'experimental').status).toBe(0);
+  });
+
+  it('lehnt eine andere Variante, eingeschaltete Funktionen und fehlende Werte ab', async () => {
+    const experimental = await distFolder('experimental');
+    const wrong = checkVariant(['--variant=release', experimental]);
+    expect(wrong.status).toBe(1);
+    expect(wrong.stderr).toContain('Build-Variante ist experimental, erwartet release');
+    const on = checkVariant(['--variant=experimental', '--features-off', experimental]);
+    expect(on.status).toBe(1);
+    expect(on.stderr).toContain(`Eingeschaltete Funktionen: ${FLAGS.join(', ')}`);
+    const empty = await tempDir();
+    const missing = checkVariant(['--variant=release', empty]);
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toContain('Pflichtdatei fehlt: main/shared/features.generated.js');
+  });
+
+  it('findet die Markierung der Testattrappen in jeder Datei', async () => {
+    const dist = await distFolder('release', {
+      'renderer/assets/index.js': `const x = "${MARKER}";`,
+    });
+    const result = checkVariant(['--variant=release', dist]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`Testattrappen (${MARKER}) in: renderer/assets/index.js`);
+  });
+
+  it('verlangt die Markierung im e2e-flags-Build, damit die Suche nachweislich greift', async () => {
+    const without = await distFolder('e2e-flags');
+    const missing = checkVariant(['--expect-fakes', without], 'e2e-flags');
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toContain('enthält die Markierung');
+    const withFakes = await distFolder('e2e-flags', {
+      'main/e2e-support/index.js': `exports.FAKE_ADAPTER_MARKER = '${MARKER}';`,
+    });
+    expect(checkVariant(['--expect-fakes', withFakes], 'e2e-flags').status).toBe(0);
+    expect(checkVariant([withFakes], 'e2e-flags').status).toBe(1);
+  });
+
+  it('prüft eine gepackte app.asar ebenso', async () => {
+    const file = path.join(await tempDir(), 'app.asar');
+    const contents = {
+      'package.json': '{}',
+      'dist/main/shared/features.generated.js': compiledFeatures('release'),
+      'node_modules/zod/index.js': 'zod',
+    };
+    await writeAsar(file, contents);
+    expect(checkVariant(['--variant=release', '--features-off', file]).status).toBe(0);
+    await writeAsar(file, { ...contents, 'node_modules/zod/index.js': MARKER });
+    const marked = checkVariant(['--variant=release', file]);
+    expect(marked.status).toBe(1);
+    expect(marked.stderr).toContain('node_modules/zod/index.js');
+    await writeAsar(file, { ...contents, 'dist/main/shared/features.generated.js': '' });
+    expect(checkVariant(['--variant=release', file]).stderr).toContain(
+      'Build-Variante ist undefined, erwartet release',
+    );
+  });
+});

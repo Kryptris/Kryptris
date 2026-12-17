@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 
+import { DATA_DIR_NAME } from '../../shared/features.generated';
 import { LICENSE_TEXT, THIRD_PARTY_NOTICES } from '../legal-texts';
 import { Button, Modal, ToolPage } from './ui';
 
@@ -49,7 +50,7 @@ function AboutContent({ version, headingLevel }: { version: string; headingLevel
         <Heading>Kryptris {version}</Heading>
         <p>Lokaler Passwort-Manager für Windows, der vollständig offline arbeitet.</p>
         <p>{COPYRIGHT}</p>
-        <p>{'Deine Daten liegen in %APPDATA%\\Kryptris.'}</p>
+        <p>{`Deine Daten liegen in %APPDATA%\\${DATA_DIR_NAME}.`}</p>
       </section>
 
       <section className="about-view__section">

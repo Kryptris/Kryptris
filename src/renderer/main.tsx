@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 
 import { App } from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { BuildVariantBanner } from './components/ui';
 import './styles.css';
 
 const root = document.getElementById('root');
@@ -16,6 +17,7 @@ createRoot(root, {
   onCaughtError: (error) => console.error(error),
 }).render(
   <StrictMode>
+    <BuildVariantBanner />
     <ErrorBoundary variant="window">
       <App />
     </ErrorBoundary>

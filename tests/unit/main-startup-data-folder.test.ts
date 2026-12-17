@@ -64,6 +64,24 @@ vi.mock('electron', () => {
   };
 });
 
+/** The build identity main sees; a test build must never touch Vaulta or Kryptris. */
+const build = vi.hoisted(() => ({ experimental: false }));
+vi.mock('../../src/shared/features.generated', () => ({
+  // Getters: the mocked module is evaluated once, the cases switch the variant.
+  get BUILD_VARIANT() {
+    return build.experimental ? 'experimental' : 'release';
+  },
+  get APP_ID() {
+    return build.experimental ? 'de.kryptris.desktop.experimental' : 'de.kryptris.desktop';
+  },
+  get PRODUCT_NAME() {
+    return build.experimental ? 'Kryptris Experimentell' : 'Kryptris';
+  },
+  get DATA_DIR_NAME() {
+    return build.experimental ? 'Kryptris-Experimentell' : 'Kryptris';
+  },
+}));
+
 vi.mock('../../src/main/data-folder', async (importOriginal) => {
   const original = await importOriginal<typeof DataFolderModule>();
   return {
@@ -109,6 +127,7 @@ beforeEach(() => {
   calls.length = 0;
   world.appData = fs.mkdtempSync(path.join(os.tmpdir(), 'kryptris-start-'));
   world.onLock = () => true;
+  build.experimental = false;
   delete process.env.VAULTA_E2E_MODE;
   delete process.env.KRYPTRIS_E2E_DATA_DIR;
   vi.resetModules();
@@ -292,5 +311,31 @@ describe('Start des Main-Prozesses: Datenordner (ADR-0009)', () => {
     const lock = calls.indexOf('requestSingleInstanceLock()');
     expect(calls.slice(lock + 1)).toEqual(['quit()']);
     expect(fs.existsSync(path.join(world.appData, 'Kryptris'))).toBe(false);
+  });
+
+  it('nutzt im experimentellen Build einen eigenen Ordner und lässt Vaulta und Kryptris unberührt', async () => {
+    const legacy = seedLegacyProfile();
+    const current = path.join(world.appData, 'Kryptris');
+    fs.mkdirSync(path.join(current, 'data'), { recursive: true });
+    fs.writeFileSync(path.join(current, 'data', 'profile.json'), '{}');
+    build.experimental = true;
+    world.onLock = () => false;
+
+    await startMain();
+
+    const own = path.join(world.appData, 'Kryptris-Experimentell');
+    expect(calls).not.toContain('resolveDataFolder');
+    expect(calls.slice(0, 3)).toEqual([
+      'setName("Kryptris Experimentell")',
+      'getPath("appData")',
+      `setPath("userData", ${JSON.stringify(own)})`,
+    ]);
+    expect(calls).toContain(
+      `new ErrorLog(${JSON.stringify(path.join('Kryptris-Experimentell', 'logs'))})`,
+    );
+    expect(calls.some((call) => call.startsWith('backgroundWarnings.push'))).toBe(false);
+    expect(calls.at(-1)).toBe('quit()');
+    expect(fs.readdirSync(legacy)).toEqual(['data']);
+    expect(fs.readdirSync(current)).toEqual(['data']);
   });
 });

@@ -66,6 +66,7 @@ function openArchive(file) {
   };
   return {
     files,
+    read,
     readJson: (entry) => JSON.parse(read(entry).toString('utf8')),
     close: () => fs.closeSync(fd),
   };
@@ -134,11 +135,16 @@ function check(file) {
   }
 }
 
-const archives = process.argv.slice(2);
-try {
-  if (archives.length === 0) throw new Error('Mindestens eine app.asar ist erforderlich.');
-  for (const archive of archives) check(path.resolve(archive));
-} catch (error) {
-  process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
-  process.exitCode = 1;
+// scripts/check-build-variant.cjs reads archives the same way.
+module.exports = { openArchive };
+
+if (require.main === module) {
+  const archives = process.argv.slice(2);
+  try {
+    if (archives.length === 0) throw new Error('Mindestens eine app.asar ist erforderlich.');
+    for (const archive of archives) check(path.resolve(archive));
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    process.exitCode = 1;
+  }
 }

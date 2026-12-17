@@ -1,5 +1,7 @@
 node_modules/
 dist/
+dist-e2e-flags/
+src/shared/features.generated.ts
 release/
 coverage/
 playwright-report/

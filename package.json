@@ -18,17 +18,19 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "dev": "concurrently -k -n main,preload,renderer,electron -c cyan,blue,magenta,green \"tsc -p tsconfig.main-build.json --watch --preserveWatchOutput\" \"vite build --config vite.preload.config.ts --watch\" \"vite --host 127.0.0.1\" \"wait-on tcp:127.0.0.1:5173 dist/main/main/index.js dist/main/preload/index.js && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
-    "build": "node scripts/clean.mjs && tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit && tsc -p tsconfig.main-build.json && node scripts/check-key-derivation-worker.mjs && vite build --config vite.preload.config.ts && node scripts/check-preload-bundle.mjs && vite build",
+    "dev": "node scripts/write-features.mjs && concurrently -k -n main,preload,renderer,electron -c cyan,blue,magenta,green \"tsc -p tsconfig.main-build.json --watch --preserveWatchOutput\" \"vite build --config vite.preload.config.ts --watch\" \"vite --host 127.0.0.1\" \"wait-on tcp:127.0.0.1:5173 dist/main/main/index.js dist/main/preload/index.js && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
+    "build": "node scripts/write-features.mjs && node scripts/clean.mjs && tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit && tsc -p tsconfig.main-build.json && node scripts/check-key-derivation-worker.mjs && vite build --config vite.preload.config.ts && node scripts/check-preload-bundle.mjs && vite build && node scripts/check-build-variant.cjs dist",
+    "build:e2e-flags": "cross-env KRYPTRIS_BUILD_VARIANT=e2e-flags npm run e2e-flags:compile",
+    "e2e-flags:compile": "node scripts/write-features.mjs --e2e-flags && node scripts/clean.mjs && tsc -p tsconfig.e2e-flags.json && vite build --config vite.preload.config.ts && vite build && node scripts/check-build-variant.cjs --expect-fakes dist-e2e-flags",
     "clean": "node scripts/clean.mjs",
     "start": "electron .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "lint": "eslint . --max-warnings 0",
-    "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit && tsc -p tsconfig.tests.json --noEmit",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage",
+    "lint": "node scripts/write-features.mjs && eslint . --max-warnings 0",
+    "typecheck": "node scripts/write-features.mjs && tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit && tsc -p tsconfig.tests.json --noEmit",
+    "test": "node scripts/write-features.mjs && vitest run",
+    "test:watch": "node scripts/write-features.mjs && vitest",
+    "test:coverage": "node scripts/write-features.mjs && vitest run --coverage",
     "test:e2e": "cross-env VAULTA_E2E_MODE=workspace npm run build && cross-env VAULTA_E2E_MODE=workspace playwright test",
     "package": "npm run build && electron-builder --dir",
     "make": "node scripts/clean-release.mjs && npm run build && electron-builder --win --publish never",
@@ -41,8 +43,8 @@
     "security:check-fuses": "node scripts/check-fuses.cjs release/win-unpacked/Kryptris.exe release/win-arm64-unpacked/Kryptris.exe",
     "security:check-asar": "node scripts/check-asar.cjs release/win-unpacked/resources/app.asar release/win-arm64-unpacked/resources/app.asar",
     "security:check-notices": "node scripts/check-shipped-notices.mjs release/win-unpacked && node scripts/check-shipped-notices.mjs release/win-arm64-unpacked",
-    "verify": "prettier --check . && eslint . --max-warnings 0 && npm run typecheck && vitest run",
-    "postinstall": "electron-builder install-app-deps"
+    "verify": "node scripts/write-features.mjs && prettier --check . && eslint . --max-warnings 0 && npm run typecheck && vitest run",
+    "postinstall": "node scripts/write-features.mjs && electron-builder install-app-deps"
   },
   "dependencies": {
     "@simplewebauthn/server": "13.3.2",

@@ -10,5 +10,10 @@
     "sourceMap": true,
     "declaration": false
   },
-  "include": ["src/main/**/*.ts", "src/preload/**/*.ts", "src/shared/**/*.ts"]
+  "include": [
+    "src/main/**/*.ts",
+    "src/preload/**/*.ts",
+    "src/shared/**/*.ts",
+    "src/e2e-support/**/*.ts"
+  ]
 }

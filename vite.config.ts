@@ -1,12 +1,15 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
+/** pnpm build:e2e-flags writes its own tree; dist/ only ever holds release or experimental. */
+const outRoot = process.env.KRYPTRIS_BUILD_VARIANT === 'e2e-flags' ? 'dist-e2e-flags' : 'dist';
+
 export default defineConfig({
   plugins: [react()],
   root: 'src/renderer',
   base: './',
   build: {
-    outDir: '../../dist/renderer',
+    outDir: `../../${outRoot}/renderer`,
     emptyOutDir: true,
     // Chromium supports modulepreload natively; the polyfill would only ship dead code.
     modulePreload: { polyfill: false },

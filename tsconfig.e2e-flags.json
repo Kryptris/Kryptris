@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.main-build.json",
+  "compilerOptions": {
+    "outDir": "dist-e2e-flags/main"
+  },
+  "include": [
+    "src/main/**/*.ts",
+    "src/main/security/argon2-worker.cjs",
+    "src/shared/**/*.ts",
+    "src/e2e-support/**/*.ts"
+  ]
+}

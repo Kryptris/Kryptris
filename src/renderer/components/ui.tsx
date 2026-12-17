@@ -34,6 +34,7 @@ import {
   useState,
 } from 'react';
 
+import { BUILD_VARIANT } from '../../shared/features.generated';
 import { restoreFocus, trapTab, useLayer } from '../layer-stack';
 import type { Notify, ToastMessage } from '../types';
 import { describeError, type ErrorDetail, runDetached } from '../utils';
@@ -564,6 +565,16 @@ export function FramelessShell({
         <WindowControls notify={notify} />
       </header>
       {children}
+    </div>
+  );
+}
+
+/** Every screen of a test build says so; a release build shows nothing. */
+export function BuildVariantBanner() {
+  if (BUILD_VARIANT === 'release') return null;
+  return (
+    <div className="build-variant-banner" role="note">
+      EXPERIMENTELL – nicht für echte Daten
     </div>
   );
 }

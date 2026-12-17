@@ -15,6 +15,7 @@ import {
 } from 'electron';
 
 import { toVaultaError } from '../shared/errors';
+import { APP_ID, BUILD_VARIANT, DATA_DIR_NAME, PRODUCT_NAME } from '../shared/features.generated';
 import {
   installDiagnosticSink,
   reportDiagnostic,
@@ -71,14 +72,19 @@ const backgroundWarnings = new BackgroundWarningDelivery((warning) =>
   sendValue(IPC_CHANNELS.eventBackgroundWarning, warning),
 );
 
-app.setName('Kryptris');
+app.setName(PRODUCT_NAME);
 // ADR-0009: nothing may read app.getPath('userData') before it is set below. Electron creates
 // the default <appData>\kryptris on the first read, and NTFS treats that as the new folder.
 const e2eDataDir = process.env.KRYPTRIS_E2E_DATA_DIR;
 let dataFolder: DataFolderDecision | null = null;
 if (process.env.VAULTA_E2E_MODE === undefined && e2eDataDir === undefined) {
-  dataFolder = resolveDataFolder({ appData: app.getPath('appData') });
-  app.setPath('userData', dataFolder.folder);
+  if (BUILD_VARIANT === 'release') {
+    dataFolder = resolveDataFolder({ appData: app.getPath('appData') });
+    app.setPath('userData', dataFolder.folder);
+  } else {
+    // A test build has its own folder and never looks at, moves or hints at Vaulta or Kryptris.
+    app.setPath('userData', path.join(app.getPath('appData'), DATA_DIR_NAME));
+  }
 } else if (e2eDataDir !== undefined) {
   // Chromium state and the single-instance lock stay inside the test's own folder.
   app.setPath('userData', path.join(e2eDataDir, 'chromium'));
@@ -347,7 +353,7 @@ async function createWindow(): Promise<void> {
     show: false,
     frame: false,
     backgroundColor: '#111418',
-    title: 'Kryptris',
+    title: PRODUCT_NAME,
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.resolve(__dirname, '../preload/index.js'),
@@ -548,7 +554,7 @@ if (startsApp) {
   app
     .whenReady()
     .then(async () => {
-      app.setAppUserModelId('de.kryptris.desktop');
+      app.setAppUserModelId(APP_ID);
       Menu.setApplicationMenu(null);
       session.defaultSession.setUserAgent('Kryptris Desktop');
       powerMonitor.on('lock-screen', () => controller?.onSystemLock());

@@ -126,12 +126,20 @@ einmalig um; dabei wird nichts kopiert und nichts gelöscht.
   nächsten Start erneut.
 - Läuft noch eine ältere Version, benennt Kryptris nichts um, und das Fenster der älteren Version
   erscheint. Beende sie vollständig und starte Kryptris erneut.
+- Gibt es `%APPDATA%\Kryptris` schon, aber ohne Tresor (etwa als leeren Ordner), bleibt Kryptris
+  beim alten Ordner `%APPDATA%\Vaulta` und benennt nichts um. Erst wenn du den Ordner ohne Tresor
+  entfernst oder umbenennst, zieht Kryptris beim nächsten Start um.
 - Gibt es beide Ordner mit Tresordaten, verwendet Kryptris `%APPDATA%\Kryptris` und weist einmal
   mit „Älterer Datenordner gefunden“ auf den alten Ordner hin. Kryptris verändert ihn nicht; ob du
   ihn sicherst oder löschst, entscheidest du selbst.
 - Hattest du als Ordner für automatische Backups einen Ordner innerhalb von `%APPDATA%\Vaulta`
   gewählt, zeigt diese Einstellung nach dem Entsperren auf denselben Ordner in
   `%APPDATA%\Kryptris`.
+
+„Über Kryptris“ nennt `%APPDATA%\Kryptris`, den Normalfall. In den Fällen oben, in denen Kryptris
+beim alten Ordner bleibt, liegen deine Daten noch in `%APPDATA%\Vaulta`. Gibt es beide Ordner,
+prüfe vor dem Sichern oder Löschen, welcher deinen aktuellen Tresor (`data\profile.json`) und
+welcher deine Backups enthält.
 
 Starte nach dem Update keine Version 1.x mehr: Sie kennt den neuen Ordner nicht, legt einen leeren
 Ordner `Vaulta` an und bietet eine Ersteinrichtung an. Deine Daten sind dann nicht weg, sondern

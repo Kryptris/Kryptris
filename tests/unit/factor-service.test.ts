@@ -617,7 +617,7 @@ describe('FactorService: Code nach dem Master-Passwort', () => {
     expect(profile.unlocked).toBe(true);
     // The code step is single-use.
     await expect(service.completeTotpUnlock(pendingId, currentCode())).rejects.toMatchObject({
-      code: 'AUTH_FAILED',
+      code: 'LOCKED',
       message: 'Die Codeabfrage ist abgelaufen. Gib das Master-Passwort erneut ein.',
     });
   });
@@ -657,7 +657,7 @@ describe('FactorService: Code nach dem Master-Passwort', () => {
     expect(profile.gates).toEqual([{ closed: true, unlockCount: 5 }]);
     expect(profile.unlocked).toBe(false);
     await expect(service.completeTotpUnlock(pendingId, currentCode())).rejects.toMatchObject({
-      code: 'AUTH_FAILED',
+      code: 'LOCKED',
       message: 'Die Codeabfrage ist abgelaufen. Gib das Master-Passwort erneut ein.',
     });
   });
@@ -673,7 +673,7 @@ describe('FactorService: Code nach dem Master-Passwort', () => {
       await vi.advanceTimersByTimeAsync(1);
       expect(profile.gates).toEqual([{ closed: true, unlockCount: 0 }]);
       await expect(service.completeTotpUnlock(pendingId, currentCode())).rejects.toMatchObject({
-        code: 'AUTH_FAILED',
+        code: 'LOCKED',
       });
       expect(profile.unlocked).toBe(false);
     } finally {
@@ -698,7 +698,7 @@ describe('FactorService: Code nach dem Master-Passwort', () => {
 
     expect(profile.gates[0]).toEqual({ closed: true, unlockCount: 0 });
     await expect(service.completeTotpUnlock(pendingId, currentCode())).rejects.toMatchObject({
-      code: 'AUTH_FAILED',
+      code: 'LOCKED',
     });
     expect(profile.gates[0]?.unlockCount).toBe(0);
   });
@@ -709,7 +709,7 @@ describe('FactorService: Code nach dem Master-Passwort', () => {
 
     await expect(
       service.completeTotpUnlock('33333333-3333-4333-8333-333333333333', currentCode()),
-    ).rejects.toMatchObject({ code: 'AUTH_FAILED' });
+    ).rejects.toMatchObject({ code: 'LOCKED' });
     expect(profile.gates).toEqual([{ closed: false, unlockCount: 0 }]);
   });
 
@@ -731,7 +731,7 @@ describe('FactorService: Code nach dem Master-Passwort', () => {
     expect(profile.gates).toEqual([{ closed: false, unlockCount: 0 }]);
     expect(profile.unlocked).toBe(false);
     await expect(service.completeTotpUnlock(pendingId, currentCode())).rejects.toMatchObject({
-      code: 'AUTH_FAILED',
+      code: 'LOCKED',
     });
 
     await expect(

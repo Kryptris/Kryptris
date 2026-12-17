@@ -850,6 +850,8 @@ export class VaultaController {
   private failedUnlocks = 0;
   private blockedUntil = 0;
   private pendingFailedAuditEvents = 0;
+  /** Counts Windows session locks and standbys; see `assertNoSystemLockSince`. */
+  private systemLocks = 0;
   private pendingLockAuditEvents = 0;
   private pendingRestoredAuditEvent = false;
   /** Attachment files a just finished restore did not bring back; told once after the unlock. */
@@ -1388,9 +1390,11 @@ export class VaultaController {
       this.assertNotRateLimited();
       await this.transactions.completePendingRecovery();
       const epoch = this.authentication.begin();
+      const systemLocks = this.systemLocks;
       try {
         const result = await this.factors.beginUnlock(input.masterPassword, input.totpCode);
         this.authentication.assertEpoch(epoch);
+        if (result.status === 'totp-required') this.assertNoSystemLockSince(systemLocks);
         if (result.status === 'unlocked') await this.finishUnlock(epoch);
         else if (result.status === 'security-key-required' && result.challengeId !== undefined)
           this.authentication.awaitChallenge(result.challengeId, epoch);
@@ -1416,11 +1420,13 @@ export class VaultaController {
       this.assertNotRateLimited();
       await this.transactions.completePendingRecovery();
       const epoch = this.authentication.begin();
+      const systemLocks = this.systemLocks;
       let challengeId: string | undefined;
       try {
         const result = await this.factors.completeTotpUnlock(input.pendingId, input.totpCode);
         challengeId = result.challengeId;
         this.authentication.assertEpoch(epoch);
+        if (result.status !== 'unlocked') this.assertNoSystemLockSince(systemLocks);
         if (result.status === 'unlocked') await this.finishUnlock(epoch);
         else if (result.status === 'security-key-required' && result.challengeId !== undefined)
           this.authentication.awaitChallenge(result.challengeId, epoch);
@@ -1429,8 +1435,9 @@ export class VaultaController {
       } catch (error) {
         this.authentication.reset();
         // Only a challenge this step created is cancelled: after a wrong code the gate waits for
-        // the next try.
-        if (challengeId !== undefined) this.factors.cancelAuthentication(challengeId);
+        // the next try, unless Windows locked or went to standby while the code was checked.
+        if (this.systemLocks !== systemLocks) this.factors.cancelAuthentication();
+        else if (challengeId !== undefined) this.factors.cancelAuthentication(challengeId);
         this.profile.lock();
         this.registerUnlockFailure(error);
         throw error;
@@ -4346,16 +4353,32 @@ export class VaultaController {
 
   /**
    * While locked, only a code step that waits for TOTP can hold the master gate key. A locked
-   * screen or standby ends it whatever the lock settings say; it costs one password entry.
+   * screen or standby ends it whatever the lock settings say; it costs one password entry. An
+   * unlock or code check in flight sees the count change and discards its code step itself.
    */
   public onSystemLock(): void {
+    this.systemLocks += 1;
     if (this.authentication.getState() === 'locked') this.factors.cancelAuthentication();
     else if (this.pendingSetupSession !== null || this.settings.lockOnSystemLock) void this.lock();
   }
 
   public onSystemSuspend(): void {
+    this.systemLocks += 1;
     if (this.authentication.getState() === 'locked') this.factors.cancelAuthentication();
     else if (this.pendingSetupSession !== null || this.settings.lockOnSuspend) void this.lock();
+  }
+
+  /**
+   * A code step must not outlive a Windows session lock or standby, also when one lands while the
+   * password or a code is still being checked and the lock settings keep the session open. The
+   * caller's catch discards the step; LOCKED does not count as a failed unlock.
+   */
+  private assertNoSystemLockSince(systemLocks: number): void {
+    if (this.systemLocks === systemLocks) return;
+    throw new VaultaError(
+      'LOCKED',
+      'Windows wurde gesperrt oder ging in den Standby. Gib das Master-Passwort erneut ein.',
+    );
   }
 
   private armPendingSetupTimeout(pendingId: string, epoch: number): void {

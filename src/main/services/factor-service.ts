@@ -236,8 +236,9 @@ export class FactorService {
     this.pruneExpired();
     const pending = this.pendingTotpUnlock;
     if (pending?.id !== pendingId) {
+      // Not a failed attempt: the step ended (expiry, a lock, Windows) and nothing was guessed.
       throw new VaultaError(
-        'AUTH_FAILED',
+        'LOCKED',
         'Die Codeabfrage ist abgelaufen. Gib das Master-Passwort erneut ein.',
       );
     }

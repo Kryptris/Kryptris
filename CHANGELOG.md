@@ -12,7 +12,10 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
 
 - Entsperren mit Authenticator-Code (TOTP) ist etwa doppelt so schnell: Nach dem Master-Passwort
   fragt Kryptris nur noch den Code ab und prüft das Passwort nicht ein zweites Mal. Die Codeabfrage
-  gilt zwei Minuten; nach fünf falschen Codes ist das Master-Passwort erneut nötig.
+  gilt zwei Minuten; nach fünf falschen Codes ist das Master-Passwort erneut nötig. Sperrt Windows
+  oder geht der PC in den Standby, verwirft Kryptris die Codeabfrage, auch wenn Kryptris dabei laut
+  Einstellungen nicht sperren soll. Ein Code nach einer abgelaufenen oder verworfenen Abfrage zählt
+  nicht als Fehlversuch.
 
 ### Intern
 

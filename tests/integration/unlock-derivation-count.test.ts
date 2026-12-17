@@ -373,14 +373,117 @@ describe('Entsperren: Anzahl der Argon2id-Ableitungen', () => {
 
     await end(controller);
 
+    // A code for a discarded step is no failed unlock: nothing was guessed.
     await expect(
       controller.completeTotpUnlock({ pendingId: pendingId ?? '', totpCode: totpCode(totpSecret) }),
     ).rejects.toMatchObject({
-      code: 'AUTH_FAILED',
+      code: 'LOCKED',
       message: 'Die Codeabfrage ist abgelaufen. Gib das Master-Passwort erneut ein.',
     });
+    expect(failureCounters(controller)).toEqual({ failedUnlocks: 0, pendingFailedAuditEvents: 0 });
     expect(gateKeys()[0]?.every((byte) => byte === 0)).toBe(true);
     expect(controllerProfile(controller).isUnlocked()).toBe(false);
+    controller.dispose();
+  });
+
+  it('zählt einen Code nach abgelaufener Abfrage nicht für die Wartezeit', async () => {
+    const { controller, totpSecret } = await createLockedProfile({ totp: true });
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      await expect(controller.unlock({ masterPassword: WRONG_PASSWORD })).rejects.toMatchObject({
+        code: 'AUTH_FAILED',
+      });
+    }
+    const { pendingId } = await controller.unlock({ masterPassword: MASTER_PASSWORD });
+    Reflect.set(pendingTotpUnlock(controller) ?? {}, 'expiresAt', Date.now() - 1);
+
+    await expect(
+      controller.completeTotpUnlock({ pendingId: pendingId ?? '', totpCode: totpCode(totpSecret) }),
+    ).rejects.toMatchObject({ code: 'LOCKED' });
+    expect(failureCounters(controller)).toEqual({ failedUnlocks: 4, pendingFailedAuditEvents: 4 });
+    expect(blockedUntil(controller)).toBe(0);
+    await expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).resolves.toMatchObject({
+      status: 'totp-required',
+    });
+    controller.dispose();
+  });
+
+  it.each<[string, (controller: VaultaController) => void]>([
+    ['Bildschirmsperre', (controller) => controller.onSystemLock()],
+    ['Standby', (controller) => controller.onSystemSuspend()],
+  ])(
+    'verwirft die Codeabfrage bei %s während der Ableitung, auch ohne Sperre dabei',
+    async (_, systemEvent) => {
+      const { controller, totpSecret } = await createLockedProfile({ totp: true });
+      Reflect.set(controller, 'settings', {
+        ...(Reflect.get(controller, 'settings') as object),
+        lockOnSystemLock: false,
+        lockOnSuspend: false,
+      });
+      const gateKeys = recordMasterGateKeys();
+      const derivation = holdNextDerivation();
+
+      const unlocking = controller.unlock({ masterPassword: MASTER_PASSWORD });
+      const outcome = expect(unlocking).rejects.toMatchObject({
+        code: 'LOCKED',
+        message:
+          'Windows wurde gesperrt oder ging in den Standby. Gib das Master-Passwort erneut ein.',
+      });
+      await derivation.started;
+      systemEvent(controller);
+      derivation.release();
+      await outcome;
+
+      expect(pendingTotpUnlock(controller)).toBeNull();
+      expect(gateKeys()).toHaveLength(1);
+      expect(gateKeys()[0]?.every((byte) => byte === 0)).toBe(true);
+      expect(failureCounters(controller)).toEqual({
+        failedUnlocks: 0,
+        pendingFailedAuditEvents: 0,
+      });
+      expect(await controller.getState()).toMatchObject({ locked: true });
+
+      // The next unlock is not held up and works as usual.
+      const { pendingId } = await controller.unlock({ masterPassword: MASTER_PASSWORD });
+      await expect(
+        controller.completeTotpUnlock({
+          pendingId: pendingId ?? '',
+          totpCode: totpCode(totpSecret),
+        }),
+      ).resolves.toEqual({ status: 'unlocked' });
+      controller.dispose();
+    },
+  );
+
+  it('verwirft die Codeabfrage, wenn Windows sperrt, während ein falscher Code geprüft wird', async () => {
+    const { controller, totpSecret } = await createLockedProfile({ totp: true });
+    Reflect.set(controller, 'settings', {
+      ...(Reflect.get(controller, 'settings') as object),
+      lockOnSystemLock: false,
+    });
+    const gateKeys = recordMasterGateKeys();
+    const { pendingId } = await controller.unlock({ masterPassword: MASTER_PASSWORD });
+    const totpService = Reflect.get(
+      Reflect.get(controller, 'factors') as object,
+      'totp',
+    ) as TotpService;
+    vi.spyOn(totpService, 'verify').mockImplementationOnce(() => {
+      controller.onSystemLock();
+      return false;
+    });
+
+    await expect(
+      controller.completeTotpUnlock({
+        pendingId: pendingId ?? '',
+        totpCode: wrongTotpCode(totpSecret),
+      }),
+    ).rejects.toMatchObject({ code: 'AUTH_FACTOR_REQUIRED' });
+
+    expect(pendingTotpUnlock(controller)).toBeNull();
+    expect(gateKeys()[0]?.every((byte) => byte === 0)).toBe(true);
+    expect(controllerProfile(controller).isUnlocked()).toBe(false);
+    await expect(
+      controller.completeTotpUnlock({ pendingId: pendingId ?? '', totpCode: totpCode(totpSecret) }),
+    ).rejects.toMatchObject({ code: 'LOCKED' });
     controller.dispose();
   });
 

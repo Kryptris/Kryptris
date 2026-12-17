@@ -275,7 +275,7 @@ describe('Vaulta Renderer', () => {
       mainError(
         'Die Codeabfrage ist abgelaufen. Gib das Master-Passwort erneut ein.',
         null,
-        'AUTH_FAILED',
+        'LOCKED',
       ),
     );
     window.vaulta = api;

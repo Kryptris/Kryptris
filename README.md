@@ -145,7 +145,10 @@ Starte nach dem Update keine Version 1.x mehr: Sie kennt den neuen Ordner nicht,
 Ordner `Vaulta` an und bietet eine Ersteinrichtung an. Deine Daten sind dann nicht weg, sondern
 liegen weiter in `%APPDATA%\Kryptris`; beende die alte Version und richte dort nichts ein. Musst du
 wirklich zu 1.x zurück: Kryptris beenden, einen neu entstandenen Ordner `%APPDATA%\Vaulta` umbenennen
-(etwa in `Vaulta-leer`) und dann `%APPDATA%\Kryptris` in `Vaulta` umbenennen.
+(etwa in `Vaulta-leer`) und dann `%APPDATA%\Kryptris` in `Vaulta` umbenennen. Zeigt der Ordner für
+automatische Backups danach in `%APPDATA%\Kryptris`, wähle in den Einstellungen von 1.x einen
+anderen; sonst legt das nächste Backup `%APPDATA%\Kryptris` neu an, und ein späteres Update auf 2.0
+zieht nicht mehr um.
 
 ## Wo deine Daten liegen
 

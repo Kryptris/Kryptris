@@ -13,6 +13,21 @@ export function isZipImportSource(content: Buffer, sourceName: string): boolean 
 }
 
 /**
+ * A Proton Pass ZIP export with file attachments can exceed the import limit although its
+ * data.json is small; the user learns how to export it without them.
+ */
+export function explainTooLargeZipImport(error: unknown, sourceName: string): unknown {
+  if (!(error instanceof VaultaError) || error.code !== 'FILE_TOO_LARGE') return error;
+  if (!/\.zip$/iu.test(sourceName)) return error;
+  return new VaultaError(
+    'FILE_TOO_LARGE',
+    'Die ZIP-Datei ist größer als 50 MB. Meist enthält sie Dateianhänge, die Kryptris nicht importiert.',
+    'Exportiere in Proton Pass erneut ohne Dateianhänge oder als CSV-Datei.',
+    { cause: error },
+  );
+}
+
+/**
  * Proton Pass is the only export Kryptris reads from a ZIP file. With no format chosen the archive
  * is read as one; under any other format the user learns which choice reads it.
  */

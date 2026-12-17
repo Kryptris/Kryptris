@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, truncate, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -40,6 +40,7 @@ vi.mock('../../src/main/services/profile-service', async (importOriginal) => {
 });
 
 import type { EntryListQuery } from '../../src/shared/models';
+import { MAX_IMPORT_SOURCE_BYTES } from '../../src/main/services/safe-import-source-reader';
 import { VaultaController } from '../../src/main/vaulta-controller';
 import { PROTON_ITEMS, protonCsv, protonExport } from '../unit/proton-pass-fixtures';
 import { buildYazlZip } from '../unit/zip-fixtures';
@@ -106,6 +107,30 @@ describe('VaultaController: Import eines Proton-Pass-Exports', () => {
       ['Karte', 'credit-card'],
       ['Portal', 'credential'],
     ]);
+  });
+
+  it('erklärt bei einer zu großen ZIP-Datei, wie Proton Pass ohne Dateianhänge exportiert', async () => {
+    const { root, controller, vaultId } = await createUnlockedProfile();
+    const zip = path.join(root, 'Proton Pass_export_mit_Anhaengen.zip');
+    const json = path.join(root, 'riesig.json');
+    for (const file of [zip, json]) {
+      await writeFile(file, '');
+      await truncate(file, MAX_IMPORT_SOURCE_BYTES + 1);
+    }
+
+    await expect(
+      controller.previewDroppedImport({ vaultId, sourcePath: zip, format: 'protonpass-json' }),
+    ).rejects.toMatchObject({
+      code: 'FILE_TOO_LARGE',
+      action: 'Exportiere in Proton Pass erneut ohne Dateianhänge oder als CSV-Datei.',
+    });
+    await expect(
+      controller.previewDroppedImport({ vaultId, sourcePath: json, format: 'protonpass-json' }),
+    ).rejects.toMatchObject({
+      code: 'FILE_TOO_LARGE',
+      message: 'Die Importdatei ist zu groß.',
+      action: null,
+    });
   });
 
   it('erkennt einen Proton-Pass-CSV-Export und speichert Karten und Identitäten als solche', async () => {

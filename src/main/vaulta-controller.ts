@@ -142,6 +142,7 @@ import {
 import { ProfileService, type ProtectedMetadataValue } from './services/profile-service';
 import { ProductivityService } from './services/productivity-service';
 import {
+  explainTooLargeZipImport,
   isZipImportSource,
   readProtonPassArchive,
   zipImportFormat,
@@ -2995,9 +2996,11 @@ export class VaultaController {
   }
 
   private async previewImportSource(input: ImportPreviewInput, sourcePath: string, epoch: number) {
-    const sourceBytes = await this.importSourceReader.readBytes(sourcePath, () =>
-      this.assertAuthenticated(epoch),
-    );
+    const sourceBytes = await this.importSourceReader
+      .readBytes(sourcePath, () => this.assertAuthenticated(epoch))
+      .catch((error: unknown) => {
+        throw explainTooLargeZipImport(error, path.basename(sourcePath));
+      });
     let content: string;
     let requestedFormat = input.format;
     try {

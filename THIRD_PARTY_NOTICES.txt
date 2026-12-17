@@ -87,7 +87,7 @@ extend@3.0.2                                               MIT
 fastest-levenshtein@1.0.16                                 MIT
 find-up@4.1.0                                              MIT
 get-caller-file@2.0.5                                      ISC
-hash-wasm@4.12.0                                           MIT
+hash-wasm@4.13.0                                           MIT
 hast-util-to-jsx-runtime@2.3.6                             MIT
 hast-util-whitespace@3.0.0                                 MIT
 html-url-attributes@3.0.1                                  MIT
@@ -96,7 +96,7 @@ is-fullwidth-code-point@3.0.0                              MIT
 is-plain-obj@4.1.0                                         MIT
 jsqr@1.4.0                                                 Apache-2.0
 locate-path@5.0.0                                          MIT
-lucide-react@1.24.0                                        ISC
+lucide-react@1.89.0                                        ISC
 mdast-util-from-markdown@2.0.3                             MIT
 mdast-util-to-hast@13.2.1                                  MIT
 mdast-util-to-string@4.0.0                                 MIT
@@ -121,23 +121,23 @@ micromark@4.0.2                                            MIT
 p-limit@2.3.0                                              MIT
 p-locate@4.1.0                                             MIT
 p-try@2.2.0                                                MIT
-papaparse@5.5.4                                            MIT
+papaparse@5.7.1                                            MIT
 path-exists@4.0.0                                          MIT
 pngjs@5.0.0                                                MIT
 property-information@7.2.0                                 MIT
 pvtsutils@1.3.6                                            MIT
 pvutils@1.1.5                                              MIT
 qrcode@1.5.4                                               MIT
-react-dom@19.2.7                                           MIT
+react-dom@19.3.1                                           MIT
 react-markdown@10.1.0                                      MIT
-react@19.2.7                                               MIT
+react@19.3.1                                               MIT
 reflect-metadata@0.2.2                                     Apache-2.0
 remark-parse@11.0.0                                        MIT
 remark-rehype@11.1.2                                       MIT
 require-directory@2.1.1                                    MIT
 require-main-filename@2.0.0                                ISC
-rolldown@1.1.5                                             MIT
-scheduler@0.27.0                                           MIT
+rolldown@1.4.0                                             MIT
+scheduler@0.28.0                                           MIT
 set-blocking@2.0.0                                         ISC
 space-separated-tokens@2.0.2                               MIT
 string-width@4.2.3                                         MIT
@@ -541,7 +541,7 @@ Copyright:   Copyright 2018 Stefan Penner
 Texte:       LICENSE.md [bd9ddf4af1ab]
 
 ==============================================================================
-hash-wasm@4.12.0
+hash-wasm@4.13.0
 ==============================================================================
 Lizenz:      MIT
 Enthalten:   app.asar
@@ -638,7 +638,7 @@ Copyright:   Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.
 Texte:       license [c9808a775260]
 
 ==============================================================================
-lucide-react@1.24.0
+lucide-react@1.89.0
 ==============================================================================
 Lizenz:      ISC
 Enthalten:   Oberfläche (gebündelt)
@@ -864,7 +864,7 @@ Copyright:   Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.
 Texte:       license [c9808a775260]
 
 ==============================================================================
-papaparse@5.5.4
+papaparse@5.7.1
 ==============================================================================
 Lizenz:      MIT
 Enthalten:   app.asar
@@ -926,11 +926,11 @@ Copyright:   Copyright (c) 2012 Ryan Day
 Texte:       license [e5a8da5b43b0]
 
 ==============================================================================
-react-dom@19.2.7
+react-dom@19.3.1
 ==============================================================================
 Lizenz:      MIT
 Enthalten:   Oberfläche (gebündelt)
-Quelle:      https://github.com/facebook/react.git
+Quelle:      https://github.com/react/react.git
 Copyright:   Copyright (c) Meta Platforms, Inc. and affiliates.
 Texte:       LICENSE [cf9b17822d1f]
 
@@ -944,11 +944,11 @@ Copyright:   Copyright (c) Espen Hovlandsdal
 Texte:       license [b7972f57b949]
 
 ==============================================================================
-react@19.2.7
+react@19.3.1
 ==============================================================================
 Lizenz:      MIT
 Enthalten:   Oberfläche (gebündelt)
-Quelle:      https://github.com/facebook/react.git
+Quelle:      https://github.com/react/react.git
 Copyright:   Copyright (c) Meta Platforms, Inc. and affiliates.
 Texte:       LICENSE [cf9b17822d1f]
 
@@ -998,7 +998,7 @@ Copyright:   Copyright (c) 2016, Contributors
 Texte:       LICENSE.txt [59f5ade0fa9a]
 
 ==============================================================================
-rolldown@1.1.5
+rolldown@1.4.0
 ==============================================================================
 Lizenz:      MIT
 Enthalten:   Oberfläche (gebündelt)
@@ -1007,11 +1007,11 @@ Copyright:   Copyright (c) 2024-present VoidZero Inc. & Contributors
 Texte:       LICENSE [93a675c915fd]
 
 ==============================================================================
-scheduler@0.27.0
+scheduler@0.28.0
 ==============================================================================
 Lizenz:      MIT
 Enthalten:   Oberfläche (gebündelt)
-Quelle:      https://github.com/facebook/react.git
+Quelle:      https://github.com/react/react.git
 Copyright:   Copyright (c) Meta Platforms, Inc. and affiliates.
 Texte:       LICENSE [cf9b17822d1f]
 
@@ -1374,7 +1374,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
 [1cfc401acc35] src/sha1.c (Kopfkommentar)
-Gilt für: hash-wasm@4.12.0
+Gilt für: hash-wasm@4.13.0
 ------------------------------------------------------------------------------
 
 /*
@@ -1387,7 +1387,7 @@ Modified for hash-wasm by Dani Biró
 
 ------------------------------------------------------------------------------
 [1e5e01e8cc0d] src/crc64.c (Kopfkommentar)
-Gilt für: hash-wasm@4.12.0
+Gilt für: hash-wasm@4.13.0
 ------------------------------------------------------------------------------
 
 // Based on crc32.c implementation of Stephan Brumme
@@ -1448,7 +1448,7 @@ THE SOFTWARE.
 
 ------------------------------------------------------------------------------
 [22975ebe4136] golang-x-crypto-LICENSE.txt (Ergänzung, siehe Hinweis)
-Gilt für: hash-wasm@4.12.0
+Gilt für: hash-wasm@4.13.0
 ------------------------------------------------------------------------------
 
 Copyright 2009 The Go Authors.
@@ -1502,7 +1502,7 @@ PERFORMANCE OF THIS SOFTWARE.
 
 ------------------------------------------------------------------------------
 [23987a37d7ba] src/sha256.c (Kopfkommentar)
-Gilt für: hash-wasm@4.12.0
+Gilt für: hash-wasm@4.13.0
 ------------------------------------------------------------------------------
 
 /* sha256.c - an implementation of SHA-256/224 hash functions
@@ -1553,7 +1553,7 @@ SOFTWARE.
 
 ------------------------------------------------------------------------------
 [28437041b2cf] LICENSE
-Gilt für: papaparse@5.5.4
+Gilt für: papaparse@5.7.1
 ------------------------------------------------------------------------------
 
 The MIT License (MIT)
@@ -1633,7 +1633,7 @@ THE SOFTWARE.
 
 ------------------------------------------------------------------------------
 [31ff221acdf9] src/argon2.c (Kopfkommentar)
-Gilt für: hash-wasm@4.12.0
+Gilt für: hash-wasm@4.13.0
 ------------------------------------------------------------------------------
 
 /*
@@ -1671,7 +1671,7 @@ SOFTWARE.
 
 ------------------------------------------------------------------------------
 [3f03d13f0434] src/md4.c (Kopfkommentar)
-Gilt für: hash-wasm@4.12.0
+Gilt für: hash-wasm@4.13.0
 ------------------------------------------------------------------------------
 
 /*
@@ -1797,7 +1797,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
 [4c4e27cf5db6] src/scrypt.c (Kopfkommentar)
-Gilt für: hash-wasm@4.12.0
+Gilt für: hash-wasm@4.13.0
 ------------------------------------------------------------------------------
 
 /*
@@ -1833,7 +1833,7 @@ Gilt für: hash-wasm@4.12.0
 
 ------------------------------------------------------------------------------
 [4dc4b1b4b993] src/crc32.c (Kopfkommentar)
-Gilt für: hash-wasm@4.12.0
+Gilt für: hash-wasm@4.13.0
 ------------------------------------------------------------------------------
 
 // //////////////////////////////////////////////////////////
@@ -1901,7 +1901,7 @@ SOFTWARE.
 
 ------------------------------------------------------------------------------
 [54053ec55a8d] src/md5.c (Kopfkommentar)
-Gilt für: hash-wasm@4.12.0
+Gilt für: hash-wasm@4.13.0
 ------------------------------------------------------------------------------
 
 /*
@@ -1945,7 +1945,7 @@ Gilt für: hash-wasm@4.12.0
 
 ------------------------------------------------------------------------------
 [5746addf1f16] src/blake2b.c (Kopfkommentar)
-Gilt für: hash-wasm@4.12.0, hash-wasm@4.12.0
+Gilt für: hash-wasm@4.13.0, hash-wasm@4.13.0
 ------------------------------------------------------------------------------
 
 /*
@@ -1985,7 +1985,7 @@ ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ------------------------------------------------------------------------------
 [603aed926c09] src/xxhash128.c (Kopfkommentar)
-Gilt für: hash-wasm@4.12.0, hash-wasm@4.12.0
+Gilt für: hash-wasm@4.13.0, hash-wasm@4.13.0
 ------------------------------------------------------------------------------
 
 /*
@@ -2027,7 +2027,7 @@ Gilt für: hash-wasm@4.12.0, hash-wasm@4.12.0
 
 ------------------------------------------------------------------------------
 [62121ec48719] src/ripemd160.c (Kopfkommentar)
-Gilt für: hash-wasm@4.12.0
+Gilt für: hash-wasm@4.13.0
 ------------------------------------------------------------------------------
 
 /*
@@ -2055,7 +2055,7 @@ Gilt für: hash-wasm@4.12.0
 
 ------------------------------------------------------------------------------
 [62ba75eb3462] src/whirlpool.c (Kopfkommentar)
-Gilt für: hash-wasm@4.12.0
+Gilt für: hash-wasm@4.13.0
 ------------------------------------------------------------------------------
 
 /**
@@ -2085,7 +2085,7 @@ Gilt für: hash-wasm@4.12.0
 
 ------------------------------------------------------------------------------
 [65c34e71fd16] LICENSE
-Gilt für: hash-wasm@4.12.0
+Gilt für: hash-wasm@4.13.0
 ------------------------------------------------------------------------------
 
 MIT License
@@ -2183,7 +2183,7 @@ PERFORMANCE OF THIS SOFTWARE.
 
 ------------------------------------------------------------------------------
 [7d7ecdbc6015] src/sha512.c (Kopfkommentar)
-Gilt für: hash-wasm@4.12.0
+Gilt für: hash-wasm@4.13.0
 ------------------------------------------------------------------------------
 
 /* sha512.c - an implementation of SHA-384/512 hash functions
@@ -2320,7 +2320,7 @@ THE SOFTWARE.
 
 ------------------------------------------------------------------------------
 [93a675c915fd] LICENSE
-Gilt für: rolldown@1.1.5
+Gilt für: rolldown@1.4.0
 ------------------------------------------------------------------------------
 
 MIT License
@@ -2448,7 +2448,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
 [a52f7c9cc665] src/xxhash32.c (Kopfkommentar)
-Gilt für: hash-wasm@4.12.0
+Gilt für: hash-wasm@4.13.0
 ------------------------------------------------------------------------------
 
 // //////////////////////////////////////////////////////////
@@ -2484,7 +2484,7 @@ ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ------------------------------------------------------------------------------
 [aa829c64a230] src/adler32.c (Kopfkommentar)
-Gilt für: hash-wasm@4.12.0
+Gilt für: hash-wasm@4.13.0
 ------------------------------------------------------------------------------
 
 /*
@@ -2558,7 +2558,7 @@ commonWords.json:
 
 ------------------------------------------------------------------------------
 [b3e7d96ac9d7] src/blake3.c (Kopfkommentar)
-Gilt für: hash-wasm@4.12.0
+Gilt für: hash-wasm@4.13.0
 ------------------------------------------------------------------------------
 
 /*
@@ -2801,7 +2801,7 @@ END OF TERMS AND CONDITIONS
 
 ------------------------------------------------------------------------------
 [c598b3384ff0] src/sha3.c (Kopfkommentar)
-Gilt für: hash-wasm@4.12.0
+Gilt für: hash-wasm@4.13.0
 ------------------------------------------------------------------------------
 
 /* sha3.c - an implementation of Secure Hash Algorithm 3 (Keccak).
@@ -3105,7 +3105,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ------------------------------------------------------------------------------
 [cc695963af0c] src/bcrypt.c (Kopfkommentar)
-Gilt für: hash-wasm@4.12.0
+Gilt für: hash-wasm@4.13.0
 ------------------------------------------------------------------------------
 
 /*
@@ -3157,7 +3157,7 @@ Gilt für: hash-wasm@4.12.0
 
 ------------------------------------------------------------------------------
 [cf9b17822d1f] LICENSE
-Gilt für: react-dom@19.2.7, react@19.2.7, scheduler@0.27.0
+Gilt für: react-dom@19.3.1, react@19.3.1, scheduler@0.28.0
 ------------------------------------------------------------------------------
 
 MIT License
@@ -3263,7 +3263,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
 [de0e6228c2fd] src/sm3.c (Kopfkommentar)
-Gilt für: hash-wasm@4.12.0
+Gilt für: hash-wasm@4.13.0
 ------------------------------------------------------------------------------
 
 /*******************************************************************************
@@ -3303,7 +3303,7 @@ THE SOFTWARE.
 
 ------------------------------------------------------------------------------
 [e35e6ec66e9b] src/xxhash64.c (Kopfkommentar)
-Gilt für: hash-wasm@4.12.0
+Gilt für: hash-wasm@4.13.0
 ------------------------------------------------------------------------------
 
 // //////////////////////////////////////////////////////////
@@ -3442,7 +3442,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
 [ee35498e6684] LICENSE
-Gilt für: lucide-react@1.24.0
+Gilt für: lucide-react@1.89.0
 ------------------------------------------------------------------------------
 
 ISC License

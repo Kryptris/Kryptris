@@ -1,5 +1,5 @@
 import { Check, Database, Pencil, Plus, Save, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { UNAVAILABLE_VAULT_ACTION } from '../../shared/errors';
 import type { AppState, VaultSummary } from '../../shared/models';
@@ -30,12 +30,15 @@ export function VaultManager({
   // Main keeps at least one vault that can be opened; damaged or missing ones do not count.
   const availableVaults = state.vaults.filter((vault) => vault.unavailable === undefined).length;
 
-  useEffect(() => {
+  // Closing the dialog drops an open edit or delete question, while rendering (not in an effect).
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
     if (!open) {
       setEditing(null);
       setDeleteVault(null);
     }
-  }, [open]);
+  }
 
   const startEdit = (vault: VaultSummary | 'new') => {
     setEditing(vault);

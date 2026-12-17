@@ -107,6 +107,8 @@ Erste öffentliche Version für alle: Kryptris ist jetzt freie Software, schnell
 - Eine nicht prüfbare Antwort des Sicherheitsschlüssels zählt als Fehlversuch.
 - Electron 45 mit aktuellen Chromium-Sicherheitskorrekturen; alle bisherigen Härtungen (Sandbox,
   Fuses, ASAR-Integrität, CSP) bleiben bestehen.
+- Aktualisierte Bibliotheken (React 19.3, PapaParse 5.7, hash-wasm 4.13): Präparierte CSV-Dateien
+  können den Import nicht mehr übermäßig verlangsamen; die Schlüsselableitung bleibt unverändert.
 
 ### Einzelheiten
 

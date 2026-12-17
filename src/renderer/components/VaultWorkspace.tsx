@@ -372,12 +372,11 @@ export function VaultWorkspace({
     [activeVaultId],
   );
 
+  // Without the off-canvas layout the sidebar is never "open"; closed while rendering.
+  if (!isOffCanvasSidebar && sidebarOpen) setSidebarOpen(false);
+
   useEffect(() => {
-    if (!isOffCanvasSidebar) {
-      setSidebarOpen(false);
-      return;
-    }
-    if (!sidebarOpen) return;
+    if (!isOffCanvasSidebar || !sidebarOpen) return;
     const timer = window.setTimeout(() => {
       sidebarRef.current?.querySelector<HTMLElement>('button:not([disabled])')?.focus();
     }, 0);

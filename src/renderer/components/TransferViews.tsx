@@ -830,11 +830,14 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
     (!cleartext || selectedVaults.length > 0) &&
     (!cleartext || (warningAccepted && confirmation === 'EXPORTIEREN' && Boolean(password)));
 
-  useEffect(() => {
+  // Another format asks again; reset while rendering, not in an effect.
+  const [shownFormat, setShownFormat] = useState(format);
+  if (shownFormat !== format) {
+    setShownFormat(format);
     setWarningAccepted(false);
     setConfirmation('');
     setPassword('');
-  }, [format]);
+  }
 
   const execute = async (event: FormEvent) => {
     event.preventDefault();
@@ -1045,11 +1048,14 @@ export function VaultPackageExportPanel({ state, notify }: { state: AppState; no
   const [busy, setBusy] = useState(false);
   const formId = useId();
 
-  useEffect(() => {
+  // A vault that left the list is replaced while rendering, not in an effect.
+  const [shownVaults, setShownVaults] = useState(state.vaults);
+  if (shownVaults !== state.vaults) {
+    setShownVaults(state.vaults);
     setVaultId((current) =>
       state.vaults.some((vault) => vault.id === current) ? current : (state.vaults[0]?.id ?? ''),
     );
-  }, [state.vaults]);
+  }
 
   if (state.vaults.length === 0) return null;
 

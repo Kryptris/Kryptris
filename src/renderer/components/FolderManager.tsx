@@ -1,5 +1,5 @@
 import { Check, FolderClosed, Pencil, Plus, Save, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import type { Folder } from '../../shared/models';
 import type { Notify } from '../types';
@@ -29,12 +29,18 @@ export function FolderManager({
   onDeleted: (folderId: string) => void;
   onClose: () => void;
 }) {
-  const [editing, setEditing] = useState<Folder | 'new' | null>(null);
+  const [editing, setEditing] = useState<Folder | 'new' | null>(
+    open && createOnOpen ? 'new' : null,
+  );
   const [name, setName] = useState('');
   const [color, setColor] = useState(COLORS[0] ?? '#25d2c8');
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
+  // Closing drops an open edit, opening for "Neuer Ordner" starts one; while rendering, not in
+  // an effect. The initial state above covers a dialog that is already open when it mounts.
+  const [shown, setShown] = useState({ open, createOnOpen });
+  if (shown.open !== open || shown.createOnOpen !== createOnOpen) {
+    setShown({ open, createOnOpen });
     if (!open) {
       setEditing(null);
     } else if (createOnOpen) {
@@ -42,7 +48,7 @@ export function FolderManager({
       setName('');
       setColor(COLORS[0] ?? '#25d2c8');
     }
-  }, [createOnOpen, open]);
+  }
 
   const begin = (folder: Folder | 'new') => {
     setEditing(folder);

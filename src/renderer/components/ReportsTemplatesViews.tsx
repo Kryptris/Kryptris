@@ -173,20 +173,30 @@ export function TemplatesView({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<ErrorDetail | null>(null);
 
-  const load = useCallback(async () => {
+  // Settles one list request; state changes only once it has answered.
+  const settleTemplates = useCallback(
+    (request: Promise<EntryTemplate[]>) =>
+      request
+        .then(
+          (list) => {
+            setTemplates(list);
+            setLoadError(null);
+          },
+          (error: unknown) => {
+            setLoadError(describeError(error));
+          },
+        )
+        .finally(() => setLoading(false)),
+    [],
+  );
+  const load = async () => {
     setLoading(true);
-    try {
-      setTemplates(await window.vaulta.templates.list());
-      setLoadError(null);
-    } catch (error: unknown) {
-      setLoadError(describeError(error));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    await settleTemplates(window.vaulta.templates.list());
+  };
+  // The first request: `loading` starts as true.
   useEffect(() => {
-    void load();
-  }, [load]);
+    void settleTemplates(window.vaulta.templates.list());
+  }, [settleTemplates]);
 
   const save = async (event: FormEvent) => {
     event.preventDefault();

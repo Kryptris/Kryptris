@@ -185,42 +185,54 @@ export function BackupView({
     };
   }, []);
 
-  const loadHealth = useCallback(
-    async (refresh = false) => {
-      if (healthRequestRef.current) return;
+  // The request alone; state changes only once it has answered. loadHealth shows the loading
+  // state first, the initial state does so for the first request.
+  const requestHealth = useCallback(
+    (refresh: boolean): Promise<void> => {
+      if (healthRequestRef.current) return Promise.resolve();
       healthRequestRef.current = true;
+      return window.vaulta.backup
+        .getHealth({ requestId: crypto.randomUUID(), refresh })
+        .then(
+          (next) => {
+            if (!mountedRef.current) return;
+            setHealth(next);
+            setHealthError(null);
+            setHealthLiveMessage('Backup-Status wurde aktualisiert.');
+          },
+          (error: unknown) => {
+            if (!mountedRef.current) return;
+            const detail = describeError(error, 'Prüfe das Backup-Ziel und versuche es erneut.');
+            setHealthError(detail);
+            setHealthLiveMessage('Backup-Status konnte nicht aktualisiert werden.');
+            notify('error', 'Backup-Status konnte nicht aktualisiert werden', detail);
+          },
+        )
+        .finally(() => {
+          healthRequestRef.current = false;
+          if (mountedRef.current) setHealthLoading(false);
+        });
+    },
+    [notify],
+  );
+
+  const loadHealth = useCallback(
+    async (refresh: boolean) => {
+      if (healthRequestRef.current) return;
       if (mountedRef.current) {
         setHealthLoading(true);
         setHealthLiveMessage(
           refresh ? 'Backup-Status wird aktualisiert.' : 'Backup-Status wird geladen.',
         );
       }
-      try {
-        const next = await window.vaulta.backup.getHealth({
-          requestId: crypto.randomUUID(),
-          refresh,
-        });
-        if (!mountedRef.current) return;
-        setHealth(next);
-        setHealthError(null);
-        setHealthLiveMessage('Backup-Status wurde aktualisiert.');
-      } catch (error: unknown) {
-        if (!mountedRef.current) return;
-        const detail = describeError(error, 'Prüfe das Backup-Ziel und versuche es erneut.');
-        setHealthError(detail);
-        setHealthLiveMessage('Backup-Status konnte nicht aktualisiert werden.');
-        notify('error', 'Backup-Status konnte nicht aktualisiert werden', detail);
-      } finally {
-        healthRequestRef.current = false;
-        if (mountedRef.current) setHealthLoading(false);
-      }
+      await requestHealth(refresh);
     },
-    [notify],
+    [requestHealth],
   );
 
   useEffect(() => {
-    void loadHealth();
-  }, [loadHealth]);
+    void requestHealth(false);
+  }, [requestHealth]);
 
   const createBackup = async () => {
     setBusy(true);

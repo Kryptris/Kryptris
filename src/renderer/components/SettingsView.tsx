@@ -77,7 +77,6 @@ export function SettingsView({
   request?: SettingsRequest | null;
 }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
-  const [scrollTarget, setScrollTarget] = useState<SettingsSection | null>(null);
   const settings = useImmediateSettings({
     initial: state.settings ?? DEFAULT_SETTINGS,
     notify,
@@ -100,24 +99,28 @@ export function SettingsView({
   const tabRefs = useRef(new Map<SettingsTab, HTMLButtonElement>());
   const windows = state.platform === 'win32';
 
-  useEffect(() => {
+  // A new initialTab or request switches the tab while rendering, not in an effect.
+  const [shownInitialTab, setShownInitialTab] = useState(initialTab);
+  if (shownInitialTab !== initialTab) {
+    setShownInitialTab(initialTab);
     setTab(initialTab);
-  }, [initialTab]);
+  }
 
-  const handledRequest = useRef<SettingsRequest | null>(null);
-  useEffect(() => {
-    if (request === null || handledRequest.current === request) return;
-    handledRequest.current = request;
+  const [handledRequest, setHandledRequest] = useState<SettingsRequest | null>(null);
+  if (request !== null && handledRequest !== request) {
+    setHandledRequest(request);
     setTab(request.tab);
-    setScrollTarget(request.section ?? null);
     if (request.changePassword === true) setChangePasswordOpen(true);
-  }, [request]);
+  }
 
+  // Each request scrolls to its section once, as soon as the settings have loaded.
+  const scrolledRequest = useRef<SettingsRequest | null>(null);
   useEffect(() => {
-    if (scrollTarget === null || loading) return;
-    document.getElementById(settingsSectionId(scrollTarget))?.scrollIntoView?.({ block: 'start' });
-    setScrollTarget(null);
-  }, [scrollTarget, tab, loading]);
+    const section = handledRequest?.section;
+    if (!section || loading || scrolledRequest.current === handledRequest) return;
+    scrolledRequest.current = handledRequest;
+    document.getElementById(settingsSectionId(section))?.scrollIntoView?.({ block: 'start' });
+  }, [handledRequest, tab, loading]);
 
   useEffect(() => {
     if (state.settings) {

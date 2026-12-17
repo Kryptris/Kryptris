@@ -83,7 +83,7 @@ const SUPPLEMENTS_BY_PACKAGE = new Map([
     },
   ],
   [
-    'hash-wasm@4.12.0',
+    'hash-wasm@4.13.0',
     {
       cHeaders: 'src',
       files: ['golang-x-crypto-LICENSE.txt'],

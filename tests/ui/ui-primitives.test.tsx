@@ -443,8 +443,16 @@ describe('Meldungen', () => {
     expect(shown).toEqual([
       ['toast toast--success', 'status', 'lucide lucide-check'],
       ['toast toast--info', 'status', 'lucide lucide-info'],
-      ['toast toast--warning', 'alert', 'lucide lucide-triangle-alert'],
-      ['toast toast--error', 'alert', 'lucide lucide-circle-alert'],
+      [
+        'toast toast--warning',
+        'alert',
+        'lucide lucide-triangle-exclamation-point lucide-alert-triangle lucide-triangle-alert',
+      ],
+      [
+        'toast toast--error',
+        'alert',
+        'lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert',
+      ],
     ]);
   });
 

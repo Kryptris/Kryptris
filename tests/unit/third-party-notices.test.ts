@@ -49,7 +49,7 @@ describe('THIRD_PARTY_NOTICES.txt', () => {
     );
     expect(shipped.status).toBe(0);
     expect(listed.sort()).toEqual((JSON.parse(shipped.stdout) as string[]).sort());
-    expect(listed).toEqual(expect.arrayContaining(['react@19.2.7', 'zod@4.6.7']));
+    expect(listed).toEqual(expect.arrayContaining(['react@19.3.1', 'zod@4.6.7']));
   }, 60_000);
 
   it('enthält Electron, die zxcvbn-Datenhinweise und die C-Kopfkommentare von hash-wasm', () => {

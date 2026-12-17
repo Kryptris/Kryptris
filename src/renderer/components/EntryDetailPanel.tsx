@@ -149,13 +149,18 @@ export function EntryDetailPanel({
   const [privateKeyConfirmation, setPrivateKeyConfirmation] = useState('');
   const [wifiQrData, setWifiQrData] = useState<string | null>(null);
 
-  useEffect(() => {
+  // The resets below run while rendering, when the value they follow changes; not in an effect.
+  const [shownEntryKey, setShownEntryKey] = useState(entryKey);
+  if (shownEntryKey !== entryKey) {
+    setShownEntryKey(entryKey);
     setRevealed({ entry: entryKey, values: {} });
     setPreview(null);
     setWifiQrData(null);
-  }, [entryKey]);
+  }
 
-  useEffect(() => {
+  const [shownEntryId, setShownEntryId] = useState(detail?.id);
+  if (shownEntryId !== detail?.id) {
+    setShownEntryId(detail?.id);
     setRevealPath(null);
     setTotpError(null);
     // The open entry can change without the user picking another one (it left the list). A
@@ -167,11 +172,13 @@ export function EntryDetailPanel({
     setPrivateKeyExportOpen(false);
     setPrivateKeyPassword('');
     setPrivateKeyConfirmation('');
-  }, [detail?.id]);
+  }
 
-  useEffect(() => {
+  const [shownFocusMode, setShownFocusMode] = useState(focusMode);
+  if (shownFocusMode !== focusMode) {
+    setShownFocusMode(focusMode);
     if (focusMode) setPreview(null);
-  }, [focusMode]);
+  }
 
   useEffect(() => {
     if (Object.keys(revealed.values).length === 0) return;
@@ -182,24 +189,47 @@ export function EntryDetailPanel({
     return () => window.clearTimeout(timer);
   }, [revealed]);
 
+  const totpEntry = detail && detail.totpConfigured && !detail.deletedAt ? detail : null;
+
+  // State changes only once main has answered.
+  const requestTotp = useCallback(
+    (entry: EntryDetail) =>
+      window.vaulta.totp.getCode({ vaultId: entry.vaultId, entryId: entry.id }).then(
+        (code) => {
+          setTotp(code);
+          setTotpError(null);
+        },
+        (error: unknown) => {
+          setTotp(null);
+          setTotpError(describeError(error));
+        },
+      ),
+    [],
+  );
+
   const refreshTotp = useCallback(async () => {
-    if (!detail || !detail.totpConfigured || detail.deletedAt) {
+    if (!totpEntry) {
       setTotp(null);
       setTotpError(null);
       return;
     }
-    try {
-      setTotp(await window.vaulta.totp.getCode({ vaultId: detail.vaultId, entryId: detail.id }));
-      setTotpError(null);
-    } catch (error: unknown) {
+    await requestTotp(totpEntry);
+  }, [requestTotp, totpEntry]);
+
+  // An entry without a usable TOTP shows none at once (while rendering); one with a TOTP asks
+  // main for its code after rendering.
+  const [shownDetail, setShownDetail] = useState(detail);
+  if (shownDetail !== detail) {
+    setShownDetail(detail);
+    if (!totpEntry) {
       setTotp(null);
-      setTotpError(describeError(error));
+      setTotpError(null);
     }
-  }, [detail]);
+  }
 
   useEffect(() => {
-    void refreshTotp();
-  }, [refreshTotp]);
+    if (totpEntry) void requestTotp(totpEntry);
+  }, [requestTotp, totpEntry]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {

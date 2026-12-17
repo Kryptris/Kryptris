@@ -128,7 +128,10 @@ eine temporäre Datei geschrieben und dann umbenannt, und nur im gewählten Ordn
 Haben beide Ordner Tresordaten (`both-with-data`), zeigt Kryptris einmal je altem Ordner einen
 ruhigen Hinweis „Älterer Datenordner gefunden“. Er nennt beide Pfade in der Form
 `%APPDATA%\…`, sagt, dass Kryptris den alten Ordner nicht verändert hat und nicht verändern wird,
-und bietet keine Schaltfläche und keine automatische Aktion an.
+und bietet keine Schaltfläche und keine automatische Aktion an. Er bleibt stehen, bis die
+Nutzerin oder der Nutzer ihn schließt, und gilt erst als gezeigt, wenn das Fenster mit der geladenen
+Seite den Fokus hat. Startet Kryptris im Infobereich, erscheint er also beim ersten Öffnen des
+Fensters oder beim nächsten Start.
 
 Ein in den Einstellungen gewählter Backup-Ordner ist der einzige gespeicherte absolute Pfad. Liegt
 er im alten Ordner und wurde der Ordner umgezogen (`moved` oder `already-moved`), schreibt Kryptris

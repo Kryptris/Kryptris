@@ -6770,6 +6770,26 @@ describe('Fehler sichtbar machen', () => {
     expect(shown).toHaveTextContent('Unter %APPDATA%\\Vaulta liegt noch ein älterer Datenordner.');
     expect(screen.queryByText('Hintergrundaktion fehlgeschlagen')).toBeNull();
     expect(shown?.querySelector('.toast__action')).toBeNull();
+
+    // Shown once only: it stays until the user closes it, also past the 6 s of other hints,
+    // and a later short hint makes room before it does.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      act(() => {
+        vi.advanceTimersByTime(60_000);
+      });
+      expect(screen.getByText('Älterer Datenordner gefunden')).toBeInTheDocument();
+      act(() => {
+        main(api).emit('onClipboardCleared');
+        main(api).emit('onBackgroundWarning', { message: 'Erste Warnung.', action: null });
+        main(api).emit('onBackgroundWarning', { message: 'Zweite Warnung.', action: null });
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(screen.getByText('Älterer Datenordner gefunden')).toBeInTheDocument();
+    expect(screen.queryByText('Zwischenablage geleert')).toBeNull();
+    expect(screen.getByText('Zweite Warnung.')).toBeInTheDocument();
   });
 
   it('zeigt eine zweimal gemeldete Hintergrundwarnung nur einmal', async () => {

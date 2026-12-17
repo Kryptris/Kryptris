@@ -30,7 +30,7 @@ import {
 } from './data-folder';
 import {
   LEGACY_FOLDER_HINT,
-  markDataFolderHintShown,
+  markDataFolderHintWhenSeen,
   noteDataFolderDecision,
 } from './data-folder-note';
 import { IPC_CHANNELS } from '../shared/ipc';
@@ -441,7 +441,7 @@ async function createWindow(): Promise<void> {
     backgroundWarnings.rendererLoaded();
     if (dataFolderHintPending && dataFolder !== null) {
       dataFolderHintPending = false;
-      markDataFolderHintShown(dataFolder);
+      markDataFolderHintWhenSeen(window, dataFolder);
     }
   });
   hardenWebContents(window, renderer.development, () => controller?.activity());

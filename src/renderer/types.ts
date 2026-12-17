@@ -33,6 +33,8 @@ export interface ToastMessage {
   action?: string;
   /** One follow-up the toast offers as a button, e.g. "Rückgängig". */
   actionButton?: ToastAction;
+  /** Stays until the user closes it, whatever its kind, e.g. a hint from main at start. */
+  persistent?: true;
 }
 
 export interface ToastAction {
@@ -44,5 +46,5 @@ export type Notify = (
   kind: ToastMessage['kind'],
   title: string,
   detail?: string | ErrorDetail,
-  options?: { action?: ToastAction },
+  options?: { action?: ToastAction; persistent?: boolean },
 ) => void;

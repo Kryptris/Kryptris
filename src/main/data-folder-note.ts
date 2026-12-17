@@ -125,3 +125,23 @@ export function markDataFolderHintShown(
     fs,
   );
 }
+
+/** The part of a BrowserWindow that tells whether the user can see it. */
+export interface HintWindow {
+  isFocused(): boolean;
+  once(event: 'focus', listener: () => void): unknown;
+}
+
+/**
+ * The hint counts as shown once the window with the loaded page has the focus. A start in the tray
+ * (autostart, --start-minimized) waits until the user opens the window; a session that ends before
+ * that shows the hint again at the next start.
+ */
+export function markDataFolderHintWhenSeen(
+  window: HintWindow,
+  decision: DataFolderDecision,
+  fs: DataFolderNoteFs = nodeFs,
+): void {
+  if (window.isFocused()) markDataFolderHintShown(decision, fs);
+  else window.once('focus', () => markDataFolderHintShown(decision, fs));
+}

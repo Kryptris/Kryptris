@@ -77,8 +77,8 @@ const MAX_TOASTS = 3;
 
 /** How long a toast stays on its own; null: until the user closes it. */
 function toastDuration(message: ToastMessage): number | null {
-  // An error or warning stays until the user closes it.
-  if (message.kind === 'error' || message.kind === 'warning') return null;
+  // An error, a warning or a message from main stays until the user closes it.
+  if (message.kind === 'error' || message.kind === 'warning' || message.persistent) return null;
   if (message.actionButton) return 8000;
   return message.kind === 'success' ? 4000 : 6000;
 }
@@ -87,7 +87,7 @@ function toastDuration(message: ToastMessage): number | null {
 function withRoomForOne(messages: ToastMessage[]): ToastMessage[] {
   if (messages.length < MAX_TOASTS) return messages;
   const transient = messages.findIndex(
-    (message) => message.kind === 'success' || message.kind === 'info',
+    (message) => (message.kind === 'success' || message.kind === 'info') && !message.persistent,
   );
   const dropped = transient === -1 ? 0 : transient;
   return messages.filter((_message, index) => index !== dropped);
@@ -173,6 +173,7 @@ export function useToasts() {
         ...(message ? { message } : {}),
         ...(action ? { action } : {}),
         ...(options?.action ? { actionButton: options.action } : {}),
+        ...(options?.persistent ? { persistent: true as const } : {}),
       };
       // The same message twice (e.g. one warning pushed twice) is shown once.
       if (shown.current.some((current) => sameToast(current, next))) return;
@@ -217,11 +218,13 @@ export function useToasts() {
   useEffect(
     () =>
       window.vaulta.events.onBackgroundWarning((warning) => {
-        notify(warning.tone ?? 'warning', warning.title ?? 'Hintergrundaktion fehlgeschlagen', {
-          message: warning.message,
-          action: warning.action,
-          code: null,
-        });
+        // A calm hint from main (ADR-0009) is shown once only: it waits for the user, too.
+        notify(
+          warning.tone ?? 'warning',
+          warning.title ?? 'Hintergrundaktion fehlgeschlagen',
+          { message: warning.message, action: warning.action, code: null },
+          { persistent: true },
+        );
       }),
     [notify],
   );

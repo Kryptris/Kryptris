@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,6 +10,7 @@ import {
   DATA_FOLDER_NOTE_FILE,
   LEGACY_FOLDER_HINT,
   markDataFolderHintShown,
+  markDataFolderHintWhenSeen,
   noteDataFolderDecision,
   readDataFolderNote,
 } from '../../src/main/data-folder-note';
@@ -152,6 +154,32 @@ describe('Hinweis auf den älteren Datenordner', () => {
       legacy: '66306:1234',
       hintShownFor: '66306:1234',
     });
+  });
+
+  it('gilt erst als gezeigt, wenn das Fenster den Fokus hat (Start im Infobereich)', () => {
+    const folder = tempFolder();
+    noteDataFolderDecision(both(folder), () => undefined);
+    const window = Object.assign(new EventEmitter(), { focused: false });
+    const hintWindow = { isFocused: () => window.focused, once: window.once.bind(window) };
+
+    markDataFolderHintWhenSeen(hintWindow, both(folder));
+    // Loaded but hidden in the tray: the next start would show it again.
+    expect(readDataFolderNote(folder)?.hintShownFor).toBeNull();
+    expect(noteDataFolderDecision(both(folder), () => undefined)).toBe(true);
+
+    window.focused = true;
+    window.emit('focus');
+    expect(readDataFolderNote(folder)?.hintShownFor).toBe('66306:1234');
+    expect(noteDataFolderDecision(both(folder), () => undefined)).toBe(false);
+  });
+
+  it('gilt sofort als gezeigt, wenn das geladene Fenster den Fokus schon hat', () => {
+    const folder = tempFolder();
+    noteDataFolderDecision(both(folder), () => undefined);
+
+    markDataFolderHintWhenSeen({ isFocused: () => true, once: () => undefined }, both(folder));
+
+    expect(readDataFolderNote(folder)?.hintShownFor).toBe('66306:1234');
   });
 
   it('erscheint für einen anderen alten Ordner erneut', () => {

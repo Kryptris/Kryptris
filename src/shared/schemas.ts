@@ -9,6 +9,19 @@ import {
 import { SETTINGS_RANGES } from './settings-ranges';
 import { normalizeTagName, normalizeTags } from './tags';
 
+/**
+ * Limits of the pure labels of a stored entry. An import shortens these labels to fit instead of
+ * rejecting the whole record, so it reads them here instead of repeating them.
+ */
+export const STORED_ENTRY_LABEL_LIMITS = {
+  title: 200,
+  tagName: 80,
+  tagCount: 50,
+  customFieldLabel: 100,
+  totpIssuer: 200,
+  totpAccount: 320,
+} as const;
+
 const idSchema = z.string().uuid();
 const titleSchema = z.string().trim().min(1).max(200);
 const tagNameSchema = z
@@ -57,8 +70,8 @@ const customFieldSchema = z
 const totpConfigurationSchema = z
   .object({
     secret: z.string().trim().min(16).max(512),
-    issuer: z.string().max(200),
-    account: z.string().max(320),
+    issuer: z.string().max(STORED_ENTRY_LABEL_LIMITS.totpIssuer),
+    account: z.string().max(STORED_ENTRY_LABEL_LIMITS.totpAccount),
     algorithm: z.enum(['SHA1', 'SHA256', 'SHA512']),
     digits: z.union([z.literal(6), z.literal(8)]),
     period: z.number().int().min(15).max(120),
@@ -299,7 +312,7 @@ const storedOffsetTimestampSchema = z
 const storedCustomFieldSchema = z
   .object({
     id: storedIdentifierSchema,
-    label: z.string().max(100),
+    label: z.string().max(STORED_ENTRY_LABEL_LIMITS.customFieldLabel),
     type: z.enum(['text', 'secret', 'url', 'number', 'date', 'boolean']),
     value: z.union([longTextSchema, z.number().finite(), z.boolean()]),
     secret: z.boolean(),
@@ -329,9 +342,11 @@ const storedFolderSchema = z
 const storedEntryFields = {
   id: storedIdentifierSchema,
   vaultId: storedIdentifierSchema,
-  title: z.string().max(200),
+  title: z.string().max(STORED_ENTRY_LABEL_LIMITS.title),
   folderId: storedIdentifierSchema.nullable(),
-  tags: z.array(z.string().max(80)).max(50),
+  tags: z
+    .array(z.string().max(STORED_ENTRY_LABEL_LIMITS.tagName))
+    .max(STORED_ENTRY_LABEL_LIMITS.tagCount),
   favorite: z.boolean(),
   note: longTextSchema,
   customFields: z.array(storedCustomFieldSchema).max(100),

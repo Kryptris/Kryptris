@@ -14,6 +14,8 @@ import type {
   VaultEntry,
 } from '../../shared/models';
 import { createDefaultEntryLifecycleMetadata } from '../../shared/models';
+import { STORED_ENTRY_LABEL_LIMITS, vaultEntryV2Schema } from '../../shared/schemas';
+import { normalizeTagName, normalizeTags } from '../../shared/tags';
 import { DuplicateService, type DuplicateCandidate } from './duplicate-service';
 import { emptyEntryInput } from './entry-utils';
 import { validateImportMapping } from './import-mapping-utils';
@@ -26,8 +28,47 @@ const MAX_IMPORT_ROWS = 100_000;
 const IMPORT_SESSION_TTL_MS = 15 * 60 * 1_000;
 const IMPORT_MATCHER_VAULT_ID = '00000000-0000-4000-8000-000000000008';
 const IMPORT_MATCHER_TIMESTAMP = '1970-01-01T00:00:00.000Z';
+const IMPORT_VALIDATION_ENTRY_ID = '00000000-0000-4000-8000-000000000009';
+const UNREADABLE_RECORD_MESSAGE = 'Dieser Datensatz konnte nicht gelesen werden.';
+const LIMIT_EXCEEDED_MESSAGE =
+  'Der Datensatz überschreitet eine Grenze von Kryptris und wurde nicht importiert.';
+const TOTP_OMITTED_WARNING = 'Der TOTP-Wert war ungültig und wurde ausgelassen.';
+
+/**
+ * Names the data fields a stored entry limits. A value that is too long is never cut, because the
+ * user needs it exactly; the record is reported instead, naming the field but never its value.
+ */
+const LIMITED_FIELD_NAMES: Readonly<Record<string, string>> = {
+  note: 'Die Notiz',
+  'customFields.value': 'Der Wert eines Zusatzfelds',
+  'data.value.username': 'Der Benutzername',
+  'data.value.password': 'Das Passwort',
+  'data.value.websites': 'Eine Webseite',
+  'data.value.markdown': 'Die Notiz',
+  'data.value.cardName': 'Der Kartenname',
+  'data.value.cardholder': 'Der Karteninhaber',
+  'data.value.number': 'Die Kartennummer',
+  'data.value.cvc': 'Die Prüfnummer',
+  'data.value.pin': 'Die PIN',
+  'data.value.issuer': 'Der Kartenaussteller',
+  'data.value.cardType': 'Der Kartentyp',
+  'data.value.salutation': 'Die Anrede',
+  'data.value.firstName': 'Der Vorname',
+  'data.value.middleName': 'Der zweite Vorname',
+  'data.value.lastName': 'Der Nachname',
+  'data.value.emails': 'Eine E-Mail-Adresse',
+  'data.value.phones': 'Eine Telefonnummer',
+  'data.value.passportNumber': 'Die Passnummer',
+  'data.value.taxNumber': 'Die Steuernummer',
+};
 
 type RawRecord = Record<string, unknown>;
+type StoredEntryIssue = NonNullable<
+  ReturnType<typeof vaultEntryV2Schema.safeParse>['error']
+>['issues'][number];
+
+/** A record that was read but cannot be stored. Its message never contains an imported value. */
+class ImportRowError extends Error {}
 
 export type SupportedImportFormat = ImportFormat;
 export type ImportPreviewResult = ImportPreview;
@@ -229,8 +270,11 @@ export class ImportService {
       try {
         const result = this.prepareRecord(session.format, record, mapping, index);
         preparedRows.push({ result, sourceIndex: index });
-      } catch {
-        errors.push({ row: index + 1, message: 'Dieser Datensatz konnte nicht gelesen werden.' });
+      } catch (error) {
+        errors.push({
+          row: index + 1,
+          message: error instanceof ImportRowError ? error.message : UNREADABLE_RECORD_MESSAGE,
+        });
       }
       await checkpoint();
     }
@@ -298,9 +342,14 @@ export class ImportService {
     mapping: ImportMapping,
     sourceIndex: number,
   ): PreparedResult {
-    if (format === 'bitwarden-json') return this.prepareBitwarden(record, sourceIndex);
-    if (format === 'protonpass-json') return this.prepareProton(record, sourceIndex);
-    return this.prepareMapped(record, mapping, sourceIndex, format);
+    const result =
+      format === 'bitwarden-json'
+        ? this.prepareBitwarden(record, sourceIndex)
+        : format === 'protonpass-json'
+          ? this.prepareProton(record, sourceIndex)
+          : this.prepareMapped(record, mapping, sourceIndex, format);
+    fitToStoredEntry(result);
+    return result;
   }
 
   private prepareMapped(
@@ -309,8 +358,9 @@ export class ImportService {
     sourceIndex: number,
     format: SupportedImportFormat,
   ): PreparedResult {
+    const warnings: string[] = [];
     const rawTitle = readColumn(record, mapping.title);
-    const title = rawTitle.trim() || `Importierter Eintrag ${sourceIndex + 1}`;
+    const title = importTitle(rawTitle, sourceIndex, warnings);
     const username = readColumn(record, mapping.username).trim();
     const password = readColumn(record, mapping.password);
     const website = readColumn(record, mapping.url).trim();
@@ -329,7 +379,7 @@ export class ImportService {
     entry.tags = tags;
     entry.favorite = parseBoolean(readFirst(record, ['favorite', 'favourite', 'fav']));
 
-    const warnings = basicWarnings(rawTitle, username, password, website);
+    warnings.push(...basicWarnings(rawTitle, username, password, website));
     const totpValue = readFirst(record, [
       'otpauth',
       'otpAuth',
@@ -339,7 +389,7 @@ export class ImportService {
     ]);
     if (totpValue.length > 0) {
       const totp = this.parseTotp(totpValue, title, username);
-      if (totp === null) warnings.push('Der TOTP-Wert war ungültig und wurde ausgelassen.');
+      if (totp === null) warnings.push(TOTP_OMITTED_WARNING);
       else entry.data.value.totp = totp;
     }
     if (format === 'firefox-csv' && website.length === 0) {
@@ -352,7 +402,9 @@ export class ImportService {
 
   private prepareBitwarden(record: RawRecord, sourceIndex: number): PreparedResult {
     const rawTitle = stringValue(record.name);
-    const title = rawTitle.trim() || `Importierter Eintrag ${sourceIndex + 1}`;
+    const warnings: string[] =
+      rawTitle.trim().length === 0 ? ['Titel fehlte und wurde ersetzt.'] : [];
+    const title = importTitle(rawTitle, sourceIndex, warnings);
     const typeNumber = numberValue(record.type, 1);
     const type: EntryType =
       typeNumber === 2
@@ -364,8 +416,6 @@ export class ImportService {
             : 'credential';
     const entry = emptyEntryInput(type, title);
     const notes = stringValue(record.notes);
-    const warnings: string[] =
-      rawTitle.trim().length === 0 ? ['Titel fehlte und wurde ersetzt.'] : [];
     entry.favorite = Boolean(record.favorite);
     entry.folderId = null;
     entry.customFields = bitwardenCustomFields(record.fields);
@@ -384,7 +434,7 @@ export class ImportService {
       const totpValue = stringValue(login.totp);
       if (totpValue.length > 0) {
         const totp = this.parseTotp(totpValue, title, username);
-        if (totp === null) warnings.push('Der TOTP-Wert war ungültig und wurde ausgelassen.');
+        if (totp === null) warnings.push(TOTP_OMITTED_WARNING);
         else entry.data.value.totp = totp;
       }
     } else if (entry.data.type === 'secure-note') {
@@ -435,7 +485,8 @@ export class ImportService {
     const metadata = asRecord(data.metadata) ?? asRecord(record.metadata) ?? {};
     const content = asRecord(data.content) ?? asRecord(record.content) ?? record;
     const rawTitle = readFirst(metadata, ['name', 'title']) || readFirst(record, ['name', 'title']);
-    const title = rawTitle.trim() || `Importierter Eintrag ${sourceIndex + 1}`;
+    const warnings: string[] = [];
+    const title = importTitle(rawTitle, sourceIndex, warnings);
     const itemType = readFirst(content, ['itemType', 'type']).toLowerCase();
     const note = readFirst(metadata, ['note', 'notes']) || readFirst(content, ['note', 'notes']);
     const folderName = stringValue(record.__vaultName);
@@ -444,10 +495,8 @@ export class ImportService {
       const entry = emptyEntryInput('secure-note', title);
       if (entry.data.type !== 'secure-note') throw new Error('Unerwarteter Eintragstyp.');
       entry.data.value.markdown = note || readFirst(content, ['content', 'text']);
-      return {
-        prepared: { sourceIndex, folderName, entry },
-        warnings: rawTitle.length === 0 ? ['Titel fehlte und wurde ersetzt.'] : [],
-      };
+      if (rawTitle.length === 0) warnings.push('Titel fehlte und wurde ersetzt.');
+      return { prepared: { sourceIndex, folderName, entry }, warnings };
     }
 
     const entry = emptyEntryInput('credential', title);
@@ -465,11 +514,11 @@ export class ImportService {
     entry.data.value = { username, password, websites: urls, appNames: [] };
     entry.note = note;
     entry.customFields = protonCustomFields(data.extraFields ?? record.extraFields);
-    const warnings = basicWarnings(rawTitle, username, password, urls[0] ?? '');
+    warnings.push(...basicWarnings(rawTitle, username, password, urls[0] ?? ''));
     const totpValue = readFirst(content, ['totpUri', 'totp', 'otp']);
     if (totpValue.length > 0) {
       const totp = this.parseTotp(totpValue, title, username);
-      if (totp === null) warnings.push('Der TOTP-Wert war ungültig und wurde ausgelassen.');
+      if (totp === null) warnings.push(TOTP_OMITTED_WARNING);
       else entry.data.value.totp = totp;
     }
     return { prepared: { sourceIndex, folderName, entry }, warnings };
@@ -765,6 +814,103 @@ function basicWarnings(
   if (password.length === 0) warnings.push('Passwort fehlt.');
   if (website.length === 0) warnings.push('Webseite oder App-Bezeichnung fehlt.');
   return warnings;
+}
+
+function importTitle(rawTitle: string, sourceIndex: number, warnings: string[]): string {
+  const title = rawTitle.trim();
+  if (title.length === 0) return `Importierter Eintrag ${sourceIndex + 1}`;
+  const limit = STORED_ENTRY_LABEL_LIMITS.title;
+  if (characterCount(title) <= limit) return title;
+  warnings.push(`Titel wurde auf ${String(limit)} Zeichen gekürzt.`);
+  return truncateCharacters(title, limit).trimEnd();
+}
+
+/**
+ * Makes a prepared record fit the stored entry: pure labels are shortened with a warning, an
+ * unusable TOTP configuration is left out, and any other value beyond a limit of the stored
+ * schema turns the record into a row error instead of aborting the whole import later.
+ */
+function fitToStoredEntry({ prepared, warnings }: PreparedResult): void {
+  const { entry } = prepared;
+  entry.tags = fitTags(entry.tags, warnings);
+  const labelLimit = STORED_ENTRY_LABEL_LIMITS.customFieldLabel;
+  entry.customFields = entry.customFields.map((field) => {
+    if (characterCount(field.label) <= labelLimit) return field;
+    warnings.push(`Zu lange Feldnamen wurden auf ${String(labelLimit)} Zeichen gekürzt.`);
+    return { ...field, label: truncateCharacters(field.label, labelLimit) };
+  });
+  if (entry.data.type === 'credential' && entry.data.value.totp !== undefined) {
+    const totp = entry.data.value.totp;
+    const issuer = truncateCharacters(totp.issuer, STORED_ENTRY_LABEL_LIMITS.totpIssuer);
+    const account = truncateCharacters(totp.account, STORED_ENTRY_LABEL_LIMITS.totpAccount);
+    if (issuer !== totp.issuer || account !== totp.account) {
+      warnings.push('Die Bezeichnung des TOTP-Werts wurde gekürzt.');
+      entry.data.value.totp = { ...totp, issuer, account };
+    }
+  }
+
+  let issues = storedEntryIssues(entry);
+  if (entry.data.type === 'credential' && issues.some(isTotpIssue)) {
+    delete entry.data.value.totp;
+    warnings.push(TOTP_OMITTED_WARNING);
+    issues = storedEntryIssues(entry);
+  }
+  const issue = issues[0];
+  if (issue !== undefined) throw new ImportRowError(limitMessage(issue));
+}
+
+function fitTags(tags: readonly string[], warnings: string[]): string[] {
+  const names = tags.map(normalizeTagName).filter((name) => name.length > 0);
+  const fitting = names.filter((name) => characterCount(name) <= STORED_ENTRY_LABEL_LIMITS.tagName);
+  if (fitting.length < names.length) warnings.push('Zu lange Tags wurden ausgelassen.');
+  const unique = normalizeTags(fitting);
+  const limit = STORED_ENTRY_LABEL_LIMITS.tagCount;
+  if (unique.length <= limit) return unique;
+  warnings.push(`Nur die ersten ${String(limit)} Tags wurden übernommen.`);
+  return unique.slice(0, limit);
+}
+
+/** Checks the record against the exact schema the vault document is written with. */
+function storedEntryIssues(entry: EntryInput): StoredEntryIssue[] {
+  const stored: VaultEntry = {
+    ...entry,
+    tags: normalizeTags(entry.tags),
+    id: entry.id ?? IMPORT_VALIDATION_ENTRY_ID,
+    vaultId: IMPORT_MATCHER_VAULT_ID,
+    folderId: null,
+    attachments: [],
+    lifecycle: entry.lifecycle ?? createDefaultEntryLifecycleMetadata(),
+    createdAt: IMPORT_MATCHER_TIMESTAMP,
+    updatedAt: IMPORT_MATCHER_TIMESTAMP,
+    secretChangedAt: IMPORT_MATCHER_TIMESTAMP,
+    lastUsedAt: null,
+    deletedAt: null,
+  };
+  const result = vaultEntryV2Schema.safeParse(stored);
+  return result.success ? [] : result.error.issues;
+}
+
+function isTotpIssue(issue: StoredEntryIssue): boolean {
+  return issue.path[0] === 'data' && issue.path[1] === 'value' && issue.path[2] === 'totp';
+}
+
+function limitMessage(issue: StoredEntryIssue): string {
+  if (issue.code !== 'too_big' || issue.origin !== 'string') return LIMIT_EXCEEDED_MESSAGE;
+  const field = issue.path.filter((part) => typeof part === 'string').join('.');
+  const name = LIMITED_FIELD_NAMES[field];
+  if (name === undefined) return LIMIT_EXCEEDED_MESSAGE;
+  const maximum = new Intl.NumberFormat('de-DE').format(Number(issue.maximum));
+  return `${name} ist länger als ${maximum} Zeichen. Der Datensatz wurde nicht importiert.`;
+}
+
+/** Counts like the stored schema: in code points, so a surrogate pair is one character. */
+function characterCount(value: string): number {
+  return Array.from(value).length;
+}
+
+function truncateCharacters(value: string, limit: number): string {
+  if (characterCount(value) <= limit) return value;
+  return Array.from(value).slice(0, limit).join('');
 }
 
 function importMatcherEntry(entry: EntryInput, sourceIndex: number): VaultEntry {

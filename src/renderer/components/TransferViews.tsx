@@ -674,8 +674,8 @@ export function ImportView({
               kind="warning"
               title={
                 preview.errors.length === 1
-                  ? 'Eine Zeile konnte nicht gelesen werden'
-                  : `${String(preview.errors.length)} Zeilen konnten nicht gelesen werden`
+                  ? 'Eine Zeile wird nicht importiert'
+                  : `${String(preview.errors.length)} Zeilen werden nicht importiert`
               }
             >
               {preview.errors.slice(0, 3).map((error) => (

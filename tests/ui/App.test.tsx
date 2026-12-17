@@ -1236,7 +1236,7 @@ describe('Vaulta Renderer', () => {
     await waitFor(() => expect(droppedImportListener).toBeDefined());
     act(() => droppedImportListener?.({ token: '00000000-0000-4000-8000-000000000712' }));
 
-    expect(await screen.findByText('Eine Zeile konnte nicht gelesen werden')).toBeInTheDocument();
+    expect(await screen.findByText('Eine Zeile wird nicht importiert')).toBeInTheDocument();
     expect(screen.getByText(/Zeile 4: Ungültiges Feld\./u)).toBeInTheDocument();
   });
 

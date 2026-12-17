@@ -117,6 +117,15 @@ async function startMain(): Promise<void> {
   await import('../../src/main/index');
 }
 
+/** Marks the old folder as held by a running older version, the way the resolver checks it. */
+const IN_USE_MARKER = process.platform === 'win32' ? 'lockfile' : 'SingletonLock';
+
+function markInUse(folder: string): void {
+  const marker = path.join(folder, IN_USE_MARKER);
+  if (process.platform === 'win32') fs.writeFileSync(marker, '');
+  else fs.symlinkSync('rechner-1', marker);
+}
+
 function seedLegacyProfile(): string {
   const legacy = path.join(world.appData, 'Vaulta');
   fs.mkdirSync(path.join(legacy, 'data'), { recursive: true });
@@ -202,11 +211,11 @@ describe('Start des Main-Prozesses: Datenordner (ADR-0009)', () => {
 
   it('startet einmal neu, wenn ein anderer Start den alten Ordner während der Sperre umbenannt hat', async () => {
     const legacy = seedLegacyProfile();
-    fs.symlinkSync('rechner-1', path.join(legacy, 'SingletonLock')); // an older version runs
+    markInUse(legacy); // an older version runs
     process.argv = ['/pfad/Kryptris', '--start-minimized'];
     world.onLock = () => {
       // The older version ends, another start moves the folder, the lock recreates Vaulta.
-      fs.unlinkSync(path.join(legacy, 'SingletonLock'));
+      fs.unlinkSync(path.join(legacy, IN_USE_MARKER));
       fs.renameSync(legacy, path.join(world.appData, 'Kryptris'));
       fs.mkdirSync(legacy);
       return true;
@@ -224,10 +233,10 @@ describe('Start des Main-Prozesses: Datenordner (ADR-0009)', () => {
 
   it('startet nach dem einen Neustart nicht noch einmal neu', async () => {
     const legacy = seedLegacyProfile();
-    fs.symlinkSync('rechner-1', path.join(legacy, 'SingletonLock'));
+    markInUse(legacy);
     process.argv = ['/pfad/Kryptris', '--kryptris-relaunched'];
     world.onLock = () => {
-      fs.unlinkSync(path.join(legacy, 'SingletonLock'));
+      fs.unlinkSync(path.join(legacy, IN_USE_MARKER));
       fs.renameSync(legacy, path.join(world.appData, 'Kryptris'));
       fs.mkdirSync(legacy);
       return true;
@@ -241,7 +250,7 @@ describe('Start des Main-Prozesses: Datenordner (ADR-0009)', () => {
 
   it('beendet einen zweiten Start ohne Neustart, wenn der alte Ordner gleich geblieben ist', async () => {
     const legacy = seedLegacyProfile();
-    fs.symlinkSync('rechner-1', path.join(legacy, 'SingletonLock'));
+    markInUse(legacy);
     world.onLock = () => false;
 
     await startMain();

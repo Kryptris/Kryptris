@@ -3,13 +3,13 @@
 # eingeschaltet, nicht hier.
 version: 2
 updates:
-  - package-ecosystem: "npm" # gilt auch für pnpm (pnpm-lock.yaml)
-    directory: "/"
+  - package-ecosystem: 'npm' # gilt auch für pnpm (pnpm-lock.yaml)
+    directory: '/'
     schedule:
-      interval: "weekly"
-      day: "monday"
-      time: "06:00"
-      timezone: "Europe/Berlin"
+      interval: 'weekly'
+      day: 'monday'
+      time: '06:00'
+      timezone: 'Europe/Berlin'
     # Neue Versionen erst nach einer Wartezeit vorschlagen (Schutz vor frisch
     # veröffentlichten, kompromittierten Paketen). Sicherheitsupdates kommen
     # trotzdem sofort.
@@ -20,26 +20,26 @@ updates:
     groups:
       npm-minor-und-patch:
         applies-to: version-updates
-        update-types: ["minor", "patch"]
+        update-types: ['minor', 'patch']
       npm-sicherheit:
         applies-to: security-updates
-        patterns: ["*"]
+        patterns: ['*']
     commit-message:
-      prefix: "deps"
-    labels: ["dependencies"]
+      prefix: 'deps'
+    labels: ['dependencies']
 
-  - package-ecosystem: "github-actions"
-    directory: "/"
+  - package-ecosystem: 'github-actions'
+    directory: '/'
     schedule:
-      interval: "weekly"
-      day: "monday"
-      time: "06:00"
-      timezone: "Europe/Berlin"
+      interval: 'weekly'
+      day: 'monday'
+      time: '06:00'
+      timezone: 'Europe/Berlin'
     cooldown:
       default-days: 7
     groups:
       actions:
-        patterns: ["*"]
+        patterns: ['*']
     commit-message:
-      prefix: "ci"
-    labels: ["dependencies"]
+      prefix: 'ci'
+    labels: ['dependencies']

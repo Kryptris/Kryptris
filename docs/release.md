@@ -212,9 +212,13 @@ In dieser Reihenfolge, die erste vor dem ersten Push von `SECURITY.md`:
    vertraulichen Meldeweg.
 2. Settings › General › Releases: „Enable release immutability“ einschalten. Veröffentlichte
    Releases, ihre Dateien und ihr Tag lassen sich danach nicht mehr ändern; Entwürfe schon.
-3. Settings › Advanced Security: Dependabot alerts, Secret scanning und Push protection einschalten.
-4. Settings › Rules › Rulesets: für `main` kein Force-Push, keine Löschung, CI muss grün sein; für
-   Tags `v*` Anlegen, Verschieben und Löschen nur durch Maintainer.
+3. Settings › Advanced Security: Dependency graph, Dependabot alerts, Dependabot malware alerts,
+   Dependabot security updates, Secret scanning und Push protection einschalten. Die Update-PRs
+   steuert `.github/dependabot.yml`.
+4. Settings › Rules › Rulesets: für `main` „Restrict deletions“ und „Block force pushes“. Nicht
+   „Require a pull request“, „Require status checks“ oder „Require linear history“: Es wird direkt
+   auf `main` gepusht, die CI läuft danach. Für Tags `v*` „Restrict updates“ und „Restrict
+   deletions“.
 5. Organisation: Zwei-Faktor-Anmeldung für alle Mitglieder verpflichtend.
 6. Settings › Actions › General: Workflow-Berechtigungen „Read repository contents and packages
    permissions“, „Allow GitHub Actions to create and approve pull requests“ aus.

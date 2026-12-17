@@ -119,6 +119,12 @@ describe('release workflows', () => {
       'run: node scripts/check-build-variant.cjs --variant=release --features-off dist',
     );
     expect(verify.indexOf('- run: pnpm build')).toBeLessThan(verify.indexOf(check));
+    // The e2e-flags build proves that the marker scan finds the fakes; it replaces dist/.
+    const fakes = step(verify, 'Testvariante e2e-flags enthält die Testattrappen');
+    expect(fakes).toContain('run: pnpm build:e2e-flags');
+    expect(verify.indexOf(fakes)).toBeGreaterThan(
+      verify.indexOf('- run: pnpm security:scan-artifacts'),
+    );
   });
 
   it('build the release variant only, without fakes, from a tag push or a release dispatch', () => {

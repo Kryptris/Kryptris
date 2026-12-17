@@ -37,6 +37,10 @@ jobs:
         # Stage 7: unfinished features stay off in the release variant until their last commit.
         run: node scripts/check-build-variant.cjs --variant=release --features-off dist
       - run: pnpm security:scan-artifacts
+      - name: Testvariante e2e-flags enthält die Testattrappen
+        # Positive control for the fake marker scan. Last step: it removes dist/ and writes the
+        # e2e-flags features file.
+        run: pnpm build:e2e-flags
 
   e2e:
     runs-on: windows-2025

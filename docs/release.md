@@ -213,7 +213,8 @@ Kryptris ist freie Software unter der GPL-3.0-or-later. Der Quellcode dieser Ver
 Funktionen in Arbeit (Stufe 7) stecken hinter Schaltern in `src/shared/features.generated.ts`.
 Diese Datei ist nicht im Repository: `scripts/write-features.mjs` schreibt sie vor jedem Build,
 Typecheck, Lint und Testlauf aus `KRYPTRIS_BUILD_VARIANT`. Ohne Angabe gilt `release`; darin ist
-jede unfertige Funktion aus, und die CI prüft das nach jedem Push. Eine Funktion wird erst mit
+jede unfertige Funktion aus, und die CI prüft das bei jedem Push auf `main` und bei jedem Pull
+Request. Eine Funktion wird erst mit
 ihrem letzten Commit im Release eingeschaltet, nach der Abnahme in [acceptance.md](acceptance.md).
 
 Zum Ausprobieren gibt es Testbuilds der Variante `experimental`. Sie sind von einer installierten
@@ -240,10 +241,12 @@ So entsteht ein Testbuild:
    und nie weitergegeben.
 4. Nach dem Test den Ordner der ZIP-Version und `%APPDATA%\Kryptris-Experimentell` löschen.
 
-Für die Tests in der CI gibt es die Variante `e2e-flags` mit Testattrappen aus `src/e2e-support`.
-Sie entsteht nur mit `pnpm build:e2e-flags` in `dist-e2e-flags/`; `pnpm build` und
-`windows-release.yml` lehnen jeden Build ab, der die Markierung der Attrappen oder eine Datei aus
-`src/e2e-support` enthält. ESLint lässt Importe aus diesem Ordner nur in der generierten Datei zu.
+Für spätere Tests in der CI (ab Stufe 7-2) gibt es die Variante `e2e-flags` mit Testattrappen aus
+`src/e2e-support`. Sie entsteht nur mit `pnpm build:e2e-flags` in `dist-e2e-flags/`. Die CI baut
+sie schon jetzt und belegt damit, dass die Suche nach der Markierung die Attrappen findet.
+`pnpm build` und `windows-release.yml` lehnen jeden Build ab, der die Markierung der Attrappen oder
+eine Datei aus `src/e2e-support` enthält. ESLint lässt Importe aus diesem Ordner nur in der
+generierten Datei zu.
 
 ## Repository-Einstellungen (einmalig, von Hand)
 

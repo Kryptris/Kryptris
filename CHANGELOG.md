@@ -11,9 +11,9 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
 ### Intern
 
 - Schalter für Funktionen in Arbeit und experimentelle Testbuilds: Ein Testbuild heißt „Kryptris
-  Experimentell“, nutzt den eigenen Datenordner `%APPDATA%\Kryptris-Experimentell`, zeigt das Banner
-  „EXPERIMENTELL – nicht für echte Daten“, entsteht nur als ZIP und wird nie veröffentlicht. Die
-  Release-Version ändert sich dadurch nicht.
+  Experimentell“ (auch im Fenstertitel), nutzt den eigenen Datenordner
+  `%APPDATA%\Kryptris-Experimentell`, zeigt das Banner „EXPERIMENTELL – nicht für echte Daten“,
+  entsteht nur als ZIP und wird nie veröffentlicht. Die Release-Version ändert sich dadurch nicht.
 
 ## [2.0.0] – 2026-12-17
 

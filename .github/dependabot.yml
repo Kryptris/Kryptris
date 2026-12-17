@@ -1,0 +1,45 @@
+# Dependabot: wöchentliche Update-PRs für npm/pnpm und GitHub Actions.
+# Schwachstellen- und Malware-Warnungen werden in den Repository-Einstellungen
+# eingeschaltet, nicht hier.
+version: 2
+updates:
+  - package-ecosystem: "npm" # gilt auch für pnpm (pnpm-lock.yaml)
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Berlin"
+    # Neue Versionen erst nach einer Wartezeit vorschlagen (Schutz vor frisch
+    # veröffentlichten, kompromittierten Paketen). Sicherheitsupdates kommen
+    # trotzdem sofort.
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-und-patch:
+        applies-to: version-updates
+        update-types: ["minor", "patch"]
+      npm-sicherheit:
+        applies-to: security-updates
+        patterns: ["*"]
+    commit-message:
+      prefix: "deps"
+    labels: ["dependencies"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Berlin"
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"
+    labels: ["dependencies"]

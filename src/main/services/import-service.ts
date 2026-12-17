@@ -261,7 +261,7 @@ export class ImportService {
     };
     const prepared: ImportPreparedEntry[] = [];
     const candidates: ImportPreview['candidates'] = [];
-    const errors = [...session.parserErrors];
+    const rowErrors: ImportPreview['errors'] = [];
     const preparedRows: Array<{ result: PreparedResult; sourceIndex: number }> = [];
 
     for (let index = 0; index < session.records.length; index += 1) {
@@ -271,13 +271,24 @@ export class ImportService {
         const result = this.prepareRecord(session.format, record, mapping, index);
         preparedRows.push({ result, sourceIndex: index });
       } catch (error) {
-        errors.push({
+        rowErrors.push({
           row: index + 1,
           message: error instanceof ImportRowError ? error.message : UNREADABLE_RECORD_MESSAGE,
         });
       }
       await checkpoint();
     }
+
+    // The preview errors list only rows that are not imported. A parser notice for a row that
+    // could still be prepared becomes a warning of that row's candidate.
+    const preparedByRow = new Map(preparedRows.map((row) => [row.sourceIndex + 1, row.result]));
+    const errors: ImportPreview['errors'] = [];
+    for (const error of session.parserErrors) {
+      const result = preparedByRow.get(error.row);
+      if (result === undefined) errors.push(error);
+      else result.warnings.push(error.message);
+    }
+    errors.push(...rowErrors);
 
     await this.duplicates.withMatcher(async (matcher) => {
       const knownReferences = new Map<string, ImportDuplicateSource>();

@@ -670,14 +670,7 @@ export function ImportView({
             </section>
           )}
           {preview.errors.length > 0 && (
-            <InlineNotice
-              kind="warning"
-              title={
-                preview.errors.length === 1
-                  ? 'Eine Zeile wird nicht importiert'
-                  : `${String(preview.errors.length)} Zeilen werden nicht importiert`
-              }
-            >
+            <InlineNotice kind="warning" title={rowsNotImportedTitle(preview.errors)}>
               {preview.errors.slice(0, 3).map((error) => (
                 <span className="notice-line" key={`${String(error.row)}-${error.message}`}>
                   Zeile {String(error.row)}: {error.message}
@@ -808,6 +801,14 @@ const ImportPreviewRow = memo(function ImportPreviewRow({
     </label>
   );
 });
+
+function rowsNotImportedTitle(errors: ImportPreview['errors']): string {
+  // One row can carry several errors; the heading counts rows.
+  const rows = new Set(errors.map((error) => error.row)).size;
+  return rows === 1
+    ? 'Eine Zeile wird nicht importiert'
+    : `${String(rows)} Zeilen werden nicht importiert`;
+}
 
 export function ExportView({ state, notify }: { state: AppState; notify: Notify }) {
   const [format, setFormat] = useState<ExportFormat>('vaulta-backup');

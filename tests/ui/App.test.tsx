@@ -1240,6 +1240,36 @@ describe('Vaulta Renderer', () => {
     expect(screen.getByText(/Zeile 4: Ungültiges Feld\./u)).toBeInTheDocument();
   });
 
+  it('zählt in der Importvorschau Zeilen statt Fehlermeldungen', async () => {
+    const api = createApi(unlockedState);
+    let droppedImportListener: ((drop: { token: string }) => void) | undefined;
+    vi.mocked(api.transfer.onDroppedImport).mockImplementation((listener) => {
+      droppedImportListener = listener;
+      return vi.fn();
+    });
+    vi.mocked(api.transfer.previewDroppedImport).mockResolvedValue({
+      token: '00000000-0000-4000-8000-000000000715',
+      format: 'generic-csv',
+      sourceName: 'synthetic-import.csv',
+      candidates: [],
+      errors: [
+        { row: 3, message: 'Eine CSV-Zeile konnte nicht eindeutig gelesen werden.' },
+        { row: 3, message: 'Ungültiges Feld.' },
+      ],
+      detectedColumns: [],
+      mapping: null,
+    });
+    window.vaulta = api;
+    render(<App />);
+
+    await openTool('Importieren');
+    await waitFor(() => expect(droppedImportListener).toBeDefined());
+    act(() => droppedImportListener?.({ token: '00000000-0000-4000-8000-000000000712' }));
+
+    expect(await screen.findByText('Eine Zeile wird nicht importiert')).toBeInTheDocument();
+    expect(screen.getByText(/Zeile 3: Ungültiges Feld\./u)).toBeInTheDocument();
+  });
+
   it('meldet eine abgelegte Datei, solange schon eine Importvorschau offen ist', async () => {
     const api = createApi(unlockedState);
     let droppedImportListener: ((drop: { token: string }) => void) | undefined;

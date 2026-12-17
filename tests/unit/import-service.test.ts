@@ -498,4 +498,31 @@ describe('ImportService: Grenzen des gespeicherten Eintrags', () => {
       },
     ]);
   });
+
+  it('meldet CSV-Lesehinweise importierbarer Zeilen als Hinweis statt als Zeilenfehler', async () => {
+    const { service, preview } = await previewCsv(
+      csv(
+        'title,username,password',
+        'Mehr Spalten,user,secret,extra,more',
+        'Gut,user,secret',
+        `Zu lang,${'u'.repeat(2_001)},secret,extra`,
+      ),
+    );
+    const csvNotice = 'Eine CSV-Zeile konnte nicht eindeutig gelesen werden.';
+
+    expect(preview.candidates.map((candidate) => candidate.sourceIndex)).toEqual([0, 1]);
+    expect(preview.candidates[0]?.warnings).toContain(csvNotice);
+    expect(preview.candidates[1]?.warnings).not.toContain(csvNotice);
+    expect(preview.errors).toEqual([
+      { row: 3, message: csvNotice },
+      {
+        row: 3,
+        message:
+          'Der Benutzername ist länger als 2.000 Zeichen. Der Datensatz wurde nicht importiert.',
+      },
+    ]);
+    expect(service.materialize(preview.token, [0]).map((item) => item.entry.title)).toEqual([
+      'Mehr Spalten',
+    ]);
+  });
 });

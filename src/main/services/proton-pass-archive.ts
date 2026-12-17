@@ -33,6 +33,13 @@ export function explainTooLargeZipImport(error: unknown, sourceName: string): un
  */
 export function zipImportFormat(requested: ImportFormat | undefined): typeof PROTON_ARCHIVE_FORMAT {
   if (requested === undefined || requested === PROTON_ARCHIVE_FORMAT) return PROTON_ARCHIVE_FORMAT;
+  if (requested === 'protonpass-csv') {
+    throw new VaultaError(
+      'UNSUPPORTED_FORMAT',
+      'Die ZIP-Datei von Proton Pass ist kein CSV-Export.',
+      'Wähle als Quelle „Proton Pass · ZIP- oder JSON-Export“ oder die CSV-Datei, die Proton Pass exportiert hat.',
+    );
+  }
   throw new VaultaError(
     'UNSUPPORTED_FORMAT',
     'Kryptris liest ZIP-Dateien nur als Proton-Pass-Export.',

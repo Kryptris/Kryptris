@@ -96,6 +96,9 @@ describe('Proton-Pass-ZIP-Export', () => {
       message: 'Kryptris liest ZIP-Dateien nur als Proton-Pass-Export.',
     });
     expect(error?.action).toContain('„Proton Pass · ZIP- oder JSON-Export“');
+    expect(() => zipImportFormat('protonpass-csv')).toThrow(
+      'Die ZIP-Datei von Proton Pass ist kein CSV-Export.',
+    );
     expect(isZipImportSource(Buffer.from('name,url\n'), 'Export.ZIP')).toBe(true);
     expect(isZipImportSource(Buffer.from('name,url\n'), 'export.csv')).toBe(false);
   });

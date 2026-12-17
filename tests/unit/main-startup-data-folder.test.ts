@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as DataFolderModule from '../../src/main/data-folder';
 import type * as ErrorLogModule from '../../src/main/diagnostics/error-log';
+import type * as BackgroundWarningsModule from '../../src/main/services/background-warnings';
+import type { BackgroundWarningEvent } from '../../src/shared/models';
 
 /** Every call of the mocked Electron app and of the data-folder steps, in order. */
 const calls = vi.hoisted(() => [] as string[]);
@@ -71,6 +73,17 @@ vi.mock('../../src/main/data-folder', async (importOriginal) => {
       return original.resolveDataFolder(options);
     },
   };
+});
+
+vi.mock('../../src/main/services/background-warnings', async (importOriginal) => {
+  const original = await importOriginal<typeof BackgroundWarningsModule>();
+  class RecordingDelivery extends original.BackgroundWarningDelivery {
+    public override push(warning: BackgroundWarningEvent): void {
+      calls.push(`backgroundWarnings.push(${JSON.stringify(warning.title ?? warning.message)})`);
+      super.push(warning);
+    }
+  }
+  return { ...original, BackgroundWarningDelivery: RecordingDelivery };
 });
 
 vi.mock('../../src/main/diagnostics/error-log', async (importOriginal) => {
@@ -207,6 +220,26 @@ describe('Start des Main-Prozesses: Datenordner (ADR-0009)', () => {
     expect(calls).not.toContain('resolveDataFolder');
     expect(calls.some((call) => call.startsWith('setPath("userData"'))).toBe(false);
     expect(fs.existsSync(path.join(world.appData, 'Vaulta'))).toBe(true);
+  });
+
+  it('hält den Hinweis bereit, wenn beide Ordner einen Tresor haben, und nur dann', async () => {
+    const hint = 'backgroundWarnings.push("Älterer Datenordner gefunden")';
+    seedLegacyProfile();
+    world.onLock = () => false;
+
+    await startMain();
+    expect(calls).not.toContain(hint);
+
+    calls.length = 0;
+    vi.resetModules();
+    seedLegacyProfile(); // an older version created a new vault after the move
+    await startMain();
+
+    expect(calls).toContain(
+      `setPath("userData", ${JSON.stringify(path.join(world.appData, 'Kryptris'))})`,
+    );
+    expect(calls.filter((call) => call === hint)).toHaveLength(1);
+    expect(calls.indexOf(hint)).toBeLessThan(calls.indexOf('requestSingleInstanceLock()'));
   });
 
   it('startet einmal neu, wenn ein anderer Start den alten Ordner während der Sperre umbenannt hat', async () => {

@@ -2,14 +2,21 @@ import { mkdtemp, rm, truncate, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
+import type { OpenDialogOptions } from 'electron';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type * as ProfileServiceModule from '../../src/main/services/profile-service';
 
+const dialogMock = vi.hoisted(() => ({
+  showMessageBox: vi.fn(),
+  showOpenDialog: vi.fn(),
+  showSaveDialog: vi.fn(),
+}));
+
 vi.mock('electron', () => ({
   clipboard: { writeText: vi.fn(), readText: vi.fn(() => ''), clear: vi.fn() },
   desktopCapturer: { getSources: vi.fn(() => Promise.resolve([])) },
-  dialog: { showMessageBox: vi.fn(), showOpenDialog: vi.fn(), showSaveDialog: vi.fn() },
+  dialog: dialogMock,
   nativeImage: { createFromPath: vi.fn() },
 }));
 
@@ -107,6 +114,51 @@ describe('VaultaController: Import eines Proton-Pass-Exports', () => {
       ['Karte', 'credit-card'],
       ['Portal', 'credential'],
     ]);
+  });
+
+  it('bietet ZIP-Dateien im Dateidialog nur für Proton Pass und die Erkennung an', async () => {
+    const { root, controller, vaultId } = await createUnlockedProfile();
+    const file = path.join(root, 'Proton Pass_export_2026-12-17.zip');
+    await writeFile(
+      file,
+      await buildYazlZip([
+        {
+          name: 'Proton Pass/data.json',
+          content: Buffer.from(protonExport([PROTON_ITEMS.login]), 'utf8'),
+        },
+      ]),
+    );
+    const showOpenDialog = dialogMock.showOpenDialog;
+    const extensionsFor = async (format?: 'protonpass-json' | 'chrome-csv') => {
+      showOpenDialog.mockResolvedValueOnce({ canceled: true, filePaths: [] });
+      await expect(
+        controller.previewImport(format === undefined ? { vaultId } : { vaultId, format }),
+      ).resolves.toBeNull();
+      const options = showOpenDialog.mock.lastCall?.[1] as OpenDialogOptions | undefined;
+      return options?.filters?.find((filter) => filter.name === 'Passwort-Exporte')?.extensions;
+    };
+
+    expect(await extensionsFor('protonpass-json')).toEqual(['zip', 'json', 'csv']);
+    expect(await extensionsFor()).toEqual(['zip', 'json', 'csv']);
+    expect(await extensionsFor('chrome-csv')).toEqual(['json', 'csv']);
+
+    showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [file] });
+    const preview = await controller.previewImport({ vaultId, format: 'protonpass-json' });
+    expect(preview?.format).toBe('protonpass-json');
+    expect(preview?.candidates.map((candidate) => candidate.title)).toEqual(['Portal']);
+  });
+
+  it('verweigert Binärdateien unter einem Textformat, die keine ZIP-Datei sind', async () => {
+    const { root, controller, vaultId } = await createUnlockedProfile();
+    const file = path.join(root, 'export.csv');
+    await writeFile(file, Buffer.from([0x6e, 0x61, 0x6d, 0x65, 0x00, 0x01, 0x02, 0x0a]));
+
+    await expect(
+      controller.previewDroppedImport({ vaultId, sourcePath: file, format: 'chrome-csv' }),
+    ).rejects.toMatchObject({
+      code: 'UNSUPPORTED_FORMAT',
+      message: 'Die Datei ist keine Textdatei.',
+    });
   });
 
   it('erklärt bei einer zu großen ZIP-Datei, wie Proton Pass ohne Dateianhänge exportiert', async () => {

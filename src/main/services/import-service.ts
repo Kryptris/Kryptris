@@ -70,6 +70,29 @@ type StoredEntryIssue = NonNullable<
 /** A record that was read but cannot be stored. Its message never contains an imported value. */
 class ImportRowError extends Error {}
 
+const PROTON_ALIAS_MESSAGE = 'Proton-Aliasse werden nicht importiert.';
+const PROTON_UNKNOWN_TYPE_WARNING =
+  'Unbekannter Proton-Pass-Eintragstyp; als Zugangsdaten mit verborgenen Zusatzfeldern übernommen.';
+
+type ProtonItemType = 'login' | 'note' | 'creditcard' | 'identity' | 'alias' | 'other';
+
+/** One Proton Pass item as both exports describe it. */
+interface ProtonItem {
+  type: ProtonItemType;
+  rawTitle: string;
+  note: string;
+  folderName: string;
+  username: string;
+  email: string;
+  password: string;
+  urls: string[];
+  totp: string;
+  /** The item content of a card or identity, with Proton's own field names. */
+  content: RawRecord;
+  customFields: CustomField[];
+  warnings: string[];
+}
+
 export type SupportedImportFormat = ImportFormat;
 export type ImportPreviewResult = ImportPreview;
 
@@ -495,40 +518,118 @@ export class ImportService {
     const data = asRecord(record.data) ?? record;
     const metadata = asRecord(data.metadata) ?? asRecord(record.metadata) ?? {};
     const content = asRecord(data.content) ?? asRecord(record.content) ?? record;
-    const rawTitle = readFirst(metadata, ['name', 'title']) || readFirst(record, ['name', 'title']);
-    const warnings: string[] = [];
-    const title = importTitle(rawTitle, sourceIndex, warnings);
-    const itemType = readFirst(content, ['itemType', 'type']).toLowerCase();
+    const type = protonItemType(
+      readFirst(content, ['itemType']) || readFirst(data, ['type']) || readFirst(content, ['type']),
+    );
     const note = readFirst(metadata, ['note', 'notes']) || readFirst(content, ['note', 'notes']);
-    const folderName = stringValue(record.__vaultName);
+    const autofillUrls = arrayValue(content.autofillUrls).map((item) =>
+      readFirst(asRecord(item) ?? {}, ['url']),
+    );
+    const urls = (
+      autofillUrls.some(Boolean)
+        ? autofillUrls
+        : arrayValue(content.urls).map((item) =>
+            typeof item === 'string' ? item : readFirst(asRecord(item) ?? {}, ['url', 'value']),
+          )
+    ).filter((value) => value.trim().length > 0);
+    if (urls.length === 0) urls.push(readFirst(content, ['url', 'website']));
+    const customFields = protonCustomFields(data.extraFields ?? record.extraFields);
+    if (type === 'other') customFields.push(...protonUnknownContentFields(content));
+    return this.prepareProtonItem(
+      {
+        type,
+        rawTitle: readFirst(metadata, ['name', 'title']) || readFirst(record, ['name', 'title']),
+        note: type === 'note' ? note || readFirst(content, ['content', 'text']) : note,
+        folderName: stringValue(record.__vaultName),
+        username: readFirst(content, ['itemUsername', 'username']),
+        email: readFirst(content, ['itemEmail', 'email']),
+        password: readFirst(content, ['itemPassword', 'password']),
+        urls,
+        totp: readFirst(content, ['totpUri', 'totp', 'otp']),
+        content,
+        customFields,
+        warnings: [],
+      },
+      sourceIndex,
+    );
+  }
 
-    if (itemType.includes('note')) {
+  /**
+   * Maps one Proton Pass item, read from the JSON export or a row of the CSV export, so both
+   * exports of the same item give the same entry.
+   */
+  private prepareProtonItem(item: ProtonItem, sourceIndex: number): PreparedResult {
+    if (item.type === 'alias') throw new ImportRowError(PROTON_ALIAS_MESSAGE);
+    const warnings: string[] = [...item.warnings];
+    const title = importTitle(item.rawTitle, sourceIndex, warnings);
+    const { folderName } = item;
+
+    if (item.type === 'note') {
       const entry = emptyEntryInput('secure-note', title);
       if (entry.data.type !== 'secure-note') throw new Error('Unerwarteter Eintragstyp.');
-      entry.data.value.markdown = note || readFirst(content, ['content', 'text']);
-      if (rawTitle.length === 0) warnings.push('Titel fehlte und wurde ersetzt.');
+      entry.data.value.markdown = item.note;
+      entry.customFields = numberFields(item.customFields);
+      if (item.rawTitle.length === 0) warnings.push('Titel fehlte und wurde ersetzt.');
+      return { prepared: { sourceIndex, folderName, entry }, warnings };
+    }
+
+    if (item.type === 'creditcard') {
+      const entry = emptyEntryInput('credit-card', title);
+      if (entry.data.type !== 'credit-card') throw new Error('Unerwarteter Eintragstyp.');
+      const { content } = item;
+      const fields: CustomField[] = [];
+      const rawExpiry = readFirst(content, ['expirationDate']).trim();
+      const expiry = parseProtonExpiry(rawExpiry);
+      if (expiry === null && rawExpiry.length > 0) fields.push(textField('Ablaufdatum', rawExpiry));
+      entry.data.value = {
+        cardName: title,
+        cardholder: readFirst(content, ['cardholderName']),
+        number: readFirst(content, ['number']),
+        expiryMonth: expiry?.month ?? 0,
+        expiryYear: expiry?.year ?? 0,
+        cvc: readFirst(content, ['verificationNumber']),
+        pin: readFirst(content, ['pin']),
+        issuer: '',
+        cardType: protonCardType(content.cardType),
+        billingAddress: '',
+        servicePhone: '',
+        website: '',
+      };
+      entry.note = item.note;
+      entry.customFields = numberFields([...fields, ...item.customFields]);
+      if (item.rawTitle.trim().length === 0) warnings.push('Titel fehlte und wurde ersetzt.');
+      return { prepared: { sourceIndex, folderName, entry }, warnings };
+    }
+
+    if (item.type === 'identity') {
+      const entry = emptyEntryInput('identity', title);
+      if (entry.data.type !== 'identity') throw new Error('Unerwarteter Eintragstyp.');
+      const identity = protonIdentity(item.content);
+      entry.data.value = identity.value;
+      entry.note = item.note;
+      entry.customFields = numberFields([...identity.fields, ...item.customFields]);
+      if (item.rawTitle.trim().length === 0) warnings.push('Titel fehlte und wurde ersetzt.');
       return { prepared: { sourceIndex, folderName, entry }, warnings };
     }
 
     const entry = emptyEntryInput('credential', title);
     if (entry.data.type !== 'credential') throw new Error('Unerwarteter Eintragstyp.');
-    const username = readFirst(content, ['itemUsername', 'username', 'email']).trim();
-    const password = readFirst(content, ['itemPassword', 'password']);
-    const urls = arrayValue(content.urls)
-      .map((item) =>
-        typeof item === 'string' ? item : readFirst(asRecord(item) ?? {}, ['url', 'value']),
-      )
-      .map((value) => value.trim())
-      .filter(Boolean);
-    const fallbackUrl = readFirst(content, ['url', 'website']).trim();
-    if (urls.length === 0 && fallbackUrl.length > 0) urls.push(fallbackUrl);
-    entry.data.value = { username, password, websites: urls, appNames: [] };
-    entry.note = note;
-    entry.customFields = protonCustomFields(data.extraFields ?? record.extraFields);
-    warnings.push(...basicWarnings(rawTitle, username, password, urls[0] ?? ''));
-    const totpValue = readFirst(content, ['totpUri', 'totp', 'otp']);
-    if (totpValue.length > 0) {
-      const totp = this.parseTotp(totpValue, title, username);
+    const accountName = item.username.trim();
+    const email = item.email.trim();
+    const username = accountName || email;
+    const websites = [...new Set(item.urls.map((url) => url.trim()).filter(Boolean))];
+    entry.data.value = { username, password: item.password, websites, appNames: [] };
+    entry.note = item.note;
+    entry.customFields = numberFields([
+      ...(accountName.length > 0 && email.length > 0 && email !== accountName
+        ? [textField('E-Mail', email)]
+        : []),
+      ...item.customFields,
+    ]);
+    if (item.type === 'other') warnings.push(PROTON_UNKNOWN_TYPE_WARNING);
+    warnings.push(...basicWarnings(item.rawTitle, username, item.password, websites[0] ?? ''));
+    if (item.totp.length > 0) {
+      const totp = this.parseTotp(item.totp, title, username);
       if (totp === null) warnings.push(TOTP_OMITTED_WARNING);
       else entry.data.value.totp = totp;
     }
@@ -987,6 +1088,7 @@ function bitwardenCustomFields(value: unknown): CustomField[] {
   });
 }
 
+/** Proton Pass writes the value of an extra field as `data.content` (`data.totpUri` for TOTP). */
 function protonCustomFields(value: unknown): CustomField[] {
   return arrayValue(value).flatMap((item, index) => {
     const field = asRecord(item);
@@ -994,19 +1096,172 @@ function protonCustomFields(value: unknown): CustomField[] {
     const label = readFirst(field, ['fieldName', 'name', 'label']).trim();
     if (label.length === 0) return [];
     const fieldType = readFirst(field, ['type', 'fieldType']).toLowerCase();
-    const secret = fieldType.includes('hidden') || fieldType.includes('secret');
+    const secret =
+      fieldType.includes('hidden') || fieldType.includes('secret') || fieldType.includes('totp');
     return [
       {
         id: randomUUID(),
         label,
         type: secret ? ('secret' as const) : ('text' as const),
-        value: readFirst(field, ['data', 'value', 'content']),
+        value: readFirst(field, [
+          'data',
+          'data.content',
+          'data.totpUri',
+          'data.timestamp',
+          'value',
+          'content',
+        ]),
         secret,
         searchable: !secret,
         order: index,
       },
     ];
   });
+}
+
+function protonItemType(value: string): ProtonItemType {
+  const type = normalizeName(value);
+  if (type.length === 0 || type === 'login') return 'login';
+  if (type.includes('note')) return 'note';
+  if (type === 'creditcard' || type === 'identity' || type === 'alias') return type;
+  return 'other';
+}
+
+/**
+ * Keeps the content of an item type Kryptris has no form for (Wi-Fi, SSH key, custom item) as
+ * hidden fields, so nothing of it is lost; the password itself becomes the entry's password.
+ */
+function protonUnknownContentFields(content: RawRecord): CustomField[] {
+  const fields = Object.entries(content).flatMap(([key, value]): CustomField[] => {
+    const text = stringValue(value);
+    if (
+      text.trim().length === 0 ||
+      ['password', 'itempassword', 'type', 'itemtype'].includes(normalizeName(key))
+    ) {
+      return [];
+    }
+    return [{ ...textField(key, text), type: 'secret' as const, secret: true, searchable: false }];
+  });
+  for (const section of arrayValue(content.sections)) {
+    fields.push(...protonCustomFields(asRecord(section)?.sectionFields));
+  }
+  return fields;
+}
+
+/** Proton Pass stores the expiry as `YYYY-MM`; older exports used `MMYYYY`. */
+function parseProtonExpiry(value: string): { month: number; year: number } | null {
+  const isoLike = /^(\d{4})-(\d{1,2})$/u.exec(value);
+  const monthFirst = /^(\d{1,2})\/?(\d{4})$/u.exec(value);
+  const short = /^(\d{1,2})\/(\d{2})$/u.exec(value);
+  const [month, year] =
+    isoLike !== null
+      ? [Number(isoLike[2]), Number(isoLike[1])]
+      : monthFirst !== null
+        ? [Number(monthFirst[1]), Number(monthFirst[2])]
+        : short !== null
+          ? [Number(short[1]), 2000 + Number(short[2])]
+          : [0, 0];
+  return month >= 1 && month <= 12 && year >= 1 ? { month, year } : null;
+}
+
+const PROTON_CARD_TYPES: Readonly<Record<number, string>> = {
+  2: 'Visa',
+  3: 'Mastercard',
+  4: 'American Express',
+};
+
+function protonCardType(value: unknown): string {
+  const text = stringValue(value).trim();
+  return /^\d+$/u.test(text) ? (PROTON_CARD_TYPES[Number(text)] ?? '') : text;
+}
+
+/** Proton Pass identity fields without a place in the Kryptris form, kept as text fields. */
+const PROTON_IDENTITY_TEXT_FIELDS: ReadonlyArray<readonly [key: string, label: string]> = [
+  ['gender', 'Geschlecht'],
+  ['organization', 'Organisation'],
+  ['floor', 'Etage'],
+  ['county', 'Landkreis'],
+  ['licenseNumber', 'Führerscheinnummer'],
+  ['website', 'Webseite'],
+  ['xHandle', 'X'],
+  ['linkedin', 'LinkedIn'],
+  ['reddit', 'Reddit'],
+  ['facebook', 'Facebook'],
+  ['yahoo', 'Yahoo'],
+  ['instagram', 'Instagram'],
+  ['company', 'Firma'],
+  ['jobTitle', 'Berufsbezeichnung'],
+  ['personalWebsite', 'Persönliche Webseite'],
+];
+
+function protonIdentity(content: RawRecord): {
+  value: Extract<EntryInput['data'], { type: 'identity' }>['value'];
+  fields: CustomField[];
+} {
+  const text = (key: string): string => readFirst(content, [key]).trim();
+  const fullName = text('fullName');
+  const names = [text('firstName'), text('middleName'), text('lastName')];
+  const fields: CustomField[] = [];
+  if (names.every((name) => name.length === 0)) names[0] = fullName;
+  else if (fullName.length > 0 && fullName !== compact(names).join(' ')) {
+    fields.push(textField('Vollständiger Name', fullName));
+  }
+  for (const [key, label] of PROTON_IDENTITY_TEXT_FIELDS) {
+    const value = text(key);
+    if (value.length > 0) fields.push(textField(label, value));
+  }
+  for (const key of [
+    'extraPersonalDetails',
+    'extraAddressDetails',
+    'extraContactDetails',
+    'extraWorkDetails',
+  ]) {
+    fields.push(...protonCustomFields(content[key]));
+  }
+  for (const section of arrayValue(content.extraSections)) {
+    fields.push(...protonCustomFields(asRecord(section)?.sectionFields));
+  }
+  const address = {
+    street: text('streetAddress'),
+    postalCode: text('zipOrPostalCode'),
+    city: text('city'),
+    region: text('stateOrProvince'),
+    country: text('countryOrRegion'),
+  };
+  return {
+    value: {
+      salutation: '',
+      firstName: names[0] ?? '',
+      middleName: names[1] ?? '',
+      lastName: names[2] ?? '',
+      birthDate: text('birthdate'),
+      emails: compact([text('email'), text('workEmail')]),
+      phones: compact([text('phoneNumber'), text('secondPhoneNumber'), text('workPhoneNumber')]),
+      addresses: Object.values(address).some(Boolean)
+        ? [{ id: randomUUID(), label: 'Adresse', ...address }]
+        : [],
+      idNumber: '',
+      passportNumber: text('passportNumber'),
+      taxNumber: text('socialSecurityNumber'),
+    },
+    fields,
+  };
+}
+
+function textField(label: string, value: string): CustomField {
+  return {
+    id: randomUUID(),
+    label,
+    type: 'text',
+    value,
+    secret: false,
+    searchable: true,
+    order: 0,
+  };
+}
+
+function numberFields(fields: readonly CustomField[]): CustomField[] {
+  return fields.map((field, order) => ({ ...field, order }));
 }
 
 function formatAddress(identity: RawRecord): string {

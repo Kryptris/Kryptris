@@ -25,6 +25,7 @@ import { TotpService } from './totp-service';
 
 const MAX_IMPORT_BYTES = 50 * 1024 * 1024;
 const MAX_IMPORT_ROWS = 100_000;
+const CSV_DELIMITERS = [',', ';', '\t'] as const;
 const IMPORT_SESSION_TTL_MS = 15 * 60 * 1_000;
 const IMPORT_MATCHER_VAULT_ID = '00000000-0000-4000-8000-000000000008';
 const IMPORT_MATCHER_TIMESTAMP = '1970-01-01T00:00:00.000Z';
@@ -742,8 +743,10 @@ function parseSource(
  */
 function detectCsvFormat(content: string): SupportedImportFormat | null {
   try {
-    const parsed = Papa.parse<Record<string, string>>(content.replace(/^\uFEFF/u, ''), {
+    const text = content.replace(/^\uFEFF/u, '');
+    const parsed = Papa.parse<Record<string, string>>(text, {
       header: true,
+      delimiter: detectCsvDelimiter(text),
       preview: 1,
       skipEmptyLines: 'greedy',
       transformHeader: (header) => header.trim(),
@@ -817,13 +820,31 @@ function hasAnyHeader(headers: ReadonlySet<string>, ...expected: readonly string
   return expected.some((header) => headers.has(normalizeName(header)));
 }
 
+/**
+ * The delimiter comes from the header line alone: the separator that splits it into the most
+ * columns wins, a comma on a tie. PapaParse's own guess weighs how evenly the first data rows
+ * split, so a hand-edited file with missing trailing columns and a '|' or ';' in its values
+ * could otherwise be read with the wrong separator. Without at least two header columns the
+ * choice is left to PapaParse.
+ */
+function detectCsvDelimiter(text: string): string | undefined {
+  let best: { delimiter: string; columns: number } | undefined;
+  for (const delimiter of CSV_DELIMITERS) {
+    const columns = Papa.parse<string[]>(text, { delimiter, preview: 1 }).data[0]?.length ?? 0;
+    if (columns >= 2 && columns > (best?.columns ?? 0)) best = { delimiter, columns };
+  }
+  return best?.delimiter;
+}
+
 function parseCsv(content: string): {
   records: RawRecord[];
   detectedColumns: string[];
   errors: Array<{ row: number; message: string }>;
 } {
-  const parsed = Papa.parse<Record<string, string>>(content.replace(/^\uFEFF/u, ''), {
+  const text = content.replace(/^\uFEFF/u, '');
+  const parsed = Papa.parse<Record<string, string>>(text, {
     header: true,
+    delimiter: detectCsvDelimiter(text),
     skipEmptyLines: 'greedy',
     transformHeader: (header) => header.trim(),
   });

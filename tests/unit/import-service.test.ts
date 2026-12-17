@@ -525,4 +525,43 @@ describe('ImportService: Grenzen des gespeicherten Eintrags', () => {
       'Mehr Spalten',
     ]);
   });
+
+  it('liest das Trennzeichen aus der Kopfzeile, auch bei fehlenden Spalten am Zeilenende', async () => {
+    const service = new ImportService();
+    const content = csv(
+      'name,url,username,password',
+      'A|1|2,https://a.example,u,p;x',
+      'B|1|2,https://b.example,u',
+      'C|1|2,https://c.example,u,p;y',
+      'D|1|2,https://d.example',
+    );
+
+    expect(service.detectFormat('chrome.csv', content)).toBe('chrome-csv');
+    const preview = await service.preview({
+      format: 'chrome-csv',
+      sourceName: 'chrome.csv',
+      content,
+    });
+    const entries = service.materialize(preview.token, [0, 1, 2, 3]).map((item) => item.entry);
+
+    expect(entries.map((entry) => entry.title)).toEqual(['A|1|2', 'B|1|2', 'C|1|2', 'D|1|2']);
+    expect(entries[0]?.data).toMatchObject({
+      type: 'credential',
+      value: { username: 'u', password: 'p;x', websites: ['https://a.example'] },
+    });
+  });
+
+  it('liest Semikolon-CSV mit Kommas in den Werten spaltengetreu', async () => {
+    const { service, preview } = await previewCsv(
+      csv('title;username;password;notes', 'Portal;user;geheim;Notiz, mit Komma', 'Bank;kunde;pin'),
+    );
+
+    expect(preview.errors).toEqual([]);
+    const entries = service.materialize(preview.token, [0, 1]).map((item) => item.entry);
+    expect(entries.map((entry) => entry.title)).toEqual(['Portal', 'Bank']);
+    expect(entries[0]).toMatchObject({
+      note: 'Notiz, mit Komma',
+      data: { type: 'credential', value: { username: 'user', password: 'geheim' } },
+    });
+  });
 });

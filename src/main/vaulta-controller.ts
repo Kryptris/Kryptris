@@ -74,6 +74,7 @@ import {
   entryTemplateSchema,
   savedViewRecordSchema,
   vaultaSettingsSchema,
+  vaultEntryV2Schema,
 } from '../shared/schemas';
 import { isSecurityWeakeningSettingsChange } from '../shared/settings-security';
 import { normalizeTags } from '../shared/tags';
@@ -128,7 +129,7 @@ import { EntryViewService } from './services/entry-view-service';
 import { ExportService } from './services/export-service';
 import { FactorService } from './services/factor-service';
 import { ImportMappingProfileService } from './services/import-mapping-profile-service';
-import { ImportService } from './services/import-service';
+import { ImportService, type ImportPreparedEntry } from './services/import-service';
 import { IntegrityCheckService } from './services/integrity-check-service';
 import { LocalJobCoordinator, type LocalJobProgress } from './services/local-job-coordinator';
 import { OfflineBreachService } from './services/offline-breach-service';
@@ -584,6 +585,27 @@ function parseSavedViews(value: ProtectedMetadataValue | null): SavedViewRecord[
 
 function firstAvailableVaultId(vaults: readonly VaultSummary[]): string | null {
   return vaults.find((vault) => vault.unavailable === undefined)?.id ?? null;
+}
+
+/** The vault entry an import stores for a prepared record; the preflight check builds the same. */
+function importedVaultEntry(
+  source: Omit<ImportPreparedEntry['entry'], 'id'>,
+  placement: Pick<VaultEntry, 'id' | 'vaultId' | 'folderId'>,
+  lifecycle: VaultEntry['lifecycle'],
+  now: string,
+): VaultEntry {
+  return {
+    ...source,
+    tags: normalizeTags(source.tags),
+    ...placement,
+    attachments: [],
+    lifecycle,
+    createdAt: now,
+    updatedAt: now,
+    secretChangedAt: now,
+    lastUsedAt: null,
+    deletedAt: null,
+  };
 }
 
 function requireEntry(document: VaultDocument, entryId: string): VaultEntry {
@@ -3009,6 +3031,7 @@ export class VaultaController {
       );
     const previewSummary = this.importer.summary(input.token, input.selectedRows);
     const prepared = this.importer.materialize(input.token, input.selectedRows);
+    await this.assertStorableImport(prepared, input.vaultId, epoch);
     const importedEntryIds: string[] = [];
     const imported = await this.mutateVaultWithAudit(
       input.vaultId,
@@ -3042,24 +3065,18 @@ export class VaultaController {
             throw new VaultaError('CONFLICT', 'Ein zu importierender Eintrag existiert bereits.');
           }
           entryIds.add(entryId);
-          document.entries.push({
-            ...structuredClone(source),
-            tags: normalizeTags(source.tags),
-            id: entryId,
-            vaultId: input.vaultId,
-            folderId,
-            attachments: [],
-            lifecycle: this.lifecycle.afterSecretChange(
-              source.data.type,
-              source.lifecycle ?? createDefaultEntryLifecycleMetadata(),
+          document.entries.push(
+            importedVaultEntry(
+              structuredClone(source),
+              { id: entryId, vaultId: input.vaultId, folderId },
+              this.lifecycle.afterSecretChange(
+                source.data.type,
+                source.lifecycle ?? createDefaultEntryLifecycleMetadata(),
+                now,
+              ),
               now,
             ),
-            createdAt: now,
-            updatedAt: now,
-            secretChangedAt: now,
-            lastUsedAt: null,
-            deletedAt: null,
-          });
+          );
           importedEntryIds.push(entryId);
           if (await slice()) this.assertAuthenticated(epoch);
         }
@@ -3083,6 +3100,36 @@ export class VaultaController {
       },
       entryIds: importedEntryIds,
     };
+  }
+
+  /**
+   * Checks every entry of an import against the stored entry schema before the vault changes. The
+   * preview leaves out records beyond a limit; one that still fails here, for example from a stale
+   * preview, is reported as such and not as a damaged vault by the write path.
+   */
+  private async assertStorableImport(
+    prepared: readonly ImportPreparedEntry[],
+    vaultId: string,
+    epoch: number,
+  ): Promise<void> {
+    const now = new Date().toISOString();
+    const slice = createTimeSlicer();
+    for (const candidate of prepared) {
+      const { id: requestedId, ...source } = candidate.entry;
+      const entry = importedVaultEntry(
+        source,
+        { id: requestedId ?? randomUUID(), vaultId, folderId: null },
+        source.lifecycle ?? createDefaultEntryLifecycleMetadata(),
+        now,
+      );
+      if (!vaultEntryV2Schema.safeParse(entry).success) {
+        throw new VaultaError(
+          'INVALID_INPUT',
+          'Ein Eintrag aus der Importdatei ist ungültig. Bitte die Vorschau neu laden.',
+        );
+      }
+      if (await slice()) this.assertAuthenticated(epoch);
+    }
   }
 
   public listImportMappingProfiles() {

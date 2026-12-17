@@ -150,11 +150,13 @@ export class ClipboardService {
   }
 
   private readText(): Promise<unknown> {
+    // Start the read first: if it throws synchronously, no deadline timer is left to reject unhandled.
+    const read = this.clipboard.readText();
     let timer: NodeJS.Timeout | undefined;
     const timedOut = new Promise<never>((_resolve, reject) => {
       timer = this.setTimer(() => reject(readTimeoutError()), CLIPBOARD_READ_TIMEOUT_MS);
     });
-    return Promise.race([this.clipboard.readText(), timedOut]).finally(() => {
+    return Promise.race([read, timedOut]).finally(() => {
       if (timer !== undefined) this.clearTimer(timer);
     });
   }

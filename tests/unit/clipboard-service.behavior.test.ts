@@ -223,6 +223,21 @@ describe('ClipboardService – scheitert sicher', () => {
     expect(service.ownsValue()).toBe(false);
   });
 
+  it('leert, wenn das Lesen sofort wirft, und lässt keine Lesefrist offen', async () => {
+    vi.useFakeTimers();
+    const clipboard = new MemoryClipboard();
+    const service = new ClipboardService({ clipboard });
+    await service.copySecret('geheim', 30);
+    clipboard.readText = () => {
+      throw new Error('blockiert');
+    };
+
+    await expect(service.clearOwnedValue()).rejects.toThrow('blockiert');
+    expect(clipboard.value).toBe('');
+    // A read timer left behind would reject unhandled 500 ms later.
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('leert manuell auch dann, wenn das Lesen scheitert', async () => {
     const clipboard = new MemoryClipboard();
     clipboard.value = 'geheim';

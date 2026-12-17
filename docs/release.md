@@ -87,7 +87,11 @@ Dafür gibt es die Liste in Schritt 2.
    `[Unreleased]`, unten stehen die Vergleichslinks.
 4. Release Notes `docs/release-notes/v2.0.0.md` nach der Vorlage unten anlegen oder prüfen. Sie
    müssen im getaggten Commit liegen, sonst bricht `publish` ab.
-5. Commit „Release 2.0.0“, Push nach `main`, CI abwarten.
+5. `pnpm-workspace.yaml`: Kein Eintrag unter `minimumReleaseAgeExclude` für ein ausgeliefertes
+   Paket (etwa `electron@…`). Ein solcher Eintrag umgeht die Wartezeit für frisch veröffentlichte
+   Versionen; er wird entfernt, sobald die Version alt genug ist, und
+   `pnpm install --frozen-lockfile` muss danach ohne ihn durchlaufen.
+6. Commit „Release 2.0.0“, Push nach `main`, CI abwarten.
 
 ### 2. Probebau ohne Veröffentlichung
 

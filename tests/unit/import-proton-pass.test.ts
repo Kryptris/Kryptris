@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { ImportService } from '../../src/main/services/import-service';
-import { PROTON_ITEMS, protonExport } from './proton-pass-fixtures';
+import { PROTON_ITEMS, protonCsv, protonExport } from './proton-pass-fixtures';
 
 async function previewJson(items: readonly object[]) {
   const service = new ImportService();
@@ -125,7 +125,7 @@ describe('Proton-Pass-JSON-Import', () => {
     ]);
     expect(preview.candidates.map((candidate) => candidate.sourceIndex)).toEqual([1]);
     expect(preview.candidates[0]?.warnings).toContain(
-      'Unbekannter Proton-Pass-Eintragstyp; als Zugangsdaten mit verborgenen Zusatzfeldern übernommen.',
+      'Unbekannter Proton-Pass-Eintragstyp; als Zugangsdaten übernommen.',
     );
     expect(entries[0]?.entry.data).toMatchObject({
       type: 'credential',
@@ -135,5 +135,193 @@ describe('Proton-Pass-JSON-Import', () => {
       expect.objectContaining({ label: 'ssid', value: 'Heimnetz', secret: true }),
       expect.objectContaining({ label: 'security', value: '2', secret: true }),
     ]);
+  });
+});
+
+async function previewCsv(content: string) {
+  const service = new ImportService();
+  const preview = await service.preview({
+    format: 'protonpass-csv',
+    sourceName: 'Proton Pass_export.csv',
+    content,
+  });
+  const entries = service.materialize(
+    preview.token,
+    preview.candidates.map((candidate) => candidate.sourceIndex),
+  );
+  return { service, preview, entries };
+}
+
+/** Entry content without the random ids of fields and addresses. */
+function comparable(entry: object): unknown {
+  return JSON.parse(
+    JSON.stringify(entry, (key, value: unknown) => (key === 'id' ? undefined : value)),
+  );
+}
+
+describe('Proton-Pass-CSV-Import', () => {
+  it('liefert für jeden Typ dasselbe Ergebnis wie der JSON-Export derselben Einträge', async () => {
+    const items = [
+      PROTON_ITEMS.login,
+      PROTON_ITEMS.emailOnly,
+      PROTON_ITEMS.note,
+      PROTON_ITEMS.card,
+      PROTON_ITEMS.identity,
+      PROTON_ITEMS.alias,
+    ];
+    const csv = await previewCsv(protonCsv(items, 'Arbeit'));
+    const json = await previewJson(items.map((item) => item));
+
+    expect(csv.preview.format).toBe('protonpass-csv');
+    expect(csv.preview.errors).toEqual([
+      { row: 6, message: 'Proton-Aliasse werden nicht importiert.' },
+    ]);
+    expect(csv.preview.candidates.map((candidate) => candidate.type)).toEqual([
+      'credential',
+      'credential',
+      'secure-note',
+      'credit-card',
+      'identity',
+    ]);
+    expect(csv.entries.map((entry) => entry.folderName)).toEqual(Array(5).fill('Arbeit'));
+    for (const [index, entry] of csv.entries.entries()) {
+      const fromJson = json.entries[index]!.entry;
+      // The CSV export of Proton Pass leaves out the extra fields of an item.
+      const expected = {
+        ...fromJson,
+        customFields: fromJson.customFields.filter(
+          (field) => field.label !== 'Mandant' && field.label !== 'Support-PIN',
+        ),
+      };
+      expect(comparable(entry.entry), entry.entry.title).toEqual(comparable(expected));
+    }
+    const login = csv.entries[0]!.entry;
+    expect(login.data).toMatchObject({
+      type: 'credential',
+      value: {
+        username: 'person',
+        websites: ['https://portal.example.invalid', 'https://login.example.invalid/'],
+        totp: { secret: 'JBSWY3DPEHPK3PXP' },
+      },
+    });
+    expect(login.customFields).toEqual([
+      expect.objectContaining({ label: 'E-Mail', value: 'person@example.invalid', type: 'text' }),
+    ]);
+  });
+
+  it('liest ältere Exporte ohne E-Mail-Spalte mit der E-Mail im Benutzernamen', async () => {
+    const content = protonCsv([PROTON_ITEMS.login, PROTON_ITEMS.emailOnly], 'Alt', true);
+    expect(content.split(/\r?\n/u)[0]).toBe(
+      'type,name,url,username,password,note,totp,createTime,modifyTime,vault',
+    );
+    const { preview, entries } = await previewCsv(content);
+
+    expect(preview.errors).toEqual([]);
+    expect(entries.map((entry) => entry.entry.data)).toMatchObject([
+      {
+        type: 'credential',
+        value: {
+          username: 'person@example.invalid',
+          password: 'login-geheim',
+          // Without autofillUrls only the URLs of the default mode were written.
+          websites: ['https://portal.example.invalid'],
+        },
+      },
+      { type: 'credential', value: { username: 'nur-mail@example.invalid' } },
+    ]);
+    expect(entries.flatMap((entry) => entry.entry.customFields)).toEqual([]);
+    expect(entries.map((entry) => entry.folderName)).toEqual(['Alt', 'Alt']);
+  });
+
+  it('teilt mehrere Adressen der url-Spalte und entfernt Dubletten', async () => {
+    const { entries } = await previewCsv(
+      [
+        'type,name,url,autofillUrls,email,username,password,note,totp,vault',
+        'login,Mehrfach,"https://a.example.invalid, https://b.example.invalid, , https://a.example.invalid",,,nutzer,pw,,,Privat',
+        'login,Kaputte Liste,https://c.example.invalid,"[{""url"": kein json",,nutzer,pw,,,Privat',
+      ].join('\n'),
+    );
+    expect(entries[0]?.entry.data).toMatchObject({
+      value: { websites: ['https://a.example.invalid', 'https://b.example.invalid'] },
+    });
+    expect(entries[1]?.entry.data).toMatchObject({
+      value: { websites: ['https://c.example.invalid'] },
+    });
+  });
+
+  it('behält unlesbare Karten als Notiz und unbekannte Typen als Zugangsdaten mit Hinweis', async () => {
+    const { preview, entries } = await previewCsv(
+      [
+        'type,name,url,email,username,password,note,totp,vault',
+        'creditCard,Defekte Karte,,,,,"{kein json",,Privat',
+        'wifi,WLAN,,,,wlan-geheim,Router im Flur,,Privat',
+        'login,Falsches TOTP,,,nutzer,pw,,nicht-base32!,Privat',
+      ].join('\n'),
+    );
+
+    expect(preview.errors).toEqual([]);
+    expect(entries[0]?.entry.data).toEqual({
+      type: 'secure-note',
+      value: { markdown: '{kein json' },
+    });
+    expect(preview.candidates[0]?.warnings).toContain(
+      'Die Karten- oder Identitätsdaten waren nicht lesbar und wurden als sichere Notiz übernommen.',
+    );
+    expect(entries[1]?.entry.data).toMatchObject({
+      type: 'credential',
+      value: { password: 'wlan-geheim' },
+    });
+    expect(entries[1]?.entry.note).toBe('Router im Flur');
+    expect(preview.candidates[1]?.warnings).toContain(
+      'Unbekannter Proton-Pass-Eintragstyp; als Zugangsdaten übernommen.',
+    );
+    expect(preview.candidates[2]?.warnings).toContain(
+      'Der TOTP-Wert war ungültig und wurde ausgelassen.',
+    );
+  });
+
+  it('wendet die Grenzen des gespeicherten Eintrags wie bei jedem Import an', async () => {
+    const { preview } = await previewCsv(
+      [
+        'type,name,url,email,username,password,note,totp,vault',
+        `login,${'P'.repeat(250)},https://ok.example.invalid,,nutzer,pw,,,Privat`,
+        `login,Zu lang,https://${'w'.repeat(2_048)}.example.invalid,,nutzer,pw,,,Privat`,
+        'alias,Alias,,alias@example.invalid,,,,,Privat',
+      ].join('\n'),
+    );
+    expect(preview.candidates.map((candidate) => candidate.title)).toEqual(['P'.repeat(200)]);
+    expect(preview.candidates[0]?.warnings).toContain('Titel wurde auf 200 Zeichen gekürzt.');
+    expect(preview.errors).toEqual([
+      {
+        row: 2,
+        message:
+          'Eine Webseite ist länger als 2.048 Zeichen. Der Datensatz wurde nicht importiert.',
+      },
+      { row: 3, message: 'Proton-Aliasse werden nicht importiert.' },
+    ]);
+  });
+
+  it('erkennt Proton-CSV vor Chrome-CSV und verweigert fremde Spalten', async () => {
+    const service = new ImportService();
+    const items = [PROTON_ITEMS.login];
+    expect(service.detectFormat('x.csv', protonCsv(items))).toBe('protonpass-csv');
+    expect(service.detectFormat('x.csv', protonCsv(items, 'Alt', true))).toBe('protonpass-csv');
+    expect(
+      service.detectFormat(
+        'x.csv',
+        'name,url,username,password,note\nBeispiel,https://example.invalid,nutzer,pw,\n',
+      ),
+    ).toBe('chrome-csv');
+
+    await expect(
+      service.preview({
+        format: 'protonpass-csv',
+        sourceName: 'chrome.csv',
+        content: 'name,url,username,password\nBeispiel,https://example.invalid,nutzer,pw\n',
+      }),
+    ).rejects.toMatchObject({
+      code: 'UNSUPPORTED_FORMAT',
+      message: 'Die Importdatei besitzt nicht die Spalten eines CSV-Exports von Proton Pass.',
+    });
   });
 });

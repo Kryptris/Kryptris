@@ -72,7 +72,12 @@ class ImportRowError extends Error {}
 
 const PROTON_ALIAS_MESSAGE = 'Proton-Aliasse werden nicht importiert.';
 const PROTON_UNKNOWN_TYPE_WARNING =
-  'Unbekannter Proton-Pass-Eintragstyp; als Zugangsdaten mit verborgenen Zusatzfeldern übernommen.';
+  'Unbekannter Proton-Pass-Eintragstyp; als Zugangsdaten übernommen.';
+
+/** The columns Proton Pass itself requires of its CSV export; type and vault follow in exports. */
+const PROTON_CSV_HEADERS = ['name', 'url', 'username', 'password', 'note', 'totp'] as const;
+const PROTON_CSV_CONTENT_WARNING =
+  'Die Karten- oder Identitätsdaten waren nicht lesbar und wurden als sichere Notiz übernommen.';
 
 type ProtonItemType = 'login' | 'note' | 'creditcard' | 'identity' | 'alias' | 'other';
 
@@ -170,6 +175,16 @@ export class ImportService {
       }
     }
     const parsed = parseSource(input.format, input.content);
+    if (
+      input.format === 'protonpass-csv' &&
+      !hasHeaders(new Set(parsed.detectedColumns.map(normalizeName)), ...PROTON_CSV_HEADERS)
+    ) {
+      throw new VaultaError(
+        'UNSUPPORTED_FORMAT',
+        'Die Importdatei besitzt nicht die Spalten eines CSV-Exports von Proton Pass.',
+        'Exportiere deine Daten in Proton Pass als CSV-Datei oder wähle das passende Format.',
+      );
+    }
     const mapping = validateImportMapping(
       input.mapping ?? detectMapping(parsed.detectedColumns, input.format),
     );
@@ -381,7 +396,9 @@ export class ImportService {
         ? this.prepareBitwarden(record, sourceIndex)
         : format === 'protonpass-json'
           ? this.prepareProton(record, sourceIndex)
-          : this.prepareMapped(record, mapping, sourceIndex, format);
+          : format === 'protonpass-csv'
+            ? this.prepareProtonCsv(record, sourceIndex)
+            : this.prepareMapped(record, mapping, sourceIndex, format);
     fitToStoredEntry(result);
     return result;
   }
@@ -549,6 +566,47 @@ export class ImportService {
         content,
         customFields,
         warnings: [],
+      },
+      sourceIndex,
+    );
+  }
+
+  /**
+   * Reads a row of the Proton Pass CSV export. Cards and identities carry their content as JSON in
+   * the note column; older exports have no email column and keep the e-mail in username.
+   */
+  private prepareProtonCsv(record: RawRecord, sourceIndex: number): PreparedResult {
+    let type = protonItemType(readColumn(record, 'type'));
+    const warnings: string[] = [];
+    let note = readColumn(record, 'note');
+    let content: RawRecord = {};
+    if (type === 'creditcard' || type === 'identity') {
+      const parsed = parseJsonRecord(note);
+      if (parsed === null) {
+        warnings.push(PROTON_CSV_CONTENT_WARNING);
+        type = 'note';
+      } else {
+        content = parsed;
+        note = stringValue(parsed.note);
+      }
+    }
+    const autofillUrls = parseJsonList(readColumn(record, 'autofillUrls'))
+      .map((item) => (typeof item === 'string' ? item : readFirst(asRecord(item) ?? {}, ['url'])))
+      .filter((url) => url.trim().length > 0);
+    return this.prepareProtonItem(
+      {
+        type,
+        rawTitle: readColumn(record, 'name'),
+        note,
+        folderName: readColumn(record, 'vault').trim(),
+        username: readColumn(record, 'username'),
+        email: readColumn(record, 'email'),
+        password: readColumn(record, 'password'),
+        urls: autofillUrls.length > 0 ? autofillUrls : readColumn(record, 'url').split(', '),
+        totp: readColumn(record, 'totp').trim(),
+        content,
+        customFields: [],
+        warnings,
       },
       sourceIndex,
     );
@@ -743,6 +801,7 @@ function detectCsvFormat(content: string): SupportedImportFormat | null {
     if (hasHeaders(normalized, 'group', 'title', 'username', 'password', 'url', 'notes')) {
       return 'keepass-csv';
     }
+    if (hasHeaders(normalized, 'type', ...PROTON_CSV_HEADERS, 'vault')) return 'protonpass-csv';
     if (hasHeaders(normalized, 'name', 'url', 'username', 'password')) return 'chrome-csv';
     return 'generic-csv';
   } catch {
@@ -892,6 +951,17 @@ function detectMapping(columns: readonly string[], format: SupportedImportFormat
     }
     return '';
   };
+  if (format === 'protonpass-csv') {
+    return {
+      title: 'name',
+      username: 'username',
+      password: 'password',
+      url: 'url',
+      note: 'note',
+      folder: 'vault',
+      tags: '',
+    };
+  }
   if (format === 'bitwarden-json' || format === 'protonpass-json') {
     return {
       title: 'name',
@@ -1309,6 +1379,23 @@ function collectionValues(value: unknown): unknown[] {
   if (Array.isArray(value)) return value;
   const object = asRecord(value);
   return object === null ? [] : Object.values(object);
+}
+
+function parseJsonRecord(value: string): RawRecord | null {
+  try {
+    return asRecord(JSON.parse(value));
+  } catch {
+    return null;
+  }
+}
+
+function parseJsonList(value: string): unknown[] {
+  if (value.trim().length === 0) return [];
+  try {
+    return arrayValue(JSON.parse(value));
+  } catch {
+    return [];
+  }
 }
 
 function arrayValue(value: unknown): unknown[] {

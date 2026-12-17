@@ -182,6 +182,20 @@ describe('IPC-Kanalabdeckung', () => {
     ).toBe(false);
   });
 
+  it('nimmt den Proton-Pass-CSV-Export als Importformat beider Vorschaukanäle an', () => {
+    const vaultId = '00000000-0000-4000-8000-000000000704';
+    for (const channel of [IPC_CHANNELS.importPreview, IPC_CHANNELS.importPreviewDropped]) {
+      const schema = IPC_REQUEST_SCHEMAS[channel];
+      if (schema === undefined) throw new Error(`Das IPC-Schema für ${channel} fehlt.`);
+      const input =
+        channel === IPC_CHANNELS.importPreviewDropped
+          ? { vaultId, sourcePath: 'C:\\Import\\synthetic-import.csv' }
+          : { vaultId };
+      expect(schema.safeParse({ ...input, format: 'protonpass-csv' }).success).toBe(true);
+      expect(schema.safeParse({ ...input, format: 'protonpass-zip' }).success).toBe(false);
+    }
+  });
+
   it('behaelt Drag-and-drop-Pfade im Preload, verbraucht Tokens einmalig und verwirft sie beim Sperren', async () => {
     const exposed = electronState.exposed.get('vaulta');
     expect(exposed).toBeDefined();

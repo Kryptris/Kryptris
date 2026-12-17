@@ -622,6 +622,7 @@ const importFormatSchema = z.enum([
   'lastpass-csv',
   'keepass-csv',
   'protonpass-json',
+  'protonpass-csv',
   'dashlane-csv',
   'nordpass-csv',
   'roboform-csv',

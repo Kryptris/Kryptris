@@ -1,3 +1,5 @@
+import Papa from 'papaparse';
+
 /** Synthetic items in the shape of a current Proton Pass JSON export (`data.json`). */
 export const PROTON_ITEMS = {
   login: {
@@ -138,4 +140,59 @@ export function protonExport(items: readonly object[], vaultName = 'Privat'): st
     encrypted: false,
     vaults: { 'share-a': { name: vaultName, description: '', display: {}, items } },
   });
+}
+
+interface FixtureItem {
+  readonly data: {
+    readonly type: string;
+    readonly metadata: { readonly name: string; readonly note: string };
+    readonly content: Readonly<Record<string, unknown>>;
+  };
+  readonly aliasEmail?: string | null;
+}
+
+/**
+ * Writes items the way Proton Pass writes its CSV export (webclients, export/csv.ts): cards and
+ * identities as JSON in the note column. `legacy` leaves out the columns older exports lacked.
+ */
+export function protonCsv(
+  items: readonly FixtureItem[],
+  vaultName = 'Privat',
+  legacy = false,
+): string {
+  const rows = items.map(({ data, aliasEmail }) => {
+    const content = data.content;
+    const autofill = Array.isArray(content.autofillUrls)
+      ? (content.autofillUrls as Array<{ url: string; mode: number }>)
+      : [];
+    const urls = Array.isArray(content.urls) ? (content.urls as string[]) : [];
+    const login = data.type === 'login';
+    const row: Record<string, string> = {
+      type: data.type,
+      name: data.metadata.name,
+      url: (autofill.length > 0
+        ? autofill.filter((url) => url.mode === 0).map((url) => url.url)
+        : urls
+      ).join(', '),
+      autofillUrls: autofill.length > 0 ? JSON.stringify(autofill) : '',
+      email: login ? String(content.itemEmail) : data.type === 'alias' ? (aliasEmail ?? '') : '',
+      username: login ? String(content.itemUsername) : '',
+      password: typeof content.password === 'string' ? content.password : '',
+      note:
+        data.type === 'creditCard' || data.type === 'identity'
+          ? JSON.stringify({ ...content, note: data.metadata.note })
+          : data.metadata.note,
+      totp: typeof content.totpUri === 'string' ? content.totpUri : '',
+      createTime: '1700000000',
+      modifyTime: '1700000100',
+      vault: vaultName,
+    };
+    if (legacy) {
+      row.username = login ? String(content.itemEmail) : '';
+      delete row.email;
+      delete row.autofillUrls;
+    }
+    return row;
+  });
+  return Papa.unparse(rows);
 }

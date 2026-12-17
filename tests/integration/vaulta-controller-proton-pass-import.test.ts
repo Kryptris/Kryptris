@@ -41,7 +41,7 @@ vi.mock('../../src/main/services/profile-service', async (importOriginal) => {
 
 import type { EntryListQuery } from '../../src/shared/models';
 import { VaultaController } from '../../src/main/vaulta-controller';
-import { PROTON_ITEMS, protonExport } from '../unit/proton-pass-fixtures';
+import { PROTON_ITEMS, protonCsv, protonExport } from '../unit/proton-pass-fixtures';
 import { buildYazlZip } from '../unit/zip-fixtures';
 
 const MASTER_PASSWORD = 'Synthetisches-Proton-Import-Masterpasswort!123';
@@ -100,7 +100,56 @@ describe('VaultaController: Import eines Proton-Pass-Exports', () => {
       selectedRows: [0, 1, 2],
     });
     expect(result.imported).toBe(3);
+    await controller.lock();
     await expectReopenedEntries(root, vaultId, 'Arbeit', [
+      ['Geheime Notiz', 'secure-note'],
+      ['Karte', 'credit-card'],
+      ['Portal', 'credential'],
+    ]);
+  });
+
+  it('erkennt einen Proton-Pass-CSV-Export und speichert Karten und Identitäten als solche', async () => {
+    const { root, controller, vaultId } = await createUnlockedProfile();
+    const file = path.join(root, 'Proton Pass_export_2026-12-17.csv');
+    await writeFile(
+      file,
+      protonCsv(
+        [
+          PROTON_ITEMS.login,
+          PROTON_ITEMS.card,
+          PROTON_ITEMS.identity,
+          PROTON_ITEMS.note,
+          PROTON_ITEMS.alias,
+        ],
+        'Arbeit',
+      ),
+    );
+
+    const preview = await controller.previewDroppedImport({ vaultId, sourcePath: file });
+    if (preview === null) throw new Error('Die Importvorschau fehlt.');
+    expect(preview.format).toBe('protonpass-csv');
+    expect(preview.errors).toEqual([
+      { row: 5, message: 'Proton-Aliasse werden nicht importiert.' },
+    ]);
+    const result = await controller.executeImport({
+      token: preview.token,
+      vaultId,
+      selectedRows: preview.candidates.map((candidate) => candidate.sourceIndex),
+    });
+    expect(result.imported).toBe(4);
+    const card = (await controller.listEntries(allEntries(vaultId))).find(
+      (entry) => entry.title === 'Karte',
+    );
+    if (card === undefined) throw new Error('Die Karte fehlt.');
+    const model = await controller.getEntryEditModel({ vaultId, entryId: card.id });
+    expect(model.data).toMatchObject({
+      type: 'credit-card',
+      value: { number: '4111111111111111', expiryMonth: 7, expiryYear: 2030, cardType: 'Visa' },
+    });
+    expect(model.note).toBe('Kartennotiz');
+    await controller.lock();
+    await expectReopenedEntries(root, vaultId, 'Arbeit', [
+      ['Ausweis', 'identity'],
       ['Geheime Notiz', 'secure-note'],
       ['Karte', 'credit-card'],
       ['Portal', 'credential'],

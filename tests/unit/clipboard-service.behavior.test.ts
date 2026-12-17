@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { installDiagnosticSink, type DiagnosticSink } from '../../src/main/diagnostics/diagnostics';
-import { ClipboardService } from '../../src/main/services/clipboard-service';
+import {
+  CLIPBOARD_READ_TIMEOUT_MS,
+  ClipboardService,
+} from '../../src/main/services/clipboard-service';
 
 /** Electron 44+ semantics: writeText/readText are asynchronous, clear is synchronous. */
 class MemoryClipboard {
@@ -185,6 +188,39 @@ describe('ClipboardService – scheitert sicher', () => {
 
     await expect(service.settle()).rejects.toThrow('busy');
     expect(clipboard.value).toBe('');
+  });
+
+  it('leert beim Sperren trotzdem, wenn das Lesen nie antwortet', async () => {
+    vi.useFakeTimers();
+    const clipboard = new MemoryClipboard();
+    const service = new ClipboardService({ clipboard });
+    await service.copySecret('geheim', 30);
+    clipboard.readText = () => new Promise<string>(() => undefined);
+
+    const cleared = service.clearOwnedValue();
+    const outcome = expect(cleared).rejects.toMatchObject({ code: 'ETIMEDOUT' });
+    await vi.advanceTimersByTimeAsync(CLIPBOARD_READ_TIMEOUT_MS);
+
+    await outcome;
+    expect(clipboard.value).toBe('');
+    expect(clipboard.clears).toBe(1);
+  });
+
+  it('leert vor dem Beenden innerhalb der Frist, wenn das Lesen nie antwortet', async () => {
+    vi.useFakeTimers();
+    const clipboard = new MemoryClipboard();
+    const service = new ClipboardService({ clipboard });
+    await service.copySecret('geheim', 30);
+    clipboard.readText = () => new Promise<string>(() => undefined);
+
+    const settled = service.settle();
+    const outcome = expect(settled).rejects.toMatchObject({ code: 'ETIMEDOUT' });
+    await vi.advanceTimersByTimeAsync(CLIPBOARD_READ_TIMEOUT_MS);
+
+    await outcome;
+    expect(CLIPBOARD_READ_TIMEOUT_MS).toBeLessThan(1_000); // will-quit waits at most 1 s
+    expect(clipboard.value).toBe('');
+    expect(service.ownsValue()).toBe(false);
   });
 
   it('leert manuell auch dann, wenn das Lesen scheitert', async () => {

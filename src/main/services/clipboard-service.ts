@@ -30,6 +30,18 @@ function equalText(left: string, right: string): boolean {
   }
 }
 
+/**
+ * A clipboard read that has not answered by then counts as failed, so the clear happens anyway:
+ * lock and quit (QUIT_CLIPBOARD_TIMEOUT_MS = 1 s) never wait on a stalled read with a secret left.
+ */
+export const CLIPBOARD_READ_TIMEOUT_MS = 500;
+
+function readTimeoutError(): Error {
+  return Object.assign(new Error('Die Zwischenablage antwortete nicht rechtzeitig.'), {
+    code: 'ETIMEDOUT',
+  });
+}
+
 function reportClearFailure(error: unknown): void {
   reportDiagnostic('main.rejection', error, { reason: 'clipboard-clear' });
 }
@@ -117,7 +129,7 @@ export class ClipboardService {
   private async clearIfStill(value: string): Promise<boolean> {
     let current: unknown;
     try {
-      current = await this.clipboard.readText();
+      current = await this.readText();
     } catch (error) {
       this.clearNow();
       throw error;
@@ -129,12 +141,22 @@ export class ClipboardService {
 
   private async clearAnyContent(): Promise<boolean> {
     try {
-      const current: unknown = await this.clipboard.readText();
+      const current: unknown = await this.readText();
       return typeof current !== 'string' || current.length > 0;
     } finally {
       // A failed read must not keep a secret in the clipboard.
       this.clearNow();
     }
+  }
+
+  private readText(): Promise<unknown> {
+    let timer: NodeJS.Timeout | undefined;
+    const timedOut = new Promise<never>((_resolve, reject) => {
+      timer = this.setTimer(() => reject(readTimeoutError()), CLIPBOARD_READ_TIMEOUT_MS);
+    });
+    return Promise.race([this.clipboard.readText(), timedOut]).finally(() => {
+      if (timer !== undefined) this.clearTimer(timer);
+    });
   }
 
   private clearNow(): void {

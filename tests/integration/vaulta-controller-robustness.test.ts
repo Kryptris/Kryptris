@@ -316,6 +316,33 @@ describe('VaultaController: Sperren wartet auf die Zwischenablage', () => {
   });
 });
 
+describe('VaultaController: Sperren bei hängender Zwischenablage', () => {
+  it('sperrt und leert, auch wenn das Lesen der Zwischenablage nie antwortet', async () => {
+    const harness = await createUnlockedProfile();
+    const entry = await harness.controller.createEntry({
+      vaultId: harness.vaultId,
+      entry: credentialInput('Synthetischer Zugang'),
+    });
+    await harness.controller.copyEntryField({
+      vaultId: harness.vaultId,
+      entryId: entry.id,
+      fieldPath: 'data.password',
+    });
+    await settle();
+    harness.events.onLocked.mockClear();
+    vi.mocked(clipboard).clear.mockClear();
+    vi.spyOn(clipboard, 'readText').mockImplementationOnce(
+      () => new Promise<string>(() => undefined),
+    );
+
+    await expect(harness.controller.lock()).resolves.toBeUndefined();
+
+    expect(vi.mocked(clipboard).clear.mock.calls).toHaveLength(1);
+    expect(harness.events.onLocked).toHaveBeenCalledOnce();
+    await expect(harness.controller.getState()).resolves.toMatchObject({ locked: true });
+  });
+});
+
 describe('VaultaController: Zeitangaben aus der Zukunft', () => {
   it('erstellt eine automatische Sicherung, wenn die letzte Sicherung in der Zukunft liegt', async () => {
     const harness = await createUnlockedProfile();

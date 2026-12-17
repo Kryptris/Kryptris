@@ -14,6 +14,14 @@ function step(workflow: string, name: string): string {
   return workflow.slice(start, next === -1 ? undefined : next);
 }
 
+/** One job of a workflow, up to the next job. */
+function job(workflow: string, name: string): string {
+  const start = workflow.indexOf(`\n  ${name}:\n`);
+  expect(start, `job "${name}"`).toBeGreaterThanOrEqual(0);
+  const next = workflow.slice(start + 1).search(/\n {2}[a-z-]+:\n/u);
+  return workflow.slice(start, next === -1 ? undefined : start + 1 + next);
+}
+
 describe('release workflows', () => {
   it('run the same shipped-set audit and licence gate in CI and in the release build', () => {
     for (const workflow of [ci, release]) {
@@ -102,5 +110,80 @@ describe('release workflows', () => {
     expect(publish).toContain('--notes-file "$notes"');
     expect(publish).toContain('notes="docs/release-notes/v$version.md"');
     expect(release).not.toContain('--generate-notes');
+  });
+
+  it('assert in CI that the default variant builds every stage-7 feature switched off', () => {
+    const verify = job(ci, 'verify');
+    const check = step(verify, 'Standardvariante schaltet keine Funktion frei');
+    expect(check).toContain(
+      'run: node scripts/check-build-variant.cjs --variant=release --features-off dist',
+    );
+    expect(verify.indexOf('- run: pnpm build')).toBeLessThan(verify.indexOf(check));
+  });
+
+  it('build the release variant only, without fakes, from a tag push or a release dispatch', () => {
+    expect(release).toMatch(
+      /variant:\n {8}description: .+\n {8}required: true\n {8}default: release\n {8}type: choice\n {8}options: \[release, experimental\]\n/u,
+    );
+    const build = job(release, 'build');
+    expect(build).toContain("if: inputs.variant != 'experimental'");
+    expect(build).not.toContain('KRYPTRIS_BUILD_VARIANT');
+    expect(build).not.toContain('electron-builder.experimental.cjs');
+    const variant = step(build, 'Release-Variante ohne Testattrappen prüfen');
+    expect(variant).toContain(
+      'run: node scripts/check-build-variant.cjs --variant=release dist release/win-unpacked/resources/app.asar release/win-arm64-unpacked/resources/app.asar',
+    );
+    expect(build.indexOf('- run: pnpm make')).toBeLessThan(build.indexOf(variant));
+    // The publish job only ever sees the build job's artefact.
+    const publish = job(release, 'publish');
+    expect(publish).toContain('needs: build\n');
+    expect(publish).toContain("if: needs.build.result == 'success' &&");
+  });
+
+  it('build an experimental test build as ZIP only, never from a tag and never published', () => {
+    const experimental = job(release, 'experimental');
+    expect(experimental).toContain(
+      "if: github.event_name == 'workflow_dispatch' && inputs.variant == 'experimental'",
+    );
+    const guard = step(experimental, 'Testbuild weder aus einem Tag noch zur Veröffentlichung');
+    expect(guard).toContain("if ('${{ github.ref }}' -like 'refs/tags/*') {");
+    expect(guard).toContain('RELEASE_PUBLISH: ${{ inputs.publish }}');
+    expect(guard).toContain("if ($env:RELEASE_PUBLISH -eq 'true') {");
+    expect(experimental.indexOf(guard)).toBeLessThan(experimental.indexOf('actions/checkout@'));
+
+    const make = step(experimental, 'Experimentellen Testbuild bauen');
+    expect(make).toContain('KRYPTRIS_BUILD_VARIANT: experimental');
+    expect(make).toContain(
+      'pnpm exec electron-builder --win --publish never --config electron-builder.experimental.cjs',
+    );
+    expect(release.match(/KRYPTRIS_BUILD_VARIANT/gu)).toHaveLength(1);
+    const checks = step(experimental, 'Testbuild-Variante, Fuses, app.asar und Hinweise prüfen');
+    expect(checks).toContain(
+      'node scripts/check-build-variant.cjs --variant=experimental dist release/win-unpacked/resources/app.asar release/win-arm64-unpacked/resources/app.asar',
+    );
+    expect(checks).toContain("'release/win-unpacked/Kryptris Experimentell.exe'");
+
+    const seed = step(
+      experimental,
+      'Echten AppData-Ordner prüfen und Datenordner einer installierten Version anlegen',
+    );
+    expect(seed).toContain("[Environment]::GetFolderPath('ApplicationData')");
+    expect(seed).toContain("foreach ($name in @('Vaulta', 'Kryptris'))");
+    const smoke = step(experimental, 'Testbuild aus dem ZIP starten und Datenordner prüfen');
+    expect(smoke).toContain("Join-Path $realAppData 'Kryptris-Experimentell'");
+    expect(smoke).toContain("Join-Path $own 'lockfile'");
+    expect(smoke).toContain(
+      'Remove-Item -LiteralPath Env:VAULTA_E2E_MODE, Env:KRYPTRIS_E2E_DATA_DIR',
+    );
+    expect(smoke).toContain("-cne 'Kryptris,Kryptris-Experimentell,Vaulta'");
+
+    const sums = step(experimental, 'SHA-256-Prüfsummen des Testbuilds erzeugen');
+    expect(sums).toContain(
+      '$expected = @("Kryptris-experimentell-$version-x64.zip", "Kryptris-experimentell-$version-arm64.zip")',
+    );
+    expect(experimental).toContain('name: kryptris-windows-experimentell-${{ github.sha }}');
+    expect(experimental).toContain('retention-days: 3');
+    expect(release.match(/retention-days:/gu)).toHaveLength(1);
+    expect(experimental).not.toMatch(/gh release|contents: write|pnpm make/u);
   });
 });

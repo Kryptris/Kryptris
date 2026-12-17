@@ -23,7 +23,9 @@ Verteilungsweg: Kryptris hat keine Update-Prüfung und baut keine Netzwerkverbin
 ## Was `windows-release.yml` macht
 
 Auslöser: ein Push eines Tags `v*` oder ein manueller Start („Run workflow“) mit den Eingaben
-`publish` (Standard aus) und `release_tag` (Standard `v<package.json-Version>`).
+`publish` (Standard aus), `release_tag` (Standard `v<package.json-Version>`) und `variant`
+(Standard `release`). Mit `variant` = `experimental` läuft statt der beiden Jobs unten nur der Job
+`experimental` (siehe „Experimentelle Testbuilds“).
 
 Job `build` (Windows, nur Leserechte):
 
@@ -39,7 +41,9 @@ Job `build` (Windows, nur Leserechte):
    Tests isoliert liefen). Danach legt der Schritt `%APPDATA%\Vaulta` mit einer Kontrolldatei an,
    wie ihn eine Version 1.x hinterlässt.
 4. `pnpm make` (NSIS und ZIP für x64 und ARM64), `pnpm security:check-fuses`,
-   `pnpm security:check-asar` und `pnpm security:check-notices`.
+   `pnpm security:check-asar` und `pnpm security:check-notices`. „Release-Variante ohne
+   Testattrappen prüfen“: `dist/` und beide `app.asar` sind als Variante `release` gebaut und
+   enthalten die Markierung `KRYPTRIS_FAKE_ADAPTER_DO_NOT_SHIP` der Testattrappen nicht.
 5. „Windows-Metadaten, WER-Hilfsdatei und NSIS-Nutzlast prüfen“: Produktname, Firmenname,
    Dateibeschreibung, Copyright und Version von `Kryptris.exe` (x64 und ARM64) und beiden
    Installern; `Kryptris_wer.dll` statt `electron_wer.dll`; das App-Paket im Installer ist nur mit
@@ -202,6 +206,42 @@ Kryptris ist freie Software unter der GPL-3.0-or-later. Der Quellcode dieser Ver
 `v<version>` (Archive unten unter „Assets“). Die Lizenzen der enthaltenen Bibliotheken stehen in
 `THIRD_PARTY_NOTICES.txt` im Programmordner und unter Werkzeuge › Über Kryptris.
 ```
+
+## Experimentelle Testbuilds
+
+Funktionen in Arbeit (Stufe 7) stecken hinter Schaltern in `src/shared/features.generated.ts`.
+Diese Datei ist nicht im Repository: `scripts/write-features.mjs` schreibt sie vor jedem Build,
+Typecheck, Lint und Testlauf aus `KRYPTRIS_BUILD_VARIANT`. Ohne Angabe gilt `release`; darin ist
+jede unfertige Funktion aus, und die CI prüft das nach jedem Push. Eine Funktion wird erst mit
+ihrem letzten Commit im Release eingeschaltet, nach der Abnahme in [acceptance.md](acceptance.md).
+
+Zum Ausprobieren gibt es Testbuilds der Variante `experimental`. Sie sind von einer installierten
+Kryptris vollständig getrennt:
+
+- Name „Kryptris Experimentell“, App-ID `de.kryptris.desktop.experimental`, eigener Datenordner
+  `%APPDATA%\Kryptris-Experimentell`. Der Testbuild liest, verschiebt und verändert
+  `%APPDATA%\Kryptris` und `%APPDATA%\Vaulta` nie, auch nicht beim ersten Start; er hat einen
+  eigenen Autostart-Eintrag und läuft neben der installierten Version.
+- Jedes Fenster zeigt oben „EXPERIMENTELL – nicht für echte Daten“. Nur Testdaten verwenden.
+- Nur als ZIP (`Kryptris-experimentell-<v>-x64.zip` und `-arm64.zip`), ohne Installer.
+
+So entsteht ein Testbuild:
+
+1. GitHub › Actions › „Windows Release“ › „Run workflow“: einen Branch wählen (nie einen Tag),
+   `publish` aus, `variant` = `experimental`.
+2. Der Job `experimental` bricht bei einem Tag oder mit `publish` sofort ab. Sonst: `pnpm verify`,
+   Build mit `KRYPTRIS_BUILD_VARIANT=experimental` und `electron-builder.experimental.cjs`, Prüfung
+   von Variante, Fuses, `app.asar` und Hinweisen. Dann startet er die `Kryptris Experimentell.exe`
+   aus dem x64-ZIP: Sie muss in `%APPDATA%\Kryptris-Experimentell` laufen, und die vorher
+   angelegten Ordner `Vaulta` und `Kryptris` bleiben unverändert.
+3. Das Artefakt `kryptris-windows-experimentell-<commit>` enthält die beiden ZIPs und
+   `SHA256SUMS.txt`. GitHub löscht es nach 3 Tagen. Ein Testbuild wird nie an ein Release gehängt
+   und nie weitergegeben.
+4. Nach dem Test den Ordner der ZIP-Version und `%APPDATA%\Kryptris-Experimentell` löschen.
+
+Für die Tests in der CI gibt es die Variante `e2e-flags` mit Testattrappen aus `src/e2e-support`.
+Sie entsteht nur mit `pnpm build:e2e-flags` in `dist-e2e-flags/`; `pnpm build` und
+`windows-release.yml` lehnen jeden Build ab, der die Markierung der Attrappen enthält.
 
 ## Repository-Einstellungen (einmalig, von Hand)
 

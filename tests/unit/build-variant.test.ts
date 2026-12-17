@@ -1,5 +1,7 @@
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -238,5 +240,35 @@ describe('check-build-variant.cjs', () => {
     expect(checkVariant(['--variant=release', file]).stderr).toContain(
       'Build-Variante ist undefined, erwartet release',
     );
+  });
+});
+
+describe('electron-builder.experimental.cjs', () => {
+  it('packt den Testbuild unter der Identität von write-features.mjs, nur als ZIP', () => {
+    const { build } = JSON.parse(readFileSync('package.json', 'utf8')) as {
+      build: Record<string, unknown> & { win: Record<string, unknown> };
+    };
+    const config = createRequire(import.meta.url)(
+      path.resolve('electron-builder.experimental.cjs'),
+    ) as Record<string, unknown>;
+    const experimental = generator.featuresFor('experimental');
+    expect(config.appId).toBe(experimental.APP_ID);
+    expect(config.productName).toBe(experimental.PRODUCT_NAME);
+    expect(config.artifactName).toBe('Kryptris-experimentell-${version}-${arch}.${ext}');
+    expect(config.win).toEqual({
+      ...build.win,
+      target: [{ target: 'zip', arch: ['x64', 'arm64'] }],
+    });
+    expect(config).not.toHaveProperty('nsis');
+    // Everything else, the afterPack fuses included, is the release configuration.
+    const rest = { ...config };
+    const release = { ...build };
+    for (const key of ['appId', 'productName', 'artifactName', 'win', 'nsis']) {
+      delete rest[key];
+      delete release[key];
+    }
+    expect(rest).toEqual(release);
+    expect(build.appId).toBe(generator.featuresFor('release').APP_ID);
+    expect(build.productName).toBe(generator.featuresFor('release').PRODUCT_NAME);
   });
 });

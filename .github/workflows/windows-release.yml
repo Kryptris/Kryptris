@@ -12,6 +12,12 @@ on:
         description: 'Optionaler Release-Tag (Standard: v<package.json-Version>)'
         required: false
         type: string
+      variant:
+        description: 'Build-Variante; experimental baut nur einen ZIP-Testbuild, der nie veröffentlicht wird'
+        required: true
+        default: release
+        type: choice
+        options: [release, experimental]
   push:
     tags: ['v*']
 
@@ -20,6 +26,8 @@ permissions:
 
 jobs:
   build:
+    # A tag push has no inputs and always builds the release variant.
+    if: inputs.variant != 'experimental'
     runs-on: windows-2025
     timeout-minutes: 60
     outputs:
@@ -93,6 +101,8 @@ jobs:
       - run: pnpm security:check-fuses
       - run: pnpm security:check-asar
       - run: pnpm security:check-notices
+      - name: Release-Variante ohne Testattrappen prüfen
+        run: node scripts/check-build-variant.cjs --variant=release dist release/win-unpacked/resources/app.asar release/win-arm64-unpacked/resources/app.asar
       - name: Windows-Metadaten, WER-Hilfsdatei und NSIS-Nutzlast prüfen
         shell: pwsh
         run: |
@@ -314,6 +324,139 @@ jobs:
             release/*.zip
             release/SHA256SUMS.txt
           if-no-files-found: error
+
+  experimental:
+    # Stage 7: a test build for the owner with the features in progress (docs/release.md,
+    # "Experimentelle Testbuilds"). Own identity and data folder, ZIP only, kept for three days,
+    # never attached to a release: the publish job needs the build job, which this run skips.
+    if: github.event_name == 'workflow_dispatch' && inputs.variant == 'experimental'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - name: Testbuild weder aus einem Tag noch zur Veröffentlichung
+        shell: pwsh
+        env:
+          RELEASE_PUBLISH: ${{ inputs.publish }}
+        run: |
+          if ('${{ github.ref }}' -like 'refs/tags/*') {
+            throw 'Aus einem Tag entsteht nur die Release-Variante. Den Testbuild von einem Branch starten.'
+          }
+          if ($env:RELEASE_PUBLISH -eq 'true') {
+            throw 'Ein experimenteller Testbuild wird nie veröffentlicht. publish ausschalten.'
+          }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: pnpm 11.29.1 installieren
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.29.1
+          run_install: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm verify
+      - name: Echten AppData-Ordner prüfen und Datenordner einer installierten Version anlegen
+        shell: pwsh
+        run: |
+          # The test build must never look at, move or write the folders of a real installation.
+          $realAppData = [Environment]::GetFolderPath('ApplicationData')
+          $found = @(Get-ChildItem -LiteralPath $realAppData -Directory -Force | Where-Object { $_.Name -like 'Vaulta' -or $_.Name -like 'Kryptris*' })
+          if ($found.Count -ne 0) {
+            throw "Unerwarteter Datenordner im echten AppData-Ordner: $($found.Name -join ', ')"
+          }
+          foreach ($name in @('Vaulta', 'Kryptris')) {
+            $folder = Join-Path $realAppData $name
+            New-Item -ItemType Directory -Path $folder | Out-Null
+            Set-Content -LiteralPath (Join-Path $folder 'preserve.sentinel') -Value 'Nutzerdaten müssen erhalten bleiben.' -Encoding utf8
+          }
+          "KRYPTRIS_REAL_APPDATA=$realAppData" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Experimentellen Testbuild bauen
+        shell: pwsh
+        env:
+          KRYPTRIS_BUILD_VARIANT: experimental
+        run: |
+          node scripts/clean-release.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Der Ordner release ließ sich nicht leeren.' }
+          pnpm build
+          if ($LASTEXITCODE -ne 0) { throw 'pnpm build ist für die Variante experimental fehlgeschlagen.' }
+          # Identity and ZIP-only target: electron-builder.experimental.cjs, never package.json alone.
+          pnpm exec electron-builder --win --publish never --config electron-builder.experimental.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'electron-builder ist für den Testbuild fehlgeschlagen.' }
+      - name: Testbuild-Variante, Fuses, app.asar und Hinweise prüfen
+        shell: pwsh
+        run: |
+          node scripts/check-build-variant.cjs --variant=experimental dist release/win-unpacked/resources/app.asar release/win-arm64-unpacked/resources/app.asar
+          if ($LASTEXITCODE -ne 0) { throw 'Der Testbuild hat nicht die Variante experimental oder enthält Testattrappen.' }
+          node scripts/check-fuses.cjs 'release/win-unpacked/Kryptris Experimentell.exe' 'release/win-arm64-unpacked/Kryptris Experimentell.exe'
+          if ($LASTEXITCODE -ne 0) { throw 'Die Fuses des Testbuilds stimmen nicht.' }
+          node scripts/check-asar.cjs release/win-unpacked/resources/app.asar release/win-arm64-unpacked/resources/app.asar
+          if ($LASTEXITCODE -ne 0) { throw 'Die app.asar des Testbuilds ist unvollständig.' }
+          foreach ($tree in @('release/win-unpacked', 'release/win-arm64-unpacked')) {
+            node scripts/check-shipped-notices.mjs $tree
+            if ($LASTEXITCODE -ne 0) { throw "Lizenz- und Drittanbieter-Hinweise in $tree sind unvollständig." }
+          }
+      - name: Testbuild aus dem ZIP starten und Datenordner prüfen
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $realAppData = $env:KRYPTRIS_REAL_APPDATA
+          $own = Join-Path $realAppData 'Kryptris-Experimentell'
+          $unpacked = Join-Path $env:RUNNER_TEMP 'kryptris-experimentell'
+          Expand-Archive -LiteralPath "release/Kryptris-experimentell-$version-x64.zip" -DestinationPath $unpacked -Force
+          $exe = Join-Path $unpacked 'Kryptris Experimentell.exe'
+          if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Das ZIP enthält keine Kryptris Experimentell.exe.' }
+          # Production start path: without these variables the app resolves its own data folder.
+          Remove-Item -LiteralPath Env:VAULTA_E2E_MODE, Env:KRYPTRIS_E2E_DATA_DIR -ErrorAction SilentlyContinue
+          Start-Process -FilePath $exe | Out-Null
+          try {
+            for ($attempt = 0; $attempt -lt 240 -and !(Test-Path -LiteralPath (Join-Path $own 'lockfile')); $attempt += 1) {
+              Start-Sleep -Milliseconds 250
+            }
+            if (!(Test-Path -LiteralPath (Join-Path $own 'lockfile'))) {
+              throw 'Der Testbuild lief nicht im Datenordner %APPDATA%\Kryptris-Experimentell.'
+            }
+          } finally {
+            # Stop exactly the processes started from the unpacked test build.
+            Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith("$unpacked\", [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue
+          }
+          foreach ($name in @('Vaulta', 'Kryptris')) {
+            $folder = Join-Path $realAppData $name
+            $content = @(Get-ChildItem -LiteralPath $folder -Force | ForEach-Object Name)
+            if ($content.Count -ne 1 -or $content[0] -cne 'preserve.sentinel') {
+              throw "Der Testbuild hat %APPDATA%\$name verändert: $($content -join ', ')"
+            }
+          }
+          $names = @(Get-ChildItem -LiteralPath $realAppData -Directory -Force | Where-Object { $_.Name -like 'Vaulta' -or $_.Name -like 'Kryptris*' } | ForEach-Object Name | Sort-Object)
+          if (($names -join ',') -cne 'Kryptris,Kryptris-Experimentell,Vaulta') {
+            throw "Unerwartete Datenordner nach dem Start des Testbuilds: $($names -join ', ')"
+          }
+      - run: pnpm security:scan-artifacts
+      - name: SHA-256-Prüfsummen des Testbuilds erzeugen
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $expected = @("Kryptris-experimentell-$version-x64.zip", "Kryptris-experimentell-$version-arm64.zip")
+          $actual = @(Get-ChildItem -Path release -File | Where-Object { $_.Extension -in '.exe', '.zip' } | Select-Object -ExpandProperty Name | Sort-Object)
+          $difference = @(Compare-Object -ReferenceObject ($expected | Sort-Object) -DifferenceObject $actual)
+          if ($difference.Count -ne 0) {
+            throw "Testbuild-Artefakte weichen von der exakten Sollmenge ab: $($actual -join ', ')"
+          }
+          $checksums = $expected | ForEach-Object {
+            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path release $_)).Hash.ToLowerInvariant()
+            "$hash  $_"
+          }
+          $checksums | Set-Content -Encoding ascii release/SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kryptris-windows-experimentell-${{ github.sha }}
+          path: |
+            release/Kryptris-experimentell-*.zip
+            release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 3
 
   publish:
     if: needs.build.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish))

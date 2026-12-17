@@ -13,7 +13,7 @@
     "url": "git+https://github.com/Kryptris/Kryptris.git"
   },
   "bugs": "https://github.com/Kryptris/Kryptris/issues",
-  "packageManager": "pnpm@11.13.0",
+  "packageManager": "pnpm@11.29.1",
   "engines": {
     "node": ">=24.0.0"
   },
@@ -81,7 +81,7 @@
     "globals": "17.3.0",
     "jsdom": "29.1.1",
     "lucide-react": "1.24.0",
-    "pnpm": "11.13.0",
+    "pnpm": "11.29.1",
     "prettier": "3.9.5",
     "react": "19.2.7",
     "react-dom": "19.2.7",

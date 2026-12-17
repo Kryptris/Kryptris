@@ -34,7 +34,7 @@ import {
   useState,
 } from 'react';
 
-import { BUILD_VARIANT } from '../../shared/features.generated';
+import { BUILD_VARIANT, PRODUCT_NAME } from '../../shared/features.generated';
 import { restoreFocus, trapTab, useLayer } from '../layer-stack';
 import type { Notify, ToastMessage } from '../types';
 import { describeError, type ErrorDetail, runDetached } from '../utils';
@@ -571,6 +571,10 @@ export function FramelessShell({
 
 /** Every screen of a test build says so; a release build shows nothing. */
 export function BuildVariantBanner() {
+  useEffect(() => {
+    // Electron takes the window title (taskbar, Alt+Tab) from index.html, which says Kryptris.
+    if (BUILD_VARIANT !== 'release') document.title = PRODUCT_NAME;
+  }, []);
   if (BUILD_VARIANT === 'release') return null;
   return (
     <div className="build-variant-banner" role="note">

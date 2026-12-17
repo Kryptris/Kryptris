@@ -15,25 +15,34 @@ vi.mock('../../src/shared/features.generated', () => ({
   get DATA_DIR_NAME() {
     return build.experimental ? 'Kryptris-Experimentell' : 'Kryptris';
   },
+  get PRODUCT_NAME() {
+    return build.experimental ? 'Kryptris Experimentell' : 'Kryptris';
+  },
 }));
 
 afterEach(() => {
   cleanup();
   build.experimental = false;
+  document.title = 'Kryptris';
 });
 
 describe('Kennzeichnung experimenteller Testbuilds', () => {
-  it('zeigt im Release-Build kein Banner', () => {
+  it('zeigt im Release-Build kein Banner und lässt den Fenstertitel', () => {
+    document.title = 'Kryptris';
     const { container } = render(<BuildVariantBanner />);
     expect(container).toBeEmptyDOMElement();
+    expect(document.title).toBe('Kryptris');
   });
 
-  it('zeigt im experimentellen Build das Banner, ohne Klicks abzufangen', () => {
+  it('zeigt im experimentellen Build das Banner und den Namen im Fenstertitel', () => {
     build.experimental = true;
+    document.title = 'Kryptris';
     render(<BuildVariantBanner />);
     const banner = screen.getByRole('note');
     expect(banner).toHaveTextContent('EXPERIMENTELL – nicht für echte Daten');
     expect(banner).toHaveClass('build-variant-banner');
+    // index.html sets "Kryptris"; Electron shows the page title in the taskbar and Alt+Tab.
+    expect(document.title).toBe('Kryptris Experimentell');
   });
 
   it('nennt in „Über Kryptris“ den Datenordner der Variante', () => {

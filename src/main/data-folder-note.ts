@@ -72,8 +72,9 @@ function writeDataFolderNote(folder: string, note: DataFolderNote, fs: DataFolde
 }
 
 /**
- * ADR-0009: one content-free log line per change of the decision. 'moved' is therefore logged
- * once; a fallback that repeats on every start is logged again only when it changes. The report
+ * ADR-0009: one content-free log line per change of the decision. A single start therefore logs
+ * 'moved' once (concurrent starts before the instance lock may each log it, see ADR-0009); a
+ * fallback that repeats on every start is logged again only when it changes. The report
  * gets the outcome as the reason and, for a failed look or rename, an error with only the code.
  * Returns whether the hint about the old folder is still to be shown for this old folder.
  */

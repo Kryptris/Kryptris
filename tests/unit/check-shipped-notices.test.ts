@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -42,8 +42,9 @@ async function programFolder(
   return dir;
 }
 
-function check(dir: string) {
-  return spawnSync(process.execPath, [CHECK_SHIPPED_NOTICES, dir], { encoding: 'utf8' });
+function check(dir: string, notices?: string) {
+  const args = notices === undefined ? [dir] : [dir, notices];
+  return spawnSync(process.execPath, [CHECK_SHIPPED_NOTICES, ...args], { encoding: 'utf8' });
 }
 
 describe('check-shipped-notices.mjs', () => {
@@ -84,5 +85,24 @@ describe('check-shipped-notices.mjs', () => {
     expect(result.stderr).toContain(
       'left-pad@1.3.0 liegt in app.asar, fehlt aber in den Hinweisen.',
     );
+  }, 60_000);
+
+  it('verlangt jedes von Vite gebündelte Paket in der Übersicht', async () => {
+    const repository = await readFile('THIRD_PARTY_NOTICES.txt', 'utf8');
+    const line = /^react@\S+ +MIT$/mu.exec(repository)?.[0];
+    expect(line).toBeDefined();
+    const withoutReact = repository.replace(`${line ?? ''}\n`, '');
+    let notices = '';
+    const result = check(
+      await programFolder(async (dir) => {
+        notices = path.join(dir, 'hinweise-ohne-react.txt');
+        await writeFile(notices, withoutReact);
+        await writeFile(path.join(dir, 'THIRD_PARTY_NOTICES.txt'), withoutReact);
+      }),
+      notices,
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/react@\S+ ist gebündelt, fehlt aber in den Hinweisen\./u);
+    expect(result.stderr).not.toContain('liegt in app.asar');
   }, 60_000);
 });

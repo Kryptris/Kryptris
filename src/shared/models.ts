@@ -996,6 +996,8 @@ export interface UnlockResult {
   status: 'unlocked' | 'totp-required' | 'security-key-required';
   securityKeyOptions?: unknown;
   challengeId?: string;
+  /** With 'totp-required': the code step to answer with `auth.completeTotp`. */
+  pendingId?: string;
 }
 
 export type ImportFormat =

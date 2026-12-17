@@ -225,6 +225,80 @@ describe('Vaulta Renderer', () => {
     expect(await screen.findByLabelText('Tresor durchsuchen')).toBeInTheDocument();
   });
 
+  it('fragt mit TOTP erst das Passwort und dann nur noch den Code ab', async () => {
+    const lockedState = { ...unlockedState, locked: true };
+    const api = createApi(lockedState);
+    const pendingId = '2f1b6c1e-8d4f-4b1a-9c55-6e0f9b8a7c21';
+    vi.mocked(api.auth.unlock).mockResolvedValue({ status: 'totp-required', pendingId });
+    vi.mocked(api.auth.completeTotp).mockRejectedValueOnce(
+      mainError('Ein gültiger TOTP-Code ist erforderlich.', null, 'AUTH_FACTOR_REQUIRED'),
+    );
+    window.vaulta = api;
+    render(<App />);
+
+    fireEvent.change(await screen.findByLabelText('Master-Passwort'), {
+      target: { value: 'sehr-langes-master-passwort' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Kryptris entsperren' }));
+    const code = await screen.findByLabelText('6- oder 8-stelliger TOTP-Code');
+    expect(screen.getByRole('heading', { name: 'Zusätzlichen Code eingeben' })).toBeVisible();
+    expect(screen.queryByLabelText('Master-Passwort')).toBeNull();
+
+    fireEvent.change(code, { target: { value: '111 111' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Code bestätigen' }));
+    expect(await screen.findByText('Ein gültiger TOTP-Code ist erforderlich.')).toBeVisible();
+    // A wrong code keeps the code step; the field is empty for the next code.
+    expect(screen.getByLabelText('6- oder 8-stelliger TOTP-Code')).toHaveValue('');
+
+    vi.mocked(api.system.getState).mockResolvedValue(unlockedState);
+    fireEvent.change(screen.getByLabelText('6- oder 8-stelliger TOTP-Code'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Code bestätigen' }));
+
+    expect(await screen.findByLabelText('Tresor durchsuchen')).toBeInTheDocument();
+    expect(api.auth.completeTotp).toHaveBeenNthCalledWith(1, { pendingId, totpCode: '111111' });
+    expect(api.auth.completeTotp).toHaveBeenNthCalledWith(2, { pendingId, totpCode: '123456' });
+    // The password went to the main process once.
+    expect(api.auth.unlock).toHaveBeenCalledTimes(1);
+    expect(api.auth.unlock).toHaveBeenCalledWith({ masterPassword: 'sehr-langes-master-passwort' });
+  });
+
+  it('führt nach einer abgelaufenen Codeabfrage zurück zum Master-Passwort', async () => {
+    const lockedState = { ...unlockedState, locked: true };
+    const api = createApi(lockedState);
+    vi.mocked(api.auth.unlock).mockResolvedValue({
+      status: 'totp-required',
+      pendingId: '2f1b6c1e-8d4f-4b1a-9c55-6e0f9b8a7c21',
+    });
+    vi.mocked(api.auth.completeTotp).mockRejectedValue(
+      mainError(
+        'Die Codeabfrage ist abgelaufen. Gib das Master-Passwort erneut ein.',
+        null,
+        'AUTH_FAILED',
+      ),
+    );
+    window.vaulta = api;
+    render(<App />);
+
+    fireEvent.change(await screen.findByLabelText('Master-Passwort'), {
+      target: { value: 'sehr-langes-master-passwort' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Kryptris entsperren' }));
+    fireEvent.change(await screen.findByLabelText('6- oder 8-stelliger TOTP-Code'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Code bestätigen' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Die Codeabfrage ist abgelaufen. Gib das Master-Passwort erneut ein.',
+    );
+    expect(screen.getByRole('heading', { name: 'Willkommen zurück' })).toBeVisible();
+    // The password field starts empty: the page no longer keeps the password after its step.
+    expect(screen.getByLabelText('Master-Passwort')).toHaveValue('');
+    expect(screen.queryByLabelText('6- oder 8-stelliger TOTP-Code')).toBeNull();
+  });
+
   it('zeigt beim Entsperren den Fortschritt und nach 5 Sekunden einen Hinweis', async () => {
     const lockedState = { ...unlockedState, locked: true };
     const api = createApi(lockedState);

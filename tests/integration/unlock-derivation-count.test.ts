@@ -200,6 +200,7 @@ describe('Entsperren: Anzahl der Argon2id-Ableitungen', () => {
     const first = await countDerivations(() =>
       expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).resolves.toEqual({
         status: 'totp-required',
+        pendingId: expect.any(String) as unknown,
       }),
     );
     expect(first).toBe(1);
@@ -224,6 +225,162 @@ describe('Entsperren: Anzahl der Argon2id-Ableitungen', () => {
     );
     expect(second).toBe(1);
     expect(await controller.getState()).toMatchObject({ locked: false });
+    controller.dispose();
+  });
+
+  it('leitet mit TOTP genau einmal ab, wenn der Code ohne Passwort nachgereicht wird', async () => {
+    const { controller, totpSecret } = await createLockedProfile({ totp: true });
+    const gateKeys = recordMasterGateKeys();
+
+    let pendingId = '';
+    const password = await countDerivations(async () => {
+      const result = await controller.unlock({ masterPassword: MASTER_PASSWORD });
+      expect(result).toEqual({ status: 'totp-required', pendingId: expect.any(String) as unknown });
+      pendingId = result.pendingId ?? '';
+    });
+    expect(password).toBe(1);
+    expect(await controller.getState()).toMatchObject({
+      locked: true,
+      factorStatus: { totpEnabled: false },
+    });
+    expect(controllerProfile(controller).isUnlocked()).toBe(false);
+    expect(factorServiceHoldsPassword(controller)).toBe(false);
+
+    const wrongCode = await countDerivations(() =>
+      expect(
+        controller.completeTotpUnlock({ pendingId, totpCode: wrongTotpCode(totpSecret) }),
+      ).rejects.toMatchObject({
+        code: 'AUTH_FACTOR_REQUIRED',
+        message: 'Ein gültiger TOTP-Code ist erforderlich.',
+      }),
+    );
+    expect(await controller.getState()).toMatchObject({ locked: true });
+    expect(controllerProfile(controller).isUnlocked()).toBe(false);
+    expect(failureCounters(controller)).toEqual({ failedUnlocks: 1, pendingFailedAuditEvents: 1 });
+
+    const code = await countDerivations(() =>
+      expect(
+        controller.completeTotpUnlock({ pendingId, totpCode: totpCode(totpSecret) }),
+      ).resolves.toEqual({ status: 'unlocked' }),
+    );
+    expect([password, wrongCode, code]).toEqual([1, 0, 0]);
+    expect(await controller.getState()).toMatchObject({
+      locked: false,
+      factorStatus: { totpEnabled: true },
+    });
+    expect(failureCounters(controller)).toEqual({ failedUnlocks: 0, pendingFailedAuditEvents: 0 });
+    const audit = (await controller.listAudit({ limit: 100 })).map((event) => event.type);
+    expect(audit.filter((type) => type === 'unlock-failed')).toHaveLength(1);
+    expect(audit.filter((type) => type === 'unlocked')).toHaveLength(1);
+    expect(gateKeys()).toHaveLength(1);
+    expect(gateKeys()[0]?.every((byte) => byte === 0)).toBe(true);
+    controller.dispose();
+  });
+
+  it('verwirft die Codeabfrage nach fünf falschen Codes und löscht den Schlüssel', async () => {
+    const { controller, totpSecret } = await createLockedProfile({ totp: true });
+    const gateKeys = recordMasterGateKeys();
+    const { pendingId } = await controller.unlock({ masterPassword: MASTER_PASSWORD });
+
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      await expect(
+        controller.completeTotpUnlock({
+          pendingId: pendingId ?? '',
+          totpCode: wrongTotpCode(totpSecret),
+        }),
+      ).rejects.toMatchObject({ code: 'AUTH_FACTOR_REQUIRED' });
+    }
+    expect(gateKeys()[0]?.some((byte) => byte !== 0)).toBe(true);
+    await expect(
+      controller.completeTotpUnlock({
+        pendingId: pendingId ?? '',
+        totpCode: wrongTotpCode(totpSecret),
+      }),
+    ).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+      message: 'Zu viele ungültige TOTP-Codes. Gib das Master-Passwort erneut ein.',
+    });
+
+    expect(failureCounters(controller)).toEqual({ failedUnlocks: 5, pendingFailedAuditEvents: 5 });
+    expect(blockedUntil(controller)).toBeGreaterThan(performance.now());
+    expect(pendingTotpUnlock(controller)).toBeNull();
+    expect(gateKeys()).toHaveLength(1);
+    expect(gateKeys()[0]?.every((byte) => byte === 0)).toBe(true);
+    expect(controllerProfile(controller).isUnlocked()).toBe(false);
+    controller.dispose();
+  });
+
+  it('hält die Codeabfrage während der Wartezeit nach Fehlversuchen, ohne abzuleiten', async () => {
+    const { controller, totpSecret } = await createLockedProfile({ totp: true });
+    const { pendingId } = await controller.unlock({ masterPassword: MASTER_PASSWORD });
+    Reflect.set(controller, 'blockedUntil', performance.now() + 60_000);
+
+    const blocked = await countDerivations(() =>
+      expect(
+        controller.completeTotpUnlock({
+          pendingId: pendingId ?? '',
+          totpCode: totpCode(totpSecret),
+        }),
+      ).rejects.toMatchObject({ code: 'AUTH_RATE_LIMITED' }),
+    );
+    expect(blocked).toBe(0);
+    expect(pendingTotpUnlock(controller)).not.toBeNull();
+    expect(await controller.getState()).toMatchObject({ locked: true });
+
+    Reflect.set(controller, 'blockedUntil', 0);
+    await expect(
+      controller.completeTotpUnlock({ pendingId: pendingId ?? '', totpCode: totpCode(totpSecret) }),
+    ).resolves.toEqual({ status: 'unlocked' });
+    controller.dispose();
+  });
+
+  it.each<[string, (controller: VaultaController) => Promise<unknown>]>([
+    ['Sperre', (controller) => controller.lock()],
+    [
+      'Bildschirmsperre',
+      (controller) => {
+        controller.onSystemLock();
+        return Promise.resolve();
+      },
+    ],
+    [
+      'Standby',
+      (controller) => {
+        controller.onSystemSuspend();
+        return Promise.resolve();
+      },
+    ],
+    ['neuem Entsperren', (controller) => controller.unlock({ masterPassword: MASTER_PASSWORD })],
+    [
+      'Ablauf',
+      (controller) => {
+        // As if the two minutes had passed while the timer was held up, e.g. in standby.
+        Reflect.set(pendingTotpUnlock(controller) ?? {}, 'expiresAt', Date.now() - 1);
+        return Promise.resolve();
+      },
+    ],
+    [
+      'Programmende',
+      (controller) => {
+        controller.dispose();
+        return Promise.resolve();
+      },
+    ],
+  ])('verwirft die Codeabfrage bei %s und löscht den Schlüssel', async (_, end) => {
+    const { controller, totpSecret } = await createLockedProfile({ totp: true });
+    const gateKeys = recordMasterGateKeys();
+    const { pendingId } = await controller.unlock({ masterPassword: MASTER_PASSWORD });
+
+    await end(controller);
+
+    await expect(
+      controller.completeTotpUnlock({ pendingId: pendingId ?? '', totpCode: totpCode(totpSecret) }),
+    ).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+      message: 'Die Codeabfrage ist abgelaufen. Gib das Master-Passwort erneut ein.',
+    });
+    expect(gateKeys()[0]?.every((byte) => byte === 0)).toBe(true);
+    expect(controllerProfile(controller).isUnlocked()).toBe(false);
     controller.dispose();
   });
 
@@ -289,6 +446,7 @@ describe('Entsperren: Anzahl der Argon2id-Ableitungen', () => {
     const first = await countDerivations(() =>
       expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).resolves.toEqual({
         status: 'totp-required',
+        pendingId: expect.any(String) as unknown,
       }),
     );
     let challengeId = '';
@@ -311,6 +469,45 @@ describe('Entsperren: Anzahl der Argon2id-Ableitungen', () => {
     );
 
     expect([first, second, complete]).toEqual([1, 1, 0]);
+    expect(await controller.getState()).toMatchObject({ locked: false });
+    controller.dispose();
+  });
+
+  it('leitet mit TOTP und Sicherheitsschlüssel genau einmal ab, wenn der Code nachgereicht wird', async () => {
+    const { controller, totpSecret } = await createLockedProfile({
+      totp: true,
+      securityKey: 'prf',
+    });
+
+    let pendingId = '';
+    const password = await countDerivations(async () => {
+      const result = await controller.unlock({ masterPassword: MASTER_PASSWORD });
+      expect(result.status).toBe('totp-required');
+      pendingId = result.pendingId ?? '';
+    });
+    let challengeId = '';
+    const code = await countDerivations(async () => {
+      const result = await controller.completeTotpUnlock({
+        pendingId,
+        totpCode: totpCode(totpSecret),
+      });
+      expect(result.status).toBe('security-key-required');
+      challengeId = result.challengeId ?? '';
+    });
+    expect(pendingTotpUnlock(controller)).toBeNull();
+    expect(pendingChallengeCount(controller)).toBe(1);
+    expect(await controller.getState()).toMatchObject({ locked: true });
+    const key = await countDerivations(() =>
+      expect(
+        controller.completeSecurityKey({
+          challengeId,
+          response: { id: CREDENTIAL_ID },
+          prfResult: PRF_RESULT,
+        }),
+      ).resolves.toEqual({ verified: true, unlocked: true }),
+    );
+
+    expect([password, code, key]).toEqual([1, 0, 0]);
     expect(await controller.getState()).toMatchObject({ locked: false });
     controller.dispose();
   });
@@ -645,8 +842,9 @@ describe('Entsperren: technisch gescheiterte Schlüsselableitung', () => {
 });
 
 describe('Entsperren: Sperre während der Schlüsselableitung', () => {
-  it.each<[string, { securityKey?: 'prf' | 'presence' }]>([
+  it.each<[string, { totp?: boolean; securityKey?: 'prf' | 'presence' }]>([
     ['reinem Master-Passwort', {}],
+    ['TOTP', { totp: true }],
     ['Sicherheitsschlüssel (prf)', { securityKey: 'prf' }],
     ['Sicherheitsschlüssel (presence)', { securityKey: 'presence' }],
   ])('bricht bei %s ab, zählt keinen Fehlversuch und hält keinen Schlüssel', async (_, options) => {
@@ -923,6 +1121,11 @@ function pendingChallenges(controller: VaultaController): Map<string, Record<str
 
 function pendingChallengeCount(controller: VaultaController): number {
   return pendingChallenges(controller).size;
+}
+
+function pendingTotpUnlock(controller: VaultaController): object | null {
+  const factors = Reflect.get(controller, 'factors') as object;
+  return Reflect.get(factors, 'pendingTotpUnlock') as object | null;
 }
 
 /**

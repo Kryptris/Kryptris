@@ -643,6 +643,7 @@ function installSyntheticVaultaApi(mode: string) {
     },
     auth: {
       unlock: () => Promise.resolve({ status: 'unlocked' }),
+      completeTotp: () => Promise.resolve({ status: 'unlocked' }),
       completeSecurityKey: () => Promise.resolve({ verified: true, unlocked: true }),
       cancelSecurityKey: noOp,
       recover: () => Promise.resolve(state),

@@ -693,6 +693,9 @@ export const IPC_REQUEST_SCHEMAS: Record<string, z.ZodType> = {
         .optional(),
     })
     .strict(),
+  'vaulta:auth:totp-complete': z
+    .object({ pendingId: idSchema, totpCode: z.string().regex(/^\d{6,8}$/) })
+    .strict(),
   'vaulta:auth:security-key-complete': z
     .object({
       challengeId: idSchema,

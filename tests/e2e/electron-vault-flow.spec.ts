@@ -5,6 +5,7 @@ import path from 'node:path';
 
 import { _electron as electron, expect, type Page, test } from '@playwright/test';
 
+import { TotpService } from '../../src/main/services/totp-service';
 import {
   KRYPTRIS_TRAY_ICON_2X_DATA_URL,
   KRYPTRIS_TRAY_ICON_DATA_URL,
@@ -563,6 +564,69 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
   } finally {
     if (restoredApp) await closeVaulta(restoredApp);
     if (sourceApp) await closeVaulta(sourceApp);
+    await rm(testRoot, { recursive: true, force: true });
+  }
+});
+
+test('entsperrt mit Master-Passwort und TOTP-Code ohne zweite Passworteingabe', async () => {
+  test.setTimeout(120_000);
+  const testRoot = await mkdtemp(path.join(os.tmpdir(), 'kryptris-totp-e2e-'));
+  const masterPassword = `Kryptris-E2E-Master-${randomUUID()}!Aa1`;
+  let app: VaultaElectronApp | undefined;
+  try {
+    app = await launchVaulta(path.join(testRoot, 'user-data'));
+    const page = await app.firstWindow();
+    await waitForSetupScreen(page);
+    await fillInitialSetup(page, masterPassword);
+    await page.getByRole('checkbox', { name: /Wiederherstellungsschlüssel erzeugen/u }).uncheck();
+    await page.getByRole('button', { name: 'Profil sicher einrichten' }).click();
+    const onboarding = page.getByRole('dialog', { name: 'Willkommen bei Kryptris' });
+    await expect(onboarding).toBeVisible({ timeout: 45_000 });
+    await onboarding.getByRole('button', { name: 'Einführung überspringen' }).click();
+    await expect(page.getByLabel('Tresor durchsuchen')).toBeVisible({ timeout: 45_000 });
+
+    // TOTP is set up through the same bridge calls the settings dialog makes.
+    const setup = await page.evaluate(
+      (password) => window.vaulta.factors.beginTotp({ masterPassword: password }),
+      masterPassword,
+    );
+    const totp = new TotpService();
+    const config = totp.parseOtpAuthUri(setup.uri);
+    await page.evaluate((input) => window.vaulta.factors.completeTotp(input), {
+      setupId: setup.setupId,
+      code: totp.getCode(config).code,
+    });
+
+    await page.getByRole('button', { name: 'Kryptris sperren' }).click();
+    await expect(page.getByRole('heading', { name: 'Willkommen zurück' })).toBeVisible();
+    await page.getByLabel('Master-Passwort').fill(masterPassword);
+    await page.getByRole('button', { name: 'Kryptris entsperren' }).click();
+    await expect(page.getByRole('heading', { name: 'Zusätzlichen Code eingeben' })).toBeVisible({
+      timeout: 30_000,
+    });
+    // The code step does not ask for the password again.
+    await expect(page.getByLabel('Master-Passwort')).toHaveCount(0);
+    // Locked, the state still does not say whether TOTP is set up.
+    expect(
+      await page.evaluate(async () => {
+        const state = await window.vaulta.system.getState();
+        return { locked: state.locked, totpEnabled: state.factorStatus.totpEnabled };
+      }),
+    ).toEqual({ locked: true, totpEnabled: false });
+
+    const codeField = page.getByLabel('6- oder 8-stelliger TOTP-Code');
+    const current = totp.getCode(config).code;
+    const wrong = [...current].map((digit) => String((Number(digit) + 5) % 10)).join('');
+    await codeField.fill(wrong);
+    await page.getByRole('button', { name: 'Code bestätigen' }).click();
+    await expect(page.getByText('Ein gültiger TOTP-Code ist erforderlich.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Zusätzlichen Code eingeben' })).toBeVisible();
+
+    await codeField.fill(totp.getCode(config).code);
+    await page.getByRole('button', { name: 'Code bestätigen' }).click();
+    await expect(page.getByLabel('Tresor durchsuchen')).toBeVisible({ timeout: 30_000 });
+  } finally {
+    if (app) await closeVaulta(app);
     await rm(testRoot, { recursive: true, force: true });
   }
 });

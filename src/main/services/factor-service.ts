@@ -27,6 +27,7 @@ import { TotpService } from './totp-service';
 const FACTOR_NAMESPACE = 'factors';
 const RP_ID = 'localhost';
 const PENDING_LIFETIME_MS = 2 * 60 * 1_000;
+const MAX_TOTP_ATTEMPTS = 5;
 
 const publicFactorSchema = z
   .object({
@@ -101,6 +102,16 @@ interface PendingTotp {
   expiresAt: number;
 }
 
+/** An opened gate that waits for the TOTP code, so the code step needs no second Argon2id run. */
+interface PendingTotpUnlock {
+  id: string;
+  gate: MasterGate;
+  publicData: PublicFactorData;
+  failures: number;
+  expiresAt: number;
+  timer: NodeJS.Timeout | null;
+}
+
 export interface FactorServiceOptions {
   profile: FactorProfileAdapter;
   origin: () => string;
@@ -135,6 +146,7 @@ export class FactorService {
   private readonly registrations = new Map<string, PendingRegistration>();
   private readonly authentications = new Map<string, PendingAuthentication>();
   private readonly totpSetups = new Map<string, PendingTotp>();
+  private pendingTotpUnlock: PendingTotpUnlock | null = null;
 
   public constructor(options: FactorServiceOptions) {
     this.profile = options.profile;
@@ -183,8 +195,10 @@ export class FactorService {
       gate = await this.profile.openMasterGate(masterPassword);
       const publicData = this.parsePublic(gate.publicFactorData);
       if (publicData.totpEnabled && totpCode === undefined) {
-        this.profile.lock();
-        return { status: 'totp-required' };
+        const result = this.awaitTotp(gate, publicData);
+        // The pending code step owns the gate key from here on.
+        gate = null;
+        return result;
       }
       const prfKeys = publicData.securityKeys.filter((key) => key.mode === 'prf');
       const allowedKeys = prfKeys.length > 0 ? prfKeys : publicData.securityKeys;
@@ -209,6 +223,64 @@ export class FactorService {
       throw error;
     } finally {
       gate?.close();
+    }
+  }
+
+  /**
+   * The code step after `beginUnlock` returned `totp-required`. Without a security key the gate
+   * opens the session and the code is checked against the stored seed; a wrong code keeps the
+   * gate for another try, up to MAX_TOTP_ATTEMPTS. With a security key the seed is only readable
+   * after the key, so the challenge carries the code and `completeUnlock` checks it, as before.
+   */
+  public async completeTotpUnlock(pendingId: string, totpCode: string): Promise<UnlockResult> {
+    this.pruneExpired();
+    const pending = this.pendingTotpUnlock;
+    if (pending?.id !== pendingId) {
+      throw new VaultaError(
+        'AUTH_FAILED',
+        'Die Codeabfrage ist abgelaufen. Gib das Master-Passwort erneut ein.',
+      );
+    }
+    const prfKeys = pending.publicData.securityKeys.filter((key) => key.mode === 'prf');
+    const allowedKeys = prfKeys.length > 0 ? prfKeys : pending.publicData.securityKeys;
+    let keepPending = false;
+    let gateHandedOver = false;
+    try {
+      if (allowedKeys.length > 0) {
+        const result = await this.createAuthenticationChallenge(
+          allowedKeys,
+          pending.publicData,
+          pending.gate,
+          totpCode,
+        );
+        gateHandedOver = true;
+        return result;
+      }
+
+      await pending.gate.unlock();
+      try {
+        await this.verifyTotpGate(pending.publicData, totpCode);
+      } catch (error) {
+        if (!(error instanceof VaultaError) || error.code !== 'AUTH_FACTOR_REQUIRED') throw error;
+        pending.failures += 1;
+        if (pending.failures >= MAX_TOTP_ATTEMPTS) {
+          throw new VaultaError(
+            'AUTH_FAILED',
+            'Zu viele ungültige TOTP-Codes. Gib das Master-Passwort erneut ein.',
+            null,
+            { cause: error },
+          );
+        }
+        // A lock while the code was checked has already discarded the gate.
+        keepPending = this.pendingTotpUnlock === pending;
+        throw error;
+      }
+      return { status: 'unlocked' };
+    } catch (error) {
+      this.profile.lock();
+      throw error;
+    } finally {
+      if (!keepPending) this.endTotpUnlock(pending, !gateHandedOver);
     }
   }
 
@@ -541,6 +613,30 @@ export class FactorService {
     return true;
   }
 
+  private awaitTotp(gate: MasterGate, publicData: PublicFactorData): UnlockResult {
+    const id = randomUUID();
+    const pending: PendingTotpUnlock = {
+      id,
+      gate,
+      publicData: structuredClone(publicData),
+      failures: 0,
+      expiresAt: this.now() + PENDING_LIFETIME_MS,
+      timer: null,
+    };
+    pending.timer = this.setTimer(() => this.endTotpUnlock(pending, true), PENDING_LIFETIME_MS);
+    pending.timer.unref?.();
+    this.pendingTotpUnlock = pending;
+    return { status: 'totp-required', pendingId: id };
+  }
+
+  /** Ends a pending code step; `closeGate` is false only when a challenge took the gate over. */
+  private endTotpUnlock(pending: PendingTotpUnlock, closeGate: boolean): void {
+    if (pending.timer !== null) this.clearTimer(pending.timer);
+    pending.timer = null;
+    if (this.pendingTotpUnlock === pending) this.pendingTotpUnlock = null;
+    if (closeGate) pending.gate.close();
+  }
+
   private async createAuthenticationChallenge(
     keys: PublicFactorData['securityKeys'],
     publicData: PublicFactorData,
@@ -637,6 +733,8 @@ export class FactorService {
       if (pending.expiresAt > now) continue;
       this.expireAuthentication(id);
     }
+    if (this.pendingTotpUnlock !== null && this.pendingTotpUnlock.expiresAt <= now)
+      this.endTotpUnlock(this.pendingTotpUnlock, true);
   }
 
   private expireAuthentication(id: string): void {
@@ -648,9 +746,11 @@ export class FactorService {
     this.onAuthenticationExpired(id);
   }
 
+  /** Cancels every unlock in flight: the security-key challenges and the pending code step. */
   private cancelAuthentications(): void {
     for (const pending of this.authentications.values()) this.clearAuthentication(pending);
     this.authentications.clear();
+    if (this.pendingTotpUnlock !== null) this.endTotpUnlock(this.pendingTotpUnlock, true);
   }
 
   private clearAuthentication(pending: PendingAuthentication): void {

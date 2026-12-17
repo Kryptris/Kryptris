@@ -73,6 +73,7 @@ export const IPC_CHANNELS = {
   setupBegin: 'vaulta:setup:begin',
   setupComplete: 'vaulta:setup:complete',
   authUnlock: 'vaulta:auth:unlock',
+  authTotpComplete: 'vaulta:auth:totp-complete',
   authSecurityKeyComplete: 'vaulta:auth:security-key-complete',
   authSecurityKeyCancel: 'vaulta:auth:security-key-cancel',
   authRecover: 'vaulta:auth:recover',
@@ -196,6 +197,7 @@ export interface VaultaApi {
   };
   auth: {
     unlock(input: { masterPassword: string; totpCode?: string }): Promise<UnlockResult>;
+    completeTotp(input: { pendingId: string; totpCode: string }): Promise<UnlockResult>;
     completeSecurityKey(input: {
       challengeId: string;
       response: unknown;

@@ -34,6 +34,10 @@ Der Abschnitt [Stufe 4: Hänger und Stillstände](#stufe-4-hänger-und-stillstä
 Blockaden von Main-Prozess und Renderer im gebauten Electron vor und nach Stufe 4. Auch er ist nicht
 Teil dieses Befehls.
 
+Der Abschnitt [Stufe 7: Entsperren mit TOTP-Code](#stufe-7-entsperren-mit-totp-code) misst das
+Entsperren mit Master-Passwort und TOTP-Code vor und nach dem Codeschritt ohne zweite Ableitung. Auch
+er ist nicht Teil dieses Befehls.
+
 ## Aufgezeichnete Main-Prozess-Zeiten
 
 | Synthetische Einträge |  Kalte Liste | Suche mit warmem Sicherheitsreport | Sicherheitscheck vollständig | Dublettenscan vollständig |
@@ -384,7 +388,8 @@ Nachher lief in allen Abläufen keine einzige davon im Main-Thread.
 | Wiederherstellungsschlüssel, weiterer Aufruf im Prozess |      1 |       1 |
 
 Mit TOTP schickt der Renderer das Master-Passwort zweimal, erst allein und dann mit dem Code; jede
-Abgabe kostet eine Ableitung. Die Wiederherstellung leitet das neue Master-Passwort ab und misst beim
+Abgabe kostet eine Ableitung (seit Stufe 7 nicht mehr, siehe
+[Stufe 7: Entsperren mit TOTP-Code](#stufe-7-entsperren-mit-totp-code)). Die Wiederherstellung leitet das neue Master-Passwort ab und misst beim
 ersten Aufruf eines Prozesses vorher einmal mit einem Durchlauf, um die Parameter zu kalibrieren;
 daran hat Stufe 2 nichts geändert. Ein falsches Master-Passwort kostet weiterhin genau eine Ableitung
 und liefert dieselbe Fehlermeldung.
@@ -591,6 +596,44 @@ Der Stufe-4-Harness lief auf dem Endstand von Stufe 5 erneut. Mit 1.000 Einträg
 Editor lag bei 16 ms im Median und 16 ms im Maximum, das Öffnen des Passwortgenerators bei 24 ms
 (Stufe 4: 32 ms). Entsperren bis zur ersten Zeile dauerte 1.930 ms (Stufe 4: 1.890 ms; ein einzelner
 Lauf, die Abweichung liegt im Rauschen dieser Umgebung). Es gab keine Seitenfehler.
+
+## Stufe 7: Entsperren mit TOTP-Code
+
+Stand: 17. Dezember 2026
+
+Bisher schickte der Renderer mit TOTP das Master-Passwort zweimal, erst allein und dann mit dem
+Code, und jede Abgabe kostete eine Argon2id-Ableitung. Jetzt hält der Main-Prozess nach der
+Passwortabgabe das geöffnete Master-Gate höchstens zwei Minuten für den Code bereit; der Codeschritt
+(`vaulta:auth:totp-complete`) leitet nicht mehr ab. Argon2id-Parameter, Dateiformate und die Prüfung
+des Codes sind unverändert.
+
+Gemessen wie im Abschnitt [Entsperren](#entsperren), mit eigenen Messskripten außerhalb des
+Repositorys: Sie rufen auf dem gebauten `VaultaController` aus `dist/` dieselben Methoden auf wie
+die IPC-Handler (`initialize`, `unlock`, vorher `unlock` mit Code, nachher `completeTotpUnlock`);
+`electron` ist durch eine Attrappe ersetzt. Jeder Lauf ist ein neuer Node.js-Prozess auf einer
+frischen Kopie desselben erfundenen Profils mit 300 Einträgen in einem Tresor und den produktiven
+Argon2id-Parametern (256 MiB Speicher, Parallelität 1, im Container kalibriert auf zwei Durchläufe).
+Das Profil mit TOTP ist eine Kopie des Profils ohne TOTP, beide leiten also mit denselben Parametern
+ab. Den Code erzeugt ein Software-Authenticator; die Zeit für die Eingabe ist nicht enthalten.
+„Vorher“ ist der Stand unmittelbar vor diesem Schritt, „nachher“ der Stand mit ihm.
+
+Linux-Container, x64, 4 logische CPUs, Intel Xeon mit 2,30 GHz, Node.js v22.23.5. **Die absoluten
+Zahlen sind keine Windows-Werte.** Angegeben ist der Median aus drei Läufen, in eckigen Klammern der
+kleinste und der größte Wert; die Dauer ist die Summe der Controller-Aufrufe eines Ablaufs.
+
+| Ablauf                        | Ableitungen vorher | nachher |           Dauer vorher |    Dauer nachher |
+| ----------------------------- | -----------------: | ------: | ---------------------: | ---------------: |
+| Master-Passwort               |                  1 |       1 |       724 ms [693–730] | 746 ms [664–758] |
+| Master-Passwort und TOTP-Code |                  2 |       1 | 1.356 ms [1.320–1.430] | 737 ms [718–740] |
+
+Ein zweiter Durchgang direkt danach ergab vorher 724 ms und 1.387 ms, nachher 684 ms und 721 ms.
+Mit TOTP dauert das Entsperren damit so lange wie mit dem Master-Passwort allein, etwa halb so lange
+wie vorher. Die längste Verspätung des Main-Threads (`monitorEventLoopDelay`, Auflösung 5 ms) lag in
+allen Läufen bei höchstens 19 ms. Die Zahl der Ableitungen sichert der Integrationstest
+`unlock-derivation-count`.
+
+Mit Sicherheitsschlüssel ändert sich die Zahl der Ableitungen ebenfalls von zwei auf eine, wenn TOTP
+eingerichtet ist; diese Dauer wurde nicht eigens gemessen. Auf Windows wurde nichts davon gemessen.
 
 ## Bewusste Abnahmegrenze
 

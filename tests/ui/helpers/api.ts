@@ -236,6 +236,7 @@ export function createApi(state: AppState): VaultaApi {
     },
     auth: {
       unlock: vi.fn(async () => ({ status: 'unlocked' as const })),
+      completeTotp: vi.fn(async () => ({ status: 'unlocked' as const })),
       completeSecurityKey: vi.fn(async () => ({ verified: true, unlocked: true })),
       cancelSecurityKey: vi.fn(async () => undefined),
       recover: vi.fn(async () => unlockedState),

@@ -43,3 +43,35 @@ Kryptris reduziert diese Risiken durch kurze Klartextlebensdauer, Sperren bei Si
 ## Restrisiko
 
 JavaScript-Strings sind unveränderlich und können nicht zuverlässig überschrieben werden. Geheimnisse werden deshalb bevorzugt als `Buffer` verarbeitet und nicht länger gehalten als erforderlich; eine absolute Speicherbereinigung kann Electron/Node nicht garantieren.
+
+## Nachtrag Stufe 7: Codeschritt ohne zweite Ableitung
+
+Ist TOTP eingerichtet, prüft Kryptris das Master-Passwort und den Code in zwei Schritten, leitet das
+Passwort aber nur noch einmal mit Argon2id ab. Nach dem richtigen Master-Passwort hält der
+Main-Prozess das geöffnete Master-Gate (den Gate-Key als überschreibbaren `Buffer`, nicht das
+Passwort) für den Code bereit, so wie seit Stufe 2 für die Abfrage des Sicherheitsschlüssels:
+
+- höchstens zwei Minuten und höchstens eine solche Abfrage zugleich;
+- die Sitzung bleibt währenddessen gesperrt: keine Tresor-IPC, und der Zustand verrät weiterhin
+  nicht, ob TOTP eingerichtet ist;
+- ein neues Entsperren, jede Sperre (auch beim Schließen des Fensters), die Windows-Sitzungssperre
+  und Standby (unabhängig von den Sperreinstellungen), eine Wiederherstellung, das Programmende und
+  der Ablauf verwerfen die Abfrage und überschreiben den Gate-Key. Die automatische Sperre läuft erst
+  nach dem Entsperren; vorher begrenzt der Ablauf nach zwei Minuten. Minimieren und Fokusverlust
+  beenden die Abfrage nicht, damit der Code aus einer Authenticator-App am selben PC eingegeben
+  werden kann;
+- ein falscher Code zählt wie ein falsches Master-Passwort für die Fehlversuchsgrenze und die
+  Wartezeit. Nach fünf falschen Codes wird die Abfrage verworfen, und das Master-Passwort ist erneut
+  nötig;
+- der Code wird wie bisher gegen den Seed in den geschützten Profilmetadaten geprüft; dafür ist der
+  Profilschlüssel kurz geladen und wird bei einem falschen Code sofort wieder gelöscht.
+
+Mit Sicherheitsschlüssel folgt auf den Code die Abfrage des Schlüssels mit demselben Gate. Der Seed
+ist dann erst nach dem Schlüssel lesbar, deshalb prüft Kryptris den Code wie bisher nach dem
+Schlüssel; ist er falsch, ist das Master-Passwort erneut nötig.
+
+Sicherheitswirkung: neutral. Der Gate-Key liegt nicht länger im Speicher als bei der Abfrage des
+Sicherheitsschlüssels; Schadsoftware mit Zugriff auf den Kryptris-Prozess bleibt außerhalb des
+Modells. TOTP bleibt eine lokale Sperre und kein kryptografischer Faktor (ADR 0002). Nachweise: Unit
+`factor-service`, Integration `unlock-derivation-count`, UI `App`, Electron-E2E
+`electron-vault-flow`.

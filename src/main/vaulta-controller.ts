@@ -187,6 +187,7 @@ import {
 type SetupBeginInput = Parameters<VaultaApi['setup']['begin']>[0];
 type SetupCompleteInput = Parameters<VaultaApi['setup']['complete']>[0];
 type UnlockInput = Parameters<VaultaApi['auth']['unlock']>[0];
+type CompleteTotpUnlockInput = Parameters<VaultaApi['auth']['completeTotp']>[0];
 type CompleteSecurityKeyInput = Parameters<VaultaApi['auth']['completeSecurityKey']>[0];
 type CancelSecurityKeyInput = Parameters<VaultaApi['auth']['cancelSecurityKey']>[0];
 type RecoverInput = Parameters<VaultaApi['auth']['recover']>[0];
@@ -1398,6 +1399,38 @@ export class VaultaController {
       } catch (error) {
         this.authentication.reset();
         this.factors.cancelAuthentication();
+        this.profile.lock();
+        this.registerUnlockFailure(error);
+        throw error;
+      }
+    });
+  }
+
+  /**
+   * The code step of an unlock with TOTP. The gate from the password step waits in the factor
+   * service while the session stays locked; a wrong code counts like a wrong password.
+   */
+  public async completeTotpUnlock(input: CompleteTotpUnlockInput) {
+    return this.authenticationOperations.run(async () => {
+      this.assertNoStartupProblem();
+      this.assertNotRateLimited();
+      await this.transactions.completePendingRecovery();
+      const epoch = this.authentication.begin();
+      let challengeId: string | undefined;
+      try {
+        const result = await this.factors.completeTotpUnlock(input.pendingId, input.totpCode);
+        challengeId = result.challengeId;
+        this.authentication.assertEpoch(epoch);
+        if (result.status === 'unlocked') await this.finishUnlock(epoch);
+        else if (result.status === 'security-key-required' && result.challengeId !== undefined)
+          this.authentication.awaitChallenge(result.challengeId, epoch);
+        else this.authentication.reset();
+        return result;
+      } catch (error) {
+        this.authentication.reset();
+        // Only a challenge this step created is cancelled: after a wrong code the gate waits for
+        // the next try.
+        if (challengeId !== undefined) this.factors.cancelAuthentication(challengeId);
         this.profile.lock();
         this.registerUnlockFailure(error);
         throw error;
@@ -4311,20 +4344,18 @@ export class VaultaController {
     else this.autoLock.lockWhenLeavingIfImmediate();
   }
 
+  /**
+   * While locked, only a code step that waits for TOTP can hold the master gate key. A locked
+   * screen or standby ends it whatever the lock settings say; it costs one password entry.
+   */
   public onSystemLock(): void {
-    if (
-      this.authentication.getState() !== 'locked' &&
-      (this.pendingSetupSession !== null || this.settings.lockOnSystemLock)
-    )
-      void this.lock();
+    if (this.authentication.getState() === 'locked') this.factors.cancelAuthentication();
+    else if (this.pendingSetupSession !== null || this.settings.lockOnSystemLock) void this.lock();
   }
 
   public onSystemSuspend(): void {
-    if (
-      this.authentication.getState() !== 'locked' &&
-      (this.pendingSetupSession !== null || this.settings.lockOnSuspend)
-    )
-      void this.lock();
+    if (this.authentication.getState() === 'locked') this.factors.cancelAuthentication();
+    else if (this.pendingSetupSession !== null || this.settings.lockOnSuspend) void this.lock();
   }
 
   private armPendingSetupTimeout(pendingId: string, epoch: number): void {

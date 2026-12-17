@@ -357,6 +357,8 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
   const [stage, setStage] = useState<UnlockStage>('password');
   const [password, setPassword] = useState('');
   const [totpCode, setTotpCode] = useState('');
+  // The main process holds the opened gate for the code step; the password is not needed again.
+  const [totpPendingId, setTotpPendingId] = useState<string | null>(null);
   const [recoveryKey, setRecoveryKey] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newPasswordConfirmation, setNewPasswordConfirmation] = useState('');
@@ -395,6 +397,8 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
       return;
     }
     if (result.status === 'totp-required') {
+      setTotpPendingId(result.pendingId ?? null);
+      setPassword('');
       setStage('totp');
       return;
     }
@@ -423,20 +427,33 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
     }
   };
 
+  const leaveTotp = () => {
+    setTotpPendingId(null);
+    setTotpCode('');
+    setStage('password');
+  };
+
   const verifyTotp = async (event: FormEvent) => {
     event.preventDefault();
+    if (totpPendingId === null) return;
     setBusy(true);
     setError(null);
     try {
-      const result = await whileDeriving(() =>
-        window.vaulta.auth.unlock({
-          masterPassword: password,
-          totpCode: totpCode.replace(/\s/gu, ''),
-        }),
-      );
+      const result = await window.vaulta.auth.completeTotp({
+        pendingId: totpPendingId,
+        totpCode: totpCode.replace(/\s/gu, ''),
+      });
+      setTotpPendingId(null);
       await handleUnlockResult(result);
     } catch (caught: unknown) {
-      setError(describeError(caught));
+      const detail = describeError(caught);
+      setError(detail);
+      setTotpCode('');
+      // A wrong code or the wait after too many attempts keeps the code step; anything else
+      // (expired, too many wrong codes) needs the master password again.
+      if (detail.code !== 'AUTH_FACTOR_REQUIRED' && detail.code !== 'AUTH_RATE_LIMITED') {
+        leaveTotp();
+      }
     } finally {
       setBusy(false);
     }
@@ -642,12 +659,14 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
           <Button type="submit" variant="primary" busy={busy} disabled={totpCode.length < 6}>
             Code bestätigen
           </Button>
-          {slowUnlock && (
-            <InlineNotice kind="info">
-              Die Schlüsselableitung dauert länger als üblich …
-            </InlineNotice>
-          )}
-          <Button type="button" variant="ghost" onClick={() => setStage('password')}>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              setError(null);
+              leaveTotp();
+            }}
+          >
             Zurück
           </Button>
         </form>

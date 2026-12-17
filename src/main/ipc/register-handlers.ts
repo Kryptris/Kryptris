@@ -66,6 +66,12 @@ export function registerIpcHandlers(options: RegisterHandlersOptions): void {
   );
   registerSafeHandler(
     context,
+    IPC_CHANNELS.authTotpComplete,
+    requestSchema<Parameters<VaultaApi['auth']['completeTotp']>[0]>(IPC_CHANNELS.authTotpComplete),
+    (input) => controller.completeTotpUnlock(input),
+  );
+  registerSafeHandler(
+    context,
     IPC_CHANNELS.authSecurityKeyComplete,
     requestSchema<Parameters<VaultaApi['auth']['completeSecurityKey']>[0]>(
       IPC_CHANNELS.authSecurityKeyComplete,

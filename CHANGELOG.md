@@ -8,6 +8,12 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
 
 ## [Unreleased]
 
+### Geändert
+
+- Entsperren mit Authenticator-Code (TOTP) ist etwa doppelt so schnell: Nach dem Master-Passwort
+  fragt Kryptris nur noch den Code ab und prüft das Passwort nicht ein zweites Mal. Die Codeabfrage
+  gilt zwei Minuten; nach fünf falschen Codes ist das Master-Passwort erneut nötig.
+
 ### Intern
 
 - Schalter für Funktionen in Arbeit und experimentelle Testbuilds: Ein Testbuild heißt „Kryptris

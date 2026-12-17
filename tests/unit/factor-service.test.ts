@@ -14,6 +14,7 @@ vi.mock('@simplewebauthn/server', () => webauthn);
 import { FactorService, type FactorProfileAdapter } from '../../src/main/services/factor-service';
 import type { MasterGate, ProfileFactorStateUpdate } from '../../src/main/services/profile-service';
 import { TotpService } from '../../src/main/services/totp-service';
+import type { TotpConfiguration } from '../../src/shared/models';
 import { holdsSecret } from './reachable-secret';
 
 class MemoryFactorProfile implements FactorProfileAdapter {
@@ -196,6 +197,7 @@ describe('FactorService ohne reale Hardware', () => {
     profile.unlocked = false;
     await expect(service.beginUnlock('master-passwort')).resolves.toEqual({
       status: 'totp-required',
+      pendingId: expect.stringMatching(UUID) as unknown,
     });
     await expect(service.beginUnlock('master-passwort', '000000')).rejects.toMatchObject({
       code: 'AUTH_FACTOR_REQUIRED',
@@ -458,7 +460,7 @@ describe('FactorService ohne reale Hardware', () => {
     expect(profile.gates).toEqual([{ closed: true, unlockCount: 1 }]);
   });
 
-  it('loescht den Gate-Schluessel, wenn nur der TOTP-Code fehlt oder falsch ist', async () => {
+  it('haelt den Gate-Schluessel fuer den Code und loescht ihn beim naechsten Entsperrversuch', async () => {
     const profile = new MemoryFactorProfile();
     profile.unlocked = false;
     profile.publicData = publicFactors([], true);
@@ -467,14 +469,19 @@ describe('FactorService ohne reale Hardware', () => {
 
     await expect(service.beginUnlock('master-passwort')).resolves.toEqual({
       status: 'totp-required',
+      pendingId: expect.stringMatching(UUID) as unknown,
     });
-    expect(profile.gates).toEqual([{ closed: true, unlockCount: 0 }]);
+    expect(profile.gates).toEqual([{ closed: false, unlockCount: 0 }]);
+    expect(profile.unlocked).toBe(false);
 
     await expect(service.beginUnlock('master-passwort', '123456')).rejects.toMatchObject({
       code: 'AUTH_FACTOR_REQUIRED',
     });
     expect(profile.openCount).toBe(2);
-    expect(profile.gates[1]).toEqual({ closed: true, unlockCount: 1 });
+    expect(profile.gates).toEqual([
+      { closed: true, unlockCount: 0 },
+      { closed: true, unlockCount: 1 },
+    ]);
     expect(profile.unlocked).toBe(false);
   });
 
@@ -595,6 +602,180 @@ describe('FactorService ohne reale Hardware', () => {
   });
 });
 
+describe('FactorService: Code nach dem Master-Passwort', () => {
+  it('entsperrt mit Passwort und Code ueber dasselbe Gate', async () => {
+    const { profile, service } = totpProfile();
+    const pendingId = await requireTotp(service);
+    expect(profile.gates).toEqual([{ closed: false, unlockCount: 0 }]);
+    expect(webauthn.generateAuthenticationOptions).not.toHaveBeenCalled();
+
+    await expect(service.completeTotpUnlock(pendingId, currentCode())).resolves.toEqual({
+      status: 'unlocked',
+    });
+    expect(profile.openCount).toBe(1);
+    expect(profile.gates).toEqual([{ closed: true, unlockCount: 1 }]);
+    expect(profile.unlocked).toBe(true);
+    // The code step is single-use.
+    await expect(service.completeTotpUnlock(pendingId, currentCode())).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+      message: 'Die Codeabfrage ist abgelaufen. Gib das Master-Passwort erneut ein.',
+    });
+  });
+
+  it('haelt das Gate nach einem falschen Code fuer den naechsten Versuch', async () => {
+    const { profile, service } = totpProfile();
+    const pendingId = await requireTotp(service);
+
+    await expect(service.completeTotpUnlock(pendingId, wrongCode())).rejects.toMatchObject({
+      code: 'AUTH_FACTOR_REQUIRED',
+      message: 'Ein gültiger TOTP-Code ist erforderlich.',
+    });
+    expect(profile.unlocked).toBe(false);
+    expect(profile.gates).toEqual([{ closed: false, unlockCount: 1 }]);
+
+    await expect(service.completeTotpUnlock(pendingId, currentCode())).resolves.toEqual({
+      status: 'unlocked',
+    });
+    expect(profile.openCount).toBe(1);
+    expect(profile.gates).toEqual([{ closed: true, unlockCount: 2 }]);
+  });
+
+  it('verwirft das Gate nach fuenf falschen Codes', async () => {
+    const { profile, service } = totpProfile();
+    const pendingId = await requireTotp(service);
+
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      await expect(service.completeTotpUnlock(pendingId, wrongCode())).rejects.toMatchObject({
+        code: 'AUTH_FACTOR_REQUIRED',
+      });
+      expect(profile.gates[0]?.closed).toBe(false);
+    }
+    await expect(service.completeTotpUnlock(pendingId, wrongCode())).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+      message: 'Zu viele ungültige TOTP-Codes. Gib das Master-Passwort erneut ein.',
+    });
+    expect(profile.gates).toEqual([{ closed: true, unlockCount: 5 }]);
+    expect(profile.unlocked).toBe(false);
+    await expect(service.completeTotpUnlock(pendingId, currentCode())).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+      message: 'Die Codeabfrage ist abgelaufen. Gib das Master-Passwort erneut ein.',
+    });
+  });
+
+  it('verwirft das Gate nach zwei Minuten', async () => {
+    vi.useFakeTimers();
+    try {
+      const { profile, service } = totpProfile();
+      const pendingId = await requireTotp(service);
+
+      await vi.advanceTimersByTimeAsync(2 * 60 * 1_000 - 1);
+      expect(profile.gates[0]?.closed).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(profile.gates).toEqual([{ closed: true, unlockCount: 0 }]);
+      await expect(service.completeTotpUnlock(pendingId, currentCode())).rejects.toMatchObject({
+        code: 'AUTH_FAILED',
+      });
+      expect(profile.unlocked).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['Sperre', (service: FactorService) => service.clearPending()],
+    ['Abbruch aller Anfragen', (service: FactorService) => void service.cancelAuthentication()],
+    [
+      'neues Entsperren',
+      (service: FactorService) =>
+        void service.beginUnlock('master-passwort').catch(() => undefined),
+    ],
+  ])('verwirft das Gate bei %s', async (_, cancel) => {
+    const { profile, service } = totpProfile();
+    const pendingId = await requireTotp(service);
+
+    cancel(service);
+    await Promise.resolve();
+
+    expect(profile.gates[0]).toEqual({ closed: true, unlockCount: 0 });
+    await expect(service.completeTotpUnlock(pendingId, currentCode())).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+    });
+    expect(profile.gates[0]?.unlockCount).toBe(0);
+  });
+
+  it('weist eine fremde Abfrage-ID ab, ohne das Gate anzufassen', async () => {
+    const { profile, service } = totpProfile();
+    await requireTotp(service);
+
+    await expect(
+      service.completeTotpUnlock('33333333-3333-4333-8333-333333333333', currentCode()),
+    ).rejects.toMatchObject({ code: 'AUTH_FAILED' });
+    expect(profile.gates).toEqual([{ closed: false, unlockCount: 0 }]);
+  });
+
+  it('meldet TOTP gesperrt auch waehrend der Codeabfrage nicht', async () => {
+    const { service } = totpProfile();
+    await requireTotp(service);
+
+    await expect(service.getStatus()).resolves.toMatchObject({ totpEnabled: false });
+  });
+
+  it('fragt mit Sicherheitsschluessel erst den Code und dann den Schluessel, ohne neues Gate', async () => {
+    const { profile, service } = totpProfile([prfKey]);
+    const pendingId = await requireTotp(service);
+    expect(webauthn.generateAuthenticationOptions).not.toHaveBeenCalled();
+
+    const challenge = await service.completeTotpUnlock(pendingId, currentCode());
+    expect(challenge.status).toBe('security-key-required');
+    // The challenge took the gate over: it is still open and the session still locked.
+    expect(profile.gates).toEqual([{ closed: false, unlockCount: 0 }]);
+    expect(profile.unlocked).toBe(false);
+    await expect(service.completeTotpUnlock(pendingId, currentCode())).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+    });
+
+    await expect(
+      service.completeUnlock({
+        challengeId: requiredChallengeId(challenge),
+        response: { id: prfKey.credentialId },
+        prfResult: Buffer.alloc(32, 9).toString('base64url'),
+      }),
+    ).resolves.toEqual({ verified: true, unlocked: true });
+    expect(profile.openCount).toBe(1);
+    expect(profile.gates).toEqual([{ closed: true, unlockCount: 1 }]);
+  });
+
+  it('prueft den Code mit Sicherheitsschluessel nach dem Schluessel und sperrt bei falschem Code', async () => {
+    const { profile, service } = totpProfile([prfKey]);
+    const pendingId = await requireTotp(service);
+    const challenge = await service.completeTotpUnlock(pendingId, wrongCode());
+
+    await expect(
+      service.completeUnlock({
+        challengeId: requiredChallengeId(challenge),
+        response: { id: prfKey.credentialId },
+        prfResult: Buffer.alloc(32, 9).toString('base64url'),
+      }),
+    ).rejects.toMatchObject({ code: 'AUTH_FACTOR_REQUIRED' });
+    expect(profile.unlocked).toBe(false);
+    expect(profile.gates).toEqual([{ closed: true, unlockCount: 1 }]);
+  });
+
+  it('loescht das Gate, wenn die Schluesselabfrage nach dem Code nicht erzeugt werden kann', async () => {
+    const { profile, service } = totpProfile([presenceKey]);
+    const pendingId = await requireTotp(service);
+    webauthn.generateAuthenticationOptions.mockRejectedValueOnce(new Error('kein WebAuthn'));
+
+    await expect(service.completeTotpUnlock(pendingId, currentCode())).rejects.toThrow(
+      'kein WebAuthn',
+    );
+    expect(profile.gates).toEqual([{ closed: true, unlockCount: 0 }]);
+    expect(profile.unlocked).toBe(false);
+  });
+});
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+
 const prfKey = {
   keyId: '11111111-1111-4111-8111-111111111111',
   credentialId: 'prf-credential-identifier-1234',
@@ -639,6 +820,39 @@ function protectedFactors() {
     },
     keyNames: {},
   };
+}
+
+function totpProfile(securityKeys: readonly (typeof prfKey | typeof presenceKey)[] = []) {
+  const profile = new MemoryFactorProfile();
+  profile.unlocked = false;
+  profile.publicData = publicFactors(securityKeys, true);
+  profile.protectedData = protectedFactors();
+  return { profile, service: createService(profile) };
+}
+
+async function requireTotp(service: FactorService): Promise<string> {
+  const result = await service.beginUnlock('master-passwort');
+  if (result.status !== 'totp-required' || result.pendingId === undefined)
+    throw new Error('Codeabfrage wurde nicht erzeugt');
+  return result.pendingId;
+}
+
+function storedTotp(): TotpConfiguration {
+  return protectedFactors().totp as TotpConfiguration;
+}
+
+function currentCode(): string {
+  return new TotpService().getCode(storedTotp()).code;
+}
+
+function wrongCode(): string {
+  const totp = new TotpService();
+  const config = storedTotp();
+  for (let candidate = 0; candidate < 1_000_000; candidate += 1) {
+    const code = String(candidate).padStart(6, '0');
+    if (!totp.verify(config, code, { window: 1 })) return code;
+  }
+  throw new Error('kein ungültiger Code gefunden');
 }
 
 function rejectingTotp(): TotpService {

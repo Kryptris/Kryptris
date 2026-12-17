@@ -53,6 +53,25 @@ export default tseslint.config(
     },
   },
   {
+    // The e2e-only fakes reach a build solely through the generated features file of the
+    // e2e-flags variant. Any other import would compile them into dist/ or the renderer bundle.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/e2e-support/**', 'src/shared/features.generated.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/e2e-support', '**/e2e-support/**'],
+              message: 'Testattrappen aus src/e2e-support gehören nur in den e2e-flags-Build.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.{js,cjs,mjs}', '*.config.ts'],
     ...tseslint.configs.disableTypeChecked,
     rules: {

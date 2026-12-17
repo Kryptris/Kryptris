@@ -1,18 +1,20 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 
+import { ESLint, Linter } from 'eslint';
 import ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { writeAsar } from './asar-fixture';
 
 type Features = Record<string, string | boolean>;
+type LintConfig = { rules?: Record<string, Linter.RuleEntry> };
 interface WriteFeaturesModule {
   BUILD_VARIANTS: string[];
   featuresFor(variant?: string): Features;
@@ -171,6 +173,35 @@ describe('write-features.mjs', () => {
     };
     expect(mainBuild.include.join('\n')).not.toContain('e2e-support');
   });
+
+  it('lässt src/e2e-support nur über die generierte Datei importieren', async () => {
+    // src/e2e-support/index.ts asks every fake to reference the marker.
+    for (const name of await readdir('src/e2e-support')) {
+      expect(await readFile(path.join('src/e2e-support', name), 'utf8')).toContain(
+        'FAKE_ADAPTER_MARKER',
+      );
+    }
+    const eslint = new ESLint();
+    const rule = ((await eslint.calculateConfigForFile('src/main/index.ts')) as LintConfig).rules?.[
+      'no-restricted-imports'
+    ];
+    expect(rule).toBeDefined();
+    for (const file of ['src/shared/features.generated.ts', 'src/e2e-support/index.ts']) {
+      const config = (await eslint.calculateConfigForFile(file)) as LintConfig;
+      expect(config.rules?.['no-restricted-imports']).toBeUndefined();
+    }
+    const imports = [
+      "import { a } from '../e2e-support';",
+      "import { b } from '../e2e-support/fake-hello';",
+      "export { c } from '../../e2e-support/index';",
+      "import { d } from '../shared/features.generated';",
+    ].join('\n');
+    const messages = new Linter().verify(imports, {
+      languageOptions: { sourceType: 'module' },
+      rules: { 'no-restricted-imports': rule },
+    });
+    expect(messages.map((message) => message.line)).toEqual([1, 2, 3]);
+  });
 });
 
 describe('check-build-variant.cjs', () => {
@@ -221,6 +252,17 @@ describe('check-build-variant.cjs', () => {
     });
     expect(checkVariant(['--expect-fakes', withFakes], 'e2e-flags').status).toBe(0);
     expect(checkVariant([withFakes], 'e2e-flags').status).toBe(1);
+  });
+
+  it('lehnt kompilierte Dateien aus src/e2e-support auch ohne Markierung ab', async () => {
+    const dist = await distFolder('release', {
+      'main/e2e-support/fake-hello.js': 'exports.x = 1;',
+    });
+    const result = checkVariant(['--variant=release', dist]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      'Testattrappen aus src/e2e-support: main/e2e-support/fake-hello.js',
+    );
   });
 
   it('prüft eine gepackte app.asar ebenso', async () => {

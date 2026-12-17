@@ -43,7 +43,8 @@ Job `build` (Windows, nur Leserechte):
 4. `pnpm make` (NSIS und ZIP für x64 und ARM64), `pnpm security:check-fuses`,
    `pnpm security:check-asar` und `pnpm security:check-notices`. „Release-Variante ohne
    Testattrappen prüfen“: `dist/` und beide `app.asar` sind als Variante `release` gebaut und
-   enthalten die Markierung `KRYPTRIS_FAKE_ADAPTER_DO_NOT_SHIP` der Testattrappen nicht.
+   enthalten weder die Markierung `KRYPTRIS_FAKE_ADAPTER_DO_NOT_SHIP` der Testattrappen noch eine
+   Datei aus `src/e2e-support`.
 5. „Windows-Metadaten, WER-Hilfsdatei und NSIS-Nutzlast prüfen“: Produktname, Firmenname,
    Dateibeschreibung, Copyright und Version von `Kryptris.exe` (x64 und ARM64) und beiden
    Installern; `Kryptris_wer.dll` statt `electron_wer.dll`; das App-Paket im Installer ist nur mit
@@ -241,7 +242,8 @@ So entsteht ein Testbuild:
 
 Für die Tests in der CI gibt es die Variante `e2e-flags` mit Testattrappen aus `src/e2e-support`.
 Sie entsteht nur mit `pnpm build:e2e-flags` in `dist-e2e-flags/`; `pnpm build` und
-`windows-release.yml` lehnen jeden Build ab, der die Markierung der Attrappen enthält.
+`windows-release.yml` lehnen jeden Build ab, der die Markierung der Attrappen oder eine Datei aus
+`src/e2e-support` enthält. ESLint lässt Importe aus diesem Ordner nur in der generierten Datei zu.
 
 ## Repository-Einstellungen (einmalig, von Hand)
 

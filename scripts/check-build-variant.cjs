@@ -3,8 +3,9 @@
 //     <dist-folder|app.asar> [...]
 // Each target must have been built for the expected variant (--variant, else
 // KRYPTRIS_BUILD_VARIANT, else release): the compiled src/shared/features.generated.ts says so.
-// The marker of the e2e-only fakes (src/e2e-support) must be absent from every file, unless
-// --expect-fakes asks for the e2e-flags build, which must contain it. --features-off also
+// The marker of the e2e-only fakes (src/e2e-support) must be absent from every file, and no file
+// may lie in an e2e-support folder (tsc compiles any imported fake there, marked or not), unless
+// --expect-fakes asks for the e2e-flags build, which must contain the marker. --features-off also
 // requires every *_AVAILABLE flag to be false.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -81,6 +82,12 @@ function check(target, options) {
     }
     if (!options.expectFakes && marked.length > 0) {
       problems.push(`Testattrappen (${FAKE_ADAPTER_MARKER}) in: ${marked.slice(0, 3).join(', ')}`);
+    }
+    const compiled = entries
+      .map(([name]) => name)
+      .filter((name) => name.split('/').includes('e2e-support'));
+    if (!options.expectFakes && compiled.length > 0) {
+      problems.push(`Testattrappen aus src/e2e-support: ${compiled.slice(0, 3).join(', ')}`);
     }
   } finally {
     close();

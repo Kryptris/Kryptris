@@ -3,3 +3,13 @@ allowBuilds:
   electron-winstaller: true
 minimumReleaseAgeExclude:
   - electron@45.8.0
+overrides:
+  # GHSA-rfgr-cjwv-66j6: app-builder-lib (electron-builder 26.18.1, the newest 26.x) asks for
+  # semver ~7.7.3; 7.8.6 is the first fixed 7.x release.
+  'semver@>=7.0.0 <7.8.6': 7.8.6
+  # GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4: app-builder-lib (^10) and @electron/universal (^9)
+  # have no fixed 9.x/10.x. With 11.0.13 a Linux --dir package produced a byte-identical app.asar.
+  'minimatch@>=9.0.0 <11.0.8': 11.0.13
+  # tar: every fix for app-builder-lib's and node-gyp's tar 7 needs tar 8, a new API they cannot
+  # use. 7.5.21 is the 7.x with the fewest advisories: 7.5.22 to 7.5.24 add four new ones.
+  'tar@>=7.0.0 <8.0.0': 7.5.21

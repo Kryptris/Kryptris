@@ -136,6 +136,56 @@ describe('Proton-Pass-JSON-Import', () => {
       expect.objectContaining({ label: 'security', value: '2', secret: true }),
     ]);
   });
+
+  it('übernimmt Ordner innerhalb eines Tresors als Pfad unter dem Tresornamen', async () => {
+    const inFolder = (folderId: string, name: string) => ({
+      ...PROTON_ITEMS.note,
+      folderId,
+      data: {
+        ...PROTON_ITEMS.note.data,
+        metadata: { ...PROTON_ITEMS.note.data.metadata, name },
+      },
+    });
+    const service = new ImportService();
+    const preview = await service.preview({
+      format: 'protonpass-json',
+      sourceName: 'data.json',
+      content: JSON.stringify({
+        version: '1.31.0',
+        encrypted: false,
+        vaults: {
+          'share-a': {
+            name: 'Persönlich',
+            folders: [
+              { folderId: 'f-bank', parentFolderId: null, name: 'Banken' },
+              { folderId: 'f-konten', parentFolderId: 'f-bank', name: 'Konten' },
+              { folderId: 'f-a', parentFolderId: 'f-b', name: 'Kreis A' },
+              { folderId: 'f-b', parentFolderId: 'f-a', name: 'Kreis B' },
+            ],
+            items: [
+              inFolder('f-bank', 'Bank'),
+              inFolder('f-konten', 'Girokonto'),
+              inFolder('f-a', 'Zyklus'),
+              inFolder('f-fehlt', 'Unbekannter Ordner'),
+              PROTON_ITEMS.note,
+            ],
+          },
+        },
+      }),
+    });
+    const entries = service.materialize(
+      preview.token,
+      preview.candidates.map((candidate) => candidate.sourceIndex),
+    );
+
+    expect(entries.map((entry) => [entry.entry.title, entry.folderName])).toEqual([
+      ['Bank', 'Persönlich/Banken'],
+      ['Girokonto', 'Persönlich/Banken/Konten'],
+      ['Zyklus', 'Persönlich/Kreis B/Kreis A'],
+      ['Unbekannter Ordner', 'Persönlich'],
+      ['Geheime Notiz', 'Persönlich'],
+    ]);
+  });
 });
 
 async function previewCsv(content: string) {

@@ -907,9 +907,15 @@ function protonRecords(root: unknown): RawRecord[] {
       const vault = asRecord(vaultValue);
       if (vault === null) continue;
       const vaultName = readFirst(vault, ['name', 'vaultName']);
+      const folderPath = protonFolderPaths(vault.folders);
       for (const item of collectionValues(vault.items)) {
         const record = asRecord(item);
-        if (record !== null) result.push({ ...record, __vaultName: vaultName });
+        if (record === null) continue;
+        const folder = folderPath(stringValue(record.folderId));
+        result.push({
+          ...record,
+          __vaultName: [vaultName, folder].filter((part) => part.length > 0).join('/'),
+        });
       }
     }
   }
@@ -923,6 +929,37 @@ function protonRecords(root: unknown): RawRecord[] {
     throw new VaultaError('UNSUPPORTED_FORMAT', 'Der Proton-Pass-Export enthält keine Einträge.');
   }
   return result;
+}
+
+/**
+ * Proton Pass exports the folders of a vault as `{ folderId, parentFolderId, name }` (older exports
+ * have none). Returns the path of a folder below its vault, e.g. "Banken/Konten", or ''.
+ */
+function protonFolderPaths(value: unknown): (folderId: string) => string {
+  const folders = new Map<string, { name: string; parentId: string }>();
+  for (const rawFolder of arrayValue(value)) {
+    const folder = asRecord(rawFolder);
+    const id = folder === null ? '' : stringValue(folder.folderId);
+    if (folder === null || id.length === 0) continue;
+    folders.set(id, {
+      name: stringValue(folder.name).trim(),
+      parentId: stringValue(folder.parentFolderId),
+    });
+  }
+  return (folderId) => {
+    const names: string[] = [];
+    const seen = new Set<string>();
+    let id = folderId;
+    let current = folders.get(id);
+    // A broken or cyclic parent chain ends the path instead of looping.
+    while (current !== undefined && !seen.has(id)) {
+      seen.add(id);
+      if (current.name.length > 0) names.unshift(current.name);
+      id = current.parentId;
+      current = folders.get(id);
+    }
+    return names.join('/');
+  };
 }
 
 function genericJsonRecords(root: unknown): RawRecord[] {

@@ -13,6 +13,8 @@ Die Dateien bilden die nativen Klartext-Exportstrukturen der unterstützten Hers
 - `dashlane-credentials.csv`: Dashlane-`credentials` mit `username`, `title`, `password`, `url`, `category` und `otpSecret`
 - `nordpass.csv`: NordPass-CSV mit der vollstaendigen dokumentierten Spaltensignatur einschliesslich `totp` und `shared_folder`
 - `roboform.csv`: RoboForm-CSV mit `Name`, `Url`, `Login`, `Pwd` und `Rf_fields`
+- `generic-de-semikolon.csv`: deutscher Tabellen-Export in UTF-8 mit Byte Order Mark, Semikolon und Anführungszeichen; Spalten `Titel;Benutzername;Kennwort;Webseite;Notizen;Ordner;Schlagwörter;Einmalpasswort;Favorit`
+- `generic-fr.csv`: französischer Export mit Byte Order Mark und Semikolon; Spalten `Nom d'utilisateur;Mot de passe;Site web;Notes`
 - `excel-unicode-text-utf16le.csv`: CSV in UTF-16 LE mit Byte Order Mark, wie Excel „Unicode-Text“ speichert; prüft die Zeichenkodierung beim Einlesen
 
-Generisches CSV und JSON werden separat mit expliziter Feldzuordnung getestet, weil sie bewusst keinem Herstellerformat folgen.
+Generisches CSV und JSON werden separat mit expliziter Feldzuordnung getestet, weil sie bewusst keinem Herstellerformat folgen. Die beiden `generic-*`-Dateien prüfen die automatische Zuordnung deutscher und französischer Spaltennamen.

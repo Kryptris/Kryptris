@@ -67,6 +67,7 @@ import {
   type EntryListQuery,
   type EntrySummary,
   type Folder,
+  type ImportMapping,
   type ImportPreview,
   type SavedView,
   type DuplicateScanDto,
@@ -1455,6 +1456,254 @@ describe('Vaulta Renderer', () => {
 
     expect(await screen.findByText('Eine Zeile wird nicht importiert')).toBeInTheDocument();
     expect(screen.getByText(/Zeile 3: Ungültiges Feld\./u)).toBeInTheDocument();
+  });
+
+  it('warnt in der Importvorschau, solange keine Spalte dem Passwort zugeordnet ist', async () => {
+    const api = createApi(unlockedState);
+    const mapping: ImportMapping = {
+      title: 'Titel',
+      username: 'Benutzername',
+      password: '',
+      url: 'Webseite',
+      note: '',
+      folder: '',
+      tags: '',
+    };
+    const preview: ImportPreview = {
+      token: '00000000-0000-4000-8000-000000000717',
+      format: 'generic-csv',
+      sourceName: 'synthetischer-export.csv',
+      candidates: [
+        {
+          sourceIndex: 0,
+          title: 'Zugang Eins',
+          username: 'synthetisch@example.test',
+          website: 'https://example.test',
+          type: 'credential',
+          duplicateOf: null,
+          warnings: ['Passwort fehlt.'],
+          selected: true,
+        },
+      ],
+      errors: [],
+      detectedColumns: ['Titel', 'Benutzername', 'Geheimwort', 'Webseite'],
+      mapping,
+    };
+    vi.mocked(api.transfer.previewImport).mockResolvedValue(preview);
+    vi.mocked(api.transfer.remapImport).mockImplementation(async (input) => ({
+      ...preview,
+      mapping: input.mapping,
+    }));
+    window.vaulta = api;
+    render(
+      <ImportView
+        vaultId="vault-1"
+        notify={vi.fn()}
+        onImported={vi.fn()}
+        onOpenDuplicates={vi.fn()}
+        onPackageImported={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Datei auswählen und lokal prüfen' }));
+
+    expect(await screen.findByText('Keine Spalte ist dem Passwort zugeordnet')).toBeInTheDocument();
+    expect(screen.getByText(/Die Einträge würden ohne Passwort importiert\./u)).toBeInTheDocument();
+    // The warning does not block an import of entries that really have no password.
+    expect(screen.getByRole('button', { name: 'Auswahl verschlüsselt importieren' })).toBeEnabled();
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Passwort' }), {
+      target: { value: 'Geheimwort' },
+    });
+    // Only the applied mapping counts: the preview still shows entries without a password.
+    expect(screen.getByText('Keine Spalte ist dem Passwort zugeordnet')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Zuordnung anwenden' }));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Keine Spalte ist dem Passwort zugeordnet'),
+      ).not.toBeInTheDocument(),
+    );
+    expect(api.transfer.remapImport).toHaveBeenCalledWith({
+      token: preview.token,
+      mapping: { ...mapping, password: 'Geheimwort' },
+    });
+  });
+
+  it('warnt bei Formaten mit fester Struktur nicht vor einer leeren Passwort-Zuordnung', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.transfer.previewImport).mockResolvedValue({
+      token: '00000000-0000-4000-8000-000000000718',
+      format: 'bitwarden-json',
+      sourceName: 'bitwarden.json',
+      candidates: [
+        {
+          sourceIndex: 0,
+          title: 'Zugang Eins',
+          username: 'synthetisch@example.test',
+          website: 'https://example.test',
+          type: 'credential',
+          duplicateOf: null,
+          warnings: [],
+          selected: true,
+        },
+      ],
+      errors: [],
+      detectedColumns: [],
+      mapping: {
+        title: 'name',
+        username: 'username',
+        password: '',
+        url: 'url',
+        note: 'notes',
+        folder: 'folder',
+        tags: 'tags',
+      },
+    });
+    window.vaulta = api;
+    render(
+      <ImportView
+        vaultId="vault-1"
+        notify={vi.fn()}
+        onImported={vi.fn()}
+        onOpenDuplicates={vi.fn()}
+        onPackageImported={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Datei auswählen und lokal prüfen' }));
+
+    await screen.findByRole('heading', { name: 'bitwarden.json' });
+    expect(screen.queryByText('Keine Spalte ist dem Passwort zugeordnet')).not.toBeInTheDocument();
+  });
+
+  it('warnt weiter, wenn eine gespeicherte Zuordnung eine fehlende Passwort-Spalte nennt', async () => {
+    const api = createApi(unlockedState);
+    const mapping: ImportMapping = {
+      title: 'Titel',
+      username: 'Benutzername',
+      password: '',
+      url: '',
+      note: '',
+      folder: '',
+      tags: '',
+    };
+    const preview: ImportPreview = {
+      token: '00000000-0000-4000-8000-000000000719',
+      format: 'generic-csv',
+      sourceName: 'synthetischer-export.csv',
+      candidates: [
+        {
+          sourceIndex: 0,
+          title: 'Zugang Eins',
+          username: 'synthetisch',
+          website: '',
+          type: 'credential',
+          duplicateOf: null,
+          warnings: ['Passwort fehlt.'],
+          selected: true,
+        },
+      ],
+      errors: [],
+      detectedColumns: ['Titel', 'Benutzername', 'Geheimwort'],
+      mapping,
+    };
+    vi.mocked(api.transfer.listMappingProfiles).mockResolvedValue([
+      {
+        id: 'profil-alte-bank',
+        name: 'Alte Bank',
+        mapping: { ...mapping, password: 'Kennwort' },
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ]);
+    vi.mocked(api.transfer.previewImport).mockResolvedValue(preview);
+    // Main leaves a column the file does not have unmapped (see import-localized-headers.test.ts).
+    vi.mocked(api.transfer.remapImport).mockImplementation(async (input) => ({
+      ...preview,
+      mapping: {
+        ...input.mapping,
+        password: preview.detectedColumns.includes(input.mapping.password)
+          ? input.mapping.password
+          : '',
+      },
+    }));
+    window.vaulta = api;
+    render(
+      <ImportView
+        vaultId="vault-1"
+        notify={vi.fn()}
+        onImported={vi.fn()}
+        onOpenDuplicates={vi.fn()}
+        onPackageImported={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Datei auswählen und lokal prüfen' }));
+    expect(await screen.findByText('Keine Spalte ist dem Passwort zugeordnet')).toBeInTheDocument();
+
+    const profiles = screen.getByRole('combobox', { name: 'Gespeicherte Zuordnung' });
+    await within(profiles).findByRole('option', { name: 'Alte Bank' });
+    fireEvent.change(profiles, { target: { value: 'profil-alte-bank' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Zuordnung anwenden' }));
+
+    await waitFor(() =>
+      expect(api.transfer.remapImport).toHaveBeenCalledWith({
+        token: preview.token,
+        mapping: { ...mapping, password: 'Kennwort' },
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Zuordnung anwenden' })).toBeEnabled(),
+    );
+    expect(screen.getByText('Keine Spalte ist dem Passwort zugeordnet')).toBeInTheDocument();
+  });
+
+  it('lässt Main auch die Spalten einer abgelegten Datei erkennen', async () => {
+    const api = createApi(unlockedState);
+    let droppedImportListener: ((drop: { token: string }) => void) | undefined;
+    vi.mocked(api.transfer.onDroppedImport).mockImplementation((listener) => {
+      droppedImportListener = listener;
+      return vi.fn();
+    });
+    vi.mocked(api.transfer.previewImport).mockResolvedValue({
+      token: '00000000-0000-4000-8000-000000000720',
+      format: 'generic-csv',
+      sourceName: 'erste-datei.csv',
+      candidates: [],
+      errors: [],
+      detectedColumns: ['title', 'password'],
+      mapping: {
+        title: 'title',
+        username: '',
+        password: 'password',
+        url: '',
+        note: '',
+        folder: '',
+        tags: '',
+      },
+    });
+    vi.mocked(api.transfer.previewDroppedImport).mockResolvedValue(null);
+    window.vaulta = api;
+    render(
+      <ImportView
+        vaultId="vault-1"
+        notify={vi.fn()}
+        onImported={vi.fn()}
+        onOpenDuplicates={vi.fn()}
+        onPackageImported={vi.fn()}
+      />,
+    );
+    await waitFor(() => expect(droppedImportListener).toBeDefined());
+
+    // A first drop and a drop after an earlier preview both leave the mapping to Main.
+    act(() => droppedImportListener?.({ token: '00000000-0000-4000-8000-000000000721' }));
+    await waitFor(() => expect(api.transfer.previewDroppedImport).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Datei auswählen und lokal prüfen' }));
+    await screen.findByRole('heading', { name: 'erste-datei.csv' });
+    fireEvent.click(screen.getByRole('button', { name: 'Andere Datei' }));
+    act(() => droppedImportListener?.({ token: '00000000-0000-4000-8000-000000000722' }));
+    await waitFor(() => expect(api.transfer.previewDroppedImport).toHaveBeenCalledTimes(2));
+
+    for (const [input] of vi.mocked(api.transfer.previewDroppedImport).mock.calls) {
+      expect(input).not.toHaveProperty('mapping');
+    }
   });
 
   it('meldet eine abgelegte Datei, solange schon eine Importvorschau offen ist', async () => {

@@ -18,7 +18,7 @@ import { STORED_ENTRY_LABEL_LIMITS, vaultEntryV2Schema } from '../../shared/sche
 import { normalizeTagName, normalizeTags } from '../../shared/tags';
 import { DuplicateService, type DuplicateCandidate } from './duplicate-service';
 import { emptyEntryInput } from './entry-utils';
-import { validateImportMapping } from './import-mapping-utils';
+import { IMPORT_MAPPING_FIELDS, validateImportMapping } from './import-mapping-utils';
 import { summarizeImportPreview, type ImportSummary } from './import-summary';
 import { createTimeSlicer } from './time-slice';
 import { TotpService } from './totp-service';
@@ -283,9 +283,10 @@ export class ImportService {
    */
   private async rebuild(
     session: ImportSession,
-    mapping: ImportMapping,
+    requestedMapping: ImportMapping,
     existingEntries: readonly VaultEntry[],
   ): Promise<void> {
+    const mapping = resolveMappedColumns(requestedMapping, session.detectedColumns, session.format);
     session.rebuilds += 1;
     const rebuild = session.rebuilds;
     const epoch = this.epoch;
@@ -429,7 +430,7 @@ export class ImportService {
     };
     entry.note = note;
     entry.tags = tags;
-    entry.favorite = parseBoolean(readFirst(record, ['favorite', 'favourite', 'fav']));
+    entry.favorite = parseBoolean(readFirst(record, ['favorite', 'favourite', 'fav', 'Favorit']));
 
     warnings.push(...basicWarnings(rawTitle, username, password, website));
     const totpValue = readFirst(record, [
@@ -438,6 +439,8 @@ export class ImportService {
       'otpSecret',
       'totp',
       'one-time password',
+      'OTP',
+      'Einmalpasswort',
     ]);
     if (totpValue.length > 0) {
       const totp = this.parseTotp(totpValue, title, username);
@@ -1031,15 +1034,112 @@ function detectMapping(columns: readonly string[], format: SupportedImportFormat
       tags: 'tags',
     };
   }
+  // English names first, so every export that was recognised before keeps its mapping. German
+  // names follow; for username, password and website also the French, Spanish, Italian and Dutch
+  // words, which have no other meaning in a password export.
   return {
-    title: column('title', 'name', 'hostname'),
-    username: column('username', 'user name', 'login_username', 'login', 'email'),
-    password: column('password', 'login_password', 'pwd'),
-    url: column('url', 'website', 'login_uri', 'hostname', 'origin'),
-    note: column('note', 'notes', 'extra', 'comments'),
-    folder: column('folder', 'group', 'grouping', 'vault', 'category'),
-    tags: column('tags', 'tag'),
+    title: column('title', 'name', 'hostname', 'Titel', 'Bezeichnung'),
+    username: column(
+      'username',
+      'user name',
+      'login_username',
+      'login',
+      'Benutzername',
+      'Benutzer',
+      'Nutzername',
+      'Anmeldename',
+      'Benutzerkennung',
+      "Nom d'utilisateur",
+      'Identifiant',
+      'Nombre de usuario',
+      'Usuario',
+      'Nome utente',
+      'Gebruikersnaam',
+      // Last: a file with both a user name and an e-mail column keeps its user names.
+      'email',
+    ),
+    password: column(
+      'password',
+      'login_password',
+      'pwd',
+      'Passwort',
+      'Kennwort',
+      'Mot de passe',
+      'Contraseña',
+      'Wachtwoord',
+    ),
+    url: column(
+      'url',
+      'website',
+      'login_uri',
+      'hostname',
+      'origin',
+      'Webseite',
+      'Internetseite',
+      'Webadresse',
+      'Internetadresse',
+      'Site web',
+      'Sitio web',
+      'Sito web',
+      // Last: a plain "Adresse" may also be a postal address; the preview shows what it holds.
+      'Adresse',
+    ),
+    note: column(
+      'note',
+      'notes',
+      'extra',
+      'comments',
+      'Notiz',
+      'Notizen',
+      'Bemerkung',
+      'Bemerkungen',
+      'Anmerkung',
+      'Anmerkungen',
+      'Kommentar',
+      'Kommentare',
+    ),
+    folder: column(
+      'folder',
+      'group',
+      'grouping',
+      'vault',
+      'category',
+      'Ordner',
+      'Gruppe',
+      'Tresor',
+    ),
+    tags: column(
+      'tags',
+      'tag',
+      'Schlagwörter',
+      'Schlagworte',
+      'Schlagwort',
+      'Stichwörter',
+      'Stichworte',
+      'Stichwort',
+    ),
   };
+}
+
+/**
+ * A CSV row holds only its header columns, so a mapped name that matches none of them (for
+ * example from a saved mapping of another file) would read nothing. Such a field is shown as
+ * not mapped; a match is written exactly as the file spells it. Generic JSON may name nested
+ * values and is left as it is.
+ */
+function resolveMappedColumns(
+  mapping: ImportMapping,
+  columns: readonly string[],
+  format: SupportedImportFormat,
+): ImportMapping {
+  if (!format.endsWith('-csv') || format === 'protonpass-csv') return mapping;
+  const result = { ...mapping };
+  for (const key of IMPORT_MAPPING_FIELDS) {
+    const name = normalizeName(mapping[key]);
+    result[key] =
+      name.length === 0 ? '' : (columns.find((column) => normalizeName(column) === name) ?? '');
+  }
+  return result;
 }
 
 function basicWarnings(
@@ -1497,8 +1597,21 @@ function compact(values: readonly string[]): string[] {
   return values.map((value) => value.trim()).filter(Boolean);
 }
 
+/**
+ * Compares column names without case, spaces or punctuation. Umlauts and ß are spelled out as in
+ * ASCII exports ("Schlagwörter" and "Schlagwoerter" are the same column) and other accents are
+ * dropped ("Contraseña" and "Contrasena"), so they do not simply vanish from the name.
+ */
 function normalizeName(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]/gu, '');
+  return value
+    .toLowerCase()
+    .normalize('NFC')
+    .replace(/ä/gu, 'ae')
+    .replace(/ö/gu, 'oe')
+    .replace(/ü/gu, 'ue')
+    .replace(/ß/gu, 'ss')
+    .normalize('NFD')
+    .replace(/[^a-z0-9]/gu, '');
 }
 
 function sanitizeSourceName(value: string): string {

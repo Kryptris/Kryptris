@@ -140,8 +140,10 @@ export function ImportView({
         return;
       }
       setBusy(true);
+      // Like a chosen file, a dropped file gets its columns detected by Main; the mapping of an
+      // earlier preview does not belong to it.
       void window.vaulta.transfer
-        .previewDroppedImport({ token: drop.token, vaultId, format, mapping })
+        .previewDroppedImport({ token: drop.token, vaultId, format })
         .then((result) => {
           if (result) applyImportPreview(result);
         })
@@ -150,7 +152,7 @@ export function ImportView({
         })
         .finally(() => setBusy(false));
     });
-  }, [applyImportPreview, busy, format, mapping, notify, preview, vaultId]);
+  }, [applyImportPreview, busy, format, notify, preview, vaultId]);
 
   const chooseFile = async () => {
     setBusy(true);
@@ -571,6 +573,13 @@ export function ImportView({
               </Button>
             </header>
           </section>
+          {passwordColumnMissing(preview) && (
+            <InlineNotice kind="warning" title="Keine Spalte ist dem Passwort zugeordnet">
+              Die Einträge würden ohne Passwort importiert. Wähle unter „Felder zuordnen“ bei
+              „Passwort“ die Spalte mit den Passwörtern und klicke auf „Zuordnung anwenden“. Enthält
+              die Datei keine Passwörter, kannst du trotzdem importieren.
+            </InlineNotice>
+          )}
           {preview.mapping && (
             <section className="tool-card mapping-card">
               <header>
@@ -802,6 +811,23 @@ const ImportPreviewRow = memo(function ImportPreviewRow({
     </label>
   );
 });
+
+/** These formats bring their own structure; Main does not apply the field mapping to them. */
+const FIXED_STRUCTURE_FORMATS: ReadonlySet<ImportFormat> = new Set([
+  'bitwarden-json',
+  'protonpass-json',
+  'protonpass-csv',
+]);
+
+/** The applied mapping leaves the password out, so every previewed entry would lack one. */
+function passwordColumnMissing(preview: ImportPreview): boolean {
+  return (
+    preview.mapping !== null &&
+    preview.mapping.password === '' &&
+    preview.candidates.length > 0 &&
+    !FIXED_STRUCTURE_FORMATS.has(preview.format)
+  );
+}
 
 function rowsNotImportedTitle(errors: ImportPreview['errors']): string {
   // One row can carry several errors; the heading counts rows.

@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -208,6 +209,80 @@ describe('build-native.mjs: PE checks on synthesised headers', () => {
     expect(run(`--check=${noEnd}`, '--arch=x64').stderr).toContain(
       'Ein DLL-Name ist leer, zu lang oder nicht abgeschlossen.',
     );
+  });
+});
+
+describe('build-native.mjs --browser-host: the relay executable', () => {
+  it.each([
+    ['x64-console.exe', 'x64', 'Maschine 0x8664'],
+    ['arm64-console.exe', 'arm64', 'Maschine 0xaa64'],
+  ])('accepts %s for %s: console program with system-DLL imports', (file, arch, machine) => {
+    const result = run(`--check=${path.join(FIXTURES, file)}`, `--arch=${arch}`, '--browser-host');
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      `(${arch}): ${machine}, Importe: KERNEL32.dll, ntdll.dll; verzögert: keine`,
+    );
+  });
+
+  it('rejects a GUI program, which Chrome would start visibly', () => {
+    const result = run(
+      `--check=${path.join(FIXTURES, 'x64-gui.exe')}`,
+      '--arch=x64',
+      '--browser-host',
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Subsystem 2, erwartet 3 (Konsole).');
+  });
+
+  it('rejects any DLL outside the allow-list, such as the network DLL', () => {
+    const result = run(
+      `--check=${path.join(FIXTURES, 'x64-ws2.exe')}`,
+      '--arch=x64',
+      '--browser-host',
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      'Import WS2_32.dll: nicht in der Liste der erlaubten System-DLLs.',
+    );
+  });
+
+  it('rejects a DLL, a delay-loaded import and the wrong machine', () => {
+    const dll = run(
+      `--check=${path.join(FIXTURES, 'x64-static.dll')}`,
+      '--arch=x64',
+      '--browser-host',
+    );
+    expect(dll.status).toBe(1);
+    expect(dll.stderr).toContain('Die Datei ist kein Programm (EXE).');
+    expect(dll.stderr).toContain('Verzögerter Import USER32.dll: das Relay lädt nichts verzögert.');
+    const machine = run(
+      `--check=${path.join(FIXTURES, 'x64-console.exe')}`,
+      '--arch=arm64',
+      '--browser-host',
+    );
+    expect(machine.stderr).toContain('Maschinentyp 0x8664, erwartet 0xaa64 (arm64).');
+  });
+
+  it('keeps the module check strict: an executable is no module', () => {
+    const result = run(`--check=${path.join(FIXTURES, 'x64-console.exe')}`, '--arch=x64');
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Die Datei ist keine DLL.');
+  });
+
+  it('builds the relay with the pipe prefix of KRYPTRIS_BUILD_VARIANT', async () => {
+    const { relayBuildEnv } = (await import(pathToFileURL(BUILD_NATIVE).href)) as {
+      relayBuildEnv: (env: Record<string, string | undefined>) => {
+        variant: string;
+        env: Record<string, string | undefined>;
+      };
+    };
+    expect(relayBuildEnv({}).env.KRYPTRIS_PIPE_PREFIX).toBe('kryptris-browser-');
+    expect(relayBuildEnv({ KRYPTRIS_BUILD_VARIANT: 'release' }).variant).toBe('release');
+    expect(relayBuildEnv({ KRYPTRIS_BUILD_VARIANT: 'experimental' }).env).toMatchObject({
+      KRYPTRIS_PIPE_PREFIX: 'kryptris-browser-exp-',
+    });
+    expect(() => relayBuildEnv({ KRYPTRIS_BUILD_VARIANT: 'other' })).toThrow(/Unbekannte/u);
   });
 });
 

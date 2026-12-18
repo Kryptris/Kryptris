@@ -95,7 +95,8 @@ jobs:
           }
 
   # The Rust workspace in native/ (ADR-0010): built, linted and smoke-loaded with every Windows
-  # Hello export on both architectures. windows-release.yml builds the modules it packages itself.
+  # Hello export on both architectures, and the browser relay (ADR 0012) built and tested.
+  # windows-release.yml builds the modules it packages itself.
   native-x64:
     runs-on: windows-2025
     timeout-minutes: 45
@@ -199,6 +200,37 @@ jobs:
           node -p 'process.arch'
           node scripts/native-smoke.mjs --arch=x64 $module
           if ($LASTEXITCODE -ne 0) { throw 'Das native Modul ließ sich nicht laden oder eine Prüfung ist fehlgeschlagen.' }
+      - name: Relay testen (x64)
+        # ADR 0012: framing, limits and SHA-256 as on Linux, plus the Windows-only tests with the
+        # real executable and a test pipe server: identification level (S1), turns, exit codes,
+        # busy pipe. The tests end their own process after 60 s; the step ends after 15 minutes
+        # (that includes building the tests).
+        timeout-minutes: 15
+        working-directory: native
+        shell: pwsh
+        run: |
+          cargo clippy --locked --target x86_64-pc-windows-msvc --package kryptris-browser-host --all-targets -- -D warnings
+          if ($LASTEXITCODE -ne 0) { throw 'Clippy meldet Fehler in den Tests des Relays.' }
+          cargo test --locked --target x86_64-pc-windows-msvc --package kryptris-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Die Tests des Relays sind fehlgeschlagen.' }
+      - name: Relay für x64 bauen und prüfen
+        # Console program, machine type, only the system DLLs of the standard library, no delay
+        # load; pipe prefix of the release variant.
+        run: node scripts/build-native.mjs --arch=x64 --browser-host
+      - name: VERSIONINFO des Relays (x64) prüfen
+        shell: pwsh
+        run: |
+          $package = Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json
+          $info = (Get-Item -LiteralPath 'native/dist/browser-host/x64/kryptris-browser-host.exe').VersionInfo
+          $numeric = '{0}.{1}.{2}' -f $info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart
+          $expected = [ordered]@{
+            ProductName = 'Kryptris'; CompanyName = 'Kryptris'; FileDescription = 'Kryptris (Browser-Relay)'
+            LegalCopyright = $package.build.copyright; OriginalFilename = 'kryptris-browser-host.exe'
+            FileVersion = $package.version; ProductVersion = $package.version
+          }
+          $wrong = @($expected.Keys | Where-Object { $info.$_ -cne $expected[$_] })
+          if ($numeric -ne $package.version) { $wrong += "FILEVERSION $numeric" }
+          if ($wrong.Count -ne 0) { $info | Format-List | Out-String | Write-Host; throw "VERSIONINFO weicht ab: $($wrong -join ', ')" }
 
   native-arm64:
     # GitHub's Windows 11 ARM64 runner: builds and loads the arm64 module natively.
@@ -277,3 +309,34 @@ jobs:
           node -p 'process.arch'
           node scripts/native-smoke.mjs --arch=arm64 $module
           if ($LASTEXITCODE -ne 0) { throw 'Das native Modul ließ sich nicht laden oder eine Prüfung ist fehlgeschlagen.' }
+      - name: Relay testen (arm64)
+        # ADR 0012: framing, limits and SHA-256 as on Linux, plus the Windows-only tests with the
+        # real executable and a test pipe server: identification level (S1), turns, exit codes,
+        # busy pipe. The tests end their own process after 60 s; the step ends after 15 minutes
+        # (that includes building the tests).
+        timeout-minutes: 15
+        working-directory: native
+        shell: pwsh
+        run: |
+          cargo clippy --locked --target aarch64-pc-windows-msvc --package kryptris-browser-host --all-targets -- -D warnings
+          if ($LASTEXITCODE -ne 0) { throw 'Clippy meldet Fehler in den Tests des Relays.' }
+          cargo test --locked --target aarch64-pc-windows-msvc --package kryptris-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Die Tests des Relays sind fehlgeschlagen.' }
+      - name: Relay für arm64 bauen und prüfen
+        # Console program, machine type, only the system DLLs of the standard library, no delay
+        # load; pipe prefix of the release variant.
+        run: node scripts/build-native.mjs --arch=arm64 --browser-host
+      - name: VERSIONINFO des Relays (arm64) prüfen
+        shell: pwsh
+        run: |
+          $package = Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json
+          $info = (Get-Item -LiteralPath 'native/dist/browser-host/arm64/kryptris-browser-host.exe').VersionInfo
+          $numeric = '{0}.{1}.{2}' -f $info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart
+          $expected = [ordered]@{
+            ProductName = 'Kryptris'; CompanyName = 'Kryptris'; FileDescription = 'Kryptris (Browser-Relay)'
+            LegalCopyright = $package.build.copyright; OriginalFilename = 'kryptris-browser-host.exe'
+            FileVersion = $package.version; ProductVersion = $package.version
+          }
+          $wrong = @($expected.Keys | Where-Object { $info.$_ -cne $expected[$_] })
+          if ($numeric -ne $package.version) { $wrong += "FILEVERSION $numeric" }
+          if ($wrong.Count -ne 0) { $info | Format-List | Out-String | Write-Host; throw "VERSIONINFO weicht ab: $($wrong -join ', ')" }

@@ -17,7 +17,7 @@ allow = ["Apache-2.0", "ISC", "MIT", "Unicode-3.0", "Unlicense"]
 confidence-threshold = 0.93
 
 [licenses.private]
-# kryptris-native itself (GPL-3.0-or-later, publish = false).
+# The workspace members kryptris-native and kryptris-browser-host (GPL-3.0-or-later, publish = false).
 ignore = true
 
 [bans]

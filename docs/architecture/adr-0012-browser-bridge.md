@@ -137,13 +137,37 @@ Das ist dieselbe Grenze wie beim Master-Passwort, das solche Software ohnehin mi
   zum Beispiel `org.kryptris.browser`). Konsolenprogramm, damit es in beiden Startarten der Browser
   (direkt oder über `cmd.exe`, Richtlinie `NativeHostsExecutablesLaunchDirectly`) unsichtbar
   bleibt.
-- Liest je Rahmen die 4-Byte-Länge (Little Endian), lehnt mehr als 64 KiB ab, bevor es Speicher
-  anlegt, und reicht den Rahmen unverändert weiter. Es versteht kein JSON, entschlüsselt nichts und
-  schreibt nichts in Dateien oder Protokolle.
-- Ist die Pipe nicht da (Kryptris beendet, gesperrt oder Anbindung aus), beendet es sich. Die
-  Erweiterung zeigt dann „Kryptris ist gesperrt oder läuft nicht. Bitte Kryptris öffnen und
+- Liest je Rahmen die 4-Byte-Länge (Little Endian), lehnt 0 und mehr als 64 KiB ab, bevor es
+  Speicher anlegt, und reicht den Rahmen unverändert weiter. Es versteht kein JSON, entschlüsselt
+  nichts, schreibt nichts in Dateien oder Protokolle und gibt nichts auf stderr aus.
+- **Im Wechsel:** Das Relay reicht einen Rahmen vom Browser an Kryptris und danach genau einen
+  Rahmen zurück, dann wieder den nächsten vom Browser. Grund: Ein Pipe-Handle ohne
+  `FILE_FLAG_OVERLAPPED` arbeitet seine Lese- und Schreibaufrufe nacheinander ab; ein Lesen, das
+  auf Kryptris wartet, hielte ein Schreiben in einem zweiten Thread auf. Überlappende E/A bietet die
+  Standardbibliothek nicht, und eigene Win32-Aufrufe brächten `unsafe` in das Relay. Das Protokoll
+  ist darauf ausgelegt: Kryptris beantwortet jede Nachricht der Erweiterung mit genau einer
+  Nachricht und sendet sonst nichts; eine Verbindung beendet es, indem es sie schließt (Abschnitt
+  „Protokoll“).
+- **Pipe-Name:** Native Messaging übergibt dem Relay keine eigenen Argumente (nur die Origin der
+  Erweiterung und unter Windows das Elternfenster). Das Relay berechnet den Namen deshalb selbst,
+  genau wie Kryptris: aus der Umgebungsvariablen `APPDATA` (beide Seiten lesen dieselbe Variable,
+  nicht den Shell-Ordner), nur ASCII-Buchstaben klein geschrieben, als UTF-8 mit SHA-256. Weil es
+  nur die Standardbibliothek nutzt, bringt es dafür eine kleine eigene SHA-256-Umsetzung mit, die
+  gegen die Beispiele aus FIPS 180-4 und gegen `node:crypto` getestet ist. `PIPE_PREFIX` wird beim
+  Bauen aus der Build-Variante eingesetzt (`scripts/build-native.mjs`, Umgebungsvariable
+  `KRYPTRIS_PIPE_PREFIX`; ohne sie gilt das Präfix der Release-Variante). Ein Relay des Testbuilds
+  findet daher nie die Pipe der installierten Version.
+- Öffnet die Pipe mit `SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION`
+  (`OpenOptionsExt::security_qos_flags`, Werte `0x00100000` und `0x00010000`). Sind alle
+  Instanzen belegt (`ERROR_PIPE_BUSY`), versucht es es zwei Sekunden lang alle 100 ms erneut.
+- Ist die Pipe nicht da (Kryptris beendet, gesperrt oder Anbindung aus), beendet es sich sofort.
+  Die Erweiterung zeigt dann „Kryptris ist gesperrt oder läuft nicht. Bitte Kryptris öffnen und
   entsperren.“
-- Endet stdin (der Browser trennt), beendet es sich ebenfalls.
+- Endet stdin (der Browser trennt) oder schließt Kryptris die Pipe, beendet es sich ebenfalls.
+- Exit-Codes (für Tests; Chrome und Edge werten sie nicht aus): 0 Browser hat getrennt,
+  1 Kryptris hat die Pipe geschlossen, 2 keine Pipe, 3 Pipe zwei Sekunden lang belegt,
+  4 ungültiger Rahmen, 5 anderer E/A-Fehler (auch eine Pipe, die dieser Benutzer nicht öffnen
+  darf), 6 `APPDATA` fehlt oder ist kein gültiger Text, 7 kein Windows-Build.
 
 ## Protokoll `kryptris-browser/1`
 
@@ -158,6 +182,10 @@ Alle Werte sind exakt so festgelegt. Main und Erweiterung nutzen dafür dieselbe
   dieselbe Rahmung für Native Messaging; die Erweiterung selbst sieht nur JSON-Objekte.
 - Jede Nachricht ist ein JSON-Objekt `{ "v": 1, "t": <Typ>, … }` und wird mit einem strikten
   zod-Schema geprüft: unbekannte Typen und unbekannte Felder werden abgelehnt.
+- Kryptris beantwortet jede Nachricht der Erweiterung mit genau einer Nachricht und sendet von
+  sich aus nichts. Eine Antwort darf warten (etwa `app-confirm` auf den Klick auf „Verbinden“).
+  Will Kryptris eine Verbindung beenden, ohne zu antworten, schließt es sie. So kann das Relay
+  im Wechsel arbeiten (Abschnitt „Relay“).
 - Binärwerte sind base64url ohne Auffüllung und werden kanonisch geprüft. Öffentliche Schlüssel
   sind rohe X25519-Werte (32 Bytes), Zufallswerte `nE` und `nA` 32 Bytes, die Kopplungs-ID 16
   Zufallsbytes.
@@ -176,7 +204,8 @@ Beide Seiten erzeugen für jede Kopplung ein neues X25519-Schlüsselpaar und neu
    Jedes angenommene `pair-commit` zählt, auch wenn die Gegenstelle danach ohne `pair-reveal`
    abbricht; darüber antwortet Kryptris mit `error { RATE_LIMITED }`.
 3. Erweiterung → Kryptris: `pair-reveal { extPub, nE }`. Kryptris prüft `h`; passt es nicht,
-   bricht die Kopplung ab.
+   bricht die Kopplung ab. Sonst antwortet es mit `pair-shown` (ohne Inhalt, unverschlüsselt und
+   nicht authentisiert) und zeigt den Code.
 4. Beide Seiten berechnen:
 
    ```text
@@ -455,8 +484,12 @@ dass eine getrennte Kopplung mit einem älteren Backup zurückkehrt.
   Schlüssel und ein gefälschter Server ohne Kopplung, Wiederholung, Lücke und falsche Reihenfolge,
   ein doppeltes `hello-ok`, gleichzeitiges Öffnen und Beenden während des Entschlüsselns, jeder
   Fall der Origin-Regel.
-- `cargo test` des Relays (Rahmen, Grenzen) unter Linux; Windows-CI: Das Relay öffnet die Pipe nur
-  mit Identifikationsstufe (`ImpersonateNamedPipeClient` liefert `SecurityIdentification`), der
+- `cargo test` des Relays (Rahmen, Grenzen, Wechsel, SHA-256, Pipe-Name) unter Linux und Windows;
+  `scripts/build-native.mjs --browser-host` prüft Konsolen-Subsystem, Maschinentyp und eine
+  Allowlist der importierten System-DLLs (keine Netzwerk-DLL). Windows-CI: Das echte Relay öffnet
+  die Pipe nur mit Identifikationsstufe (`ImpersonateNamedPipeClient` liefert
+  `SecurityIdentification`, ein Client ohne diese Angabe zum Vergleich `SecurityImpersonation`),
+  reicht im Wechsel durch und endet mit den Exit-Codes oben; der
   Pfad `\\localhost\pipe\…` wird abgelehnt, ein zweiter Server mit demselben Namen scheitert, und
   der Pipe-Server übersteht Stoppen bei blockiertem Lesen und Prozessende mit offener Pipe, jeweils
   mit Zeitgrenze in einem eigenen Prozess.

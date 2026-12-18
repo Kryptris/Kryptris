@@ -73,6 +73,11 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   man in die Erweiterung tippt, verschlüsselte Sitzungen mit Zählern gegen Wiederholung und die
   Regel, dass nur für exakt dieselbe `https`-Adresse ausgefüllt wird. Kryptris nutzt es noch nicht;
   die Tests prüfen es gegen eine zweite, unabhängige Umsetzung.
+- Relay-Programm `kryptris-browser-host.exe` für die Browser-Anbindung (Rust, nur
+  Standardbibliothek), noch nicht im Paket: Es reicht Rahmen im Wechsel zwischen Browser und der
+  Pipe von Kryptris durch, öffnet die Pipe nur mit Identifikationsstufe und protokolliert nichts.
+  Die CI baut es für x64 und arm64, prüft Subsystem und Importe und testet unter Windows mit einem
+  Test-Pipe-Server, dass ein fremder Server den Benutzer nicht vertreten kann.
 
 ## [2.0.0] – 2026-12-17
 

@@ -1,8 +1,11 @@
-// Builds the Node-API module of native/ (ADR-0010) and checks the result:
+// Builds the Node-API module of native/ (ADR-0010) or the browser relay (ADR 0012) and checks
+// the result:
 //
 //   node scripts/build-native.mjs [--arch=x64|arm64]           Windows only: cargo build, copy to
 //                                                             native/dist/<arch>/, check, SHA256SUMS
 //   node scripts/build-native.mjs --check=<file> [--arch=...]  checks an existing module only
+//   ... --browser-host                                         the same for kryptris-browser-host.exe,
+//                                                             in native/dist/browser-host/<arch>/
 //
 // The arch defaults to the one of the running Node. The check reads the PE file itself: machine
 // type of the arch, a DLL, and no import (normal or delay-loaded) of the dynamic C runtime
@@ -10,16 +13,37 @@
 // statically) or of node.exe/node.dll (Node-API symbols are resolved at runtime, so the same file
 // loads in Node and in Electron). native/dist/ is ignored by git; electron-builder copies
 // native/dist/<arch>/kryptris_native.node to resources/native/ of the package (build.extraResources).
+//
+// The relay is an executable of the console subsystem (so that Chrome and Edge start it hidden)
+// that imports only the system DLLs the Rust standard library uses: no network DLL, no C runtime,
+// nothing delay-loaded. Its pipe prefix comes from KRYPTRIS_BUILD_VARIANT (release by default),
+// so a test build's relay never finds the pipe of the installed Kryptris.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { featuresFor } from './write-features.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NATIVE_DIR = path.join(root, 'native');
 const CRATE = 'kryptris-native';
 const MODULE_FILE = 'kryptris_native.node';
+const RELAY_CRATE = 'kryptris-browser-host';
+const RELAY_FILE = 'kryptris-browser-host.exe';
+
+/** The only DLLs the relay may import (the Rust standard library's), compared in lower case. */
+const RELAY_IMPORTS = new Set([
+  'kernel32.dll',
+  'ntdll.dll',
+  'api-ms-win-core-synch-l1-2-0.dll',
+  'bcryptprimitives.dll',
+  'advapi32.dll',
+  'userenv.dll',
+]);
+const IMAGE_FILE_EXECUTABLE_IMAGE = 0x0002;
+const SUBSYSTEM_CONSOLE = 3;
 
 const ARCHES = new Map([
   ['x64', { triple: 'x86_64-pc-windows-msvc', machine: 0x8664 }],
@@ -142,7 +166,15 @@ function readPe(buffer) {
     },
     'Die Tabelle der verzögerten Importe',
   );
-  return { machine, isDll: (characteristics & IMAGE_FILE_DLL) !== 0, imports, delayImports };
+  return {
+    machine,
+    isDll: (characteristics & IMAGE_FILE_DLL) !== 0,
+    isExecutable: (characteristics & IMAGE_FILE_EXECUTABLE_IMAGE) !== 0,
+    // Subsystem: offset 68 of the PE32+ optional header (inside the 112 bytes checked above).
+    subsystem: buffer.readUInt16LE(optional + 68),
+    imports,
+    delayImports,
+  };
 }
 
 /** Problems of a module file for an arch; an empty list means the module passes. */
@@ -168,8 +200,33 @@ function checkModule(buffer, arch) {
   return { pe, problems };
 }
 
-function check(file, arch) {
-  const { pe, problems } = checkModule(readFileSync(file), arch);
+/** Problems of a relay executable for an arch; an empty list means it passes. */
+function checkRelay(buffer, arch) {
+  const expected = ARCHES.get(arch);
+  const pe = readPe(buffer);
+  const problems = [];
+  if (pe.machine !== expected.machine) {
+    problems.push(
+      `Maschinentyp 0x${pe.machine.toString(16)}, erwartet 0x${expected.machine.toString(16)} (${arch}).`,
+    );
+  }
+  if (pe.isDll || !pe.isExecutable) problems.push('Die Datei ist kein Programm (EXE).');
+  if (pe.subsystem !== SUBSYSTEM_CONSOLE) {
+    problems.push(`Subsystem ${pe.subsystem}, erwartet ${SUBSYSTEM_CONSOLE} (Konsole).`);
+  }
+  for (const name of pe.imports) {
+    if (!RELAY_IMPORTS.has(name.toLowerCase())) {
+      problems.push(`Import ${name}: nicht in der Liste der erlaubten System-DLLs.`);
+    }
+  }
+  for (const name of pe.delayImports) {
+    problems.push(`Verzögerter Import ${name}: das Relay lädt nichts verzögert.`);
+  }
+  return { pe, problems };
+}
+
+function check(file, arch, relay = false) {
+  const { pe, problems } = (relay ? checkRelay : checkModule)(readFileSync(file), arch);
   if (problems.length > 0) throw new PeError(`${file}:\n  ${problems.join('\n  ')}`);
   process.stdout.write(
     `${file} (${arch}): Maschine 0x${pe.machine.toString(16)}, Importe: ${pe.imports.join(', ') || 'keine'}; ` +
@@ -177,21 +234,48 @@ function check(file, arch) {
   );
 }
 
-function build(arch) {
+/** cwd native/ so that rust-toolchain.toml and .cargo/config.toml apply. --target keeps the
+ * static-CRT rustflags off build scripts and proc macros. */
+function cargoBuild(crate, triple, env = process.env) {
   if (process.platform !== 'win32') {
     throw new Error('Das native Modul wird nur unter Windows gebaut (MSVC-Linker).');
   }
-  const { triple } = ARCHES.get(arch);
-  // cwd native/ so that rust-toolchain.toml and .cargo/config.toml apply. --target keeps the
-  // static-CRT rustflags off build scripts and proc macros.
   const cargo = spawnSync(
     'cargo',
-    ['build', '--locked', '--release', '--package', CRATE, '--target', triple],
-    { cwd: NATIVE_DIR, stdio: 'inherit', shell: false, windowsHide: true },
+    ['build', '--locked', '--release', '--package', crate, '--target', triple],
+    { cwd: NATIVE_DIR, env, stdio: 'inherit', shell: false, windowsHide: true },
   );
   if (cargo.error !== undefined) throw cargo.error;
   if (cargo.status !== 0)
     throw new Error(`cargo build ist mit Status ${cargo.status} fehlgeschlagen.`);
+}
+
+/** The environment of the relay build: PIPE_PREFIX of KRYPTRIS_BUILD_VARIANT (release if unset). */
+export function relayBuildEnv(env = process.env) {
+  const { BUILD_VARIANT, PIPE_PREFIX } = featuresFor(env.KRYPTRIS_BUILD_VARIANT ?? 'release');
+  return { variant: BUILD_VARIANT, env: { ...env, KRYPTRIS_PIPE_PREFIX: PIPE_PREFIX } };
+}
+
+function buildRelay(arch) {
+  const { triple } = ARCHES.get(arch);
+  const { variant, env } = relayBuildEnv();
+  cargoBuild(RELAY_CRATE, triple, env);
+  const outDir = path.join(NATIVE_DIR, 'dist', 'browser-host', arch);
+  rmSync(outDir, { recursive: true, force: true });
+  mkdirSync(outDir, { recursive: true });
+  const target = path.join(outDir, RELAY_FILE);
+  copyFileSync(path.join(NATIVE_DIR, 'target', triple, 'release', RELAY_FILE), target);
+  check(target, arch, true);
+  const sha = createHash('sha256').update(readFileSync(target)).digest('hex');
+  writeFileSync(path.join(outDir, 'SHA256SUMS'), `${sha}  ${RELAY_FILE}\n`);
+  process.stdout.write(
+    `${sha}  native/dist/browser-host/${arch}/${RELAY_FILE} (Variante ${variant}, Pipe-Präfix ${env.KRYPTRIS_PIPE_PREFIX})\n`,
+  );
+}
+
+function build(arch) {
+  const { triple } = ARCHES.get(arch);
+  cargoBuild(CRATE, triple);
 
   const outDir = path.join(NATIVE_DIR, 'dist', arch);
   rmSync(outDir, { recursive: true, force: true });
@@ -204,20 +288,27 @@ function build(arch) {
   process.stdout.write(`${sha}  native/dist/${arch}/${MODULE_FILE}\n`);
 }
 
-try {
-  const args = process.argv.slice(2);
-  const option = (name) => args.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
-  const unknown = args.filter((arg) => !/^--(?:arch|check)=./u.test(arg));
-  if (unknown.length > 0) throw new Error(`Unbekannte Argumente: ${unknown.join(' ')}`);
-  const arch = option('arch') ?? process.arch;
-  if (!ARCHES.has(arch))
-    throw new Error(`Nicht unterstützte Architektur: ${arch} (x64 oder arm64).`);
-  const file = option('check');
-  if (file === undefined) build(arch);
-  else check(path.resolve(file), arch);
-} catch (error) {
-  process.stderr.write(
-    `Natives Modul: ${error instanceof Error ? error.message : String(error)}\n`,
-  );
-  process.exitCode = 1;
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    const args = process.argv.slice(2);
+    const option = (name) =>
+      args.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
+    const relay = args.includes('--browser-host');
+    const unknown = args.filter(
+      (arg) => arg !== '--browser-host' && !/^--(?:arch|check)=./u.test(arg),
+    );
+    if (unknown.length > 0) throw new Error(`Unbekannte Argumente: ${unknown.join(' ')}`);
+    const arch = option('arch') ?? process.arch;
+    if (!ARCHES.has(arch))
+      throw new Error(`Nicht unterstützte Architektur: ${arch} (x64 oder arm64).`);
+    const file = option('check');
+    if (file !== undefined) check(path.resolve(file), arch, relay);
+    else if (relay) buildRelay(arch);
+    else build(arch);
+  } catch (error) {
+    process.stderr.write(
+      `Natives Modul: ${error instanceof Error ? error.message : String(error)}\n`,
+    );
+    process.exitCode = 1;
+  }
 }

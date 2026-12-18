@@ -261,6 +261,8 @@ const pairAppSchema = z
 const pairRevealSchema = z
   .object({ v: versionSchema, t: z.literal('pair-reveal'), extPub: keySchema, nE: nonceSchema })
   .strict();
+/** Kryptris' answer to pair-reveal: it now shows the code (plaintext, not authenticated). */
+const pairShownSchema = z.object({ v: versionSchema, t: z.literal('pair-shown') }).strict();
 const pairConfirmSchema = z
   .object({ v: versionSchema, t: z.literal('pair-confirm'), mac: macSchema })
   .strict();
@@ -341,6 +343,7 @@ const extensionMessageSchema = z.discriminatedUnion('t', [
 ]);
 const appMessageSchema = z.discriminatedUnion('t', [
   pairAppSchema,
+  pairShownSchema,
   appConfirmSchema,
   helloOkSchema,
   errorSchema,
@@ -352,6 +355,7 @@ const appMessageSchema = z.discriminatedUnion('t', [
 export type PairCommitMessage = z.infer<typeof pairCommitSchema>;
 export type PairAppMessage = z.infer<typeof pairAppSchema>;
 export type PairRevealMessage = z.infer<typeof pairRevealSchema>;
+export type PairShownMessage = z.infer<typeof pairShownSchema>;
 export type PairConfirmMessage = z.infer<typeof pairConfirmSchema>;
 export type AppConfirmMessage = z.infer<typeof appConfirmSchema>;
 export type HelloMessage = z.infer<typeof helloSchema>;
@@ -380,6 +384,10 @@ export function parseAppMessage(value: unknown): AppMessage {
   const parsed = appMessageSchema.safeParse(value);
   if (!parsed.success) throw new BrowserProtocolError('MESSAGE_INVALID');
   return parsed.data;
+}
+
+export function pairShownMessage(): PairShownMessage {
+  return { v: BROWSER_PROTOCOL_VERSION, t: 'pair-shown' };
 }
 
 export function errorMessage(code: BrowserErrorCode): ErrorMessage {

@@ -28,6 +28,7 @@ import {
   normalizeEntryOrigin,
   normalizeRequestOrigin,
   originsMatch,
+  pairShownMessage,
   parseAppMessage,
   parseExtensionMessage,
   sessionNonce,
@@ -409,6 +410,13 @@ describe('Browser-Protokoll: Nachrichten', () => {
       code: 'LOCKED',
     });
     expectThrows(() => parseAppMessage({ v: 1, t: 'error', code: 'SECRET' }), 'MESSAGE_INVALID');
+    // pair-shown answers pair-reveal, so that the relay can work in turns; it carries nothing.
+    expect(parseAppMessage(pairShownMessage())).toEqual({ v: 1, t: 'pair-shown' });
+    expectThrows(
+      () => parseAppMessage({ v: 1, t: 'pair-shown', code: '123456' }),
+      'MESSAGE_INVALID',
+    );
+    expectThrows(() => parseExtensionMessage(pairShownMessage()), 'MESSAGE_INVALID');
   });
 
   it('begrenzt Zähler und Chiffrat eines Umschlags', () => {

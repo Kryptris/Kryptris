@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
@@ -7,6 +8,9 @@ import { describe, expect, it } from 'vitest';
 // the module in resources/native/ (build.extraResources) and nowhere else; main may only load it
 // through the Windows Hello loader.
 const read = (file: string): string => readFileSync(file, 'utf8');
+const { featuresFor } = (await import(
+  pathToFileURL(path.resolve('scripts/write-features.mjs')).href
+)) as { featuresFor: (variant: string) => { PIPE_PREFIX: string } };
 const project = JSON.parse(read('package.json')) as {
   version: string;
   build: { copyright: string; productName: string; [key: string]: unknown };
@@ -27,6 +31,10 @@ describe('native workspace', () => {
       project.version,
     );
     expect(read('native/kryptris-native/Cargo.toml')).toContain('version.workspace = true');
+    expect(read('native/kryptris-browser-host/Cargo.toml')).toContain('version.workspace = true');
+    expect(/^members = (.*)$/mu.exec(workspace)?.[1]).toBe(
+      '["kryptris-browser-host", "kryptris-native"]',
+    );
   });
 
   it('schreibt Produktname und Copyright von Kryptris in die VERSIONINFO', () => {
@@ -38,6 +46,36 @@ describe('native workspace', () => {
     expect(value('LegalCopyright')).toBe(project.build.copyright);
     expect(value('OriginalFilename')).toBe('kryptris_native.node');
     expect(build).toContain('.set_version_info(winresource::VersionInfo::FILETYPE, 2)');
+
+    const relay = read('native/kryptris-browser-host/build.rs');
+    const relayValue = (key: string) =>
+      new RegExp(`\\.set\\("${key}", "([^"]+)"\\)`, 'u').exec(relay)?.[1];
+    expect(relayValue('ProductName')).toBe(project.build.productName);
+    expect(relayValue('CompanyName')).toBe(project.build.productName);
+    expect(relayValue('LegalCopyright')).toBe(project.build.copyright);
+    expect(relayValue('OriginalFilename')).toBe('kryptris-browser-host.exe');
+    // VFT_APP
+    expect(relay).toContain('.set_version_info(winresource::VersionInfo::FILETYPE, 1)');
+  });
+
+  it('gibt dem Relay ohne Variante das Pipe-Präfix der Release-Variante', () => {
+    const relay = read('native/kryptris-browser-host/build.rs');
+    expect(/^const RELEASE_PIPE_PREFIX: &str = "([^"]+)";$/mu.exec(relay)?.[1]).toBe(
+      featuresFor('release').PIPE_PREFIX,
+    );
+    expect(relay).toContain('println!("cargo:rerun-if-env-changed=KRYPTRIS_PIPE_PREFIX");');
+  });
+
+  it('lässt das Relay nur die Standardbibliothek linken und kein unsafe nutzen', () => {
+    const manifest = read('native/kryptris-browser-host/Cargo.toml');
+    expect(manifest).not.toMatch(/^\[(?:target\.'[^']+'\.)?dependencies/mu);
+    // windows only for the Windows CI test of the impersonation level.
+    expect(manifest).toContain("[target.'cfg(windows)'.dev-dependencies.windows]");
+    for (const file of ['src/lib.rs', 'src/main.rs']) {
+      const source = read(`native/kryptris-browser-host/${file}`);
+      expect(source).toContain('#![forbid(unsafe_code)]');
+      expect(source).not.toMatch(/\bunsafe\s*(?:\{|fn\b|impl\b|extern\b)/u);
+    }
   });
 
   it('pinnt die Toolchain der Lizenz-Ergänzung und alle direkten Abhängigkeiten exakt', () => {
@@ -48,7 +86,11 @@ describe('native workspace', () => {
 
     // Plain and platform-specific sections ([target.'cfg(windows)'.dependencies]); a dependency
     // written as its own table ([...dependencies.windows]) must pin its version line exactly.
-    const sections = read('native/kryptris-native/Cargo.toml')
+    const sections = [
+      read('native/kryptris-native/Cargo.toml'),
+      read('native/kryptris-browser-host/Cargo.toml'),
+    ]
+      .join('\n')
       .split(/^\[/mu)
       .map((section) => ({
         header: section.split('\n')[0] ?? '',
@@ -67,6 +109,7 @@ describe('native workspace', () => {
     expect(dependencies.length).toBeGreaterThanOrEqual(5);
     expect(tables.map(({ header }) => header)).toEqual([
       "target.'cfg(windows)'.dependencies.windows]",
+      "target.'cfg(windows)'.dev-dependencies.windows]",
     ]);
     for (const line of dependencies) expect(line).toMatch(/^[a-z0-9_-]+ = (?:\{ version = )?"=/u);
     for (const { lines } of tables)

@@ -216,7 +216,9 @@ dem Master-Gate-Key authentifiziert) kennen ab Stufe 7-2 zwei Versionen. Version
 
 Abwärtsregel: Kryptris 2.0.0 kennt nur Version 1 und lehnt ein Profil mit Version 2 beim Entsperren
 als manipuliert ab. Wer zu 2.0.0 zurück will, schaltet vorher jede Direktentsperrung aus; danach
-liest 2.0.0 das Profil wieder. Ein Backup mit Version 2 lässt sich nur in einer Version mit
-Stufe 7-2 öffnen.
+liest 2.0.0 das Profil wieder. Ein Backup mit Version 2 lässt sich mit dem Master-Passwort nur in
+einer Version mit Stufe 7-2 öffnen. Mit dem Wiederherstellungsschlüssel öffnet auch 2.0.0 ein
+solches Profil oder Backup, denn die Wiederherstellung liest die alten Faktordaten nicht; dabei
+entfallen wie bei jeder Wiederherstellung alle Zusatzfaktoren samt Slots.
 Nachweise: Unit `factor-service` (Version 1 bleibt Version 1, Rückkehr zu Version 1, Abgleich mit
 dem eingefrorenen Schema von 2.0.0, abgelehnte Formen).

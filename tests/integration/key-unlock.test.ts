@@ -1,5 +1,5 @@
 import { createHmac, randomBytes } from 'node:crypto';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -507,6 +507,24 @@ describe('Direktentsperrung: wann der Slot entfällt', () => {
     expect(await storedFactorVersion(harness.root)).toBe(1);
     await harness.controller.lock();
     await expect(harness.controller.beginKeyUnlock()).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('bleibt in einer älteren Kopie von profile.json bis zur Rotation nutzbar (ADR 0011)', async () => {
+    const harness = await createProfile({ recovery: true });
+    await enrol(harness);
+    const profileFile = path.join(harness.root, 'profile.json');
+    const copy = await readFile(profileFile, 'utf8');
+    await harness.controller.lock();
+    await harness.controller.recover({
+      recoveryKey: harness.recoveryKey,
+      newMasterPassword: NEW_MASTER_PASSWORD,
+    });
+    await harness.controller.lock();
+    await expect(harness.controller.beginKeyUnlock()).rejects.toMatchObject({ code: 'NOT_FOUND' });
+
+    // Documented limit, not a goal: the static profile key keeps such a copy usable.
+    await writeFile(profileFile, copy);
+    await expect(unlockWithKey(harness)).resolves.toMatchObject({ unlocked: true });
   });
 
   it('entfällt bei der Backup-Wiederherstellung mit Master-Passwort', async () => {

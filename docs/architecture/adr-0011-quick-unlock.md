@@ -48,7 +48,10 @@ quickUnlock: {
   Kryptris lehnt den 17. ab, bevor ein Schlüssel berührt wird, und speichert nie Faktordaten, die
   es beim nächsten Lesen selbst ablehnen würde.
 - `directSalt`: 32 zufällige Bytes (base64url), eigener PRF-Eingabewert nur für diesen Slot.
-- `epoch`: Generation des Slots innerhalb des Profils (1 + höchste vorhandene Generation).
+- `epoch`: Zähler des Slots innerhalb des Profils (1 + höchster vorhandener Wert, nach dem
+  Ausschalten aller Slots wieder 1). Er bindet den Umschlag an genau diesen Slot, schützt aber
+  nicht davor, dass eine ältere `profile.json` zurückgespielt wird (siehe „Wann ein Slot ungültig
+  wird“).
 - `wrapped`: AES-256-GCM-Umschlag (siehe unten).
 
 Version 2 wird nur geschrieben, solange mindestens ein Slot existiert. Ohne Slot bleibt Version 1,
@@ -142,18 +145,32 @@ Die Backup-Wiederherstellung mit Master-Passwort öffnet das Gate des wiederherg
 dafür einmal mit dem Passwort, aber nur, wenn es Slots enthält. Scheitert das Entfernen, nimmt
 Kryptris die Wiederherstellung zurück.
 
+Die Tabelle gilt nur für die aktuelle `profile.json`. Eine Kopie des Profilordners oder ein
+Backup, das entstand, solange der Slot bestand, enthält den Slot weiter. Mit Schlüssel und PIN
+öffnet sie sich auch nach dem Entfernen des Schlüssels, nach dem Ausschalten und sogar nach der
+Wiederherstellung mit dem Wiederherstellungsschlüssel. Die so ausgepackten Schlüssel öffnen auch
+die aktuellen Tresore, denn der Profil-Hauptschlüssel wird nie ersetzt. Weder `epoch` noch ein
+anderes Feld verhindert, dass eine ältere `profile.json` zurückgespielt wird. Erst eine Rotation
+von Profil-Hauptschlüssel und Gate-Key beendet das (siehe „Ehrliche Einordnung“, nicht Teil von
+Stufe 7).
+
+Wer Schlüssel und PIN verliert, schaltet die Direktentsperrung aus oder entfernt den Schlüssel und
+löscht Kopien des Profilordners und Backups aus der Zeit mit Slot, soweit er sie entbehren kann.
+Den Zugang über solche Kopien widerruft Kryptris bis zur Rotation nicht.
+
 ### Bedrohungsmodell
 
-| Angreifer                                                       | Ergebnis                                                                            |
-| --------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Kopie von Profil oder Backup, ohne den Schlüssel                | kein Zugang; das PRF-Geheimnis verlässt den Schlüssel nie, offline nicht angreifbar |
-| Schlüssel ohne PIN (gestohlen)                                  | kein Zugang; PIN-Sperre im Schlüssel nach wenigen Versuchen                         |
-| Schlüssel **und** PIN                                           | Zugang zum Profil auf jedem PC, auf dem das Profil oder ein Backup davon liegt      |
-| veränderter Client, der UV vortäuscht                           | kein Zugang (`CredRandomWithoutUV`, siehe oben)                                     |
-| verändertes `profile.json` (Slot, Salt, öffentlicher Schlüssel) | kein Zugang; Fehlversuch, HMAC unter dem Gate-Key deckt alles                       |
-| anderer lokaler Benutzer                                        | wie Kopie                                                                           |
-| Schadsoftware im selben Benutzerkonto (gesperrtes Kryptris)     | Restrisiko, siehe ADR 0005; innerhalb der Grenze aus ADR 0001                       |
-| Schadsoftware im entsperrten Kryptris-Prozess                   | außerhalb des Modells (ADR 0001), unverändert                                       |
+| Angreifer                                                          | Ergebnis                                                                                                                                                                |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kopie von Profil oder Backup, ohne den Schlüssel                   | kein Zugang; das interne Geheimnis (`CredRandom`) verlässt den Schlüssel nie, offline nicht angreifbar                                                                  |
+| Kopie von Profil oder Backup und ein mitgeschnittenes PRF-Ergebnis | Zugang ohne Schlüssel: das PRF-Ergebnis eines Slots ist ein festes Geheimnis, das bei jeder Entsperrung den Schlüssel verlässt                                          |
+| Schlüssel ohne PIN (gestohlen)                                     | kein Zugang; PIN-Sperre im Schlüssel nach wenigen Versuchen                                                                                                             |
+| Schlüssel **und** PIN                                              | Zugang zum Profil auf jedem PC, auf dem das Profil oder ein Backup davon liegt, auch über eine ältere Kopie mit Slot nach Ausschalten, Entfernen oder Wiederherstellung |
+| veränderter Client, der UV vortäuscht                              | kein Zugang (`CredRandomWithoutUV`, siehe oben)                                                                                                                         |
+| verändertes `profile.json` (Slot, Salt, öffentlicher Schlüssel)    | kein Zugang; Fehlversuch, HMAC unter dem Gate-Key deckt alles                                                                                                           |
+| anderer lokaler Benutzer                                           | wie Kopie                                                                                                                                                               |
+| Schadsoftware im selben Benutzerkonto (gesperrtes Kryptris)        | Restrisiko, siehe ADR 0005; innerhalb der Grenze aus ADR 0001                                                                                                           |
+| Schadsoftware im entsperrten Kryptris-Prozess                      | außerhalb des Modells (ADR 0001), unverändert                                                                                                                           |
 
 ### Ehrliche Einordnung: was ein einziges Entsperren freigibt
 
@@ -204,6 +221,7 @@ gelangen in Aktivitäts- oder Fehlerprotokoll.
 ## Nachweise
 
 Integration `key-unlock` (Wrap und AAD, UV-Bindung mit nachgebildetem Schlüssel, alle
-Ungültigkeitspunkte, PRF-Pflicht, TOTP-Verhalten, keine Argon2id-Ableitung, überschriebene
-Puffer, Protokoll-Canary, `FEATURE_DISABLED`), Unit `key-unlock-wrap` und `factor-service`
-(Faktordaten Version 1 und 2).
+Ungültigkeitspunkte samt der Grenze älterer Kopien, höchstens 16 Slots, PRF-Pflicht,
+TOTP-Verhalten, keine Argon2id-Ableitung, überschriebene Puffer, Protokoll-Canary,
+`FEATURE_DISABLED`), Unit `key-unlock-wrap` und `factor-service` (Faktordaten Version 1 und 2,
+keine Faktordaten, die der Parser ablehnt).

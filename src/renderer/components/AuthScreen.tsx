@@ -380,8 +380,32 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
   const hello = WINDOWS_HELLO_AVAILABLE ? state.factorStatus.windowsHello : undefined;
   const helloOffered = hello?.enrolled === true;
   const helloPause = hello === undefined ? null : windowsHelloUnavailable(hello);
+  // Only the two pauses that just the master password ends block the button. A remote session can
+  // be over by now: main refuses it before counting an attempt, and the click refreshes the state.
+  const helloBlocked = helloPause !== null && hello?.paused !== 'remote-session';
   // Set before the first await, so that a second click in the same frame sends nothing.
   const helloRunning = useRef(false);
+  // The clicked button leaves with the password stage; focus follows into the new stage.
+  const promptStageRef = useRef<HTMLDivElement>(null);
+
+  // Whether Windows Hello is available can change while the lock screen is shown (Hello set up
+  // in Windows, a remote session ended): coming back to the window asks main again.
+  useEffect(() => {
+    if (!helloOffered || busy) return;
+    const refresh = () => void onRefreshState().catch(() => undefined);
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, [helloOffered, busy, onRefreshState]);
+
+  // In a prompt stage: the stage itself while the prompt is open, then its first usable button,
+  // as the password field keeps the focus after a refused password.
+  useEffect(() => {
+    if (stage !== 'hello' && stage !== 'key-unlock') return;
+    const container = promptStageRef.current;
+    if (container === null) return;
+    if (busy) container.focus();
+    else container.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+  }, [stage, busy]);
 
   /** Runs an unlock call and says so when its key derivation takes longer than usual. */
   const whileDeriving = async <Result,>(call: () => Promise<Result>): Promise<Result> => {
@@ -727,7 +751,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
                 type="button"
                 variant="secondary"
                 icon={<ScanFace />}
-                disabled={busy || helloPause !== null}
+                disabled={busy || helloBlocked}
                 aria-describedby={helloPause === null ? undefined : 'hello-pause'}
                 onClick={() => void unlockWithHello()}
               >
@@ -815,7 +839,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
       )}
 
       {stage === 'key-unlock' && (
-        <div className="stack">
+        <div className="stack auth-card__prompt-stage" ref={promptStageRef} tabIndex={-1}>
           <div className="security-key-illustration" aria-hidden="true">
             <Fingerprint />
             <span />
@@ -845,7 +869,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
       )}
 
       {stage === 'hello' && (
-        <div className="stack">
+        <div className="stack auth-card__prompt-stage" ref={promptStageRef} tabIndex={-1}>
           <div className="security-key-illustration" aria-hidden="true">
             <ScanFace />
             <span />
@@ -857,7 +881,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
             type="button"
             variant="primary"
             busy={busy}
-            disabled={helloPause !== null || hello?.enrolled !== true}
+            disabled={helloBlocked || hello?.enrolled !== true}
             icon={<RotateCcw />}
             onClick={() => void unlockWithHello()}
           >

@@ -7,8 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../src/renderer/App';
 import { SettingsView } from '../../src/renderer/components/SettingsView';
 import type * as FeaturesModule from '../../src/shared/features.generated';
-import type { AppState, FactorStatus, WindowsHelloStatus } from '../../src/shared/models';
-import { createApi, main, mainError, unlockedState } from './helpers/api';
+import type {
+  AppState,
+  FactorStatus,
+  UnlockResult,
+  WindowsHelloStatus,
+} from '../../src/shared/models';
+import { createApi, deferred, main, mainError, unlockedState } from './helpers/api';
 
 const features = vi.hoisted(() => ({ windowsHello: true }));
 vi.mock('../../src/shared/features.generated', async (importOriginal) => {
@@ -175,22 +180,90 @@ describe('Windows Hello auf dem Sperrbildschirm', () => {
     expect(screen.getByRole('button', { name: HELLO_BUTTON })).toHaveAccessibleDescription(pause);
   });
 
-  it.each([
-    [
-      'expired',
-      'Windows Hello pausiert, weil Kryptris seit 7 Tagen nicht mit dem Master-Passwort entsperrt wurde. Entsperre Kryptris einmal mit dem Master-Passwort.',
-    ],
-    ['remote-session', 'Über Remotedesktop ist die Entsperrung mit Windows Hello nicht möglich.'],
-  ] as const)('sagt die Pause %s, bevor eine Abfrage einen Versuch zählt', async (paused, text) => {
-    const api = createApi(lockedWith({ ...enrolled, paused }));
+  it('sagt die Pause nach 7 Tagen, bevor eine Abfrage einen Versuch zählt', async () => {
+    const api = createApi(lockedWith({ ...enrolled, paused: 'expired' }));
     window.vaulta = api;
     render(<App />);
 
     const button = await screen.findByRole('button', { name: HELLO_BUTTON });
     expect(button).toBeDisabled();
-    expect(screen.getByText(text)).toBeVisible();
+    expect(
+      screen.getByText(
+        'Windows Hello pausiert, weil Kryptris seit 7 Tagen nicht mit dem Master-Passwort entsperrt wurde. Entsperre Kryptris einmal mit dem Master-Passwort.',
+      ),
+    ).toBeVisible();
     fireEvent.click(button);
     expect(api.auth.unlockWithWindowsHello).not.toHaveBeenCalled();
+  });
+
+  it('lässt nach einer beendeten Remotesitzung neu fragen; Main lehnt eine laufende ab', async () => {
+    const text = 'Über Remotedesktop ist die Entsperrung mit Windows Hello nicht möglich.';
+    const remote = lockedWith({ ...enrolled, paused: 'remote-session' });
+    const api = createApi(remote);
+    vi.mocked(api.auth.unlockWithWindowsHello).mockRejectedValueOnce(
+      mainError(text, null, 'CONFLICT'),
+    );
+    vi.mocked(api.system.getState)
+      .mockResolvedValueOnce(remote)
+      .mockResolvedValueOnce(remote)
+      .mockResolvedValue(unlockedState);
+    window.vaulta = api;
+    render(<App />);
+
+    // Main refuses a running remote session before counting an attempt: the click is free.
+    const button = await screen.findByRole('button', { name: HELLO_BUTTON });
+    expect(button).toBeEnabled();
+    expect(button).toHaveAccessibleDescription(text);
+    fireEvent.click(button);
+    expect(await screen.findByRole('alert')).toHaveTextContent(text);
+    fireEvent.click(await screen.findByRole('button', { name: 'Erneut versuchen' }));
+    expect(await screen.findByLabelText('Tresor durchsuchen')).toBeInTheDocument();
+    expect(api.auth.unlockWithWindowsHello).toHaveBeenCalledTimes(2);
+  });
+
+  it('fragt Main beim Zurückkehren ins Fenster, ob Windows Hello jetzt geht', async () => {
+    const unavailable = { ...enrolled, supported: false };
+    const api = createApi(lockedWith(unavailable));
+    vi.mocked(api.system.getState)
+      .mockResolvedValueOnce(lockedWith(unavailable))
+      .mockResolvedValue(lockedWith(enrolled));
+    window.vaulta = api;
+    render(<App />);
+
+    expect(await screen.findByRole('button', { name: HELLO_BUTTON })).toBeDisabled();
+    fireEvent.focus(window);
+    await waitFor(() => expect(screen.getByRole('button', { name: HELLO_BUTTON })).toBeEnabled());
+  });
+
+  it('führt den Fokus nach Abfrage und Abbruch zur nächsten Schaltfläche', async () => {
+    const paused = { ...enrolled, paused: 'too-many-attempts' as const };
+    const api = createApi(lockedWith(enrolled));
+    const prompt = deferred<UnlockResult>();
+    vi.mocked(api.auth.unlockWithWindowsHello)
+      .mockImplementationOnce(() => prompt.promise)
+      .mockRejectedValueOnce(mainError('Windows Hello wurde abgebrochen.', null, 'CANCELLED'));
+    vi.mocked(api.system.getState)
+      .mockResolvedValueOnce(lockedWith(enrolled))
+      .mockResolvedValueOnce(lockedWith(enrolled))
+      .mockResolvedValue(lockedWith(paused));
+    window.vaulta = api;
+    render(<App />);
+
+    const button = await screen.findByRole('button', { name: HELLO_BUTTON });
+    button.focus();
+    fireEvent.click(button);
+    // While Windows asks, the focus stays in the new stage instead of falling to the page.
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    prompt.reject(mainError('Windows Hello wurde abgebrochen.', null, 'CANCELLED'));
+    const retry = await screen.findByRole('button', { name: 'Erneut versuchen' });
+    await waitFor(() => expect(retry).toHaveFocus());
+
+    // After the fifth attempt only the master password helps; the focus goes there.
+    fireEvent.click(retry);
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Mit Master-Passwort entsperren' })).toHaveFocus(),
+    );
+    expect(retry).toBeDisabled();
   });
 
   it('bietet Windows Hello nur mit Einrichtung und eingeschaltetem Schalter an', async () => {

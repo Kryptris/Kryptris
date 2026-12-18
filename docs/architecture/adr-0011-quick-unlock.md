@@ -354,7 +354,10 @@ Aufruf, solange einer läuft, wird abgelehnt.
 
 1. `assertNoStartupProblem`, Fehlversuchsgrenze, `AuthenticationSession.begin`.
 2. Remotedesktop: Abbruch mit „Über Remotedesktop ist die Entsperrung mit Windows Hello nicht
-   möglich.“ Das zählt nicht als Fehlversuch.
+   möglich.“ Das zählt nicht als Fehlversuch. Deshalb sperrt der Sperrbildschirm die Schaltfläche
+   dafür nicht, er zeigt nur den Hinweis: Eine inzwischen beendete Remotesitzung soll nicht bis zum
+   Master-Passwort nachwirken. Nach dem Entsperren der Windows-Sitzung (`unlock-screen`) schickt
+   Main den Zustand neu, und der Sperrbildschirm fragt ihn beim Zurückkehren ins Fenster ab.
 3. Gerätedatei: Es muss eine für diese Profil-ID geben, deren Slot und `epoch` zum noch nicht
    authentifizierten Zeiger passen; sonst „nicht eingerichtet“, und nichts wird gelöscht.
    `attempts < 5` und der noch nicht authentifizierte `validUntil` liegt in der Zukunft; sonst

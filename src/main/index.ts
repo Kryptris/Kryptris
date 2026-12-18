@@ -578,6 +578,7 @@ if (startsApp) {
       Menu.setApplicationMenu(null);
       session.defaultSession.setUserAgent('Kryptris Desktop');
       powerMonitor.on('lock-screen', () => controller?.onSystemLock());
+      powerMonitor.on('unlock-screen', () => controller?.onSystemUnlock());
       powerMonitor.on('suspend', () => controller?.onSystemSuspend());
       await createWindow();
     })

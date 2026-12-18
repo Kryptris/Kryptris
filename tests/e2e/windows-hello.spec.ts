@@ -35,6 +35,7 @@ const DAY_MS = 24 * 60 * 60 * 1_000;
 interface FakeWindowsHelloControl {
   nextPromptResults: string[];
   calls: string[];
+  remoteSession: boolean;
 }
 
 type FakeGlobal = typeof globalThis & { kryptrisFakeWindowsHello?: FakeWindowsHelloControl };
@@ -140,6 +141,30 @@ test('richtet Windows Hello ein, entsperrt ohne Passwort, pausiert und schaltet 
     await expect(toggle).toBeChecked();
     await expect(page.getByText(/Windows Hello gilt bis/u)).toBeVisible();
     expect(await prompts()).toBe(2);
+
+    // Over Remote Desktop main refuses before any prompt and without counting. Back at the PC,
+    // Windows unlocks the session, and the lock screen offers Windows Hello again.
+    const remoteSession = (value: boolean) =>
+      electronApp.evaluate((_electron, next) => {
+        const hello = (globalThis as FakeGlobal).kryptrisFakeWindowsHello;
+        if (hello) hello.remoteSession = next;
+      }, value);
+    const remoteText = 'Über Remotedesktop ist die Entsperrung mit Windows Hello nicht möglich.';
+    await remoteSession(true);
+    await lock(page);
+    await expect(page.getByText(remoteText)).toBeVisible();
+    await page.getByRole('button', { name: HELLO_BUTTON }).click();
+    await expect(page.getByRole('alert')).toContainText(remoteText);
+    await page.getByRole('button', { name: 'Mit Master-Passwort entsperren' }).click();
+    await remoteSession(false);
+    await electronApp.evaluate(({ powerMonitor }) => {
+      powerMonitor.emit('lock-screen');
+      powerMonitor.emit('unlock-screen');
+    });
+    await expect(page.getByText(remoteText)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: HELLO_BUTTON })).toBeEnabled();
+    expect(await prompts()).toBe(2);
+    await unlockWithPassword(page, masterPassword);
 
     // Lock and unlock with one gesture, without the master password.
     await lock(page);

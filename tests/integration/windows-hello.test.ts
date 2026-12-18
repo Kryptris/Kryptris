@@ -420,6 +420,70 @@ describe('Schnellentsperrung mit Windows Hello (ADR 0011)', () => {
     ).rejects.toMatchObject({ code: 'CONFLICT' });
   });
 
+  it('sagt dem Sperrbildschirm nach dem Ende der Remotesitzung, dass Hello wieder geht', async () => {
+    const harness = await createProfile();
+    await harness.controller.enableWindowsHello({ masterPassword: MASTER_PASSWORD });
+    harness.hello.remoteSession = true;
+    await harness.controller.lock();
+    expect((await harness.controller.getState()).factorStatus.windowsHello).toMatchObject({
+      paused: 'remote-session',
+    });
+
+    // Back at the PC: Windows ends the remote session with a session lock and unlock.
+    harness.hello.remoteSession = false;
+    harness.onStateChanged.mockClear();
+    harness.controller.onSystemLock();
+    harness.controller.onSystemUnlock();
+    await vi.waitFor(() => expect(harness.onStateChanged).toHaveBeenCalledTimes(1));
+    const pushed = harness.onStateChanged.mock.lastCall?.[0];
+    expect(pushed?.locked).toBe(true);
+    expect(pushed?.factorStatus.windowsHello).toMatchObject({ enrolled: true, paused: 'none' });
+
+    // Unlocked, or with the switch off, there is nothing to tell.
+    await harness.controller.unlock({ masterPassword: MASTER_PASSWORD });
+    harness.onStateChanged.mockClear();
+    harness.controller.onSystemUnlock();
+    await harness.controller.lock();
+    features.windowsHello = false;
+    harness.onStateChanged.mockClear();
+    harness.controller.onSystemUnlock();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(harness.onStateChanged).not.toHaveBeenCalled();
+  });
+
+  it('sagt nach einer Windows-Sperre während der Abfrage nicht, nur das Master-Passwort helfe', async () => {
+    const harness = await createProfile({ totp: true });
+    await harness.controller.enableWindowsHello({ masterPassword: MASTER_PASSWORD });
+    await harness.controller.lock();
+    // With the default settings the session lock locks and closes the prompt; without them the
+    // prompt stays open and is answered after Windows is unlocked again.
+    Reflect.set(harness.controller, 'settings', {
+      ...(Reflect.get(harness.controller, 'settings') as object),
+      lockOnSystemLock: false,
+    });
+    harness.hello.holdPrompts = true;
+    harness.hello.calls.length = 0;
+    const unlocking = harness.controller.quickUnlockHello();
+    const outcome = expect(unlocking).rejects.toMatchObject({
+      code: 'LOCKED',
+      message: 'Windows wurde gesperrt oder ging in den Standby. Entsperre Kryptris erneut.',
+    });
+    await vi.waitFor(() => {
+      expect(harness.hello.calls.some((call) => call.startsWith('sign:'))).toBe(true);
+    });
+    harness.controller.onSystemLock();
+    harness.hello.releasePrompts();
+    await outcome;
+    expect(harness.hello.calls).not.toContain('cancelAll');
+
+    // The gate had opened: Windows Hello is still there, and the code step follows as before.
+    harness.hello.holdPrompts = false;
+    expect((await readDevice(harness))?.attempts).toBe(0);
+    await expect(harness.controller.quickUnlockHello()).resolves.toMatchObject({
+      status: 'totp-required',
+    });
+  });
+
   it.each(['not-supported', 'temporary-failure', 'unknown-error'] as const)(
     'richtet ohne bestätigte TPM-Bindung (%s) nichts ein und löscht den neuen Schlüssel',
     async (attestation) => {

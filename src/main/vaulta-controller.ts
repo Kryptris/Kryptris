@@ -1605,7 +1605,12 @@ export class VaultaController {
         try {
           const result = await this.quickUnlock.unlock(() => this.windowForPrompt());
           this.authentication.assertEpoch(epoch);
-          if (result.status !== 'unlocked') this.assertNoSystemLockSince(systemLocks);
+          // The gate opened without the master password; Windows Hello stays usable.
+          if (result.status !== 'unlocked')
+            this.assertNoSystemLockSince(
+              systemLocks,
+              'Windows wurde gesperrt oder ging in den Standby. Entsperre Kryptris erneut.',
+            );
           if (result.status === 'unlocked') await this.finishUnlock(epoch);
           else if (result.status === 'security-key-required' && result.challengeId !== undefined)
             this.authentication.awaitChallenge(result.challengeId, epoch);
@@ -4688,6 +4693,15 @@ export class VaultaController {
     else if (this.pendingSetupSession !== null || this.settings.lockOnSystemLock) void this.lock();
   }
 
+  /**
+   * Back in the Windows session (also after a remote session ended): the lock screen learns
+   * whether Windows Hello can be used now. Nothing to say while it is off.
+   */
+  public onSystemUnlock(): void {
+    if (!WINDOWS_HELLO_AVAILABLE || this.authentication.getState() !== 'locked') return;
+    void this.emitState().catch(() => undefined);
+  }
+
   public onSystemSuspend(): void {
     this.systemLocks += 1;
     if (this.authentication.getState() === 'locked') this.factors.cancelAuthentication();
@@ -4699,12 +4713,12 @@ export class VaultaController {
    * password or a code is still being checked and the lock settings keep the session open. The
    * caller's catch discards the step; LOCKED does not count as a failed unlock.
    */
-  private assertNoSystemLockSince(systemLocks: number): void {
+  private assertNoSystemLockSince(
+    systemLocks: number,
+    message = 'Windows wurde gesperrt oder ging in den Standby. Gib das Master-Passwort erneut ein.',
+  ): void {
     if (this.systemLocks === systemLocks) return;
-    throw new VaultaError(
-      'LOCKED',
-      'Windows wurde gesperrt oder ging in den Standby. Gib das Master-Passwort erneut ein.',
-    );
+    throw new VaultaError('LOCKED', message);
   }
 
   private armPendingSetupTimeout(pendingId: string, epoch: number): void {

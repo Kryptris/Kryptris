@@ -1659,6 +1659,11 @@ body:has(.workspace) .toast-region {
   line-height: var(--line-height-body);
 }
 
+/* Holds the focus only while a Windows prompt is open and none of its buttons can be used. */
+.auth-card__prompt-stage:focus-visible {
+  outline: none;
+}
+
 /* One reserved line for a refusal: the card keeps its height and the buttons stay put. */
 .auth-error-line {
   min-height: var(--line-height-body);

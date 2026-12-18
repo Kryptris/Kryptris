@@ -18,7 +18,7 @@ import { STORED_ENTRY_LABEL_LIMITS, vaultEntryV2Schema } from '../../shared/sche
 import { normalizeTagName, normalizeTags } from '../../shared/tags';
 import { DuplicateService, type DuplicateCandidate } from './duplicate-service';
 import { emptyEntryInput } from './entry-utils';
-import { validateImportMapping } from './import-mapping-utils';
+import { IMPORT_MAPPING_FIELDS, validateImportMapping } from './import-mapping-utils';
 import { summarizeImportPreview, type ImportSummary } from './import-summary';
 import { createTimeSlicer } from './time-slice';
 import { TotpService } from './totp-service';
@@ -283,9 +283,10 @@ export class ImportService {
    */
   private async rebuild(
     session: ImportSession,
-    mapping: ImportMapping,
+    requestedMapping: ImportMapping,
     existingEntries: readonly VaultEntry[],
   ): Promise<void> {
+    const mapping = resolveMappedColumns(requestedMapping, session.detectedColumns, session.format);
     session.rebuilds += 1;
     const rebuild = session.rebuilds;
     const epoch = this.epoch;
@@ -1118,6 +1119,27 @@ function detectMapping(columns: readonly string[], format: SupportedImportFormat
       'Stichwort',
     ),
   };
+}
+
+/**
+ * A CSV row holds only its header columns, so a mapped name that matches none of them (for
+ * example from a saved mapping of another file) would read nothing. Such a field is shown as
+ * not mapped; a match is written exactly as the file spells it. Generic JSON may name nested
+ * values and is left as it is.
+ */
+function resolveMappedColumns(
+  mapping: ImportMapping,
+  columns: readonly string[],
+  format: SupportedImportFormat,
+): ImportMapping {
+  if (!format.endsWith('-csv') || format === 'protonpass-csv') return mapping;
+  const result = { ...mapping };
+  for (const key of IMPORT_MAPPING_FIELDS) {
+    const name = normalizeName(mapping[key]);
+    result[key] =
+      name.length === 0 ? '' : (columns.find((column) => normalizeName(column) === name) ?? '');
+  }
+  return result;
 }
 
 function basicWarnings(

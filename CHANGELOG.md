@@ -26,7 +26,8 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   ebenso wie in der Schreibweise mit „ae“, „oe“, „ue“ und „ss“, dazu französische, spanische,
   italienische und niederländische Spaltennamen für Benutzername, Passwort und Webseite. Ist keine
   Spalte dem Passwort zugeordnet, warnt die Importvorschau jetzt einmal deutlich oberhalb von
-  „Felder zuordnen“.
+  „Felder zuordnen“, auch wenn eine gespeicherte Zuordnung eine Passwort-Spalte nennt, die die
+  Datei nicht hat.
 - Während Kryptris im Hintergrund speicherte, etwa nach einem fehlgeschlagenen automatischen
   Backup, konnte unter Windows kurz die Meldung „Es wurde noch kein Kryptris-Profil eingerichtet.“
   oder die Einrichtung erscheinen, obwohl das Profil entsperrt war. In seltenen Fällen ging dabei

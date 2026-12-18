@@ -1575,6 +1575,86 @@ describe('Vaulta Renderer', () => {
     expect(screen.queryByText('Keine Spalte ist dem Passwort zugeordnet')).not.toBeInTheDocument();
   });
 
+  it('warnt weiter, wenn eine gespeicherte Zuordnung eine fehlende Passwort-Spalte nennt', async () => {
+    const api = createApi(unlockedState);
+    const mapping: ImportMapping = {
+      title: 'Titel',
+      username: 'Benutzername',
+      password: '',
+      url: '',
+      note: '',
+      folder: '',
+      tags: '',
+    };
+    const preview: ImportPreview = {
+      token: '00000000-0000-4000-8000-000000000719',
+      format: 'generic-csv',
+      sourceName: 'synthetischer-export.csv',
+      candidates: [
+        {
+          sourceIndex: 0,
+          title: 'Zugang Eins',
+          username: 'synthetisch',
+          website: '',
+          type: 'credential',
+          duplicateOf: null,
+          warnings: ['Passwort fehlt.'],
+          selected: true,
+        },
+      ],
+      errors: [],
+      detectedColumns: ['Titel', 'Benutzername', 'Geheimwort'],
+      mapping,
+    };
+    vi.mocked(api.transfer.listMappingProfiles).mockResolvedValue([
+      {
+        id: 'profil-alte-bank',
+        name: 'Alte Bank',
+        mapping: { ...mapping, password: 'Kennwort' },
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ]);
+    vi.mocked(api.transfer.previewImport).mockResolvedValue(preview);
+    // Main leaves a column the file does not have unmapped (see import-localized-headers.test.ts).
+    vi.mocked(api.transfer.remapImport).mockImplementation(async (input) => ({
+      ...preview,
+      mapping: {
+        ...input.mapping,
+        password: preview.detectedColumns.includes(input.mapping.password)
+          ? input.mapping.password
+          : '',
+      },
+    }));
+    window.vaulta = api;
+    render(
+      <ImportView
+        vaultId="vault-1"
+        notify={vi.fn()}
+        onImported={vi.fn()}
+        onOpenDuplicates={vi.fn()}
+        onPackageImported={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Datei auswählen und lokal prüfen' }));
+    expect(await screen.findByText('Keine Spalte ist dem Passwort zugeordnet')).toBeInTheDocument();
+
+    const profiles = screen.getByRole('combobox', { name: 'Gespeicherte Zuordnung' });
+    await within(profiles).findByRole('option', { name: 'Alte Bank' });
+    fireEvent.change(profiles, { target: { value: 'profil-alte-bank' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Zuordnung anwenden' }));
+
+    await waitFor(() =>
+      expect(api.transfer.remapImport).toHaveBeenCalledWith({
+        token: preview.token,
+        mapping: { ...mapping, password: 'Kennwort' },
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Zuordnung anwenden' })).toBeEnabled(),
+    );
+    expect(screen.getByText('Keine Spalte ist dem Passwort zugeordnet')).toBeInTheDocument();
+  });
+
   it('meldet eine abgelegte Datei, solange schon eine Importvorschau offen ist', async () => {
     const api = createApi(unlockedState);
     let droppedImportListener: ((drop: { token: string }) => void) | undefined;

@@ -238,6 +238,44 @@ describe('Import mit deutschen und europäischen Spaltennamen', () => {
   });
 });
 
+describe('Zuordnung auf Spalten, die die Datei nicht hat', () => {
+  const content = 'Titel;Benutzername;Geheimwort\nBank;jdoe42;Erfundenes-1';
+
+  it('zeigt eine gespeicherte Passwort-Spalte, die in der CSV fehlt, als nicht zugeordnet', async () => {
+    const { service, preview } = await previewGeneric(content);
+    const remapped = await service.remap(
+      preview.token,
+      mapping({ title: 'Titel', username: 'Benutzername', password: 'Kennwort' }),
+    );
+    expect(remapped.mapping).toEqual(mapping({ title: 'Titel', username: 'Benutzername' }));
+    expect(remapped.candidates[0]?.warnings).toContain('Passwort fehlt.');
+  });
+
+  it('schreibt eine Spalte so, wie die Datei sie schreibt, und liest ihre Werte', async () => {
+    const { service, preview } = await previewGeneric(content);
+    const remapped = await service.remap(
+      preview.token,
+      mapping({ title: 'titel', username: 'BENUTZERNAME', password: 'geheimwort' }),
+    );
+    expect(remapped.mapping).toEqual(
+      mapping({ title: 'Titel', username: 'Benutzername', password: 'Geheimwort' }),
+    );
+    expect(credential(service, remapped.token, 0).value.password).toBe('Erfundenes-1');
+  });
+
+  it('lässt verschachtelte Felder eines generischen JSON unverändert', async () => {
+    const service = new ImportService();
+    const preview = await service.preview({
+      format: 'generic-json',
+      sourceName: 'export.json',
+      content: JSON.stringify([{ title: 'Bank', login: { password: 'Erfundenes-1' } }]),
+      mapping: mapping({ title: 'title', password: 'login.password' }),
+    });
+    expect(preview.mapping?.password).toBe('login.password');
+    expect(credential(service, preview.token, 0).value.password).toBe('Erfundenes-1');
+  });
+});
+
 describe('Herstellerformate behalten ihre bisherige Zuordnung', () => {
   const expectations: Array<{ file: string; format: ImportFormat; mapping: ImportMapping }> = [
     {

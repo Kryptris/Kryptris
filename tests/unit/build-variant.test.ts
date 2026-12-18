@@ -25,7 +25,12 @@ interface WriteFeaturesModule {
 const WRITE_FEATURES = path.resolve('scripts/write-features.mjs');
 const CHECK_BUILD_VARIANT = path.resolve('scripts/check-build-variant.cjs');
 const MARKER = 'KRYPTRIS_FAKE_ADAPTER_DO_NOT_SHIP';
-const FLAGS = ['KEY_UNLOCK_AVAILABLE', 'WINDOWS_HELLO_AVAILABLE', 'BROWSER_BRIDGE_AVAILABLE'];
+const FLAGS = [
+  'KEY_UNLOCK_AVAILABLE',
+  'WINDOWS_HELLO_AVAILABLE',
+  'BROWSER_BRIDGE_AVAILABLE',
+  'LANGUAGE_CHOICE_AVAILABLE',
+];
 const IDENTITY = [
   'APP_ID',
   'PRODUCT_NAME',
@@ -97,6 +102,7 @@ describe('write-features.mjs', () => {
       KEY_UNLOCK_AVAILABLE: false,
       WINDOWS_HELLO_AVAILABLE: false,
       BROWSER_BRIDGE_AVAILABLE: false,
+      LANGUAGE_CHOICE_AVAILABLE: false,
       APP_ID: 'de.kryptris.desktop',
       PRODUCT_NAME: 'Kryptris',
       DATA_DIR_NAME: 'Kryptris',

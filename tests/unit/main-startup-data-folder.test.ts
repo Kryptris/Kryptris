@@ -14,6 +14,8 @@ const calls = vi.hoisted(() => [] as string[]);
 const world = vi.hoisted(() => ({
   appData: '',
   onLock: (): boolean => true,
+  /** Chromium switches main appends, as "name=value". */
+  switches: [] as string[],
 }));
 
 vi.mock('electron', () => {
@@ -41,7 +43,11 @@ vi.mock('electron', () => {
       getAppPath: () => world.appData,
       getVersion: () => '0.0.0-test',
       enableSandbox: record('enableSandbox'),
-      commandLine: { appendSwitch: () => undefined },
+      commandLine: {
+        appendSwitch: (name: string, value?: string) => {
+          world.switches.push(`${name}=${value ?? ''}`);
+        },
+      },
       requestSingleInstanceLock: () => {
         calls.push('requestSingleInstanceLock()');
         return world.onLock();
@@ -65,7 +71,7 @@ vi.mock('electron', () => {
 });
 
 /** The build identity main sees; a test build must never touch Vaulta or Kryptris. */
-const build = vi.hoisted(() => ({ experimental: false }));
+const build = vi.hoisted(() => ({ experimental: false, languageChoice: false }));
 vi.mock('../../src/shared/features.generated', () => ({
   // Getters: the mocked module is evaluated once, the cases switch the variant.
   get BUILD_VARIANT() {
@@ -79,6 +85,9 @@ vi.mock('../../src/shared/features.generated', () => ({
   },
   get DATA_DIR_NAME() {
     return build.experimental ? 'Kryptris-Experimentell' : 'Kryptris';
+  },
+  get LANGUAGE_CHOICE_AVAILABLE() {
+    return build.languageChoice;
   },
 }));
 
@@ -127,7 +136,9 @@ beforeEach(() => {
   calls.length = 0;
   world.appData = fs.mkdtempSync(path.join(os.tmpdir(), 'kryptris-start-'));
   world.onLock = () => true;
+  world.switches.length = 0;
   build.experimental = false;
+  build.languageChoice = false;
   delete process.env.VAULTA_E2E_MODE;
   delete process.env.KRYPTRIS_E2E_DATA_DIR;
   vi.resetModules();
@@ -337,5 +348,69 @@ describe('Start des Main-Prozesses: Datenordner (ADR-0009)', () => {
     expect(calls.at(-1)).toBe('quit()');
     expect(fs.readdirSync(legacy)).toEqual(['data']);
     expect(fs.readdirSync(current)).toEqual(['data']);
+  });
+});
+
+describe('Start des Main-Prozesses: Sprache (ADR 0013)', () => {
+  function storeLanguage(folder: string, language: string): void {
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(
+      path.join(folder, 'preferences.json'),
+      `${JSON.stringify({ version: 1, language })}\n`,
+    );
+  }
+
+  async function currentLanguage(): Promise<string> {
+    return (await import('../../src/shared/i18n')).getLanguage();
+  }
+
+  it('liest die Sprache aus dem Ordner der Sitzung und setzt --lang vor ready', async () => {
+    build.languageChoice = true;
+    storeLanguage(path.join(world.appData, 'Kryptris'), 'en');
+    world.onLock = () => false;
+
+    await startMain();
+
+    expect(await currentLanguage()).toBe('en');
+    expect(world.switches).toContain('lang=en-US');
+  });
+
+  it('nimmt im E2E-Lauf den Testordner, nicht den Chromium-Ordner darin', async () => {
+    build.languageChoice = true;
+    const e2e = path.join(world.appData, 'e2e');
+    storeLanguage(e2e, 'en');
+    storeLanguage(path.join(e2e, 'chromium'), 'de');
+    process.env.KRYPTRIS_E2E_DATA_DIR = e2e;
+    world.onLock = () => false;
+
+    await startMain();
+
+    expect(await currentLanguage()).toBe('en');
+  });
+
+  it('liest im experimentellen Build nur den eigenen Ordner', async () => {
+    build.languageChoice = true;
+    build.experimental = true;
+    storeLanguage(path.join(world.appData, 'Kryptris'), 'en');
+    world.onLock = () => false;
+
+    await startMain();
+
+    expect(await currentLanguage()).toBe('de');
+    expect(world.switches.some((entry) => entry.startsWith('lang='))).toBe(false);
+  });
+
+  it('lässt die Datei bei ausgeschaltetem Schalter liegen und bleibt deutsch', async () => {
+    const folder = path.join(world.appData, 'Kryptris');
+    storeLanguage(folder, 'en');
+    world.onLock = () => false;
+
+    await startMain();
+
+    expect(await currentLanguage()).toBe('de');
+    expect(world.switches.some((entry) => entry.startsWith('lang='))).toBe(false);
+    expect(fs.readFileSync(path.join(folder, 'preferences.json'), 'utf8')).toBe(
+      '{"version":1,"language":"en"}\n',
+    );
   });
 });

@@ -229,6 +229,9 @@ export function createApi(state: AppState): VaultaApi {
       lock: vi.fn(async () => undefined),
       clearClipboard: vi.fn(async () => true),
       openErrorLog: vi.fn(async () => ({ empty: false })),
+      // German, as main answers while LANGUAGE_CHOICE_AVAILABLE is off (ADR 0013).
+      getLanguage: vi.fn(async () => 'de' as const),
+      setLanguage: vi.fn(async () => state),
     },
     setup: {
       begin: vi.fn(async () => ({ pendingId: 'pending-1', recovery: null })),

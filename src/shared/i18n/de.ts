@@ -13,6 +13,15 @@ export const de = {
     entryCount: (count: number) =>
       plural(count, { one: `${number(count)} Eintrag`, other: `${number(count)} Einträge` }),
   },
+  errors: {
+    language: {
+      unavailable: 'Die Sprachauswahl ist in dieser Version nicht verfügbar.',
+      saveFailed: {
+        message: 'Die Sprache konnte nicht gespeichert werden.',
+        action: 'Prüfe, ob Kryptris in seinen Datenordner schreiben darf, und versuche es erneut.',
+      },
+    },
+  },
 } as const satisfies CatalogueTree;
 
 export type Messages = Shape<typeof de>;

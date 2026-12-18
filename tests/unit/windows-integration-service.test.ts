@@ -139,6 +139,50 @@ describe('WindowsIntegrationService', () => {
     expect(findMenuItem(locked ?? [], 'Jetzt sperren').enabled).toBe(false);
   });
 
+  it('baut Menü und Tooltip nach einem Sprachwechsel neu, ohne den Zustand zu ändern', () => {
+    const tray = createTrayHarness();
+    const templates: MenuItemConstructorOptions[][] = [];
+    const service = new WindowsIntegrationService({
+      app: { setLoginItemSettings: vi.fn() },
+      createTray: () => tray.tray,
+      buildMenu: (template) => {
+        templates.push(template);
+        return {} as Menu;
+      },
+      onOpen: vi.fn(),
+      onLock: vi.fn(),
+      onQuit: vi.fn(),
+    });
+    service.initialize();
+    service.updateState({ locked: false, settings: DEFAULT_SETTINGS });
+    const before = templates.length;
+
+    service.refreshLabels();
+
+    expect(templates).toHaveLength(before + 1);
+    expect(labels(templates.at(-1) ?? [])[0]).toBe('Kryptris – entsperrt');
+    expect(tray.setToolTip).toHaveBeenLastCalledWith('Kryptris – entsperrt');
+  });
+
+  it('lässt refreshLabels ohne Tray-Symbol folgenlos', () => {
+    const buildMenu = vi.fn(() => ({}) as Menu);
+    const service = new WindowsIntegrationService({
+      app: { setLoginItemSettings: vi.fn() },
+      createTray: () => {
+        throw new Error('Kein System-Tray verfügbar.');
+      },
+      buildMenu,
+      onOpen: vi.fn(),
+      onLock: vi.fn(),
+      onQuit: vi.fn(),
+      onError: vi.fn(),
+    });
+    service.initialize();
+
+    expect(() => service.refreshLabels()).not.toThrow();
+    expect(buildMenu).not.toHaveBeenCalled();
+  });
+
   it('setzt Autostart pro Benutzer reversibel und nur bei einer echten Änderung', () => {
     const tray = createTrayHarness();
     const setLoginItemSettings = vi.fn();

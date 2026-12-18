@@ -103,9 +103,11 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
     ]);
     expect(isolation.systemBridgeKeys).toEqual([
       'clearClipboard',
+      'getLanguage',
       'getState',
       'lock',
       'openErrorLog',
+      'setLanguage',
     ]);
 
     // RA-6: Electron's nativeImage must decode the embedded tray icon (an SVG gave an empty

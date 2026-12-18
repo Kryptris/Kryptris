@@ -1,5 +1,5 @@
 /** Starting, driving and closing Kryptris in the Electron end-to-end specs. */
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { _electron as electron, expect, type Page } from '@playwright/test';
@@ -70,8 +70,22 @@ export async function openSettings(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Zugang & Faktoren' })).toBeVisible();
 }
 
+/**
+ * ADR 0013: the CI runners have an English Windows, and a first start would pick English. The
+ * specs expect German, so every test folder starts with a stored German interface. A language a
+ * spec stored itself, or one it switched to, stays for the next launch.
+ */
+async function seedLanguage(userData: string): Promise<void> {
+  await writeFile(path.join(userData, 'preferences.json'), '{"version":1,"language":"de"}\n', {
+    flag: 'wx',
+  }).catch((error: unknown) => {
+    if ((error as { code?: unknown }).code !== 'EEXIST') throw error;
+  });
+}
+
 export async function launchVaulta(userData: string): Promise<VaultaElectronApp> {
   await mkdir(userData, { recursive: true });
+  await seedLanguage(userData);
   const packagedExecutable =
     process.env.VAULTA_E2E_MODE === 'workspace' ? undefined : process.env.VAULTA_E2E_EXECUTABLE;
   const executablePath =

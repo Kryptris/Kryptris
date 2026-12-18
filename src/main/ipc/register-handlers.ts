@@ -1,5 +1,7 @@
 import type { z } from 'zod';
 
+import { VaultaError } from '../../shared/errors';
+import { messages, type Language } from '../../shared/i18n';
 import { IPC_CHANNELS, type VaultaApi } from '../../shared/ipc';
 import { IPC_REQUEST_SCHEMAS } from '../../shared/schemas';
 import type { VaultaController } from '../vaulta-controller';
@@ -9,6 +11,15 @@ export interface RegisterHandlersOptions extends SafeHandlerContext {
   controller: VaultaController;
   /** Shows the error log in the file manager; works locked and unlocked. */
   openErrorLog: () => Promise<{ empty: boolean }>;
+  /**
+   * ADR 0013: reads and stores the language of the interface. Absent while
+   * LANGUAGE_CHOICE_AVAILABLE is off: then the language is always de and a switch is refused.
+   */
+  language?: {
+    get(): Language;
+    /** Stores the language, then makes it the current one; throws and changes nothing on failure. */
+    set(language: Language): void;
+  };
 }
 
 function requestSchema<T>(channel: string): z.ZodType<T> {
@@ -44,6 +55,27 @@ export function registerIpcHandlers(options: RegisterHandlersOptions): void {
     IPC_CHANNELS.systemOpenErrorLog,
     requestSchema<undefined>(IPC_CHANNELS.systemOpenErrorLog),
     () => options.openErrorLog(),
+  );
+  registerSafeHandler(
+    context,
+    IPC_CHANNELS.systemGetLanguage,
+    requestSchema<undefined>(IPC_CHANNELS.systemGetLanguage),
+    (): Language => options.language?.get() ?? 'de',
+  );
+  registerSafeHandler(
+    context,
+    IPC_CHANNELS.systemSetLanguage,
+    requestSchema<Parameters<VaultaApi['system']['setLanguage']>[0]>(
+      IPC_CHANNELS.systemSetLanguage,
+    ),
+    // Locked and without a profile, too: no master password and no audit event (ADR 0013).
+    (input) => {
+      if (options.language === undefined) {
+        throw new VaultaError('FEATURE_DISABLED', messages().errors.language.unavailable);
+      }
+      options.language.set(input.language);
+      return controller.onLanguageChanged();
+    },
   );
 
   registerSafeHandler(

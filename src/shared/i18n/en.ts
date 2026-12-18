@@ -41,4 +41,13 @@ export const en: Messages = {
     entryCount: (count: number) =>
       plural(count, { one: `${number(count)} entry`, other: `${number(count)} entries` }),
   },
+  errors: {
+    language: {
+      unavailable: 'Choosing the language is not available in this version.',
+      saveFailed: {
+        message: 'The language could not be saved.',
+        action: 'Check that Kryptris can write to its data folder, then try again.',
+      },
+    },
+  },
 };

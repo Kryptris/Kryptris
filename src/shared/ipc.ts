@@ -64,6 +64,8 @@ import type {
   WebAuthnRegistrationResult,
 } from './models';
 import type { SerializedVaultaError } from './errors';
+// Type only: the preload must never bundle a catalogue (ADR 0013).
+import type { Language } from './i18n';
 
 export type IpcResult<T> = { ok: true; value: T } | { ok: false; error: SerializedVaultaError };
 
@@ -72,6 +74,8 @@ export const IPC_CHANNELS = {
   systemLock: 'vaulta:system:lock',
   systemClearClipboard: 'vaulta:system:clear-clipboard',
   systemOpenErrorLog: 'vaulta:system:open-error-log',
+  systemGetLanguage: 'vaulta:system:get-language',
+  systemSetLanguage: 'vaulta:system:set-language',
   setupBegin: 'vaulta:setup:begin',
   setupComplete: 'vaulta:setup:complete',
   authUnlock: 'vaulta:auth:unlock',
@@ -197,6 +201,13 @@ export interface VaultaApi {
     clearClipboard(): Promise<boolean>;
     /** Shows the local error log in the file manager; its path stays in main. */
     openErrorLog(): Promise<{ empty: boolean }>;
+    /** ADR 0013: the language of the interface; asked before any state. Always de while off. */
+    getLanguage(): Promise<Language>;
+    /**
+     * Stores the language and switches main to it; works locked and without a profile.
+     * FEATURE_DISABLED while LANGUAGE_CHOICE_AVAILABLE is off.
+     */
+    setLanguage(input: { language: Language }): Promise<AppState>;
   };
   setup: {
     begin(input: {

@@ -167,6 +167,11 @@ export class WindowsIntegrationService {
     show();
   }
 
+  /** ADR 0013: the tray menu and its tooltip follow a switch of the language. */
+  public refreshLabels(): void {
+    this.refreshTray();
+  }
+
   public dispose(): void {
     this.tray?.destroy();
     this.tray = null;

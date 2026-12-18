@@ -1232,6 +1232,18 @@ export class VaultaController {
     return this.desktopSettingsPolicy?.isTrayAvailable?.() === true;
   }
 
+  /**
+   * ADR 0013: main builds its display texts (entry details, findings, password strength) in the
+   * current language. After a switch nothing cached in the old one is served again, and the
+   * renderer gets the state, for instance the name of an unreadable vault, in the new one.
+   */
+  public onLanguageChanged(): Promise<AppState> {
+    this.entryViews.clearCaches();
+    this.localJobs.invalidate();
+    clearPasswordStrengthMemo();
+    return this.emitState();
+  }
+
   public activity(): void {
     if (this.authentication.isAuthenticated(this.profile.isUnlocked())) this.autoLock.activity();
   }

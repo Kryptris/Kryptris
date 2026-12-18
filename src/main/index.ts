@@ -15,7 +15,14 @@ import {
 } from 'electron';
 
 import { toVaultaError } from '../shared/errors';
-import { APP_ID, BUILD_VARIANT, DATA_DIR_NAME, PRODUCT_NAME } from '../shared/features.generated';
+import {
+  APP_ID,
+  BUILD_VARIANT,
+  DATA_DIR_NAME,
+  LANGUAGE_CHOICE_AVAILABLE,
+  PRODUCT_NAME,
+} from '../shared/features.generated';
+import { getLanguage, subscribeLanguage } from '../shared/i18n';
 import {
   installDiagnosticSink,
   reportDiagnostic,
@@ -36,6 +43,7 @@ import {
   noteDataFolderDecision,
 } from './data-folder-note';
 import { IPC_CHANNELS } from '../shared/ipc';
+import { loadStoredLanguage, settleFirstLanguage, switchLanguage } from './language-preference';
 import type { AppState } from '../shared/models';
 import { registerIpcHandlers } from './ipc/register-handlers';
 import { handleUncaughtException, handleUnhandledRejection } from './process-failures';
@@ -97,6 +105,11 @@ const errorLog = new ErrorLog({
   version: app.getVersion(),
 });
 installDiagnosticSink(errorLog);
+// ADR 0013: the language lies in the folder of the session, path.dirname(rootDir), and is read only
+// after the setPath block above. A stored one also sets --lang, which must happen before ready.
+const preferenceDir = e2eDataDir ?? app.getPath('userData');
+const languageStored =
+  LANGUAGE_CHOICE_AVAILABLE && loadStoredLanguage(preferenceDir, app.commandLine);
 let dataFolderHintPending =
   dataFolder !== null &&
   noteDataFolderDecision(dataFolder, (reason, error) =>
@@ -430,10 +443,8 @@ async function createWindow(): Promise<void> {
   const e2eDataRoot = process.env.KRYPTRIS_E2E_DATA_DIR;
   const e2eWindowsHello = createE2EWindowsHello?.() ?? null;
   controller = new VaultaController({
-    rootDir:
-      e2eDataRoot === undefined
-        ? path.join(app.getPath('userData'), 'data')
-        : path.join(e2eDataRoot, 'data'),
+    // The folder of the session, which also holds preferences.json (ADR 0013).
+    rootDir: path.join(preferenceDir, 'data'),
     version: app.getVersion(),
     getWindow: () => mainWindow,
     getOrigin: () => allowedOrigin,
@@ -493,6 +504,14 @@ async function createWindow(): Promise<void> {
     getWindow: () => mainWindow,
     getAllowedOrigin: () => allowedOrigin,
     openErrorLog: () => errorLog.reveal((file) => shell.showItemInFolder(file)),
+    ...(LANGUAGE_CHOICE_AVAILABLE
+      ? {
+          language: {
+            get: getLanguage,
+            set: (language) => switchLanguage(preferenceDir, language),
+          },
+        }
+      : {}),
   });
   const initialState = await controller.initialize();
   onControllerStateChanged(initialState);
@@ -580,6 +599,15 @@ if (startsApp) {
       powerMonitor.on('lock-screen', () => controller?.onSystemLock());
       powerMonitor.on('unlock-screen', () => controller?.onSystemUnlock());
       powerMonitor.on('suspend', () => controller?.onSystemSuspend());
+      if (LANGUAGE_CHOICE_AVAILABLE) {
+        // Before the window: the first start decides once from the display language of Windows.
+        if (!languageStored) {
+          settleFirstLanguage(preferenceDir, app, (error) =>
+            reportDiagnostic('startup.language', error),
+          );
+        }
+        subscribeLanguage(() => windowsIntegration?.refreshLabels());
+      }
       await createWindow();
     })
     .catch(exitWithStartupError);

@@ -7,6 +7,7 @@ import {
   type EntryLifecycleMetadata,
   type EntryType,
 } from './models';
+import { LANGUAGES } from './i18n';
 import { SETTINGS_RANGES } from './settings-ranges';
 import { normalizeTagName, normalizeTags } from './tags';
 
@@ -685,6 +686,8 @@ export const IPC_REQUEST_SCHEMAS: Record<string, z.ZodType> = {
   'vaulta:system:lock': z.undefined(),
   'vaulta:system:clear-clipboard': z.undefined(),
   'vaulta:system:open-error-log': z.undefined(),
+  'vaulta:system:get-language': z.undefined(),
+  'vaulta:system:set-language': z.object({ language: z.enum(LANGUAGES) }).strict(),
   'vaulta:setup:begin': z
     .object({ masterPassword: passwordSchema, vaultName: titleSchema, enableRecovery: z.boolean() })
     .strict(),

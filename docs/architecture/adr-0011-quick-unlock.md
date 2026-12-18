@@ -326,6 +326,12 @@ schon einem Windows-Konto. Testbuilds nutzen ihren eigenen Datenordnernamen, E2E
 Testordner aus `KRYPTRIS_E2E_DATA_DIR`; die Gerätedatei der installierten Kryptris berühren sie
 nie. Ohne `%LOCALAPPDATA%` gibt es kein Windows Hello.
 
+Als fehlend gilt die Gerätedatei nur, wenn es sie nicht gibt. Blieb nach einem unterbrochenen
+Schreiben nur die vorige Fassung (`.previous`) übrig, nimmt Kryptris sie vor dem Lesen zurück.
+Lässt sie sich nicht lesen (von einem anderen Programm gesperrt, beschädigt, aus einer anderen
+Version), lehnt Windows Hello ab, und Kryptris ändert nichts an Zeiger, Datei und Hello-Schlüssel;
+erst „Windows Hello ausschalten“ oder eine Neueinrichtung räumt sie weg.
+
 ### Zeiger im Profilheader
 
 `quickUnlock.windowsHello = { slotId, epoch, validUntil }` in den öffentlichen Faktordaten, mit dem
@@ -386,6 +392,9 @@ entsperrte Sitzung) wird nur, wenn die Ursache sicher beim Gerät liegt:
   (PIN zurückgesetzt, Hello entfernt, TPM gelöscht);
 - der öffentliche Schlüssel weicht ab (ein anderer Prozess hat den Namen ersetzt; zählt als
   Fehlversuch).
+
+Fehlt die Gerätedatei ganz, entfernt die nächste entsperrte Sitzung Zeiger und Hello-Schlüssel;
+eine nur nicht lesbare Gerätedatei löscht nichts (Abschnitt „Gerätedatei“).
 
 Ein HMAC-Fehler, ein abweichender Zeiger oder abweichende Passwortfelder **nach** erfolgreichem
 Auspacken heißen dagegen, dass `profile.json` ersetzt oder verändert wurde. Kryptris lehnt ab und

@@ -1,5 +1,5 @@
 import { createDecipheriv, createHash, createHmac, hkdfSync, randomBytes } from 'node:crypto';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -800,6 +800,48 @@ describe('Windows Hello: wann die Einrichtung entfällt', () => {
     await expectNothingEnrolled(harness);
     expect((await auditTypes(harness))[0]).toBe('windows-hello-disabled');
   });
+
+  it('nimmt nach einem unterbrochenen Schreiben die vorige Gerätedatei zurück', async () => {
+    const harness = await createProfile();
+    await harness.controller.enableWindowsHello({ masterPassword: MASTER_PASSWORD });
+    await harness.controller.lock();
+    // The state between the writer's two renames: only the previous generation is left.
+    await rename(harness.devicePath, `${harness.devicePath}.previous`);
+
+    await harness.controller.unlock({ masterPassword: MASTER_PASSWORD });
+    expect((await storedFactorData(harness.root))?.quickUnlock?.windowsHello).toBeTruthy();
+    expect(harness.hello.hasKey(harness.credentialName)).toBe(true);
+    expect(await readDevice(harness)).not.toBeNull();
+    await harness.controller.lock();
+    await expect(harness.controller.quickUnlockHello()).resolves.toEqual({ status: 'unlocked' });
+  });
+
+  it.each([
+    ['gesperrt', (file: string) => rm(file).then(() => mkdir(file))],
+    ['beschädigt', (file: string) => writeFile(file, '{')],
+  ] as const)(
+    'bleibt, solange die Gerätedatei nur nicht lesbar ist (%s), bis zum Ausschalten',
+    async (_state, damage) => {
+      const harness = await createProfile();
+      await harness.controller.enableWindowsHello({ masterPassword: MASTER_PASSWORD });
+      await harness.controller.lock();
+      await damage(harness.devicePath);
+
+      await expect(harness.controller.quickUnlockHello()).rejects.toMatchObject({
+        code: 'INTERNAL',
+        message: expect.stringContaining('nicht lesen') as unknown,
+      });
+      await harness.controller.unlock({ masterPassword: MASTER_PASSWORD });
+      expect((await storedFactorData(harness.root))?.quickUnlock?.windowsHello).toBeTruthy();
+      expect(harness.hello.hasKey(harness.credentialName)).toBe(true);
+      expect(await auditTypes(harness)).not.toContain('windows-hello-disabled');
+
+      await rm(harness.devicePath, { recursive: true, force: true });
+      await writeFile(harness.devicePath, '{');
+      await harness.controller.disableWindowsHello();
+      await expectNothingEnrolled(harness);
+    },
+  );
 
   it('entfernt beim Einrichten eines neuen Profils jede Gerätedatei dieses Builds', async () => {
     const hello = new FakeWindowsHello();

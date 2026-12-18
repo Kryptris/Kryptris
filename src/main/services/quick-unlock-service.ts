@@ -59,6 +59,12 @@ const deviceFileSchema = z
 
 type DeviceFile = z.infer<typeof deviceFileSchema>;
 
+/**
+ * A device file that exists but cannot be used now: locked by another program, damaged or from
+ * another version. Unlike a missing one, it never ends the enrolment on its own.
+ */
+const UNREADABLE = 'unreadable';
+
 const NOT_SET_UP = 'Windows Hello ist für Kryptris auf diesem PC nicht eingerichtet.';
 const NOT_AVAILABLE = 'Windows Hello ist auf diesem PC nicht verfügbar.';
 const NOT_IN_ACCOUNT =
@@ -71,6 +77,8 @@ const REMOVED =
   'Windows Hello wurde für Kryptris entfernt, weil der Schlüssel in Windows fehlt oder nicht mehr passt (zum Beispiel nach dem Zurücksetzen der Windows-PIN). Entsperre Kryptris mit dem Master-Passwort und richte Windows Hello neu ein.';
 const PASSWORD_ACTION = 'Entsperre Kryptris einmal mit dem Master-Passwort.';
 const TOO_MANY_ATTEMPTS = `Windows Hello pausiert nach ${WINDOWS_HELLO_MAX_ATTEMPTS} Versuchen ohne Erfolg. ${PASSWORD_ACTION}`;
+const DEVICE_UNREADABLE =
+  'Kryptris kann die Windows-Hello-Daten auf diesem PC nicht lesen. Entsperre Kryptris mit dem Master-Passwort.';
 const EXPIRED = `Windows Hello pausiert, weil Kryptris seit 7 Tagen nicht mit dem Master-Passwort entsperrt wurde. ${PASSWORD_ACTION}`;
 
 export interface QuickUnlockServiceOptions {
@@ -214,6 +222,13 @@ export class QuickUnlockService {
 
     const { profileId, pointer } = await this.factors.readUnverifiedWindowsHello();
     const device = await this.readDeviceFile(profileId);
+    if (device === UNREADABLE) {
+      throw new VaultaError(
+        'INTERNAL',
+        DEVICE_UNREADABLE,
+        'Entsperre Kryptris mit dem Master-Passwort.',
+      );
+    }
     if (device === null || pointer?.slotId !== device.slotId || pointer.epoch !== device.epoch) {
       throw new VaultaError('NOT_FOUND', NOT_SET_UP);
     }
@@ -284,12 +299,17 @@ export class QuickUnlockService {
    * password extends `validUntil` by 7 days and resets the counter. A pointer without a matching
    * device file (removed while locked), a device file without a pointer, or an enrolment for
    * other password fields than the header's now (the password changed in another copy of the
-   * profile) is removed. Returns whether an enrolment was removed, for the audit log.
+   * profile) is removed. A device file that exists but cannot be read leaves everything as it
+   * is. Returns whether an enrolment was removed, for the audit log.
    */
   public async afterUnlock(method: UnlockMethod): Promise<boolean> {
     const pointer = await this.factors.getWindowsHelloPointer();
     const { profileId } = await this.factors.readUnverifiedWindowsHello();
     const device = this.deviceDir === null ? null : await this.readDeviceFile(profileId);
+    if (device === UNREADABLE) {
+      reportDiagnostic('windows-hello.failed', undefined, { reason: 'device-unreadable' });
+      return false;
+    }
     if (pointer === null && device === null) return false;
     if (
       pointer?.slotId !== device?.slotId ||
@@ -319,6 +339,7 @@ export class QuickUnlockService {
     const { profileId } = await this.factors.readUnverifiedWindowsHello();
     const device = this.deviceDir === null ? null : await this.readDeviceFile(profileId);
     if (pointer !== null) await this.factors.setWindowsHelloPointer(null);
+    // An unreadable device file is removed too: this ends the enrolment whatever its state.
     if (device !== null || pointer !== null) await this.forget(profileId, this.loadAdapter());
     return device !== null || pointer !== null;
   }
@@ -373,23 +394,29 @@ export class QuickUnlockService {
     return path.join(this.deviceDir, `windows-hello-${profileId}.json`);
   }
 
-  /** The device file of this profile; null when it is missing, unreadable or for another one. */
-  private async readDeviceFile(profileId: string): Promise<DeviceFile | null> {
+  /**
+   * The device file of this profile; null only when there is none. A write that was interrupted
+   * between the writer's two renames left only the previous generation, which is taken back
+   * first. Any other failure (a locked file, damaged or foreign content) is UNREADABLE.
+   */
+  private async readDeviceFile(profileId: string): Promise<DeviceFile | null | typeof UNREADABLE> {
+    const file = this.devicePath(profileId);
     let raw: string;
     try {
-      raw = await readFile(this.devicePath(profileId), 'utf8');
-    } catch {
-      return null;
+      await this.writer.recoverPreviousIfTargetMissing(file);
+      raw = await readFile(file, 'utf8');
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === 'ENOENT' ? null : UNREADABLE;
     }
     let parsed: unknown;
     try {
       parsed = JSON.parse(raw);
     } catch {
-      return null;
+      return UNREADABLE;
     }
     const result = deviceFileSchema.safeParse(parsed);
-    if (!result.success || result.data.profileId !== profileId) return null;
-    if (result.data.credentialName !== this.credentialName(profileId)) return null;
+    if (!result.success || result.data.profileId !== profileId) return UNREADABLE;
+    if (result.data.credentialName !== this.credentialName(profileId)) return UNREADABLE;
     return result.data;
   }
 

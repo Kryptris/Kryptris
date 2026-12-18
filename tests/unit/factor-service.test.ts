@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
 const webauthn = vi.hoisted(() => ({
   generateAuthenticationOptions: vi.fn(),
@@ -818,6 +819,114 @@ describe('FactorService: Code nach dem Master-Passwort', () => {
   });
 });
 
+describe('FactorService: Faktordaten Version 2 mit Schnellentsperr-Slots', () => {
+  it('liest Version 2 und behält Slot und Version bei anderen Faktoränderungen', async () => {
+    const profile = new MemoryFactorProfile();
+    profile.publicData = publicFactorsV2([prfKey, presenceKey], [keySlot()]);
+    profile.protectedData = protectedFactors();
+    const service = createService(profile);
+
+    await expect(service.getStatus()).resolves.toMatchObject({
+      securityKeys: [{ id: prfKey.keyId }, { id: presenceKey.keyId }],
+    });
+    await service.removeTotp('master-passwort');
+    await service.removeSecurityKey(presenceKey.keyId, 'master-passwort');
+
+    expect(profile.publicData).toEqual(publicFactorsV2([prfKey], [keySlot()]));
+  });
+
+  it('schreibt wieder Version 1, sobald der Schlüssel des letzten Slots entfernt ist', async () => {
+    const profile = new MemoryFactorProfile();
+    profile.publicData = publicFactorsV2([prfKey, presenceKey], [keySlot()]);
+    profile.protectedData = protectedFactors();
+
+    await createService(profile).removeSecurityKey(prfKey.keyId, 'master-passwort');
+
+    expect(profile.publicData).toEqual(publicFactors([presenceKey]));
+    // Kryptris 2.0.0 opens the profile again.
+    expect(release200PublicFactorSchema.safeParse(profile.publicData).success).toBe(true);
+  });
+
+  it('lässt Profile ohne Slot bei jeder Faktoränderung in Version 1', async () => {
+    const profile = new MemoryFactorProfile();
+    const service = createService(profile);
+    const pending = await service.beginSecurityKeyRegistration({
+      name: 'Backup-Key',
+      masterPassword: 'master-passwort',
+    });
+    await service.completeSecurityKeyRegistration({
+      challengeId: pending.challengeId,
+      response: {},
+      prfResult: Buffer.alloc(32, 7).toString('base64url'),
+    });
+    const setup = await service.beginTotpSetup('master-passwort');
+    const totp = new TotpService();
+    await service.completeTotpSetup(
+      setup.setupId,
+      totp.getCode(totp.parseOtpAuthUri(setup.uri)).code,
+    );
+
+    expect(profile.publicData).toMatchObject({ version: 1, totpEnabled: true });
+    expect(profile.publicData).not.toHaveProperty('quickUnlock');
+    expect(release200PublicFactorSchema.safeParse(profile.publicData).success).toBe(true);
+  });
+
+  it('wird von Kryptris 2.0.0 als Version 2 abgelehnt (Abwärtsregel)', () => {
+    expect(
+      release200PublicFactorSchema.safeParse(publicFactorsV2([prfKey], [keySlot()])).success,
+    ).toBe(false);
+  });
+
+  it.each([
+    ['Version 2 ohne Slot', () => publicFactorsV2([prfKey], [])],
+    ['Version 2 mit Slot für einen unbekannten Schlüssel', () => publicFactorsV2([], [keySlot()])],
+    [
+      'Version 2 mit Slot für einen Anwesenheitsschlüssel',
+      () =>
+        publicFactorsV2(
+          [presenceKey],
+          [keySlot({ keyId: presenceKey.keyId, credentialId: presenceKey.credentialId })],
+        ),
+    ],
+    [
+      'Version 2 mit abweichender Credential-ID',
+      () => publicFactorsV2([prfKey], [keySlot({ credentialId: 'andere-credential-id-1234' })]),
+    ],
+    [
+      'Version 2 mit zwei Slots für denselben Schlüssel',
+      () =>
+        publicFactorsV2(
+          [prfKey],
+          [keySlot(), keySlot({ slotId: '44444444-4444-4444-8444-444444444444', epoch: 2 })],
+        ),
+    ],
+    [
+      'Version 2 mit Windows-Hello-Daten vor Stufe 7-4',
+      () => ({
+        ...publicFactorsV2([prfKey], [keySlot()]),
+        quickUnlock: { keySlots: [keySlot()], windowsHello: { slotId: keySlot().slotId } },
+      }),
+    ],
+    [
+      'Version 2 mit unbekanntem Feld im Slot',
+      () => publicFactorsV2([prfKey], [{ ...keySlot(), extra: true }]),
+    ],
+    ['Version 2 mit Epoche 0', () => publicFactorsV2([prfKey], [keySlot({ epoch: 0 })])],
+    [
+      'Version 2 mit zu kurzem Salt',
+      () => publicFactorsV2([prfKey], [keySlot({ directSalt: 'zu-kurz' })]),
+    ],
+    ['Version 1 mit Slots', () => ({ ...publicFactorsV2([prfKey], [keySlot()]), version: 1 })],
+    ['Version 3', () => ({ ...publicFactorsV2([prfKey], [keySlot()]), version: 3 })],
+  ])('verweigert Faktordaten %s', async (_name, data) => {
+    const profile = new MemoryFactorProfile();
+    profile.publicData = data();
+    await expect(createService(profile).getStatus()).rejects.toMatchObject({
+      code: 'CORRUPT_DATA',
+    });
+  });
+});
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 
 const prfKey = {
@@ -851,6 +960,59 @@ function publicFactors(
     securityKeys: structuredClone(securityKeys),
   };
 }
+
+const keySlotDefaults = {
+  slotId: '33333333-3333-4333-8333-333333333333',
+  keyId: prfKey.keyId as string,
+  credentialId: prfKey.credentialId as string,
+  directSalt: Buffer.alloc(32, 4).toString('base64url'),
+  epoch: 1,
+  wrapped: {
+    algorithm: 'AES-256-GCM',
+    nonce: Buffer.alloc(12, 5).toString('base64'),
+    ciphertext: Buffer.alloc(64, 6).toString('base64'),
+    tag: Buffer.alloc(16, 7).toString('base64'),
+  },
+};
+
+function keySlot(overrides: Partial<typeof keySlotDefaults> = {}) {
+  return { ...structuredClone(keySlotDefaults), ...overrides };
+}
+
+function publicFactorsV2(
+  securityKeys: readonly (typeof prfKey | typeof presenceKey)[],
+  keySlots: readonly object[],
+) {
+  return {
+    ...publicFactors(securityKeys),
+    version: 2,
+    quickUnlock: { keySlots: structuredClone(keySlots), windowsHello: null },
+  };
+}
+
+/** The public factor schema of Kryptris 2.0.0, frozen here to check the downgrade rule. */
+const release200PublicFactorSchema = z
+  .object({
+    version: z.literal(1),
+    totpEnabled: z.boolean(),
+    prfSalt: z.string().regex(/^[A-Za-z0-9_-]{40,64}$/u),
+    securityKeys: z.array(
+      z
+        .object({
+          keyId: z.string().uuid(),
+          credentialId: z.string().min(16).max(2_048),
+          publicKey: z.string().min(16).max(8_192),
+          counter: z.number().int().nonnegative(),
+          transports: z
+            .array(z.enum(['ble', 'cable', 'hybrid', 'internal', 'nfc', 'smart-card', 'usb']))
+            .max(10),
+          mode: z.enum(['prf', 'presence']),
+          createdAt: z.string(),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
 
 function protectedFactors() {
   return {

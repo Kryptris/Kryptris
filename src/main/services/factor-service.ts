@@ -29,30 +29,100 @@ const RP_ID = 'localhost';
 const PENDING_LIFETIME_MS = 2 * 60 * 1_000;
 const MAX_TOTP_ATTEMPTS = 5;
 
-const publicFactorSchema = z
+const securityKeySchema = z
   .object({
-    version: z.literal(1),
-    totpEnabled: z.boolean(),
-    prfSalt: z.string().regex(/^[A-Za-z0-9_-]{40,64}$/u),
-    securityKeys: z.array(
-      z
-        .object({
-          keyId: z.string().uuid(),
-          credentialId: z.string().min(16).max(2_048),
-          publicKey: z.string().min(16).max(8_192),
-          counter: z.number().int().nonnegative(),
-          transports: z
-            .array(z.enum(['ble', 'cable', 'hybrid', 'internal', 'nfc', 'smart-card', 'usb']))
-            .max(10),
-          mode: z.enum(['prf', 'presence']),
-          createdAt: storedTimestampSchema,
-        })
-        .strict(),
-    ),
+    keyId: z.string().uuid(),
+    credentialId: z.string().min(16).max(2_048),
+    publicKey: z.string().min(16).max(8_192),
+    counter: z.number().int().nonnegative(),
+    transports: z
+      .array(z.enum(['ble', 'cable', 'hybrid', 'internal', 'nfc', 'smart-card', 'usb']))
+      .max(10),
+    mode: z.enum(['prf', 'presence']),
+    createdAt: storedTimestampSchema,
   })
   .strict();
 
+const base64Schema = z.string().regex(/^[A-Za-z0-9+/]*={0,2}$/u);
+
+/** A direct-unlock slot of a PRF security key (ADR 0011). */
+const keySlotSchema = z
+  .object({
+    slotId: z.string().uuid(),
+    keyId: z.string().uuid(),
+    credentialId: z.string().min(16).max(2_048),
+    directSalt: z.string().regex(/^[A-Za-z0-9_-]{43}$/u),
+    epoch: z.number().int().positive(),
+    wrapped: z
+      .object({
+        algorithm: z.literal('AES-256-GCM'),
+        nonce: base64Schema.length(16),
+        ciphertext: base64Schema.min(44).max(88),
+        tag: base64Schema.length(24),
+      })
+      .strict(),
+  })
+  .strict();
+
+const publicFactorFields = {
+  totpEnabled: z.boolean(),
+  prfSalt: z.string().regex(/^[A-Za-z0-9_-]{40,64}$/u),
+  securityKeys: z.array(securityKeySchema),
+};
+
+/**
+ * Version 1 is what Kryptris 2.0.0 reads. Version 2 adds the quick-unlock slots and is stored
+ * only while at least one slot exists, so a profile without one stays readable by 2.0.0
+ * (docs/data-migrations.md). `windowsHello` is reserved for stage 7-4 and always null for now.
+ */
+const publicFactorSchema = z
+  .discriminatedUnion('version', [
+    z.object({ version: z.literal(1), ...publicFactorFields }).strict(),
+    z
+      .object({
+        version: z.literal(2),
+        ...publicFactorFields,
+        quickUnlock: z
+          .object({ keySlots: z.array(keySlotSchema).min(1).max(16), windowsHello: z.null() })
+          .strict(),
+      })
+      .strict(),
+  ])
+  .refine((data) => {
+    const slots = keySlotsOf(data);
+    return (
+      new Set(slots.map((slot) => slot.slotId)).size === slots.length &&
+      new Set(slots.map((slot) => slot.keyId)).size === slots.length &&
+      slots.every((slot) =>
+        data.securityKeys.some(
+          (key) =>
+            key.keyId === slot.keyId &&
+            key.credentialId === slot.credentialId &&
+            key.mode === 'prf',
+        ),
+      )
+    );
+  });
+
 type PublicFactorData = z.infer<typeof publicFactorSchema>;
+type KeySlot = z.infer<typeof keySlotSchema>;
+
+function keySlotsOf(data: { version: 1 } | { version: 2; quickUnlock: { keySlots: KeySlot[] } }) {
+  return data.version === 2 ? data.quickUnlock.keySlots : [];
+}
+
+/** The factor data with these slots: version 2 with at least one slot, version 1 without. */
+function withKeySlots(data: PublicFactorData, keySlots: KeySlot[]): PublicFactorData {
+  const { totpEnabled, prfSalt, securityKeys } = data;
+  if (keySlots.length === 0) return { version: 1, totpEnabled, prfSalt, securityKeys };
+  return {
+    version: 2,
+    totpEnabled,
+    prfSalt,
+    securityKeys,
+    quickUnlock: { keySlots, windowsHello: null },
+  };
+}
 
 interface ProtectedFactorData {
   totp: TotpConfiguration | null;
@@ -578,7 +648,11 @@ export class FactorService {
     await this.profile.commitFactorState({
       namespace: FACTOR_NAMESPACE,
       expectedPublicFactorData: publicData,
-      publicFactorData: { ...publicData, securityKeys: remaining },
+      // A direct-unlock slot never outlives its key.
+      publicFactorData: withKeySlots(
+        { ...publicData, securityKeys: remaining },
+        keySlotsOf(publicData).filter((slot) => slot.keyId !== keyId),
+      ),
       protectedMetadata: { ...protectedData, keyNames },
       ...(target.mode === 'prf'
         ? {

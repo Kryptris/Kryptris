@@ -11,6 +11,7 @@ vermutende oder verlustbehaftete `v0 → v1`-Konvertierung.
 | Persistenter Bereich              | Aktuelle Version | Durchsetzender Parser                |
 | --------------------------------- | ---------------- | ------------------------------------ |
 | `profile.json`                    | 1                | `parseStoredProfileHeader`           |
+| öffentliche Faktordaten im Profil | 1 oder 2         | `publicFactorSchema` (FactorService) |
 | äußerer `.vaulta`-Container       | 1                | `EncryptedContainerCodec`            |
 | entschlüsselter Tresor-Payload    | 2                | `parseVaultDocumentV2`               |
 | entschlüsseltes Audit-Dokument    | 1                | `parseAuditDocument`                 |
@@ -195,3 +196,27 @@ beschädigte Anhangsbytes führen weiterhin zur Rücknahme des Restores. Kompati
 Kryptris-Versionen prüfen fehlende Anhangsdateien strenger: Sie lehnen das Entsperren nach dem
 Restore eines solchen Backups ab und nehmen den Restore beim nächsten Start zurück; das vorherige
 Profil bleibt erhalten.
+
+## Öffentliche Faktordaten Version 2 (Stufe 7-2)
+
+Die öffentlichen Faktordaten (`publicFactorData` in `profile.json`, lesbar und mit einem HMAC unter
+dem Master-Gate-Key authentifiziert) kennen ab Stufe 7-2 zwei Versionen. Version 2 ergänzt
+`quickUnlock: { keySlots, windowsHello }` für die Direktentsperrung mit Sicherheitsschlüssel
+([ADR-0011](architecture/adr-0011-quick-unlock.md)); `windowsHello` ist bis Stufe 7-4 immer `null`.
+`profile.json` selbst bleibt Version 1, es gibt keinen Snapshot und keine Vorwärtsmigration:
+
+- Kryptris schreibt Version 2 nur, solange mindestens ein Slot existiert. Ein Profil ohne Slot
+  bleibt bei jeder Faktoränderung Version 1, auch in einer Version mit diesem Code.
+- Der erste eingerichtete Slot schreibt Version 2 in derselben Header-Generation wie den Slot.
+  Entfällt der letzte Slot (Ausschalten, Schlüssel entfernen), schreibt Kryptris wieder Version 1
+  ohne `quickUnlock`.
+- Der Parser ist strikt: Version 2 ohne Slot, ein Slot ohne passenden registrierten
+  PRF-Schlüssel, zwei Slots für denselben Schlüssel, Windows-Hello-Daten vor Stufe 7-4, unbekannte
+  Felder und Version 3 oder höher gelten als manipuliert (`CORRUPT_DATA`).
+
+Abwärtsregel: Kryptris 2.0.0 kennt nur Version 1 und lehnt ein Profil mit Version 2 beim Entsperren
+als manipuliert ab. Wer zu 2.0.0 zurück will, schaltet vorher jede Direktentsperrung aus; danach
+liest 2.0.0 das Profil wieder. Ein Backup mit Version 2 lässt sich nur in einer Version mit
+Stufe 7-2 öffnen.
+Nachweise: Unit `factor-service` (Version 1 bleibt Version 1, Rückkehr zu Version 1, Abgleich mit
+dem eingefrorenen Schema von 2.0.0, abgelehnte Formen).

@@ -140,8 +140,10 @@ export function ImportView({
         return;
       }
       setBusy(true);
+      // Like a chosen file, a dropped file gets its columns detected by Main; the mapping of an
+      // earlier preview does not belong to it.
       void window.vaulta.transfer
-        .previewDroppedImport({ token: drop.token, vaultId, format, mapping })
+        .previewDroppedImport({ token: drop.token, vaultId, format })
         .then((result) => {
           if (result) applyImportPreview(result);
         })
@@ -150,7 +152,7 @@ export function ImportView({
         })
         .finally(() => setBusy(false));
     });
-  }, [applyImportPreview, busy, format, mapping, notify, preview, vaultId]);
+  }, [applyImportPreview, busy, format, notify, preview, vaultId]);
 
   const chooseFile = async () => {
     setBusy(true);

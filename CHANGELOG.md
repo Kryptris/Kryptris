@@ -28,6 +28,10 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   Spalte dem Passwort zugeordnet, warnt die Importvorschau jetzt einmal deutlich oberhalb von
   „Felder zuordnen“, auch wenn eine gespeicherte Zuordnung eine Passwort-Spalte nennt, die die
   Datei nicht hat.
+- Bei einer Datei, die du auf die Importseite ziehst, ordnete Kryptris keine Spalten selbst zu,
+  oder es übernahm die Zuordnung der zuvor geprüften Datei. Ohne eigene Zuordnung wurden so zum
+  Beispiel keine Passwörter importiert. Kryptris erkennt die Spalten jetzt wie bei einer Datei, die
+  du über „Datei auswählen und lokal prüfen“ öffnest.
 - Während Kryptris im Hintergrund speicherte, etwa nach einem fehlgeschlagenen automatischen
   Backup, konnte unter Windows kurz die Meldung „Es wurde noch kein Kryptris-Profil eingerichtet.“
   oder die Einrichtung erscheinen, obwohl das Profil entsperrt war. In seltenen Fällen ging dabei

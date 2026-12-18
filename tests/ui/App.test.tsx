@@ -1655,6 +1655,57 @@ describe('Vaulta Renderer', () => {
     expect(screen.getByText('Keine Spalte ist dem Passwort zugeordnet')).toBeInTheDocument();
   });
 
+  it('lässt Main auch die Spalten einer abgelegten Datei erkennen', async () => {
+    const api = createApi(unlockedState);
+    let droppedImportListener: ((drop: { token: string }) => void) | undefined;
+    vi.mocked(api.transfer.onDroppedImport).mockImplementation((listener) => {
+      droppedImportListener = listener;
+      return vi.fn();
+    });
+    vi.mocked(api.transfer.previewImport).mockResolvedValue({
+      token: '00000000-0000-4000-8000-000000000720',
+      format: 'generic-csv',
+      sourceName: 'erste-datei.csv',
+      candidates: [],
+      errors: [],
+      detectedColumns: ['title', 'password'],
+      mapping: {
+        title: 'title',
+        username: '',
+        password: 'password',
+        url: '',
+        note: '',
+        folder: '',
+        tags: '',
+      },
+    });
+    vi.mocked(api.transfer.previewDroppedImport).mockResolvedValue(null);
+    window.vaulta = api;
+    render(
+      <ImportView
+        vaultId="vault-1"
+        notify={vi.fn()}
+        onImported={vi.fn()}
+        onOpenDuplicates={vi.fn()}
+        onPackageImported={vi.fn()}
+      />,
+    );
+    await waitFor(() => expect(droppedImportListener).toBeDefined());
+
+    // A first drop and a drop after an earlier preview both leave the mapping to Main.
+    act(() => droppedImportListener?.({ token: '00000000-0000-4000-8000-000000000721' }));
+    await waitFor(() => expect(api.transfer.previewDroppedImport).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Datei auswählen und lokal prüfen' }));
+    await screen.findByRole('heading', { name: 'erste-datei.csv' });
+    fireEvent.click(screen.getByRole('button', { name: 'Andere Datei' }));
+    act(() => droppedImportListener?.({ token: '00000000-0000-4000-8000-000000000722' }));
+    await waitFor(() => expect(api.transfer.previewDroppedImport).toHaveBeenCalledTimes(2));
+
+    for (const [input] of vi.mocked(api.transfer.previewDroppedImport).mock.calls) {
+      expect(input).not.toHaveProperty('mapping');
+    }
+  });
+
   it('meldet eine abgelegte Datei, solange schon eine Importvorschau offen ist', async () => {
     const api = createApi(unlockedState);
     let droppedImportListener: ((drop: { token: string }) => void) | undefined;

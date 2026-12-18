@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   ENTRY_TYPES,
   SMART_VIEW_KINDS,
+  WIFI_SECURITY_VALUES,
   type EntryLifecycleMetadata,
   type EntryType,
 } from './models';
@@ -156,7 +157,7 @@ const entryDataSchema = z.discriminatedUnion('type', [
         .object({
           ssid: shortTextSchema,
           password: longTextSchema,
-          security: z.enum(['WPA3', 'WPA2', 'WPA', 'WEP', 'Offen', 'Andere']),
+          security: z.enum(WIFI_SECURITY_VALUES),
           hidden: z.boolean(),
           routerAddress: shortTextSchema,
           routerUsername: shortTextSchema,

@@ -106,10 +106,17 @@ export interface IdentityData {
   taxNumber: string;
 }
 
+/**
+ * The stored WiFi security values. They are data, not text: main compares them, and they keep
+ * their German names whatever the language of the interface (ADR 0013).
+ */
+export const WIFI_SECURITY_VALUES = ['WPA3', 'WPA2', 'WPA', 'WEP', 'Offen', 'Andere'] as const;
+export type WifiSecurity = (typeof WIFI_SECURITY_VALUES)[number];
+
 export interface WifiData {
   ssid: string;
   password: string;
-  security: 'WPA3' | 'WPA2' | 'WPA' | 'WEP' | 'Offen' | 'Andere';
+  security: WifiSecurity;
   hidden: boolean;
   routerAddress: string;
   routerUsername: string;

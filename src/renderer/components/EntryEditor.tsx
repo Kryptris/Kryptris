@@ -14,6 +14,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import {
   ENTRY_TYPE_LABELS,
   ENTRY_TYPES,
+  WIFI_SECURITY_VALUES,
   createDefaultEntryLifecycleMetadata,
   type CustomField,
   type CustomFieldType,
@@ -848,7 +849,7 @@ function PrimaryFields({
                 });
               }}
             >
-              {['WPA3', 'WPA2', 'WPA', 'WEP', 'Offen', 'Andere'].map((item) => (
+              {WIFI_SECURITY_VALUES.map((item) => (
                 <option key={item}>{item}</option>
               ))}
             </select>

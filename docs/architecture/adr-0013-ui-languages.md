@@ -144,7 +144,8 @@ Rückstufung.
 | erster Tresorname, Ordner, Tags, Feldbezeichnungen, Name eines Sicherheitsschlüssels      | Daten der Nutzerin oder des Nutzers. Vorgaben nehmen die Sprache, die beim Anlegen gilt.                                                                |
 | „Importierter Eintrag N“, Feldbezeichnungen beim Import, TOTP-Konto, WebAuthn-Anzeigename | Sprache beim Anlegen. Erkennungen (etwa Platzhaltertitel in der Datenqualität) akzeptieren die Form jedes Katalogs.                                     |
 | `warning` im JSON-Export                                                                  | Sprache beim Export.                                                                                                                                    |
-| WLAN-Sicherheit `Offen`/`Andere`                                                          | gespeicherter Wert, in Main verglichen; er bleibt, eine Anzeigetabelle übersetzt ihn.                                                                   |
+| WLAN-Sicherheit `Offen`/`Andere`                                                          | gespeicherter Wert (`WIFI_SECURITY_VALUES` in `models.ts`), in Main verglichen; er bleibt, eine Anzeigetabelle übersetzt ihn.                           |
+| Spaltennamen, die der CSV-Import erkennt (deutsch, französisch, spanisch, …)              | Namen in den Exporten anderer Programme; sie gelten unabhängig von der Sprache der Oberfläche.                                                          |
 | `kryptris-fehler.jsonl`, Produktname, Datenordner, Kennungen von Windows Hello, `appId`   | Identitäten, nie übersetzt.                                                                                                                             |
 | Bestätigungswörter                                                                        | nicht gespeichert; Main akzeptiert jedes Katalogwort.                                                                                                   |
 
@@ -233,10 +234,12 @@ Direktentsperrung, den Klartextexport, die Offline-Zusagen und die Backup-Texte.
   „, deutsche Wörter und Wortformen wie „-ung“ oder „ent-“) und vergleicht mit
   `tests/fixtures/i18n-pending.json`. Mehr als dort steht scheitert („neuer Text: in den
   Katalog“), weniger auch („Grundlinie senken“). Die Datei schrumpft also nur. Vor dem Einschalten
-  muss sie `{}` sein. Ausgenommen sind die Kataloge, erzeugte Dateien, Literaltypen (etwa die
-  gespeicherten WLAN-Werte), Argumente von `new Error(…)` und die zod-Meldungen in `schemas.ts`;
-  die beiden letzten kommen nie bei der Nutzerin oder dem Nutzer an. Testattrappen und die deutsche
-  Wortliste liest der Test ohnehin nicht.
+  muss sie `{}` sein. Ausgenommen sind die Kataloge, erzeugte Dateien, Literaltypen, Argumente
+  von `new Error(…)` und die zod-Meldungen in `schemas.ts` (Eigenschaft `message`, Meldung von
+  `.refine(…)`); die beiden letzten kommen nie bei der Nutzerin oder dem Nutzer an. Ebenfalls
+  ausgenommen sind Daten in ihrer eigenen Sprache (siehe oben): die gespeicherten WLAN-Werte in
+  `WIFI_SECURITY_VALUES` und die Spaltennamen, die `column(…)` in `import-service.ts` erkennt.
+  Testattrappen und die deutsche Wortliste liest der Test ohnehin nicht.
 - Ein Test vergleicht die Kataloge: gleiche Schlüsselpfade, keine leeren Texte, gleiche Zahl der
   Parameter, gleiche Platzhalter, Mehrzahl für 0, 1, 2 und 1000 und vollständiges `meta`.
   `user-copy.test.ts` prüft `en.ts` mit dem englischen Glossar und darauf, dass nichts darin

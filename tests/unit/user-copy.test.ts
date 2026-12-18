@@ -128,7 +128,12 @@ const NOT_PENDING: ReadonlyArray<{
   },
   {
     reason: 'zod messages never reach the user: safe-handler.ts answers with its own text',
-    applies: (literal) => literal.file === 'src/shared/schemas.ts',
+    applies: (literal) => literal.file === 'src/shared/schemas.ts' && isZodMessage(literal.node),
+  },
+  {
+    reason:
+      'stored values and column names of other apps are data in their own language (ADR 0013)',
+    applies: (literal) => isDataWord(literal),
   },
   {
     reason: 'a plain Error is never shown: main and the renderer show a generic text instead',
@@ -240,6 +245,44 @@ function isInsideProperty(node: ts.Node, name: string): boolean {
     if (ts.isPropertyAssignment(current) && current.name.getText() === name) return true;
   }
   return false;
+}
+
+/** A zod message: the value of a `message` property or the message argument of `.refine(…)`. */
+function isZodMessage(node: ts.Node): boolean {
+  const parent = node.parent as ts.Node | undefined;
+  if (parent === undefined) return false;
+  if (ts.isPropertyAssignment(parent)) return parent.name.getText() === 'message';
+  return (
+    ts.isCallExpression(parent) &&
+    ts.isPropertyAccessExpression(parent.expression) &&
+    parent.expression.name.text === 'refine' &&
+    parent.arguments.indexOf(node as ts.Expression) > 0
+  );
+}
+
+/**
+ * Words that are data, never text of the interface: the stored WiFi security values, which main
+ * compares, and the column names that the CSV import recognises in other apps' exports.
+ */
+function isDataWord(literal: Literal): boolean {
+  const parent = literal.node.parent as ts.Node | undefined;
+  if (parent === undefined) return false;
+  if (literal.file === 'src/shared/models.ts') {
+    const declaration = parent.parent as ts.Node | undefined;
+    return (
+      ts.isArrayLiteralExpression(parent) &&
+      declaration !== undefined &&
+      ts.isAsExpression(declaration) &&
+      ts.isVariableDeclaration(declaration.parent) &&
+      declaration.parent.name.getText() === 'WIFI_SECURITY_VALUES'
+    );
+  }
+  return (
+    literal.file === 'src/main/services/import-service.ts' &&
+    ts.isCallExpression(parent) &&
+    ts.isIdentifier(parent.expression) &&
+    parent.expression.text === 'column'
+  );
 }
 
 /** Whether the node is part of the message of a `new Error(…)` in the same function. */
@@ -410,5 +453,30 @@ describe('Texte, die noch in die Sprachkataloge umziehen', () => {
     const found = literals(path.resolve('src/main/probe.ts'), source);
 
     expect(pendingCounts(found)).toEqual({ 'src/main/probe.ts': 1 });
+  });
+
+  it('nehmen nur Meldungen, gespeicherte Werte und erkannte Spaltennamen aus', () => {
+    const probe = (file: string, lines: readonly string[]) =>
+      pendingCounts(literals(path.resolve(file), lines.join('\n')));
+
+    expect(
+      probe('src/shared/schemas.ts', [
+        "const a = z.string().refine((value) => value.length > 0, 'Der Pfad fehlt.');",
+        "issues.push({ path: [], message: 'Der Eintrag fehlt.' });",
+        "const label = 'Der Eintrag fehlt.';",
+      ]),
+    ).toEqual({ 'src/shared/schemas.ts': 1 });
+    expect(
+      probe('src/shared/models.ts', [
+        "export const WIFI_SECURITY_VALUES = ['WPA', 'Offen', 'Andere'] as const;",
+        "export const LABELS = ['Offen', 'Andere'] as const;",
+      ]),
+    ).toEqual({ 'src/shared/models.ts': 2 });
+    expect(
+      probe('src/main/services/import-service.ts', [
+        "const map = { username: column('username', 'Benutzername'), note: column('Notizen') };",
+        "warnings.push('Benutzername fehlt.');",
+      ]),
+    ).toEqual({ 'src/main/services/import-service.ts': 1 });
   });
 });

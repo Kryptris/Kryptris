@@ -78,6 +78,7 @@ import {
   type VaultPackagePreviewDto,
   type VaultSummary,
   type WebAuthnAuthenticationResult,
+  type WifiSecurity,
 } from '../shared/models';
 import {
   entryTemplateSchema,
@@ -770,6 +771,16 @@ function normalizeLocalBackupFolder(value: string): string {
 function sameWindowsPath(left: string, right: string): boolean {
   return left.toLocaleLowerCase('en-US') === right.toLocaleLowerCase('en-US');
 }
+
+/** The authentication type of the WiFi QR code for each stored security value. */
+const WIFI_QR_SECURITY: Readonly<Record<WifiSecurity, 'WPA' | 'WEP' | 'nopass'>> = {
+  WPA3: 'WPA',
+  WPA2: 'WPA',
+  WPA: 'WPA',
+  WEP: 'WEP',
+  Offen: 'nopass',
+  Andere: 'WPA',
+};
 
 function wifiEscape(value: string): string {
   return value.replace(/[\\;,:]/gu, (match) => `\\${match}`);
@@ -2107,7 +2118,7 @@ export class VaultaController {
     if (entry.data.type !== 'wifi')
       throw new VaultaError('INVALID_INPUT', 'Der Eintrag enthält keine WLAN-Daten.');
     const data = entry.data.value;
-    const security = data.security === 'Offen' ? 'nopass' : data.security === 'WEP' ? 'WEP' : 'WPA';
+    const security = WIFI_QR_SECURITY[data.security];
     const payload = `WIFI:T:${security};S:${wifiEscape(data.ssid)};P:${wifiEscape(data.password)};H:${data.hidden ? 'true' : 'false'};;`;
     const result = await QRCode.toDataURL(payload, {
       errorCorrectionLevel: 'M',

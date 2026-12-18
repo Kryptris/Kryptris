@@ -509,6 +509,11 @@ export function EntryDetailPanel({
                       <div className="markdown-content">
                         <SafeMarkdown value={visibleValue ?? ''} />
                       </div>
+                    ) : field.secret && field.empty ? (
+                      <span title="Nicht gespeichert">
+                        <span aria-hidden="true">—</span>
+                        <span className="sr-only">Nicht gespeichert</span>
+                      </span>
                     ) : field.secret && !visibleValue ? (
                       <span className="secret-dots" aria-label="Maskierter Wert">
                         ••••••••••••••••
@@ -519,7 +524,7 @@ export function EntryDetailPanel({
                       <span>{visibleValue || '—'}</span>
                     )}
                     <span className="display-field__actions">
-                      {field.secret && (
+                      {field.secret && !field.empty && (
                         <IconButton
                           label={
                             visibleValue ? `${field.label} ausblenden` : `${field.label} anzeigen`

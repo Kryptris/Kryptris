@@ -89,7 +89,8 @@ genutzt“: Ein leerer oder nur von Chromium angelegter Ordner `Kryptris` neben 
 Unter Windows wiederholt Kryptris ein Umbenennen, das mit `EPERM`, `EBUSY` oder `EACCES` scheitert
 (Defender, Indexdienst oder OneDrive halten kurz eine Datei), nach 50, 100, 200, 300 und 350 ms,
 zusammen höchstens eine Sekunde. `ENOENT`, `EEXIST` oder `ENOTEMPTY` im ersten Durchlauf bedeuten,
-dass ein anderer Start gleichzeitig umbenannt hat; die Lage wird dann einmal neu bewertet.
+dass ein anderer Start gleichzeitig umbenannt hat; die Lage wird dann einmal neu bewertet. Nur in
+diesem Fall kann ein zweiter Versuch folgen, der Start wartet dann höchstens zwei Sekunden.
 
 Ein Ordner `Vaulta`, der ein Link oder eine Junction ist, wird als Link umbenannt; die Daten
 bleiben, wo der Link hinzeigt.
@@ -183,9 +184,12 @@ nur `VAULTA_E2E_MODE` gesetzt, bleibt alles wie bisher.
 ## Was nur Windows-CI prüft
 
 Auf Linux sind diese Annahmen nicht nachweisbar. `tests/unit/data-folder-windows.test.ts` (nur
-unter Windows) prüft, dass NTFS das Umbenennen verweigert, solange eine Datei wie von Chromium offen
-ist, dass eine laufende ältere Version an `Vaulta\lockfile` erkannt wird und dass ein
-kleingeschriebener Ordner `kryptris` als vorhandenes Ziel gilt.
+unter Windows) prüft, dass NTFS das Umbenennen verweigert, solange eine Datei ohne Löschfreigabe
+offen ist (wie Chromiums Sperre), dass eine laufende ältere Version an `Vaulta\lockfile` erkannt
+wird und dass ein kleingeschriebener Ordner `kryptris` als vorhandenes Ziel gilt. Die Datei hält der
+Test selbst offen, ohne Hilfsprozess: Der erste Start von `powershell.exe` auf einem frischen
+Runner dauerte mehrere Sekunden und ließ den Test einmal an seiner Zeitgrenze von 20 Sekunden
+scheitern.
 
 Der Release-Workflow (`windows-release.yml`, siehe [docs/release.md](../release.md)) prüft mit der
 installierten App im echten Roaming-AppData des Runners:

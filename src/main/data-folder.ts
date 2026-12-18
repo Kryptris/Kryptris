@@ -61,7 +61,7 @@ const POSIX_IN_USE_MARKER = 'SingletonLock';
 const RACE_CODES: ReadonlySet<string> = new Set(['ENOENT', 'EEXIST', 'ENOTEMPTY']);
 /** Defender, the indexer or OneDrive hold a file for a moment: retried on Windows only. */
 const TRANSIENT_CODES: ReadonlySet<string> = new Set(['EPERM', 'EBUSY', 'EACCES']);
-/** At most one second in total before this start falls back to the old folder. */
+/** At most one second per rename; only a lost race (RACE_CODES) allows a second rename. */
 const RETRY_DELAYS_MS: readonly number[] = [50, 100, 200, 300, 350];
 
 function blockingSleep(milliseconds: number): void {

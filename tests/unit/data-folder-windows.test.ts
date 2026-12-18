@@ -1,7 +1,16 @@
 // Runs only on win32 (the windows-2025 CI job runs `pnpm test`): the Windows assumptions of
 // ADR-0009 that Linux cannot show.
-import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -9,31 +18,29 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { resolveDataFolder } from '../../src/main/data-folder';
 
-/** Holds <file> open like Chromium's process singleton (write access, read sharing only). */
-function holdLikeChromium(file: string, deleteOnClose: boolean): Promise<ChildProcess> {
-  const options = deleteOnClose ? "'DeleteOnClose'" : "'None'";
-  const script =
-    `$f = [System.IO.FileStream]::new('${file.replace(/'/gu, "''")}', 'OpenOrCreate', 'ReadWrite', 'Read', 4096, ${options}); ` +
-    `[Console]::Out.WriteLine('held'); [Console]::Out.Flush(); Start-Sleep -Seconds 60; $f.Dispose()`;
-  const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script]);
-  return new Promise((resolve, reject) => {
-    child.stdout.on('data', (chunk: Buffer) => {
-      if (String(chunk).includes('held')) resolve(child);
-    });
-    child.on('error', reject);
-    child.on('exit', (code) => reject(new Error(`powershell exited early: ${String(code)}`)));
-  });
+/**
+ * libuv's flag for an open without any sharing (include/uv/win.h: UV_FS_O_EXLOCK 0x10000000;
+ * src/win/fs.c fs__open passes share mode 0 to CreateFileW for it). Node does not export it on
+ * Windows but hands numeric flags to libuv unchanged.
+ */
+const UV_FS_O_EXLOCK = 0x10000000;
+
+/**
+ * Holds <file> open in this process the way Chromium's process singleton holds its lockfile:
+ * with write access and without FILE_SHARE_DELETE (Chromium shares read only; this shares
+ * nothing). NTFS refuses to rename a folder while a file below it is open, so the rename is
+ * refused at least as strictly. The open is synchronous: no helper process whose start-up time
+ * counts against the test, and the handle is registered before anything can time out.
+ */
+function holdLikeChromium(file: string): void {
+  held.push(openSync(file, constants.O_RDWR | constants.O_CREAT | UV_FS_O_EXLOCK));
 }
 
-const held: ChildProcess[] = [];
+const held: number[] = [];
 const roots: string[] = [];
 
-afterEach(async () => {
-  for (const child of held.splice(0)) {
-    const exited = new Promise((resolve) => child.once('exit', resolve));
-    child.kill();
-    await exited;
-  }
+afterEach(() => {
+  for (const fd of held.splice(0)) closeSync(fd);
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
@@ -46,10 +53,10 @@ function seededAppData(): string {
 }
 
 describe.runIf(process.platform === 'win32')('Datenordner-Umzug unter Windows', () => {
-  it('NTFS verweigert das Umbenennen, solange eine Datei darin wie von Chromium offen ist', async () => {
+  it('NTFS verweigert das Umbenennen, solange eine Datei darin wie von Chromium offen ist', () => {
     const appData = seededAppData();
     const legacy = path.join(appData, 'Vaulta');
-    held.push(await holdLikeChromium(path.join(legacy, 'data', 'held.bin'), false));
+    holdLikeChromium(path.join(legacy, 'data', 'held.bin'));
     let code: string | undefined;
     try {
       renameSync(legacy, path.join(appData, 'Kryptris'));
@@ -65,9 +72,9 @@ describe.runIf(process.platform === 'win32')('Datenordner-Umzug unter Windows', 
     expect(existsSync(path.join(appData, 'Kryptris'))).toBe(false);
   });
 
-  it('erkennt eine laufende ältere Version an Vaulta\\lockfile und benennt nichts um', async () => {
+  it('erkennt eine laufende ältere Version an Vaulta\\lockfile und benennt nichts um', () => {
     const appData = seededAppData();
-    held.push(await holdLikeChromium(path.join(appData, 'Vaulta', 'lockfile'), true));
+    holdLikeChromium(path.join(appData, 'Vaulta', 'lockfile'));
 
     const decision = resolveDataFolder({ appData, platform: 'win32' });
 

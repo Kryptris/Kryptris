@@ -19,6 +19,14 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
 
 ### Behoben
 
+- Beim Import einer CSV-Datei mit deutschen Spaltennamen wie „Passwort“ oder „Kennwort“ ordnete
+  Kryptris diese Spalten nicht zu: Die Einträge wurden ohne Passwort importiert, und der einzige
+  Hinweis war „Passwort fehlt.“ in jeder Zeile. Kryptris erkennt jetzt deutsche Spaltennamen für
+  Titel, Benutzername, Passwort, Webseite, Notiz, Ordner, Tags, TOTP und Favorit, mit Umlauten
+  ebenso wie in der Schreibweise mit „ae“, „oe“, „ue“ und „ss“, dazu französische, spanische,
+  italienische und niederländische Spaltennamen für Benutzername, Passwort und Webseite. Ist keine
+  Spalte dem Passwort zugeordnet, warnt die Importvorschau jetzt einmal deutlich oberhalb von
+  „Felder zuordnen“.
 - Während Kryptris im Hintergrund speicherte, etwa nach einem fehlgeschlagenen automatischen
   Backup, konnte unter Windows kurz die Meldung „Es wurde noch kein Kryptris-Profil eingerichtet.“
   oder die Einrichtung erscheinen, obwohl das Profil entsperrt war. In seltenen Fällen ging dabei

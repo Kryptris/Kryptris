@@ -429,7 +429,7 @@ export class ImportService {
     };
     entry.note = note;
     entry.tags = tags;
-    entry.favorite = parseBoolean(readFirst(record, ['favorite', 'favourite', 'fav']));
+    entry.favorite = parseBoolean(readFirst(record, ['favorite', 'favourite', 'fav', 'Favorit']));
 
     warnings.push(...basicWarnings(rawTitle, username, password, website));
     const totpValue = readFirst(record, [
@@ -438,6 +438,8 @@ export class ImportService {
       'otpSecret',
       'totp',
       'one-time password',
+      'OTP',
+      'Einmalpasswort',
     ]);
     if (totpValue.length > 0) {
       const totp = this.parseTotp(totpValue, title, username);
@@ -1031,14 +1033,89 @@ function detectMapping(columns: readonly string[], format: SupportedImportFormat
       tags: 'tags',
     };
   }
+  // English names first, so every export that was recognised before keeps its mapping. German
+  // names follow; for username, password and website also the French, Spanish, Italian and Dutch
+  // words, which have no other meaning in a password export.
   return {
-    title: column('title', 'name', 'hostname'),
-    username: column('username', 'user name', 'login_username', 'login', 'email'),
-    password: column('password', 'login_password', 'pwd'),
-    url: column('url', 'website', 'login_uri', 'hostname', 'origin'),
-    note: column('note', 'notes', 'extra', 'comments'),
-    folder: column('folder', 'group', 'grouping', 'vault', 'category'),
-    tags: column('tags', 'tag'),
+    title: column('title', 'name', 'hostname', 'Titel', 'Bezeichnung'),
+    username: column(
+      'username',
+      'user name',
+      'login_username',
+      'login',
+      'email',
+      'Benutzername',
+      'Benutzer',
+      'Nutzername',
+      'Anmeldename',
+      'Benutzerkennung',
+      "Nom d'utilisateur",
+      'Identifiant',
+      'Nombre de usuario',
+      'Usuario',
+      'Nome utente',
+      'Gebruikersnaam',
+    ),
+    password: column(
+      'password',
+      'login_password',
+      'pwd',
+      'Passwort',
+      'Kennwort',
+      'Mot de passe',
+      'Contraseña',
+      'Wachtwoord',
+    ),
+    url: column(
+      'url',
+      'website',
+      'login_uri',
+      'hostname',
+      'origin',
+      'Webseite',
+      'Internetseite',
+      'Webadresse',
+      'Internetadresse',
+      'Site web',
+      'Sitio web',
+      'Sito web',
+      // Last: a plain "Adresse" may also be a postal address; the preview shows what it holds.
+      'Adresse',
+    ),
+    note: column(
+      'note',
+      'notes',
+      'extra',
+      'comments',
+      'Notiz',
+      'Notizen',
+      'Bemerkung',
+      'Bemerkungen',
+      'Anmerkung',
+      'Anmerkungen',
+      'Kommentar',
+      'Kommentare',
+    ),
+    folder: column(
+      'folder',
+      'group',
+      'grouping',
+      'vault',
+      'category',
+      'Ordner',
+      'Gruppe',
+      'Tresor',
+    ),
+    tags: column(
+      'tags',
+      'tag',
+      'Schlagwörter',
+      'Schlagworte',
+      'Schlagwort',
+      'Stichwörter',
+      'Stichworte',
+      'Stichwort',
+    ),
   };
 }
 
@@ -1497,8 +1574,21 @@ function compact(values: readonly string[]): string[] {
   return values.map((value) => value.trim()).filter(Boolean);
 }
 
+/**
+ * Compares column names without case, spaces or punctuation. Umlauts and ß are spelled out as in
+ * ASCII exports ("Schlagwörter" and "Schlagwoerter" are the same column) and other accents are
+ * dropped ("Contraseña" and "Contrasena"), so they do not simply vanish from the name.
+ */
 function normalizeName(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]/gu, '');
+  return value
+    .toLowerCase()
+    .normalize('NFC')
+    .replace(/ä/gu, 'ae')
+    .replace(/ö/gu, 'oe')
+    .replace(/ü/gu, 'ue')
+    .replace(/ß/gu, 'ss')
+    .normalize('NFD')
+    .replace(/[^a-z0-9]/gu, '');
 }
 
 function sanitizeSourceName(value: string): string {

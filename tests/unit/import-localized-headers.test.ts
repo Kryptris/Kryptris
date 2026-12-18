@@ -218,6 +218,24 @@ describe('Import mit deutschen und europäischen Spaltennamen', () => {
       mapping({ title: 'title', username: 'username', password: 'password', note: 'notes' }),
     );
   });
+
+  it('behält bei Benutzername und E-Mail die Benutzernamen', async () => {
+    const { service, preview } = await previewGeneric(
+      '\uFEFFTitel;Benutzername;E-Mail;Passwort;Webseite\nBank;jdoe42;j.doe@example.invalid;Erfundenes-1;https://bank.example.invalid',
+    );
+    expect(preview.mapping).toEqual(
+      mapping({ title: 'Titel', username: 'Benutzername', password: 'Passwort', url: 'Webseite' }),
+    );
+    expect(credential(service, preview.token, 0).value).toMatchObject({
+      username: 'jdoe42',
+      password: 'Erfundenes-1',
+    });
+  });
+
+  it('nimmt die E-Mail weiterhin als Benutzernamen, wenn keine Benutzerspalte da ist', async () => {
+    const { preview } = await previewGeneric('Titel;E-Mail;Kennwort\nBank;a@example.invalid;x');
+    expect(preview.mapping?.username).toBe('E-Mail');
+  });
 });
 
 describe('Herstellerformate behalten ihre bisherige Zuordnung', () => {

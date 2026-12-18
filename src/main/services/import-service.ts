@@ -1043,7 +1043,6 @@ function detectMapping(columns: readonly string[], format: SupportedImportFormat
       'user name',
       'login_username',
       'login',
-      'email',
       'Benutzername',
       'Benutzer',
       'Nutzername',
@@ -1055,6 +1054,8 @@ function detectMapping(columns: readonly string[], format: SupportedImportFormat
       'Usuario',
       'Nome utente',
       'Gebruikersnaam',
+      // Last: a file with both a user name and an e-mail column keeps its user names.
+      'email',
     ),
     password: column(
       'password',

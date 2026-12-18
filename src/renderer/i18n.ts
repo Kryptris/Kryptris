@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from 'react';
 
 import {
+  catalogue,
   getLanguage,
+  LANGUAGES,
   messages,
   setLanguage,
   subscribeLanguage,
@@ -24,4 +26,9 @@ export function useMessages(): Messages {
 export function applyLanguage(language: Language): void {
   setLanguage(language);
   document.documentElement.lang = language;
+}
+
+/** One text in every language, joined: words a search finds whichever language is shown. */
+export function inEveryLanguage(pick: (messages: Messages) => string): string {
+  return LANGUAGES.map((language) => pick(catalogue(language))).join(' ');
 }

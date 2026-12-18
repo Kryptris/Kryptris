@@ -84,7 +84,7 @@ export function Sidebar({
     <aside
       ref={sidebarRef}
       className="sidebar"
-      aria-label="Hauptnavigation"
+      aria-label={m.nav.main}
       aria-hidden={offCanvas || undefined}
       inert={offCanvas || undefined}
       onKeyDown={(event) => {
@@ -98,33 +98,33 @@ export function Sidebar({
       <nav className="sidebar__nav">
         <div className="nav-group">
           <NavItem
-            label="Alle Einträge"
+            label={m.nav.allEntries}
             icon={<LayoutGrid />}
             active={(section === 'all' || section === 'recent') && !anyFolderActive}
             onClick={() => onSectionChange('all')}
           />
           <NavItem
-            label="Favoriten"
+            label={m.nav.favorites}
             icon={<Star />}
             active={section === 'favorites'}
             onClick={() => onSectionChange('favorites')}
           />
           <NavItem
-            label="Sicherheit"
+            label={m.nav.security}
             icon={<ShieldCheck />}
             active={SECURITY_SECTIONS.includes(section)}
             badge={securityBadge}
             onClick={() => onSectionChange('security')}
           />
           <NavItem
-            label="Papierkorb"
+            label={m.nav.trash}
             icon={<Trash2 />}
             active={section === 'trash'}
             onClick={() => onSectionChange('trash')}
           />
         </div>
 
-        <section className="nav-folders" aria-label="Ordner">
+        <section className="nav-folders" aria-label={m.nav.folders}>
           <div className="nav-folders__header">
             <button
               type="button"
@@ -134,12 +134,12 @@ export function Sidebar({
               onClick={() => setFoldersOpen((open) => !open)}
             >
               <ChevronRight aria-hidden="true" />
-              <span>Ordner</span>
+              <span>{m.nav.folders}</span>
             </button>
-            <IconButton label="Ordner anlegen" onClick={() => onManageFolders(true)}>
+            <IconButton label={m.nav.createFolder} onClick={() => onManageFolders(true)}>
               <Plus />
             </IconButton>
-            <IconButton label="Ordner verwalten" onClick={() => onManageFolders(false)}>
+            <IconButton label={m.nav.manageFolders} onClick={() => onManageFolders(false)}>
               <SlidersHorizontal />
             </IconButton>
           </div>
@@ -147,13 +147,13 @@ export function Sidebar({
             <p className="sidebar__load-error" role="alert">
               {m.loadFailures(loadFailures)}{' '}
               <button type="button" onClick={onRetryLoad}>
-                Erneut versuchen
+                {m.common.retry}
               </button>
             </p>
           )}
           <div id={folderListId} className="nav-folders__list" hidden={!foldersOpen}>
             {folders.length === 0 && !loadFailures.includes('folders') ? (
-              <p className="nav-folders__empty">Noch keine Ordner</p>
+              <p className="nav-folders__empty">{m.nav.noFolders}</p>
             ) : (
               folders.map((folder) => (
                 <button
@@ -177,13 +177,13 @@ export function Sidebar({
 
         <div className="nav-group sidebar__footer">
           <NavItem
-            label="Werkzeuge"
+            label={m.nav.tools}
             icon={<Wrench />}
             active={TOOL_SECTIONS.includes(section)}
             onClick={() => onSectionChange('tools')}
           />
           <NavItem
-            label="Einstellungen"
+            label={m.nav.settings}
             icon={<Settings />}
             active={section === 'settings'}
             onClick={() => onSectionChange('settings')}
@@ -213,16 +213,13 @@ function NavItem({
   badge?: { count: number; critical: boolean } | null;
   onClick: () => void;
 }) {
+  const m = useMessages();
   return (
     <button
       type="button"
       className={`nav-item ${active ? 'is-active' : ''}`}
       aria-current={active ? 'page' : undefined}
-      aria-label={
-        badge === null
-          ? undefined
-          : `${label}, ${String(badge.count)} ${badge.count === 1 ? 'Eintrag' : 'Einträge'} mit Handlungsbedarf`
-      }
+      aria-label={badge === null ? undefined : m.nav.needsAction(label, badge.count)}
       onClick={onClick}
     >
       {icon}
@@ -252,16 +249,17 @@ function AutoLockCountdown({
   autoLockSeconds: number;
   onLock: () => void;
 }) {
+  const m = useMessages();
   const seconds = useAutoLockSeconds(autoLockAt, autoLockSeconds);
   return (
     <button
       type="button"
       className={`auto-lock ${seconds < 60 ? 'auto-lock--soon' : ''}`}
       onClick={onLock}
-      aria-label={`Jetzt sperren. Automatische Sperre in ${formatCountdown(seconds)}`}
+      aria-label={m.nav.lockNow(formatCountdown(seconds))}
     >
       <LockKeyhole aria-hidden="true" />
-      <span aria-hidden="true">Sperrt in {formatShortCountdown(seconds)}</span>
+      <span aria-hidden="true">{m.nav.locksIn(formatShortCountdown(seconds))}</span>
     </button>
   );
 }

@@ -5,6 +5,7 @@ import {
   formatBytes,
   formatDate,
   formatDateTime,
+  formatList,
   formatNumber,
 } from '../../src/shared/i18n/format';
 
@@ -19,6 +20,7 @@ describe('Formate der Anzeige', () => {
     expect(formatNumber(1_234_567.5)).toBe('1.234.567,5');
     expect(formatBytes(1536)).toBe('1,5 kB');
     expect(formatBytes(5.3 * 1024 * 1024)).toBe('5,3 MB');
+    expect(formatList(['Ordner', 'Tags', 'Ansichten'])).toBe('Ordner, Tags und Ansichten');
   });
 
   it('formatieren englisch mit en-GB', () => {
@@ -29,6 +31,7 @@ describe('Formate der Anzeige', () => {
     expect(formatNumber(1_234_567.5)).toBe('1,234,567.5');
     expect(formatBytes(1536)).toBe('1.5 kB');
     expect(formatBytes(5.3 * 1024 * 1024)).toBe('5.3 MB');
+    expect(formatList(['folders', 'tags', 'views'])).toBe('folders, tags and views');
   });
 
   it('zeigen ein UTC-Datum als denselben Kalendertag', () => {

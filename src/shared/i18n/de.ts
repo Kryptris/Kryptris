@@ -1,8 +1,10 @@
-import { type CatalogueTree, pluralFor, type Shape } from './shape';
+import { type CatalogueTree, listFor, pluralFor, type Shape } from './shape';
 
 const LOCALE = 'de-DE';
 const plural = pluralFor<'one'>(LOCALE);
 const number = (value: number): string => new Intl.NumberFormat(LOCALE).format(value);
+/** "Ordner, Tags und Ansichten". */
+const listOf = listFor(LOCALE);
 
 /** What of the sidebar's own data could not be loaded. */
 export type LoadFailure = 'folders' | 'tags' | 'savedViews';
@@ -11,11 +13,6 @@ const LOAD_FAILURE_NAMES: Readonly<Record<LoadFailure, string>> = {
   tags: 'Tags',
   savedViews: 'Ansichten',
 };
-/** "Ordner, Tags und Ansichten". */
-const listOf = (names: readonly string[]): string =>
-  names.length < 2
-    ? (names[0] ?? '')
-    : `${names.slice(0, -1).join(', ')} und ${names[names.length - 1] ?? ''}`;
 
 /** The German catalogue. It defines the keys and parameters every other language must have. */
 export const de = {
@@ -30,6 +27,15 @@ export const de = {
     masterPassword: 'Master-Passwort',
     recoveryKey: 'Wiederherstellungsschlüssel',
     restoreBackup: 'Backup wiederherstellen',
+    save: 'Speichern',
+    undo: 'Rückgängig',
+    import: 'Importieren',
+    colour: 'Farbe',
+    /** The accessible name of a colour swatch, such as "Farbe #25d2c8". */
+    colourValue: (value: string) => `Farbe ${value}`,
+    renameItem: (name: string) => `${name} umbenennen`,
+    editItem: (name: string) => `${name} bearbeiten`,
+    deleteItem: (name: string) => `${name} löschen`,
     entryCount: (count: number) =>
       plural(count, { one: `${number(count)} Eintrag`, other: `${number(count)} Einträge` }),
   },
@@ -368,12 +374,9 @@ export const de = {
     // Sicherheitsaussage
     privacyHint:
       'Fokusmodus und Inhaltsschutz reduzieren Sichtbarkeit, ersetzen aber keine Sperre.',
-    /**
-     * {privacy} is the name of the settings tab (settingsTabs.privacy). The navigation path is
-     * still text here: plan commits 8 and 15 add those labels and must pass them in the same way.
-     */
-    later: (privacy: string) =>
-      `Du kannst diese Hinweise später unter Werkzeuge › Hilfe & Datenschutz und die Optionen unter Einstellungen › ${privacy} erneut aufrufen.`,
+    /** The places by their names: nav.tools › nav.help, nav.settings › settingsTabs.privacy. */
+    later: (tools: string, help: string, settings: string, privacy: string) =>
+      `Du kannst diese Hinweise später unter ${tools} › ${help} und die Optionen unter ${settings} › ${privacy} erneut aufrufen.`,
   },
   /** A manual backup that cannot read some attachments asks before it leaves them out. */
   backupSkip: {
@@ -419,6 +422,360 @@ export const de = {
       hide: 'Hinweise ausblenden',
       label: 'Hinweise zu Komponenten Dritter',
     },
+  },
+  /** The places of the workspace, as the sidebar, the list titles and the switcher name them. */
+  nav: {
+    main: 'Hauptnavigation',
+    allEntries: 'Alle Einträge',
+    favorites: 'Favoriten',
+    recent: 'Zuletzt verwendet',
+    security: 'Sicherheit',
+    trash: 'Papierkorb',
+    folders: 'Ordner',
+    createFolder: 'Ordner anlegen',
+    manageFolders: 'Ordner verwalten',
+    noFolders: 'Noch keine Ordner',
+    tools: 'Werkzeuge',
+    help: 'Hilfe & Datenschutz',
+    settings: 'Einstellungen',
+    /** A navigation item with a count of entries that need attention. */
+    needsAction: (label: string, count: number) =>
+      plural(count, {
+        one: `${label}, ${String(count)} Eintrag mit Handlungsbedarf`,
+        other: `${label}, ${String(count)} Einträge mit Handlungsbedarf`,
+      }),
+    /** {countdown} as "04:31" (accessible name) or "4:31" (shown). */
+    lockNow: (countdown: string) => `Jetzt sperren. Automatische Sperre in ${countdown}`,
+    locksIn: (countdown: string) => `Sperrt in ${countdown}`,
+  },
+  /** The workspace: title bar, vault picker, pages and the messages of its actions. */
+  workspace: {
+    /** The list title without a view, folder or section. */
+    entries: 'Einträge',
+    newEntry: 'Neuer Eintrag',
+    lock: 'Kryptris sperren',
+    openNavigation: 'Navigation öffnen',
+    closeNavigation: 'Navigation schließen',
+    search: {
+      placeholder: 'Suchen',
+      label: 'Tresor durchsuchen',
+      clear: 'Suche leeren',
+    },
+    vaultPicker: {
+      label: 'Aktiven Tresor wählen',
+      title: 'Tresor wechseln',
+      available: (count: number) => `${String(count)} verfügbar`,
+      options: 'Verfügbare Tresore',
+      active: 'Aktiver Tresor',
+      // German shows the plural for every count, as it always has.
+      counts: (entries: number, deleted: number) =>
+        `${String(entries)} Einträge · ${String(deleted)} im Papierkorb`,
+    },
+    noVault: {
+      title: 'Noch kein Tresor',
+      description: 'Erstelle einen lokalen Tresor, um sichere Einträge anzulegen.',
+      create: 'Tresor erstellen',
+    },
+    focusMode: {
+      title: 'Fokusmodus aktiv',
+      // Sicherheitsaussage
+      message:
+        'Listensubtitel, Tags und Vorschau-Aktionen sind ausgeblendet. Sperre Kryptris für kryptografischen Schutz.',
+    },
+    securityPage: {
+      description: 'Vorsorge, Einträge mit Handlungsbedarf, Dubletten, Datenqualität und Bericht.',
+      overview: 'Übersicht',
+      duplicates: 'Dubletten',
+      dataQuality: 'Datenqualität',
+      report: 'Bericht',
+      duplicateCount: (count: number) =>
+        plural(count, { one: `${String(count)} Treffer`, other: `${String(count)} Treffer` }),
+      findingCount: (count: number) =>
+        plural(count, { one: `${String(count)} Befund`, other: `${String(count)} Befunde` }),
+    },
+    transferPage: {
+      title: 'Sichern & Exportieren',
+      description:
+        'Backups anlegen und wiederherstellen, Daten exportieren, Tresore als Paket weitergeben.',
+      backup: 'Backup',
+      export: 'Export',
+      package: 'Tresor-Paket',
+    },
+    saveView: {
+      title: 'Aktuelle Ansicht speichern',
+      // Sicherheitsaussage
+      description: 'Gespeichert wird ausschließlich die Filterdefinition, nicht die Ergebnisliste.',
+      submit: 'Ansicht speichern',
+      name: 'Name der Ansicht',
+    },
+    reportFailed: 'Bericht konnte nicht erzeugt werden',
+    hiddenEntry: {
+      title: 'Eintrag ist in dieser Ansicht ausgeblendet',
+      message:
+        'Kryptris konnte nicht prüfen, welcher Filter ihn ausblendet. Setze Suche und Filter zurück, um ihn in der Liste zu sehen.',
+    },
+    vaultSwitchFailed: 'Tresor konnte nicht gewechselt werden',
+    restoreFailed: 'Wiederherstellung fehlgeschlagen',
+    openEntryFailed: 'Eintrag konnte nicht geöffnet werden',
+    favoriteAdded: 'Zu Favoriten hinzugefügt',
+    favoriteRemoved: 'Aus Favoriten entfernt',
+    favoriteFailed: 'Favorit konnte nicht geändert werden',
+    editFailed: 'Bearbeitungsansicht konnte nicht geöffnet werden',
+    movedToTrash: (title: string) => `„${title}“ in den Papierkorb verschoben`,
+    deleteFailed: 'Eintrag konnte nicht gelöscht werden',
+    restored: 'Eintrag wiederhergestellt',
+    purged: 'Eintrag endgültig gelöscht',
+    batchTrashed: (count: number) =>
+      plural(count, {
+        one: `${String(count)} Eintrag in den Papierkorb verschoben`,
+        other: `${String(count)} Einträge in den Papierkorb verschoben`,
+      }),
+    batchUpdated: (count: number) =>
+      plural(count, {
+        one: `${String(count)} Eintrag aktualisiert`,
+        other: `${String(count)} Einträge aktualisiert`,
+      }),
+    batchFailed: 'Batch-Aktion fehlgeschlagen',
+    viewSaved: 'Ansicht gespeichert',
+    viewSaveFailed: 'Ansicht konnte nicht gespeichert werden',
+    viewFiltersMissing: {
+      title: 'Ansicht enthält nicht mehr verfügbare Filter',
+      message: 'Fehlende Ordner und Tags wurden für diese Anwendung übersprungen.',
+    },
+    viewRenamed: 'Ansicht umbenannt',
+    viewRenameFailed: 'Ansicht konnte nicht umbenannt werden',
+    viewsReorderFailed: 'Ansichten konnten nicht sortiert werden',
+    viewDeleted: 'Ansicht gelöscht',
+    viewDeleteFailed: 'Ansicht konnte nicht gelöscht werden',
+    // German shows the plural for every count, as it always has.
+    tagEntriesUpdated: (count: number) => `${String(count)} Einträge aktualisiert`,
+    tagRenameFailed: 'Tag konnte nicht umbenannt werden',
+    tagsMergeFailed: 'Tags konnten nicht zusammengeführt werden',
+    // German shows the plural for every count, as it always has.
+    tagRemoved: (count: number) => `Tag aus ${String(count)} Einträgen entfernt`,
+    tagDeleteFailed: 'Tag konnte nicht gelöscht werden',
+    clipboardCleared: 'Zwischenablage geleert',
+    clipboardClearFailed: 'Zwischenablage konnte nicht geleert werden',
+    errorLogEmpty: 'Das Protokoll ist leer.',
+    errorLogOpened: 'Ordner geöffnet',
+    errorLogFailed: 'Protokoll konnte nicht geöffnet werden',
+    duplicatesMerged: {
+      title: 'Dubletten zusammengeführt',
+      // Sicherheitsaussage
+      message: 'Der doppelte Eintrag liegt im Papierkorb.',
+    },
+    candidateTrashed: 'Eintrag in den Papierkorb verschoben',
+    fixApplied: 'Datenqualitätskorrektur angewendet',
+  },
+  /**
+   * The commands of the quick switcher (Strg+K): labels no other key has, and the further words
+   * each command is found by. The switcher searches the words of every language.
+   */
+  commands: {
+    labels: {
+      duplicates: 'Dubletten prüfen',
+      dataQuality: 'Datenqualität prüfen',
+      integrity: 'Integrität prüfen',
+      backupCreate: 'Backup erstellen',
+      backupDryRun: 'Probelauf',
+      export: 'Exportieren',
+      package: 'Tresor-Paket exportieren',
+      audit: 'Aktivitätsprotokoll',
+      templates: 'Eigene Vorlagen',
+      shortcuts: 'Tastenkürzel',
+      changeMasterPassword: 'Master-Passwort ändern',
+      errorLog: 'Fehlerprotokoll öffnen',
+      clearClipboard: 'Zwischenablage jetzt leeren',
+      manageViews: 'Gespeicherte Ansichten verwalten',
+      type: (type: string) => `Typ: ${type}`,
+      settingsTab: (tab: string) => `Einstellungen: ${tab}`,
+      switchVault: (vault: string) => `Tresor wechseln: ${vault}`,
+      folder: (folder: string) => `Ordner: ${folder}`,
+      tag: (tag: string) => `Tag: ${tag}`,
+      savedView: (view: string) => `Ansicht: ${view}`,
+    },
+    keywords: {
+      newEntry: 'neu anlegen erstellen hinzufügen',
+      search: 'suche suchen finden',
+      all: 'liste navigation',
+      favorites: 'stern favorisiert navigation',
+      recent: 'kürzlich benutzt verlauf ansicht',
+      trash: 'gelöscht wiederherstellen navigation',
+      smartView: 'ansicht intelligente ansichten',
+      type: 'typen filter kategorie',
+      security: 'übersicht risiken handlungsbedarf sicherheitszentrale',
+      duplicates: 'doppelt duplikate sicherheit datenpflege',
+      dataQuality: 'unvollständig sicherheit datenpflege',
+      report: 'kennzahlen statistik sicherheit',
+      integrity: 'integritätsprüfung sicherheit beschädigt',
+      tools: 'tools',
+      import: 'import csv datei übernehmen werkzeuge',
+      transfer: 'backup export werkzeuge',
+      backupCreate: 'jetzt sichern',
+      backupRestore: 'zurückspielen wiederherstellung',
+      backupDryRun: 'backup probeweise prüfen testen',
+      export: 'export csv json klartext',
+      package: 'paket weitergeben export',
+      audit: 'ereignisse protokoll verlauf',
+      templates: 'vorlage felder',
+      help: 'hilfe datenschutz offline',
+      about: 'über version lizenz gpl drittanbieter quellcode copyright',
+      shortcuts: 'tastatur kürzel',
+      settings: 'optionen',
+      changeMasterPassword: 'kennwort einstellungen sicherheit',
+      errorLog: 'fehler log diagnose einstellungen',
+      clearClipboard: 'kopiert löschen',
+      lock: 'sperren schützen',
+      switchVault: 'tresor wechseln',
+      vaults: 'tresor anlegen umbenennen löschen',
+      folders: 'ordner anlegen umbenennen',
+      newFolder: 'neuer ordner erstellen',
+      tags: 'umbenennen zusammenführen löschen',
+      saveView: 'filter gespeicherte ansicht',
+      manageViews: 'umbenennen sortieren löschen',
+      savedView: 'gespeicherte ansicht',
+    },
+  },
+  /** The quick switcher itself. */
+  switcher: {
+    title: 'Schnellzugriff',
+    searchLabel: 'Einträge und Befehle suchen',
+    placeholder: 'Eintrag oder Befehl suchen',
+    results: 'Treffer',
+    /** The groups of results, in the order the switcher lists them. */
+    groups: {
+      command: 'Befehle',
+      folder: 'Ordner',
+      tag: 'Tags',
+      'saved-view': 'Gespeicherte Ansichten',
+    },
+    recent: 'Zuletzt verwendet',
+    entries: 'Einträge',
+    passwordCopied: 'Passwort kopiert',
+    usernameCopied: 'Benutzername kopiert',
+    // Sicherheitsaussage
+    clipboardClears: 'Die Zwischenablage wird automatisch geleert.',
+    copyFailed: 'Kopieren fehlgeschlagen',
+    noRecent: 'Noch keine zuletzt verwendeten Einträge.',
+    searchFailed: 'Einträge konnten nicht durchsucht werden.',
+    noMatches: 'Keine Treffer.',
+    hints: {
+      select: 'Auswählen',
+      open: 'Öffnen',
+      copyPassword: 'Passwort kopieren',
+      copyUsername: 'Benutzername kopieren',
+      commandsOnly: 'Nur Befehle',
+      close: 'Schließen',
+    },
+  },
+  /** The "Ansicht" menu at the title of the list. */
+  listViews: {
+    smart: 'Intelligente Ansichten',
+    dueCheckFailed: 'Fälligkeiten konnten nicht geprüft werden.',
+    saved: 'Gespeicherte Ansichten',
+    saveCurrent: 'Aktuelle Ansicht speichern …',
+    manage: 'Gespeicherte Ansichten verwalten …',
+  },
+  entryList: {
+    label: 'Eintragsliste',
+    rows: 'Tresoreinträge',
+    view: (title: string) => `Ansicht: ${title}`,
+    type: (type: string) => `Typ: ${type}`,
+    allTypes: 'Alle Typen',
+    typeCount: (count: number) =>
+      plural(count, { one: `${String(count)} Typ`, other: `${String(count)} Typen` }),
+    filter: 'Einträge filtern',
+    sort: 'Sortierung ändern',
+    sortModes: {
+      used: 'Zuletzt verwendet',
+      updated: 'Zuletzt geändert',
+      title: 'Titel A–Z',
+      security: 'Sicherheitszustand',
+    },
+    loadFailed: 'Einträge konnten nicht geladen werden',
+    decrypting: 'Einträge werden entschlüsselt …',
+    select: (title: string) => `${title} auswählen`,
+    addFavorite: 'Zu Favoriten hinzufügen',
+    removeFavorite: 'Aus Favoriten entfernen',
+    securityState: (state: string) => `Sicherheitszustand: ${state}`,
+    empty: {
+      clearFilters: 'Filter entfernen',
+      noMatches: (search: string) => `Keine Treffer für „${search}“`,
+      noMatchesHint: 'Prüfe die Schreibweise oder suche nach einem anderen Begriff.',
+      clearSearch: 'Suche zurücksetzen',
+      viewTitle: 'Keine Einträge in dieser Ansicht',
+      viewHint: 'Einträge, die zu dieser Ansicht passen, erscheinen hier.',
+      filtersTitle: 'Keine Einträge für diese Filter',
+      filtersHint: 'Entferne Filter, um wieder mehr Einträge zu sehen.',
+      favoritesTitle: 'Noch keine Favoriten',
+      favoritesHint: 'Markiere Einträge mit dem Stern, um sie hier zu sehen.',
+      recentTitle: 'Noch nichts verwendet',
+      recentHint: 'Einträge, deren Daten du kopierst oder anzeigst, erscheinen hier.',
+      trashTitle: 'Papierkorb ist leer',
+      // Sicherheitsaussage
+      trashHint: 'Gelöschte Einträge erscheinen hier und können wiederhergestellt werden.',
+      vaultTitle: 'Noch keine Einträge',
+      vaultHint: 'Lege deinen ersten Eintrag an oder importiere vorhandene Zugangsdaten.',
+      create: 'Ersten Eintrag anlegen',
+    },
+    filters: {
+      label: 'Filter',
+      reset: 'Zurücksetzen',
+      saveView: 'Ansicht speichern …',
+      security: 'Sicherheitszustand',
+      allFolders: 'Alle Ordner',
+      tags: 'Tags',
+      manageTags: 'Tags verwalten',
+      active: 'Aktive Filter',
+      remove: (filter: string) => `Filter ${filter} entfernen`,
+      resetAll: 'Alle zurücksetzen',
+    },
+  },
+  folderManager: {
+    description:
+      'Ordner organisieren Einträge innerhalb des aktiven Tresors. Tags bleiben davon unabhängig.',
+    notice: 'Ein Eintrag kann genau einem Ordner und beliebig vielen Tags zugeordnet werden.',
+    create: 'Neuer Ordner',
+    name: 'Ordnername',
+    emptyHint: 'Erstelle den ersten Ordner für diesen Tresor.',
+    created: 'Ordner erstellt',
+    renamed: 'Ordner umbenannt',
+    saveFailed: 'Ordner konnte nicht gespeichert werden',
+    deleted: {
+      title: 'Ordner gelöscht',
+      // Sicherheitsaussage
+      message: 'Zugeordnete Einträge bleiben im Tresor erhalten.',
+    },
+    deleteFailed: 'Ordner konnte nicht gelöscht werden',
+  },
+  vaultManager: {
+    title: 'Tresore verwalten',
+    // Sicherheitsaussage
+    description:
+      'Jeder Tresor besitzt eine eigene verschlüsselte Containerdatei und kryptografisch getrennte Schlüssel.',
+    notice:
+      'Ein Profil kann mehrere getrennte Tresore enthalten, zum Beispiel Privat, Arbeit oder Archiv.',
+    create: 'Neuer Tresor',
+    name: 'Tresorname',
+    save: 'Tresor speichern',
+    open: 'Geöffnet',
+    // German shows the plural for every count, as it always has.
+    summary: (entries: number, deleted: number, changed: string) =>
+      `${String(entries)} Einträge · ${String(deleted)} im Papierkorb · geändert ${changed}`,
+    missing: 'Die Datei dieses Tresors fehlt.',
+    damaged: 'Dieser Tresor ist beschädigt.',
+    created: 'Tresor erstellt',
+    updated: 'Tresor aktualisiert',
+    saveFailed: 'Tresor konnte nicht gespeichert werden',
+    deleteQuestion: {
+      title: 'Tresor endgültig löschen?',
+      // Sicherheitsaussage
+      description: (vault: string) =>
+        `Der Tresor „${vault}“ und sein kryptografischer Schlüssel werden endgültig gelöscht. Diese Aktion kann nicht rückgängig gemacht werden.`,
+      confirm: 'Tresor endgültig löschen',
+    },
+    deleteFailed: 'Tresor konnte nicht gelöscht werden',
+    deleted: 'Tresor gelöscht',
   },
   errors: {
     generic: 'Die Aktion konnte nicht abgeschlossen werden.',

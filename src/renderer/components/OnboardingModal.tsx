@@ -67,7 +67,9 @@ export function OnboardingModal({
           </span>
         </li>
       </ol>
-      <InlineNotice kind="info">{m.onboarding.later(m.settingsTabs.privacy)}</InlineNotice>
+      <InlineNotice kind="info">
+        {m.onboarding.later(m.nav.tools, m.nav.help, m.nav.settings, m.settingsTabs.privacy)}
+      </InlineNotice>
     </Modal>
   );
 }

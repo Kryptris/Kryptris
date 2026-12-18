@@ -29,11 +29,13 @@
  * Spelling is British, like the date format (en-GB): "minimise", "licence", "colour".
  */
 import type { LoadFailure, Messages } from './de';
-import { pluralFor } from './shape';
+import { listFor, pluralFor } from './shape';
 
 const LOCALE = 'en-GB';
 const plural = pluralFor<'one'>(LOCALE);
 const number = (value: number): string => new Intl.NumberFormat(LOCALE).format(value);
+/** "folders, tags and views" (British: no comma before "and"). */
+const listOf = listFor(LOCALE);
 /** "1 character", "12 characters": the minimum length of a password. */
 const characters = (count: number): string =>
   plural(count, { one: `${number(count)} character`, other: `${number(count)} characters` });
@@ -43,11 +45,9 @@ const LOAD_FAILURE_NAMES: Readonly<Record<LoadFailure, string>> = {
   tags: 'tags',
   savedViews: 'views',
 };
-/** "folders, tags and views" (British: no comma before "and"). */
-const listOf = (names: readonly string[]): string =>
-  names.length < 2
-    ? (names[0] ?? '')
-    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1] ?? ''}`;
+/** "1 entry", "12 entries". */
+const entryCount = (count: number): string =>
+  plural(count, { one: `${number(count)} entry`, other: `${number(count)} entries` });
 const capitalise = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 export const en: Messages = {
@@ -62,8 +62,15 @@ export const en: Messages = {
     masterPassword: 'Master password',
     recoveryKey: 'Recovery key',
     restoreBackup: 'Restore backup',
-    entryCount: (count: number) =>
-      plural(count, { one: `${number(count)} entry`, other: `${number(count)} entries` }),
+    save: 'Save',
+    undo: 'Undo',
+    import: 'Import',
+    colour: 'Colour',
+    colourValue: (value: string) => `Colour ${value}`,
+    renameItem: (name: string) => `Rename ${name}`,
+    editItem: (name: string) => `Edit ${name}`,
+    deleteItem: (name: string) => `Delete ${name}`,
+    entryCount,
   },
   keys: { ctrl: 'Ctrl', shift: 'Shift', click: 'Click' },
   app: {
@@ -385,8 +392,8 @@ export const en: Messages = {
     // Sicherheitsaussage
     privacyHint:
       'Focus mode and content protection reduce what can be seen, but they do not replace locking.',
-    later: (privacy: string) =>
-      `You can open these notes again later under Tools › Help & privacy, and the options under Settings › ${privacy}.`,
+    later: (tools: string, help: string, settings: string, privacy: string) =>
+      `You can open these notes again later under ${tools} › ${help}, and the options under ${settings} › ${privacy}.`,
   },
   backupSkip: {
     title: 'Create backup without unusable attachments?',
@@ -431,6 +438,333 @@ export const en: Messages = {
       hide: 'Hide notices',
       label: 'Third-party notices',
     },
+  },
+  nav: {
+    main: 'Main navigation',
+    allEntries: 'All entries',
+    favorites: 'Favourites',
+    recent: 'Recently used',
+    security: 'Security',
+    trash: 'Trash',
+    folders: 'Folders',
+    createFolder: 'Create folder',
+    manageFolders: 'Manage folders',
+    noFolders: 'No folders yet',
+    tools: 'Tools',
+    help: 'Help & privacy',
+    settings: 'Settings',
+    needsAction: (label: string, count: number) =>
+      plural(count, {
+        one: `${label}, ${number(count)} entry needs attention`,
+        other: `${label}, ${number(count)} entries need attention`,
+      }),
+    lockNow: (countdown: string) => `Lock now. Automatic lock in ${countdown}`,
+    locksIn: (countdown: string) => `Locks in ${countdown}`,
+  },
+  workspace: {
+    entries: 'Entries',
+    newEntry: 'New entry',
+    lock: 'Lock Kryptris',
+    openNavigation: 'Open navigation',
+    closeNavigation: 'Close navigation',
+    search: {
+      placeholder: 'Search',
+      label: 'Search vault',
+      clear: 'Clear search',
+    },
+    vaultPicker: {
+      label: 'Choose active vault',
+      title: 'Switch vault',
+      available: (count: number) => `${number(count)} available`,
+      options: 'Available vaults',
+      active: 'Active vault',
+      counts: (entries: number, deleted: number) =>
+        `${entryCount(entries)} · ${number(deleted)} in the trash`,
+    },
+    noVault: {
+      title: 'No vault yet',
+      description: 'Create a local vault to add secure entries.',
+      create: 'Create vault',
+    },
+    focusMode: {
+      title: 'Focus mode is on',
+      // Sicherheitsaussage
+      message:
+        'List subtitles, tags and preview actions are hidden. Lock Kryptris for cryptographic protection.',
+    },
+    securityPage: {
+      description: 'Precautions, entries that need attention, duplicates, data quality and report.',
+      overview: 'Overview',
+      duplicates: 'Duplicates',
+      dataQuality: 'Data quality',
+      report: 'Report',
+      duplicateCount: (count: number) =>
+        plural(count, { one: `${number(count)} match`, other: `${number(count)} matches` }),
+      findingCount: (count: number) =>
+        plural(count, { one: `${number(count)} finding`, other: `${number(count)} findings` }),
+    },
+    transferPage: {
+      title: 'Back up & export',
+      description: 'Create and restore backups, export data, pass on vaults as a package.',
+      backup: 'Backup',
+      export: 'Export',
+      package: 'Vault package',
+    },
+    saveView: {
+      title: 'Save current view',
+      // Sicherheitsaussage
+      description: 'Only the filter definition is saved, not the list of results.',
+      submit: 'Save view',
+      name: 'View name',
+    },
+    reportFailed: 'Report could not be created',
+    hiddenEntry: {
+      title: 'Entry is hidden in this view',
+      message:
+        'Kryptris could not check which filter hides it. Reset the search and filters to see it in the list.',
+    },
+    vaultSwitchFailed: 'Vault could not be switched',
+    restoreFailed: 'Restore failed',
+    openEntryFailed: 'Entry could not be opened',
+    favoriteAdded: 'Added to favourites',
+    favoriteRemoved: 'Removed from favourites',
+    favoriteFailed: 'Favourite could not be changed',
+    editFailed: 'Edit view could not be opened',
+    movedToTrash: (title: string) => `“${title}” moved to the trash`,
+    deleteFailed: 'Entry could not be deleted',
+    restored: 'Entry restored',
+    purged: 'Entry permanently deleted',
+    batchTrashed: (count: number) => `${entryCount(count)} moved to the trash`,
+    batchUpdated: (count: number) => `${entryCount(count)} updated`,
+    batchFailed: 'Batch action failed',
+    viewSaved: 'View saved',
+    viewSaveFailed: 'View could not be saved',
+    viewFiltersMissing: {
+      title: 'View contains filters that are no longer available',
+      message: 'Missing folders and tags were skipped when the view was applied.',
+    },
+    viewRenamed: 'View renamed',
+    viewRenameFailed: 'View could not be renamed',
+    viewsReorderFailed: 'Views could not be reordered',
+    viewDeleted: 'View deleted',
+    viewDeleteFailed: 'View could not be deleted',
+    tagEntriesUpdated: (count: number) => `${entryCount(count)} updated`,
+    tagRenameFailed: 'Tag could not be renamed',
+    tagsMergeFailed: 'Tags could not be merged',
+    tagRemoved: (count: number) => `Tag removed from ${entryCount(count)}`,
+    tagDeleteFailed: 'Tag could not be deleted',
+    clipboardCleared: 'Clipboard cleared',
+    clipboardClearFailed: 'Clipboard could not be cleared',
+    errorLogEmpty: 'The log is empty.',
+    errorLogOpened: 'Folder opened',
+    errorLogFailed: 'Log could not be opened',
+    duplicatesMerged: {
+      title: 'Duplicates merged',
+      // Sicherheitsaussage
+      message: 'The duplicate entry is in the trash.',
+    },
+    candidateTrashed: 'Entry moved to the trash',
+    fixApplied: 'Data quality fix applied',
+  },
+  commands: {
+    labels: {
+      duplicates: 'Check duplicates',
+      dataQuality: 'Check data quality',
+      integrity: 'Check integrity',
+      backupCreate: 'Create backup',
+      backupDryRun: 'Dry run',
+      export: 'Export',
+      package: 'Export vault package',
+      audit: 'Activity log',
+      templates: 'Custom templates',
+      shortcuts: 'Keyboard shortcuts',
+      changeMasterPassword: 'Change master password',
+      errorLog: 'Open error log',
+      clearClipboard: 'Clear clipboard now',
+      manageViews: 'Manage saved views',
+      type: (type: string) => `Type: ${type}`,
+      settingsTab: (tab: string) => `Settings: ${tab}`,
+      switchVault: (vault: string) => `Switch vault: ${vault}`,
+      folder: (folder: string) => `Folder: ${folder}`,
+      tag: (tag: string) => `Tag: ${tag}`,
+      savedView: (view: string) => `View: ${view}`,
+    },
+    keywords: {
+      newEntry: 'new create add',
+      search: 'search find',
+      all: 'list navigation',
+      favorites: 'star starred favorites navigation',
+      recent: 'recently used history view',
+      trash: 'deleted restore navigation',
+      smartView: 'view smart views',
+      type: 'types filter category',
+      security: 'overview risks attention',
+      duplicates: 'double duplicates security cleanup',
+      dataQuality: 'incomplete security cleanup',
+      report: 'figures statistics security',
+      integrity: 'integrity check security damaged',
+      tools: 'tools',
+      import: 'import csv file take over tools',
+      transfer: 'backup export tools',
+      backupCreate: 'back up now',
+      backupRestore: 'restore roll back',
+      backupDryRun: 'backup trial check test',
+      export: 'export csv json unencrypted',
+      package: 'package share export',
+      audit: 'events log history',
+      templates: 'template fields',
+      help: 'help privacy offline',
+      about: 'about version licence license gpl third party source code copyright',
+      shortcuts: 'keyboard shortcuts keys',
+      settings: 'options preferences',
+      changeMasterPassword: 'password settings security',
+      errorLog: 'error log diagnostics settings',
+      clearClipboard: 'copied clear',
+      lock: 'lock protect',
+      switchVault: 'vault switch',
+      vaults: 'vault create rename delete',
+      folders: 'folder create rename',
+      newFolder: 'new folder create',
+      tags: 'rename merge delete',
+      saveView: 'filter saved view',
+      manageViews: 'rename sort delete',
+      savedView: 'saved view',
+    },
+  },
+  switcher: {
+    title: 'Quick access',
+    searchLabel: 'Search entries and commands',
+    placeholder: 'Search for an entry or command',
+    results: 'Results',
+    groups: {
+      command: 'Commands',
+      folder: 'Folders',
+      tag: 'Tags',
+      'saved-view': 'Saved views',
+    },
+    recent: 'Recently used',
+    entries: 'Entries',
+    passwordCopied: 'Password copied',
+    usernameCopied: 'Username copied',
+    // Sicherheitsaussage
+    clipboardClears: 'The clipboard is cleared automatically.',
+    copyFailed: 'Copy failed',
+    noRecent: 'No recently used entries yet.',
+    searchFailed: 'Entries could not be searched.',
+    noMatches: 'No results.',
+    hints: {
+      select: 'Select',
+      open: 'Open',
+      copyPassword: 'Copy password',
+      copyUsername: 'Copy username',
+      commandsOnly: 'Commands only',
+      close: 'Close',
+    },
+  },
+  listViews: {
+    smart: 'Smart views',
+    dueCheckFailed: 'Due dates could not be checked.',
+    saved: 'Saved views',
+    saveCurrent: 'Save current view …',
+    manage: 'Manage saved views …',
+  },
+  entryList: {
+    label: 'Entry list',
+    rows: 'Vault entries',
+    view: (title: string) => `View: ${title}`,
+    type: (type: string) => `Type: ${type}`,
+    allTypes: 'All types',
+    typeCount: (count: number) =>
+      plural(count, { one: `${number(count)} type`, other: `${number(count)} types` }),
+    filter: 'Filter entries',
+    sort: 'Change sort order',
+    sortModes: {
+      used: 'Recently used',
+      updated: 'Recently changed',
+      title: 'Title A–Z',
+      security: 'Security state',
+    },
+    loadFailed: 'Entries could not be loaded',
+    decrypting: 'Decrypting entries …',
+    select: (title: string) => `Select ${title}`,
+    addFavorite: 'Add to favourites',
+    removeFavorite: 'Remove from favourites',
+    securityState: (state: string) => `Security state: ${state}`,
+    empty: {
+      clearFilters: 'Remove filters',
+      noMatches: (search: string) => `No results for “${search}”`,
+      noMatchesHint: 'Check the spelling or search for a different term.',
+      clearSearch: 'Clear search',
+      viewTitle: 'No entries in this view',
+      viewHint: 'Entries that match this view appear here.',
+      filtersTitle: 'No entries for these filters',
+      filtersHint: 'Remove filters to see more entries again.',
+      favoritesTitle: 'No favourites yet',
+      favoritesHint: 'Mark entries with the star to see them here.',
+      recentTitle: 'Nothing used yet',
+      recentHint: 'Entries whose data you copy or show appear here.',
+      trashTitle: 'The trash is empty',
+      // Sicherheitsaussage
+      trashHint: 'Deleted entries appear here and can be restored.',
+      vaultTitle: 'No entries yet',
+      vaultHint: 'Add your first entry or import existing logins.',
+      create: 'Add first entry',
+    },
+    filters: {
+      label: 'Filter',
+      reset: 'Reset',
+      saveView: 'Save view …',
+      security: 'Security state',
+      allFolders: 'All folders',
+      tags: 'Tags',
+      manageTags: 'Manage tags',
+      active: 'Active filters',
+      remove: (filter: string) => `Remove filter ${filter}`,
+      resetAll: 'Reset all',
+    },
+  },
+  folderManager: {
+    description: 'Folders organise entries within the active vault. Tags are independent of them.',
+    notice: 'An entry can belong to exactly one folder and have any number of tags.',
+    create: 'New folder',
+    name: 'Folder name',
+    emptyHint: 'Create the first folder for this vault.',
+    created: 'Folder created',
+    renamed: 'Folder renamed',
+    saveFailed: 'Folder could not be saved',
+    deleted: {
+      title: 'Folder deleted',
+      // Sicherheitsaussage
+      message: 'Its entries stay in the vault.',
+    },
+    deleteFailed: 'Folder could not be deleted',
+  },
+  vaultManager: {
+    title: 'Manage vaults',
+    // Sicherheitsaussage
+    description:
+      'Each vault has its own encrypted container file and cryptographically separate keys.',
+    notice: 'A profile can hold several separate vaults, for example Private, Work or Archive.',
+    create: 'New vault',
+    name: 'Vault name',
+    save: 'Save vault',
+    open: 'Open',
+    summary: (entries: number, deleted: number, changed: string) =>
+      `${entryCount(entries)} · ${number(deleted)} in the trash · changed ${changed}`,
+    missing: 'The file of this vault is missing.',
+    damaged: 'This vault is damaged.',
+    created: 'Vault created',
+    updated: 'Vault updated',
+    saveFailed: 'Vault could not be saved',
+    deleteQuestion: {
+      title: 'Delete vault permanently?',
+      // Sicherheitsaussage
+      description: (vault: string) =>
+        `The vault “${vault}” and its cryptographic key will be permanently deleted. This cannot be undone.`,
+      confirm: 'Delete vault permanently',
+    },
+    deleteFailed: 'Vault could not be deleted',
+    deleted: 'Vault deleted',
   },
   errors: {
     generic: 'The action could not be completed.',

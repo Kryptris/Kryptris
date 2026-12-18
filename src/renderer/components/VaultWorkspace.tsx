@@ -50,7 +50,8 @@ import type {
 import { ENTRY_TYPES, SMART_VIEW_KINDS } from '../../shared/models';
 import { UNAVAILABLE_VAULT_ACTION } from '../../shared/errors';
 import { useVaultData } from '../hooks/useVaultData';
-import { useMessages } from '../i18n';
+import { inEveryLanguage, useMessages } from '../i18n';
+import type { Messages } from '../../shared/i18n';
 import { OFF_CANVAS_QUERY } from '../layout';
 import {
   SETTINGS_TAB_ORDER,
@@ -172,10 +173,8 @@ const pageOf = (section: WorkspaceSection): string =>
       ? 'transfer-page'
       : section;
 
-const countBadge = (count: number | null, one: string, many: string) =>
-  count === null
-    ? null
-    : { text: String(count), label: `${String(count)} ${count === 1 ? one : many}` };
+const countBadge = (count: number | null, label: (count: number) => string) =>
+  count === null ? null : { text: String(count), label: label(count) };
 const ENTRY_SEARCH_DEBOUNCE_MS = 200;
 
 function sameEntryIds(left: readonly string[], right: readonly string[]): boolean {
@@ -398,13 +397,13 @@ export function VaultWorkspace({
       try {
         setLocalReport(await window.vaulta.reports.generate());
       } catch (error: unknown) {
-        notify('error', 'Bericht konnte nicht erzeugt werden', describeError(error));
+        notify('error', m.workspace.reportFailed, describeError(error));
       } finally {
         localReportRequest.current = false;
         setLocalReportLoading(false);
       }
     },
-    [localReport, notify],
+    [localReport, m, notify],
   );
 
   const query = useMemo<EntryListQuery | null>(
@@ -616,11 +615,7 @@ export function VaultWorkspace({
   const endUncheckedReveal = useEffectEvent((intent: RevealIntent, view: ListView) => {
     if (data.current().queryKey !== entryQueryKey(toListQuery(intent.vaultId, view))) return;
     setReveal(null);
-    notify(
-      'info',
-      'Eintrag ist in dieser Ansicht ausgeblendet',
-      'Kryptris konnte nicht prüfen, welcher Filter ihn ausblendet. Setze Suche und Filter zurück, um ihn in der Liste zu sehen.',
-    );
+    notify('info', m.workspace.hiddenEntry.title, m.workspace.hiddenEntry.message);
   });
   useEffect(() => {
     if (reveal === null || reveal.probe === null) return;
@@ -797,7 +792,7 @@ export function VaultWorkspace({
     try {
       await window.vaulta.vaults.select(vaultId);
     } catch (error: unknown) {
-      notify('error', 'Tresor konnte nicht gewechselt werden', describeError(error));
+      notify('error', m.workspace.vaultSwitchFailed, describeError(error));
       return;
     }
     await refreshAfterWrite(onRefreshState, notify);
@@ -887,14 +882,14 @@ export function VaultWorkspace({
     try {
       await restore();
     } catch (error: unknown) {
-      notify('error', 'Wiederherstellung fehlgeschlagen', describeError(error));
+      notify('error', m.workspace.restoreFailed, describeError(error));
       throw error;
     }
     try {
       // The toast and its button are gone: the keyboard focus goes to the restored row.
       await revealEntriesRef.current(vaultId, entryIds, false, true);
     } catch (error: unknown) {
-      notify('error', 'Eintrag konnte nicht geöffnet werden', describeError(error));
+      notify('error', m.workspace.openEntryFailed, describeError(error));
     }
   };
 
@@ -1039,9 +1034,9 @@ export function VaultWorkspace({
           detail: shown.detail === null ? null : new WeakRef(shown.detail),
         },
       ]);
-      notify('success', favorite ? 'Zu Favoriten hinzugefügt' : 'Aus Favoriten entfernt');
+      notify('success', favorite ? m.workspace.favoriteAdded : m.workspace.favoriteRemoved);
     } catch (error: unknown) {
-      notify('error', 'Favorit konnte nicht geändert werden', describeError(error));
+      notify('error', m.workspace.favoriteFailed, describeError(error));
     }
   };
 
@@ -1057,7 +1052,7 @@ export function VaultWorkspace({
       if (now.vaultId !== vaultId || now.detailEntryId !== entryId) return;
       openEditor({ entryId, input: toEntryInput(model), type: model.data.type });
     } catch (error: unknown) {
-      notify('error', 'Bearbeitungsansicht konnte nicht geöffnet werden', describeError(error));
+      notify('error', m.workspace.editFailed, describeError(error));
     }
   };
 
@@ -1066,9 +1061,9 @@ export function VaultWorkspace({
     const vaultId = activeVaultId;
     try {
       await window.vaulta.entries.moveToTrash({ vaultId, entryId });
-      notify('success', `„${title}“ in den Papierkorb verschoben`, undefined, {
+      notify('success', m.workspace.movedToTrash(title), undefined, {
         action: {
-          label: 'Rückgängig',
+          label: m.common.undo,
           run: () =>
             undoTrash(vaultId, [entryId], () =>
               window.vaulta.entries.restore({ vaultId, entryId }),
@@ -1076,7 +1071,7 @@ export function VaultWorkspace({
         },
       });
     } catch (error: unknown) {
-      notify('error', 'Eintrag konnte nicht gelöscht werden', describeError(error));
+      notify('error', m.workspace.deleteFailed, describeError(error));
     }
   };
 
@@ -1084,9 +1079,9 @@ export function VaultWorkspace({
     if (activeVaultId === null) return;
     try {
       await window.vaulta.entries.restore({ vaultId: activeVaultId, entryId });
-      notify('success', 'Eintrag wiederhergestellt');
+      notify('success', m.workspace.restored);
     } catch (error: unknown) {
-      notify('error', 'Wiederherstellung fehlgeschlagen', describeError(error));
+      notify('error', m.workspace.restoreFailed, describeError(error));
     }
   };
 
@@ -1097,7 +1092,7 @@ export function VaultWorkspace({
       entryId,
       masterPassword: password,
     });
-    notify('success', 'Eintrag endgültig gelöscht');
+    notify('success', m.workspace.purged);
   };
 
   const openEntryInVault = async (vaultId: string, entryId: string) => {
@@ -1106,7 +1101,7 @@ export function VaultWorkspace({
       // Opened from a switcher, finding or report that is gone now: the focus follows the entry.
       await revealEntries(vaultId, [entryId], false, true);
     } catch (error: unknown) {
-      notify('error', 'Eintrag konnte nicht geöffnet werden', describeError(error));
+      notify('error', m.workspace.openEntryFailed, describeError(error));
     }
   };
 
@@ -1129,13 +1124,12 @@ export function VaultWorkspace({
         entryIds: [...entryIds],
         action,
       });
-      const count = `${String(result.affected)} ${result.affected === 1 ? 'Eintrag' : 'Einträge'}`;
       if (action.type === 'trash') {
         // The undo restores exactly the entries main moved, nothing checked since.
         const trashedIds = [...result.entryIds];
-        notify('success', `${count} in den Papierkorb verschoben`, undefined, {
+        notify('success', m.workspace.batchTrashed(result.affected), undefined, {
           action: {
-            label: 'Rückgängig',
+            label: m.common.undo,
             run: () =>
               undoTrash(vaultId, trashedIds, () =>
                 window.vaulta.productivity.batch({
@@ -1147,11 +1141,11 @@ export function VaultWorkspace({
           },
         });
       } else {
-        notify('success', `${count} aktualisiert`);
+        notify('success', m.workspace.batchUpdated(result.affected));
       }
       return true;
     } catch (error: unknown) {
-      notify('error', 'Batch-Aktion fehlgeschlagen', describeError(error));
+      notify('error', m.workspace.batchFailed, describeError(error));
       return false;
     } finally {
       setBatchBusy(false);
@@ -1188,9 +1182,9 @@ export function VaultWorkspace({
       });
       setActiveSavedViewId(saved.id);
       closeSaveView();
-      notify('success', 'Ansicht gespeichert');
+      notify('success', m.workspace.viewSaved);
     } catch (error: unknown) {
-      notify('error', 'Ansicht konnte nicht gespeichert werden', describeError(error));
+      notify('error', m.workspace.viewSaveFailed, describeError(error));
     }
   };
 
@@ -1211,8 +1205,8 @@ export function VaultWorkspace({
     if (view.invalidReferences.folder || view.invalidReferences.tags.length > 0) {
       notify(
         'warning',
-        'Ansicht enthält nicht mehr verfügbare Filter',
-        'Fehlende Ordner und Tags wurden für diese Anwendung übersprungen.',
+        m.workspace.viewFiltersMissing.title,
+        m.workspace.viewFiltersMissing.message,
       );
     }
   };
@@ -1232,8 +1226,8 @@ export function VaultWorkspace({
     savedViews.find((view) => view.id === activeSavedViewId)?.name ??
     (smartView === null ? undefined : m.smartViews[smartView]) ??
     folders.find((folder) => folder.id === filters.folderId)?.name ??
-    LIST_TITLES[section] ??
-    'Einträge';
+    listTitleOf(m, section) ??
+    m.workspace.entries;
 
   // Entries with something to do (critical or warning findings). Without a current, successful
   // check there is no number: no badge rather than a stale or a zero one.
@@ -1256,9 +1250,9 @@ export function VaultWorkspace({
         name,
         filters: view.filters,
       });
-      notify('success', 'Ansicht umbenannt');
+      notify('success', m.workspace.viewRenamed);
     } catch (error: unknown) {
-      notify('error', 'Ansicht konnte nicht umbenannt werden', describeError(error));
+      notify('error', m.workspace.viewRenameFailed, describeError(error));
     }
   };
 
@@ -1270,7 +1264,7 @@ export function VaultWorkspace({
       const views = await window.vaulta.productivity.reorderSavedViews({ vaultId, orderedIds });
       setReorderedViews({ vaultId, base, views });
     } catch (error: unknown) {
-      notify('error', 'Ansichten konnten nicht sortiert werden', describeError(error));
+      notify('error', m.workspace.viewsReorderFailed, describeError(error));
     }
   };
 
@@ -1278,9 +1272,9 @@ export function VaultWorkspace({
     try {
       await window.vaulta.productivity.deleteSavedView({ vaultId: view.vaultId, id: view.id });
       if (activeSavedViewId === view.id) setActiveSavedViewId(null);
-      notify('success', 'Ansicht gelöscht');
+      notify('success', m.workspace.viewDeleted);
     } catch (error: unknown) {
-      notify('error', 'Ansicht konnte nicht gelöscht werden', describeError(error));
+      notify('error', m.workspace.viewDeleteFailed, describeError(error));
     }
   };
 
@@ -1298,9 +1292,9 @@ export function VaultWorkspace({
         name,
       });
       followFilter({ kind: 'tag-renamed', from: tag.name, to: name });
-      notify('success', `${String(affected)} Einträge aktualisiert`);
+      notify('success', m.workspace.tagEntriesUpdated(affected));
     } catch (error: unknown) {
-      notify('error', 'Tag konnte nicht umbenannt werden', describeError(error));
+      notify('error', m.workspace.tagRenameFailed, describeError(error));
     } finally {
       release();
     }
@@ -1316,9 +1310,9 @@ export function VaultWorkspace({
         targetName: target.name,
       });
       followFilter({ kind: 'tags-merged', from: [source.name], to: target.name });
-      notify('success', `${String(affected)} Einträge aktualisiert`);
+      notify('success', m.workspace.tagEntriesUpdated(affected));
     } catch (error: unknown) {
-      notify('error', 'Tags konnten nicht zusammengeführt werden', describeError(error));
+      notify('error', m.workspace.tagsMergeFailed, describeError(error));
     } finally {
       release();
     }
@@ -1333,9 +1327,9 @@ export function VaultWorkspace({
         tag: tag.name,
       });
       followFilter({ kind: 'tag-deleted', tag: tag.name });
-      notify('success', `Tag aus ${String(affected)} Einträgen entfernt`);
+      notify('success', m.workspace.tagRemoved(affected));
     } catch (error: unknown) {
-      notify('error', 'Tag konnte nicht gelöscht werden', describeError(error));
+      notify('error', m.workspace.tagDeleteFailed, describeError(error));
     } finally {
       release();
     }
@@ -1358,89 +1352,113 @@ export function VaultWorkspace({
   const clearClipboardNow = async () => {
     try {
       await window.vaulta.system.clearClipboard();
-      notify('success', 'Zwischenablage geleert');
+      notify('success', m.workspace.clipboardCleared);
     } catch (error: unknown) {
-      notify('error', 'Zwischenablage konnte nicht geleert werden', describeError(error));
+      notify('error', m.workspace.clipboardClearFailed, describeError(error));
     }
   };
 
   const openErrorLog = async () => {
     try {
       const { empty } = await window.vaulta.system.openErrorLog();
-      if (empty) notify('info', 'Das Protokoll ist leer.');
-      else notify('success', 'Ordner geöffnet');
+      if (empty) notify('info', m.workspace.errorLogEmpty);
+      else notify('success', m.workspace.errorLogOpened);
     } catch (error: unknown) {
-      notify('error', 'Protokoll konnte nicht geöffnet werden', describeError(error));
+      notify('error', m.workspace.errorLogFailed, describeError(error));
     }
   };
 
   const newEntry = () => openEditor({ type: filters.types[0] ?? 'credential' });
 
+  /**
+   * A command's label in the current language; it is found by its label and further words in
+   * every language (ADR 0013).
+   */
+  const named = (label: (c: Messages) => string, keywords: (c: Messages) => string = () => '') => ({
+    label: label(m),
+    keywords: inEveryLanguage((c) => `${label(c)} ${keywords(c)}`),
+  });
   // Every place of the workspace, for Strg+K. Keywords also hold the old names of a place.
   const commands: SwitcherCommand[] = [
     {
       id: 'new-entry',
-      label: 'Neuer Eintrag',
-      keywords: 'neu anlegen erstellen hinzufügen',
+      ...named(
+        (c) => c.workspace.newEntry,
+        (c) => c.commands.keywords.newEntry,
+      ),
       group: 'command',
-      shortcut: 'Strg+N',
+      shortcut: `${m.keys.ctrl}+N`,
       icon: <Plus />,
       frequent: true,
       run: newEntry,
     },
     {
       id: 'search',
-      label: 'Tresor durchsuchen',
-      keywords: 'suche suchen finden',
+      ...named(
+        (c) => c.workspace.search.label,
+        (c) => c.commands.keywords.search,
+      ),
       group: 'command',
-      shortcut: 'Strg+F',
+      shortcut: `${m.keys.ctrl}+F`,
       icon: <Search />,
       frequent: true,
       run: () => searchRef.current?.focus(),
     },
     {
       id: 'all',
-      label: 'Alle Einträge',
-      keywords: 'liste navigation',
+      ...named(
+        (c) => c.nav.allEntries,
+        (c) => c.commands.keywords.all,
+      ),
       group: 'command',
       icon: <LayoutGrid />,
       run: () => changeSection('all'),
     },
     {
       id: 'favorites',
-      label: 'Favoriten',
-      keywords: 'stern favorisiert navigation',
+      ...named(
+        (c) => c.nav.favorites,
+        (c) => c.commands.keywords.favorites,
+      ),
       group: 'command',
       icon: <Star />,
       run: () => changeSection('favorites'),
     },
     {
       id: 'recent',
-      label: 'Zuletzt verwendet',
-      keywords: 'kürzlich benutzt verlauf ansicht',
+      ...named(
+        (c) => c.nav.recent,
+        (c) => c.commands.keywords.recent,
+      ),
       group: 'command',
       icon: <Clock />,
       run: () => changeSection('recent'),
     },
     {
       id: 'trash',
-      label: 'Papierkorb',
-      keywords: 'gelöscht wiederherstellen navigation',
+      ...named(
+        (c) => c.nav.trash,
+        (c) => c.commands.keywords.trash,
+      ),
       group: 'command',
       icon: <Trash2 />,
       run: () => changeSection('trash'),
     },
     ...SMART_VIEW_KINDS.map((view): SwitcherCommand => ({
       id: `smart-${view}`,
-      label: m.smartViews[view],
-      keywords: 'ansicht intelligente ansichten',
+      ...named(
+        (c) => c.smartViews[view],
+        (c) => c.commands.keywords.smartView,
+      ),
       group: 'command',
       run: () => applySmartView(view),
     })),
     ...ENTRY_TYPES.map((type): SwitcherCommand => ({
       id: `type-${type}`,
-      label: `Typ: ${m.entryTypes[type]}`,
-      keywords: 'typen filter kategorie',
+      ...named(
+        (c) => c.commands.labels.type(c.entryTypes[type]),
+        (c) => c.commands.keywords.type,
+      ),
       group: 'command',
       icon: <Shapes />,
       run: () => {
@@ -1450,8 +1468,10 @@ export function VaultWorkspace({
     })),
     {
       id: 'security',
-      label: 'Sicherheit',
-      keywords: 'übersicht risiken handlungsbedarf sicherheitszentrale',
+      ...named(
+        (c) => c.nav.security,
+        (c) => c.commands.keywords.security,
+      ),
       group: 'command',
       icon: <ShieldCheck />,
       frequent: true,
@@ -1459,36 +1479,46 @@ export function VaultWorkspace({
     },
     {
       id: 'duplicates',
-      label: 'Dubletten prüfen',
-      keywords: 'doppelt duplikate sicherheit datenpflege',
+      ...named(
+        (c) => c.commands.labels.duplicates,
+        (c) => c.commands.keywords.duplicates,
+      ),
       group: 'command',
       run: () => openSecurityTab('duplicates'),
     },
     {
       id: 'data-quality',
-      label: 'Datenqualität prüfen',
-      keywords: 'unvollständig sicherheit datenpflege',
+      ...named(
+        (c) => c.commands.labels.dataQuality,
+        (c) => c.commands.keywords.dataQuality,
+      ),
       group: 'command',
       run: () => openSecurityTab('data-quality'),
     },
     {
       id: 'report',
-      label: 'Bericht',
-      keywords: 'kennzahlen statistik sicherheit',
+      ...named(
+        (c) => c.workspace.securityPage.report,
+        (c) => c.commands.keywords.report,
+      ),
       group: 'command',
       run: () => openSecurityTab('report'),
     },
     {
       id: 'integrity',
-      label: 'Integrität prüfen',
-      keywords: 'integritätsprüfung sicherheit beschädigt',
+      ...named(
+        (c) => c.commands.labels.integrity,
+        (c) => c.commands.keywords.integrity,
+      ),
       group: 'command',
       run: () => openSecurityTab('overview'),
     },
     {
       id: 'tools',
-      label: 'Werkzeuge',
-      keywords: 'tools',
+      ...named(
+        (c) => c.nav.tools,
+        (c) => c.commands.keywords.tools,
+      ),
       group: 'command',
       icon: <Wrench />,
       frequent: true,
@@ -1496,94 +1526,120 @@ export function VaultWorkspace({
     },
     {
       id: 'import',
-      label: 'Importieren',
-      keywords: 'import csv datei übernehmen werkzeuge',
+      ...named(
+        (c) => c.common.import,
+        (c) => c.commands.keywords.import,
+      ),
       group: 'command',
       icon: <Import />,
       run: () => changeSection('import'),
     },
     {
       id: 'transfer',
-      label: 'Sichern & Exportieren',
-      keywords: 'backup export werkzeuge',
+      ...named(
+        (c) => c.workspace.transferPage.title,
+        (c) => c.commands.keywords.transfer,
+      ),
       group: 'command',
       icon: <ArchiveRestore />,
       run: () => changeSection('backup'),
     },
     {
       id: 'backup-create',
-      label: 'Backup erstellen',
-      keywords: 'jetzt sichern',
+      ...named(
+        (c) => c.commands.labels.backupCreate,
+        (c) => c.commands.keywords.backupCreate,
+      ),
       group: 'command',
       run: () => openBackupAction('create'),
     },
     {
       id: 'backup-restore',
-      label: 'Backup wiederherstellen',
-      keywords: 'zurückspielen wiederherstellung',
+      ...named(
+        (c) => c.common.restoreBackup,
+        (c) => c.commands.keywords.backupRestore,
+      ),
       group: 'command',
       run: () => openBackupAction('restore'),
     },
     {
       id: 'backup-dry-run',
-      label: 'Probelauf',
-      keywords: 'backup probeweise prüfen testen',
+      ...named(
+        (c) => c.commands.labels.backupDryRun,
+        (c) => c.commands.keywords.backupDryRun,
+      ),
       group: 'command',
       run: () => openBackupAction('dry-run'),
     },
     {
       id: 'export',
-      label: 'Exportieren',
-      keywords: 'export csv json klartext',
+      ...named(
+        (c) => c.commands.labels.export,
+        (c) => c.commands.keywords.export,
+      ),
       group: 'command',
       run: () => changeSection('export'),
     },
     {
       id: 'package',
-      label: 'Tresor-Paket exportieren',
-      keywords: 'paket weitergeben export',
+      ...named(
+        (c) => c.commands.labels.package,
+        (c) => c.commands.keywords.package,
+      ),
       group: 'command',
       run: () => changeSection('package'),
     },
     {
       id: 'audit',
-      label: 'Aktivitätsprotokoll',
-      keywords: 'ereignisse protokoll verlauf',
+      ...named(
+        (c) => c.commands.labels.audit,
+        (c) => c.commands.keywords.audit,
+      ),
       group: 'command',
       run: () => changeSection('audit'),
     },
     {
       id: 'templates',
-      label: 'Eigene Vorlagen',
-      keywords: 'vorlage felder',
+      ...named(
+        (c) => c.commands.labels.templates,
+        (c) => c.commands.keywords.templates,
+      ),
       group: 'command',
       run: () => changeSection('templates'),
     },
     {
       id: 'help',
-      label: 'Hilfe & Datenschutz',
-      keywords: 'hilfe datenschutz offline',
+      ...named(
+        (c) => c.nav.help,
+        (c) => c.commands.keywords.help,
+      ),
       group: 'command',
       run: () => changeSection('help'),
     },
     {
       id: 'about',
-      label: 'Über Kryptris',
-      keywords: 'über version lizenz gpl drittanbieter quellcode copyright',
+      ...named(
+        (c) => c.about.title,
+        (c) => c.commands.keywords.about,
+      ),
       group: 'command',
       run: () => changeSection('about'),
     },
     {
       id: 'shortcuts',
-      label: 'Tastenkürzel',
-      keywords: 'tastatur kürzel',
+      ...named(
+        (c) => c.commands.labels.shortcuts,
+        (c) => c.commands.keywords.shortcuts,
+      ),
       group: 'command',
       run: () => setShortcutHelpOpen(true),
     },
     {
       id: 'settings',
-      label: 'Einstellungen',
-      keywords: 'optionen',
+      ...named(
+        (c) => c.nav.settings,
+        (c) => c.commands.keywords.settings,
+      ),
       group: 'command',
       icon: <Settings />,
       frequent: true,
@@ -1591,39 +1647,49 @@ export function VaultWorkspace({
     },
     ...SETTINGS_TAB_ORDER.map((tab): SwitcherCommand => ({
       id: `settings-${tab}`,
-      label: `Einstellungen: ${m.settingsTabs[tab]}`,
-      keywords: 'optionen',
+      ...named(
+        (c) => c.commands.labels.settingsTab(c.settingsTabs[tab]),
+        (c) => c.commands.keywords.settings,
+      ),
       group: 'command',
       icon: <Settings />,
       run: () => openSettingsAt(tab),
     })),
     {
       id: 'change-master-password',
-      label: 'Master-Passwort ändern',
-      keywords: 'kennwort einstellungen sicherheit',
+      ...named(
+        (c) => c.commands.labels.changeMasterPassword,
+        (c) => c.commands.keywords.changeMasterPassword,
+      ),
       group: 'command',
       run: () => openSettingsAt('security', true),
     },
     {
       id: 'error-log',
-      label: 'Fehlerprotokoll öffnen',
-      keywords: 'fehler log diagnose einstellungen',
+      ...named(
+        (c) => c.commands.labels.errorLog,
+        (c) => c.commands.keywords.errorLog,
+      ),
       group: 'command',
       run: () => void openErrorLog(),
     },
     {
       id: 'clear-clipboard',
-      label: 'Zwischenablage jetzt leeren',
-      keywords: 'kopiert löschen',
+      ...named(
+        (c) => c.commands.labels.clearClipboard,
+        (c) => c.commands.keywords.clearClipboard,
+      ),
       group: 'command',
       run: () => void clearClipboardNow(),
     },
     {
       id: 'lock',
-      label: 'Kryptris sperren',
-      keywords: 'sperren schützen',
+      ...named(
+        (c) => c.workspace.lock,
+        (c) => c.commands.keywords.lock,
+      ),
       group: 'command',
-      shortcut: 'Strg+L',
+      shortcut: `${m.keys.ctrl}+L`,
       icon: <Lock />,
       frequent: true,
       run: () => lockNow(notify),
@@ -1632,65 +1698,77 @@ export function VaultWorkspace({
       .filter((vault) => vault.id !== activeVaultId && vault.unavailable === undefined)
       .map((vault): SwitcherCommand => ({
         id: `vault-${vault.id}`,
-        label: `Tresor wechseln: ${vault.name}`,
-        keywords: 'tresor wechseln',
+        ...named(
+          (c) => c.commands.labels.switchVault(vault.name),
+          (c) => c.commands.keywords.switchVault,
+        ),
         group: 'command',
         icon: <LockKeyhole />,
         run: () => void chooseVault(vault.id),
       })),
     {
       id: 'vaults',
-      label: 'Tresore verwalten',
-      keywords: 'tresor anlegen umbenennen löschen',
+      ...named(
+        (c) => c.vaultManager.title,
+        (c) => c.commands.keywords.vaults,
+      ),
       group: 'command',
       run: () => setVaultManagerOpen(true),
     },
     {
       id: 'folders',
-      label: 'Ordner verwalten',
-      keywords: 'ordner anlegen umbenennen',
+      ...named(
+        (c) => c.nav.manageFolders,
+        (c) => c.commands.keywords.folders,
+      ),
       group: 'command',
       run: () => openFolderManager(false),
     },
     {
       id: 'new-folder',
-      label: 'Ordner anlegen',
-      keywords: 'neuer ordner erstellen',
+      ...named(
+        (c) => c.nav.createFolder,
+        (c) => c.commands.keywords.newFolder,
+      ),
       group: 'command',
       run: () => openFolderManager(true),
     },
     {
       id: 'tags',
-      label: 'Tags verwalten',
-      keywords: 'umbenennen zusammenführen löschen',
+      ...named(
+        (c) => c.entryList.filters.manageTags,
+        (c) => c.commands.keywords.tags,
+      ),
       group: 'command',
       run: () => setTagManagerOpen(true),
     },
     {
       id: 'save-view',
-      label: 'Aktuelle Ansicht speichern',
-      keywords: 'filter gespeicherte ansicht',
+      ...named(
+        (c) => c.workspace.saveView.title,
+        (c) => c.commands.keywords.saveView,
+      ),
       group: 'command',
       run: () => setSaveViewOpen(true),
     },
     {
       id: 'manage-views',
-      label: 'Gespeicherte Ansichten verwalten',
-      keywords: 'umbenennen sortieren löschen',
+      ...named(
+        (c) => c.commands.labels.manageViews,
+        (c) => c.commands.keywords.manageViews,
+      ),
       group: 'command',
       run: () => setSavedViewManagerOpen(true),
     },
     ...folders.map((folder): SwitcherCommand => ({
       id: `folder-${folder.id}`,
-      label: `Ordner: ${folder.name}`,
-      keywords: '',
+      ...named((c) => c.commands.labels.folder(folder.name)),
       group: 'folder',
       run: () => selectFolder(folder),
     })),
     ...tags.map((tag): SwitcherCommand => ({
       id: `tag-${tag.normalizedName}`,
-      label: `Tag: ${tag.name}`,
-      keywords: '',
+      ...named((c) => c.commands.labels.tag(tag.name)),
       group: 'tag',
       run: () => {
         changeSection('all');
@@ -1699,8 +1777,10 @@ export function VaultWorkspace({
     })),
     ...savedViews.map((view): SwitcherCommand => ({
       id: `view-${view.id}`,
-      label: `Ansicht: ${view.name}`,
-      keywords: 'gespeicherte ansicht',
+      ...named(
+        (c) => c.commands.labels.savedView(view.name),
+        (c) => c.commands.keywords.savedView,
+      ),
       group: 'saved-view',
       run: () => applySavedView(view),
     })),
@@ -1712,17 +1792,17 @@ export function VaultWorkspace({
         notify={notify}
         actions={
           <Button variant="ghost" icon={<LockKeyhole />} onClick={() => lockNow(notify)}>
-            Sperren
+            {m.common.lock}
           </Button>
         }
       >
         <main className="empty-workspace">
           <EmptyState
-            title="Noch kein Tresor"
-            description="Erstelle einen lokalen Tresor, um sichere Einträge anzulegen."
+            title={m.workspace.noVault.title}
+            description={m.workspace.noVault.description}
             action={
               <Button variant="primary" icon={<Plus />} onClick={() => setVaultManagerOpen(true)}>
-                Tresor erstellen
+                {m.workspace.noVault.create}
               </Button>
             }
           />
@@ -1745,7 +1825,7 @@ export function VaultWorkspace({
       <header className="topbar drag-region">
         <IconButton
           ref={menuButtonRef}
-          label={sidebarOpen ? 'Navigation schließen' : 'Navigation öffnen'}
+          label={sidebarOpen ? m.workspace.closeNavigation : m.workspace.openNavigation}
           className="topbar__menu no-drag"
           onClick={() => {
             closeVaultPicker(false);
@@ -1762,7 +1842,7 @@ export function VaultWorkspace({
               ref={vaultPickerTriggerRef}
               type="button"
               className="vault-picker__trigger"
-              aria-label="Aktiven Tresor wählen"
+              aria-label={m.workspace.vaultPicker.label}
               aria-expanded={vaultPickerOpen}
               aria-haspopup="listbox"
               aria-controls="vault-picker-options"
@@ -1796,19 +1876,24 @@ export function VaultWorkspace({
               <ChevronDown className={vaultPickerOpen ? 'is-open' : ''} />
             </button>
             {vaultPickerOpen && (
-              <div className="vault-picker__menu" role="dialog" aria-label="Tresor wechseln">
+              <div
+                className="vault-picker__menu"
+                role="dialog"
+                aria-label={m.workspace.vaultPicker.title}
+              >
                 <header>
-                  <span>Tresor wechseln</span>
+                  <span>{m.workspace.vaultPicker.title}</span>
                   <small>
-                    {String(state.vaults.filter((vault) => vault.unavailable === undefined).length)}{' '}
-                    verfügbar
+                    {m.workspace.vaultPicker.available(
+                      state.vaults.filter((vault) => vault.unavailable === undefined).length,
+                    )}
                   </small>
                 </header>
                 <div
                   id="vault-picker-options"
                   className="vault-picker__options"
                   role="listbox"
-                  aria-label="Verfügbare Tresore"
+                  aria-label={m.workspace.vaultPicker.options}
                 >
                   {state.vaults.map((vault, index) => {
                     const selected = vault.id === activeVault.id;
@@ -1838,21 +1923,18 @@ export function VaultWorkspace({
                           <strong>{vault.name}</strong>
                           <small>
                             {vault.unavailable === undefined ? (
-                              <>
-                                {String(vault.entryCount)} Einträge · {String(vault.deletedCount)}{' '}
-                                im Papierkorb
-                              </>
+                              m.workspace.vaultPicker.counts(vault.entryCount, vault.deletedCount)
                             ) : (
                               <>
                                 {vault.unavailable === 'missing'
-                                  ? 'Die Datei dieses Tresors fehlt.'
-                                  : 'Dieser Tresor ist beschädigt.'}{' '}
+                                  ? m.vaultManager.missing
+                                  : m.vaultManager.damaged}{' '}
                                 {UNAVAILABLE_VAULT_ACTION}
                               </>
                             )}
                           </small>
                         </span>
-                        {selected && <Check aria-label="Aktiver Tresor" />}
+                        {selected && <Check aria-label={m.workspace.vaultPicker.active} />}
                       </button>
                     );
                   })}
@@ -1865,7 +1947,7 @@ export function VaultWorkspace({
                       setVaultManagerOpen(true);
                     }}
                   >
-                    Tresore verwalten
+                    {m.vaultManager.title}
                   </button>
                 </footer>
               </div>
@@ -1877,8 +1959,8 @@ export function VaultWorkspace({
           <input
             ref={searchRef}
             value={search}
-            placeholder="Suchen"
-            aria-label="Tresor durchsuchen"
+            placeholder={m.workspace.search.placeholder}
+            aria-label={m.workspace.search.label}
             onChange={(event) => {
               setReveal(null);
               updateSearch(event.currentTarget.value);
@@ -1896,11 +1978,11 @@ export function VaultWorkspace({
             }}
           />
           {search && (
-            <IconButton label="Suche leeren" onClick={clearSearch}>
+            <IconButton label={m.workspace.search.clear} onClick={clearSearch}>
               <X />
             </IconButton>
           )}
-          <kbd aria-hidden="true">Strg F</kbd>
+          <kbd aria-hidden="true">{m.keys.ctrl} F</kbd>
         </label>
         <Button
           className="topbar__new no-drag"
@@ -1908,9 +1990,9 @@ export function VaultWorkspace({
           icon={<Plus />}
           onClick={() => openEditor({ type: filters.types[0] ?? 'credential' })}
         >
-          Neuer Eintrag
+          {m.workspace.newEntry}
         </Button>
-        <IconButton label="Kryptris sperren" className="no-drag" onClick={() => lockNow(notify)}>
+        <IconButton label={m.workspace.lock} className="no-drag" onClick={() => lockNow(notify)}>
           <LockKeyhole />
         </IconButton>
         <WindowControls notify={notify} />
@@ -1920,11 +2002,8 @@ export function VaultWorkspace({
         <div className="focus-mode-boundary" role="status">
           <EyeOff aria-hidden="true" />
           <span>
-            <strong>Fokusmodus aktiv</strong>
-            <small>
-              Listensubtitel, Tags und Vorschau-Aktionen sind ausgeblendet. Sperre Kryptris für
-              kryptografischen Schutz.
-            </small>
+            <strong>{m.workspace.focusMode.title}</strong>
+            <small>{m.workspace.focusMode.message}</small>
           </span>
         </div>
       )}
@@ -1953,7 +2032,7 @@ export function VaultWorkspace({
         {isOffCanvasSidebar && sidebarOpen && (
           <button
             className="sidebar-scrim"
-            aria-label="Navigation schließen"
+            aria-label={m.workspace.closeNavigation}
             onClick={() => closeSidebar(true)}
           />
         )}
@@ -2073,21 +2152,27 @@ export function VaultWorkspace({
             <ErrorBoundary variant="panel" notify={notify} resetKey={pageOf(section)}>
               {securityTab !== null && (
                 <TabbedPage
-                  title="Sicherheit"
-                  description="Vorsorge, Einträge mit Handlungsbedarf, Dubletten, Datenqualität und Bericht."
+                  title={m.nav.security}
+                  description={m.workspace.securityPage.description}
                   tabs={[
-                    { id: 'overview', label: 'Übersicht' },
+                    { id: 'overview', label: m.workspace.securityPage.overview },
                     {
                       id: 'duplicates',
-                      label: 'Dubletten',
-                      badge: countBadge(qualityCounts.duplicates, 'Treffer', 'Treffer'),
+                      label: m.workspace.securityPage.duplicates,
+                      badge: countBadge(
+                        qualityCounts.duplicates,
+                        m.workspace.securityPage.duplicateCount,
+                      ),
                     },
                     {
                       id: 'data-quality',
-                      label: 'Datenqualität',
-                      badge: countBadge(qualityCounts.findings, 'Befund', 'Befunde'),
+                      label: m.workspace.securityPage.dataQuality,
+                      badge: countBadge(
+                        qualityCounts.findings,
+                        m.workspace.securityPage.findingCount,
+                      ),
                     },
-                    { id: 'report', label: 'Bericht' },
+                    { id: 'report', label: m.workspace.securityPage.report },
                   ]}
                   active={securityTab}
                   onSelect={openSecurityTab}
@@ -2147,8 +2232,8 @@ export function VaultWorkspace({
                             const result = await window.vaulta.quality.mergeDuplicates(request);
                             notify(
                               'success',
-                              'Dubletten zusammengeführt',
-                              'Der doppelte Eintrag liegt im Papierkorb.',
+                              m.workspace.duplicatesMerged.title,
+                              m.workspace.duplicatesMerged.message,
                             );
                             return result;
                           }}
@@ -2158,7 +2243,7 @@ export function VaultWorkspace({
                               entryId: reference.entryId,
                               updatedAt: reference.updatedAt,
                             });
-                            notify('success', 'Eintrag in den Papierkorb verschoben');
+                            notify('success', m.workspace.candidateTrashed);
                           }}
                           onScanDataQuality={(request) =>
                             window.vaulta.quality.scanDataQuality({
@@ -2176,7 +2261,7 @@ export function VaultWorkspace({
                             const result = await window.vaulta.quality.applyDataQualityFix({
                               token,
                             });
-                            notify('success', 'Datenqualitätskorrektur angewendet');
+                            notify('success', m.workspace.fixApplied);
                             return result;
                           }}
                           onOpenFinding={(reference) => {
@@ -2212,12 +2297,12 @@ export function VaultWorkspace({
               )}
               {transferTab !== null && (
                 <TabbedPage
-                  title="Sichern & Exportieren"
-                  description="Backups anlegen und wiederherstellen, Daten exportieren, Tresore als Paket weitergeben."
+                  title={m.workspace.transferPage.title}
+                  description={m.workspace.transferPage.description}
                   tabs={[
-                    { id: 'backup', label: 'Backup' },
-                    { id: 'export', label: 'Export' },
-                    { id: 'package', label: 'Tresor-Paket' },
+                    { id: 'backup', label: m.workspace.transferPage.backup },
+                    { id: 'export', label: m.workspace.transferPage.export },
+                    { id: 'package', label: m.workspace.transferPage.package },
                   ]}
                   active={transferTab}
                   onSelect={changeSection}
@@ -2343,26 +2428,26 @@ export function VaultWorkspace({
       />
       <Modal
         open={saveViewOpen}
-        title="Aktuelle Ansicht speichern"
-        description="Gespeichert wird ausschließlich die Filterdefinition, nicht die Ergebnisliste."
+        title={m.workspace.saveView.title}
+        description={m.workspace.saveView.description}
         size="small"
         onClose={closeSaveView}
         footer={
           <>
             <Button variant="ghost" onClick={closeSaveView}>
-              Abbrechen
+              {m.common.cancel}
             </Button>
             <Button
               variant="primary"
               disabled={saveViewName.trim().length === 0}
               onClick={() => void saveCurrentView()}
             >
-              Ansicht speichern
+              {m.workspace.saveView.submit}
             </Button>
           </>
         }
       >
-        <Field label="Name der Ansicht">
+        <Field label={m.workspace.saveView.name}>
           <input
             autoFocus
             value={saveViewName}
@@ -2406,12 +2491,21 @@ export function VaultWorkspace({
   );
 }
 
-const LIST_TITLES: Partial<Record<WorkspaceSection, string>> = {
-  all: 'Alle Einträge',
-  favorites: 'Favoriten',
-  recent: 'Zuletzt verwendet',
-  trash: 'Papierkorb',
-};
+/** The list title of an entry section; other sections have none. */
+function listTitleOf(m: Messages, section: WorkspaceSection): string | undefined {
+  switch (section) {
+    case 'all':
+      return m.nav.allEntries;
+    case 'favorites':
+      return m.nav.favorites;
+    case 'recent':
+      return m.nav.recent;
+    case 'trash':
+      return m.nav.trash;
+    default:
+      return undefined;
+  }
+}
 
 /**
  * The workspace's notify: a reply that arrives after the lock, or after the workspace is gone,

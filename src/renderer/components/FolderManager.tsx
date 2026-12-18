@@ -2,6 +2,7 @@ import { Check, FolderClosed, Pencil, Plus, Save, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import type { Folder } from '../../shared/models';
+import { useMessages } from '../i18n';
 import type { Notify } from '../types';
 import { describeError } from '../utils';
 import { Button, EmptyState, Field, IconButton, InlineNotice, Modal } from './ui';
@@ -29,6 +30,7 @@ export function FolderManager({
   onDeleted: (folderId: string) => void;
   onClose: () => void;
 }) {
+  const m = useMessages();
   const [editing, setEditing] = useState<Folder | 'new' | null>(
     open && createOnOpen ? 'new' : null,
   );
@@ -62,7 +64,7 @@ export function FolderManager({
     try {
       if (editing === 'new') {
         await window.vaulta.vaults.createFolder({ vaultId, name: name.trim(), color });
-        notify('success', 'Ordner erstellt', name.trim());
+        notify('success', m.folderManager.created, name.trim());
       } else {
         await window.vaulta.vaults.updateFolder({
           vaultId,
@@ -70,11 +72,11 @@ export function FolderManager({
           name: name.trim(),
           color,
         });
-        notify('success', 'Ordner umbenannt', name.trim());
+        notify('success', m.folderManager.renamed, name.trim());
       }
       setEditing(null);
     } catch (error: unknown) {
-      notify('error', 'Ordner konnte nicht gespeichert werden', describeError(error));
+      notify('error', m.folderManager.saveFailed, describeError(error));
     } finally {
       setBusy(false);
     }
@@ -86,9 +88,9 @@ export function FolderManager({
     try {
       await window.vaulta.vaults.deleteFolder({ vaultId, id: folder.id });
       onDeleted(folder.id);
-      notify('success', 'Ordner gelöscht', 'Zugeordnete Einträge bleiben im Tresor erhalten.');
+      notify('success', m.folderManager.deleted.title, m.folderManager.deleted.message);
     } catch (error: unknown) {
-      notify('error', 'Ordner konnte nicht gelöscht werden', describeError(error));
+      notify('error', m.folderManager.deleteFailed, describeError(error));
     } finally {
       release();
       setBusy(false);
@@ -98,29 +100,27 @@ export function FolderManager({
   return (
     <Modal
       open={open}
-      title="Ordner verwalten"
-      description="Ordner organisieren Einträge innerhalb des aktiven Tresors. Tags bleiben davon unabhängig."
+      title={m.nav.manageFolders}
+      description={m.folderManager.description}
       onClose={onClose}
     >
       <div className="folder-manager stack">
         <div className="folder-manager__toolbar">
-          <InlineNotice kind="info">
-            Ein Eintrag kann genau einem Ordner und beliebig vielen Tags zugeordnet werden.
-          </InlineNotice>
+          <InlineNotice kind="info">{m.folderManager.notice}</InlineNotice>
           <Button variant="primary" icon={<Plus />} onClick={() => begin('new')}>
-            Neuer Ordner
+            {m.folderManager.create}
           </Button>
         </div>
         {editing && (
           <section className="inset-form">
-            <Field label="Ordnername">
+            <Field label={m.folderManager.name}>
               <input
                 value={name}
                 autoFocus
                 onChange={(event) => setName(event.currentTarget.value)}
               />
             </Field>
-            <Field label="Farbe">
+            <Field label={m.common.colour}>
               <div className="color-picker">
                 {COLORS.map((value) => (
                   <button
@@ -128,7 +128,7 @@ export function FolderManager({
                     key={value}
                     style={{ background: value }}
                     className={color === value ? 'is-active' : ''}
-                    aria-label={`Farbe ${value}`}
+                    aria-label={m.common.colourValue(value)}
                     aria-pressed={color === value}
                     onClick={() => setColor(value)}
                   >
@@ -139,7 +139,7 @@ export function FolderManager({
             </Field>
             <div className="modal__inline-actions">
               <Button variant="ghost" onClick={() => setEditing(null)}>
-                Abbrechen
+                {m.common.cancel}
               </Button>
               <Button
                 variant="primary"
@@ -148,16 +148,13 @@ export function FolderManager({
                 disabled={!name.trim()}
                 onClick={() => void save()}
               >
-                Speichern
+                {m.common.save}
               </Button>
             </div>
           </section>
         )}
         {folders.length === 0 ? (
-          <EmptyState
-            title="Noch keine Ordner"
-            description="Erstelle den ersten Ordner für diesen Tresor."
-          />
+          <EmptyState title={m.nav.noFolders} description={m.folderManager.emptyHint} />
         ) : (
           <div className="folder-list">
             {folders.map((folder) => (
@@ -166,11 +163,11 @@ export function FolderManager({
                   <FolderClosed />
                 </span>
                 <strong>{folder.name}</strong>
-                <IconButton label={`${folder.name} umbenennen`} onClick={() => begin(folder)}>
+                <IconButton label={m.common.renameItem(folder.name)} onClick={() => begin(folder)}>
                   <Pencil />
                 </IconButton>
                 <IconButton
-                  label={`${folder.name} löschen`}
+                  label={m.common.deleteItem(folder.name)}
                   disabled={busy}
                   onClick={() => void remove(folder)}
                 >

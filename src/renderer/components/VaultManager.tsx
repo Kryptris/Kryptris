@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { UNAVAILABLE_VAULT_ACTION } from '../../shared/errors';
 import type { AppState, VaultSummary } from '../../shared/models';
+import { useMessages } from '../i18n';
 import type { Notify } from '../types';
 import { describeError, formatDate, refreshAfterWrite } from '../utils';
 import { Button, Field, IconButton, InlineNotice, Modal, PasswordConfirm } from './ui';
@@ -22,6 +23,7 @@ export function VaultManager({
   onClose: () => void;
   onRefreshState: () => Promise<void>;
 }) {
+  const m = useMessages();
   const [editing, setEditing] = useState<VaultSummary | 'new' | null>(null);
   const [name, setName] = useState('');
   const [color, setColor] = useState(COLORS[0] ?? '#25d2c8');
@@ -52,13 +54,13 @@ export function VaultManager({
     try {
       if (editing === 'new') {
         await window.vaulta.vaults.create({ name: name.trim(), color });
-        notify('success', 'Tresor erstellt', name.trim());
+        notify('success', m.vaultManager.created, name.trim());
       } else {
         await window.vaulta.vaults.update({ id: editing.id, name: name.trim(), color });
-        notify('success', 'Tresor aktualisiert', name.trim());
+        notify('success', m.vaultManager.updated, name.trim());
       }
     } catch (error: unknown) {
-      notify('error', 'Tresor konnte nicht gespeichert werden', describeError(error));
+      notify('error', m.vaultManager.saveFailed, describeError(error));
       return;
     } finally {
       setBusy(false);
@@ -71,37 +73,34 @@ export function VaultManager({
     <>
       <Modal
         open={open}
-        title="Tresore verwalten"
-        description="Jeder Tresor besitzt eine eigene verschlüsselte Containerdatei und kryptografisch getrennte Schlüssel."
+        title={m.vaultManager.title}
+        description={m.vaultManager.description}
         size="large"
         onClose={onClose}
       >
         <div className="vault-manager">
           <div className="vault-manager__toolbar">
-            <InlineNotice kind="info">
-              Ein Profil kann mehrere getrennte Tresore enthalten, zum Beispiel Privat, Arbeit oder
-              Archiv.
-            </InlineNotice>
+            <InlineNotice kind="info">{m.vaultManager.notice}</InlineNotice>
             <Button variant="primary" icon={<Plus />} onClick={() => startEdit('new')}>
-              Neuer Tresor
+              {m.vaultManager.create}
             </Button>
           </div>
           {editing && (
             <section className="inset-form">
               <div className="form-grid form-grid--two">
-                <Field label="Tresorname">
+                <Field label={m.vaultManager.name}>
                   <input
                     value={name}
                     autoFocus
                     onChange={(event) => setName(event.currentTarget.value)}
                   />
                 </Field>
-                <Field label="Farbe">
+                <Field label={m.common.colour}>
                   <div className="color-picker">
                     {COLORS.map((value) => (
                       <button
                         type="button"
-                        aria-label={`Farbe ${value}`}
+                        aria-label={m.common.colourValue(value)}
                         aria-pressed={color === value}
                         className={color === value ? 'is-active' : ''}
                         style={{ background: value }}
@@ -116,7 +115,7 @@ export function VaultManager({
               </div>
               <div className="modal__inline-actions">
                 <Button variant="ghost" onClick={() => setEditing(null)}>
-                  Abbrechen
+                  {m.common.cancel}
                 </Button>
                 <Button
                   variant="primary"
@@ -125,7 +124,7 @@ export function VaultManager({
                   disabled={!name.trim()}
                   onClick={() => void save()}
                 >
-                  Tresor speichern
+                  {m.vaultManager.save}
                 </Button>
               </div>
             </section>
@@ -143,30 +142,33 @@ export function VaultManager({
                   <strong>{vault.name}</strong>
                   <small>
                     {vault.unavailable === undefined ? (
-                      <>
-                        {String(vault.entryCount)} Einträge · {String(vault.deletedCount)} im
-                        Papierkorb · geändert {formatDate(vault.updatedAt)}
-                      </>
+                      m.vaultManager.summary(
+                        vault.entryCount,
+                        vault.deletedCount,
+                        formatDate(vault.updatedAt),
+                      )
                     ) : (
                       <>
                         {vault.unavailable === 'missing'
-                          ? 'Die Datei dieses Tresors fehlt.'
-                          : 'Dieser Tresor ist beschädigt.'}{' '}
+                          ? m.vaultManager.missing
+                          : m.vaultManager.damaged}{' '}
                         {UNAVAILABLE_VAULT_ACTION}
                       </>
                     )}
                   </small>
                 </div>
-                {state.activeVaultId === vault.id && <em className="status-pill">Geöffnet</em>}
+                {state.activeVaultId === vault.id && (
+                  <em className="status-pill">{m.vaultManager.open}</em>
+                )}
                 <IconButton
-                  label={`${vault.name} bearbeiten`}
+                  label={m.common.editItem(vault.name)}
                   disabled={vault.unavailable !== undefined}
                   onClick={() => startEdit(vault)}
                 >
                   <Pencil />
                 </IconButton>
                 <IconButton
-                  label={`${vault.name} löschen`}
+                  label={m.common.deleteItem(vault.name)}
                   disabled={availableVaults <= 1 || vault.unavailable !== undefined}
                   onClick={() => setDeleteVault(vault)}
                 >
@@ -179,10 +181,10 @@ export function VaultManager({
       </Modal>
       <PasswordConfirm
         open={Boolean(deleteVault)}
-        title="Tresor endgültig löschen?"
-        description={`Der Tresor „${deleteVault?.name ?? ''}“ und sein kryptografischer Schlüssel werden endgültig gelöscht. Diese Aktion kann nicht rückgängig gemacht werden.`}
+        title={m.vaultManager.deleteQuestion.title}
+        description={m.vaultManager.deleteQuestion.description(deleteVault?.name ?? '')}
         danger
-        confirmationLabel="Tresor endgültig löschen"
+        confirmationLabel={m.vaultManager.deleteQuestion.confirm}
         busy={busy}
         onClose={() => setDeleteVault(null)}
         onConfirm={async (masterPassword) => {
@@ -191,12 +193,12 @@ export function VaultManager({
           try {
             await window.vaulta.vaults.delete({ id: deleteVault.id, masterPassword });
           } catch (error: unknown) {
-            notify('error', 'Tresor konnte nicht gelöscht werden', describeError(error));
+            notify('error', m.vaultManager.deleteFailed, describeError(error));
             return;
           } finally {
             setBusy(false);
           }
-          notify('success', 'Tresor gelöscht', deleteVault.name);
+          notify('success', m.vaultManager.deleted, deleteVault.name);
           setDeleteVault(null);
           await refreshAfterWrite(onRefreshState, notify);
         }}

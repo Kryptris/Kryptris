@@ -31,3 +31,9 @@ export function pluralFor<Needed extends Intl.LDMLPluralRule = never>(
   const rules = new Intl.PluralRules(locale);
   return (count, forms) => forms[rules.select(count)] ?? forms.other;
 }
+
+/** Joins names into one list by the rules of the given locale: "A, B und C", "A, B and C". */
+export function listFor(locale: string): (values: readonly string[]) => string {
+  const list = new Intl.ListFormat(locale, { type: 'conjunction' });
+  return (values) => list.format(values);
+}

@@ -64,13 +64,13 @@ export function ListViewMenu({
         checked={noSavedView && section === 'all' && smartView === null}
         onSelect={onShowAll}
       >
-        Alle Einträge
+        {m.nav.allEntries}
       </MenuItemRadio>
       <MenuItemRadio checked={noSavedView && section === 'recent'} onSelect={onShowRecent}>
-        Zuletzt verwendet
+        {m.nav.recent}
       </MenuItemRadio>
       <MenuSeparator />
-      <MenuGroupLabel>Intelligente Ansichten</MenuGroupLabel>
+      <MenuGroupLabel>{m.listViews.smart}</MenuGroupLabel>
       {SMART_VIEW_KINDS.map((view) => (
         <MenuItemRadio
           key={view}
@@ -84,13 +84,13 @@ export function ListViewMenu({
       {overviewError !== null && (
         <>
           <div role="none" className="menu__note">
-            Fälligkeiten konnten nicht geprüft werden.
+            {m.listViews.dueCheckFailed}
           </div>
-          <MenuItem onSelect={onRetryOverview}>Erneut versuchen</MenuItem>
+          <MenuItem onSelect={onRetryOverview}>{m.common.retry}</MenuItem>
         </>
       )}
       <MenuSeparator />
-      <MenuGroupLabel>Gespeicherte Ansichten</MenuGroupLabel>
+      <MenuGroupLabel>{m.listViews.saved}</MenuGroupLabel>
       {savedViews.map((view) => (
         <MenuItemRadio
           key={view.id}
@@ -100,8 +100,8 @@ export function ListViewMenu({
           {view.name}
         </MenuItemRadio>
       ))}
-      <MenuItem onSelect={onSaveView}>Aktuelle Ansicht speichern …</MenuItem>
-      <MenuItem onSelect={onManageViews}>Gespeicherte Ansichten verwalten …</MenuItem>
+      <MenuItem onSelect={onSaveView}>{m.listViews.saveCurrent}</MenuItem>
+      <MenuItem onSelect={onManageViews}>{m.listViews.manage}</MenuItem>
     </>
   );
 }

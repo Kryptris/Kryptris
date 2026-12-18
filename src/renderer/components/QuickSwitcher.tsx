@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import type { EntryListQuery, EntrySummary } from '../../shared/models';
+import { useMessages } from '../i18n';
 import type { Notify } from '../types';
 import { describeError } from '../utils';
 import { EntryTypeGlyph } from './EntryIcon';
@@ -30,12 +31,6 @@ export const SWITCHER_SEARCH_DEBOUNCE_MS = 120;
 const MAX_ENTRIES = 8;
 const MAX_RECENT = 5;
 
-const GROUP_TITLES: Record<SwitcherGroup, string> = {
-  command: 'Befehle',
-  folder: 'Ordner',
-  tag: 'Tags',
-  'saved-view': 'Gespeicherte Ansichten',
-};
 const GROUP_ORDER: SwitcherGroup[] = ['command', 'folder', 'tag', 'saved-view'];
 const GROUP_ICONS: Record<SwitcherGroup, ReactNode> = {
   command: <ChevronRight />,
@@ -117,6 +112,7 @@ function QuickSwitcherDialog({
   onOpenEntry,
   onClose,
 }: QuickSwitcherProps) {
+  const m = useMessages();
   const [query, setQuery] = useState('');
   // The highlighted item by key, so that entries arriving later do not move it; null: the first.
   const [activeKey, setActiveKey] = useState<string | null>(null);
@@ -197,9 +193,9 @@ function QuickSwitcherDialog({
       list.map((command) => ({ kind: 'command', key: `command-${command.id}`, command }));
     if (trimmed === '') {
       return [
-        { title: 'Zuletzt verwendet', items: entryItems(recent ?? []) },
+        { title: m.switcher.recent, items: entryItems(recent ?? []) },
         {
-          title: 'Befehle',
+          title: m.switcher.groups.command,
           items: commandItems(commands.filter((command) => command.frequent === true)),
         },
       ];
@@ -207,7 +203,7 @@ function QuickSwitcherDialog({
     if (commandsOnly) {
       return [
         {
-          title: 'Befehle',
+          title: m.switcher.groups.command,
           items: commandItems(
             matchCommands(
               commands.filter((command) => command.group === 'command'),
@@ -219,13 +215,13 @@ function QuickSwitcherDialog({
     }
     const matched = matchCommands(commands, trimmed);
     return [
-      { title: 'Einträge', items: entryItems(current?.entries ?? []) },
+      { title: m.switcher.entries, items: entryItems(current?.entries ?? []) },
       ...GROUP_ORDER.map((group) => ({
-        title: GROUP_TITLES[group],
+        title: m.switcher.groups[group],
         items: commandItems(matched.filter((command) => command.group === group)),
       })),
     ];
-  }, [commands, commandsOnly, current, recent, trimmed]);
+  }, [commands, commandsOnly, current, m, recent, trimmed]);
 
   const items = useMemo(() => sections.flatMap((section) => section.items), [sections]);
   const activeIndex = Math.max(
@@ -259,12 +255,12 @@ function QuickSwitcherDialog({
       });
       notify(
         'success',
-        field === 'password' ? 'Passwort kopiert' : 'Benutzername kopiert',
-        'Die Zwischenablage wird automatisch geleert.',
+        field === 'password' ? m.switcher.passwordCopied : m.switcher.usernameCopied,
+        m.switcher.clipboardClears,
       );
       if (mounted.current) onClose();
     } catch (error: unknown) {
-      notify('error', 'Kopieren fehlgeschlagen', describeError(error));
+      notify('error', m.switcher.copyFailed, describeError(error));
     } finally {
       if (mounted.current) setCopying(false);
     }
@@ -273,15 +269,15 @@ function QuickSwitcherDialog({
   const searching = entrySearch !== '' && current === null;
 
   return (
-    <Modal open title="Schnellzugriff" size="medium" onClose={onClose}>
+    <Modal open title={m.switcher.title} size="medium" onClose={onClose}>
       <div className="quick-switcher">
         <label className="quick-switcher__search">
           <Search aria-hidden="true" />
-          <span className="sr-only">Einträge und Befehle suchen</span>
+          <span className="sr-only">{m.switcher.searchLabel}</span>
           <input
             role="combobox"
             value={query}
-            placeholder="Eintrag oder Befehl suchen"
+            placeholder={m.switcher.placeholder}
             spellCheck={false}
             autoComplete="off"
             aria-autocomplete="list"
@@ -317,7 +313,12 @@ function QuickSwitcherDialog({
             }}
           />
         </label>
-        <div id={listId} className="quick-switcher__results" role="listbox" aria-label="Treffer">
+        <div
+          id={listId}
+          className="quick-switcher__results"
+          role="listbox"
+          aria-label={m.switcher.results}
+        >
           {sections.map((section) =>
             section.items.length === 0 ? null : (
               <div
@@ -382,40 +383,40 @@ function QuickSwitcherDialog({
           {trimmed === '' && recent !== null && recent.length === 0 && (
             <p className="quick-switcher__note">
               <Clock aria-hidden="true" />
-              Noch keine zuletzt verwendeten Einträge.
+              {m.switcher.noRecent}
             </p>
           )}
           {current?.failed === true && (
             <p className="quick-switcher__note" role="alert">
-              Einträge konnten nicht durchsucht werden.
+              {m.switcher.searchFailed}
             </p>
           )}
           {trimmed !== '' && items.length === 0 && !searching && (
-            <p className="quick-switcher__note">Keine Treffer.</p>
+            <p className="quick-switcher__note">{m.switcher.noMatches}</p>
           )}
         </div>
         <p className="quick-switcher__hints">
           <span>
-            <kbd>↑↓</kbd> Auswählen
+            <kbd>↑↓</kbd> {m.switcher.hints.select}
           </span>
           <span>
-            <kbd>Enter</kbd> Öffnen
+            <kbd>Enter</kbd> {m.switcher.hints.open}
           </span>
           {activeCredential !== null && (
             <>
               <span>
-                <kbd>Strg C</kbd> Passwort kopieren
+                <kbd>{m.keys.ctrl} C</kbd> {m.switcher.hints.copyPassword}
               </span>
               <span>
-                <kbd>Strg B</kbd> Benutzername kopieren
+                <kbd>{m.keys.ctrl} B</kbd> {m.switcher.hints.copyUsername}
               </span>
             </>
           )}
           <span>
-            <kbd>&gt;</kbd> Nur Befehle
+            <kbd>&gt;</kbd> {m.switcher.hints.commandsOnly}
           </span>
           <span>
-            <kbd>Esc</kbd> Schließen
+            <kbd>Esc</kbd> {m.switcher.hints.close}
           </span>
         </p>
       </div>

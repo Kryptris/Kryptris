@@ -144,10 +144,10 @@ export function EntryList({
   const filterCount = filters.types.length + popoverFilterCount;
   const typeLabel =
     filters.types.length === 0
-      ? 'Alle Typen'
+      ? m.entryList.allTypes
       : filters.types.length === 1
         ? m.entryTypes[filters.types[0] as EntryType]
-        : `${String(filters.types.length)} Typen`;
+        : m.entryList.typeCount(filters.types.length);
   const toggleType = (type: EntryType) =>
     onFiltersChange({
       ...filters,
@@ -339,7 +339,7 @@ export function EntryList({
   };
 
   return (
-    <section className="entry-list-panel" aria-label="Eintragsliste">
+    <section className="entry-list-panel" aria-label={m.entryList.label}>
       <header className="entry-list-panel__header">
         <div className="entry-list-panel__heading">
           {viewMenu === null ? (
@@ -348,7 +348,7 @@ export function EntryList({
             </h2>
           ) : (
             <MenuButton
-              label={`Ansicht: ${title}`}
+              label={m.entryList.view(title)}
               className="list-title"
               trigger={
                 <>
@@ -364,7 +364,7 @@ export function EntryList({
         </div>
         <div className="entry-list-panel__tools">
           <MenuButton
-            label={`Typ: ${typeLabel}`}
+            label={m.entryList.type(typeLabel)}
             iconOnly={filters.types.length === 0}
             className={`list-type-button${filters.types.length === 0 ? ' list-type-button--all' : ''}`}
             trigger={
@@ -378,7 +378,7 @@ export function EntryList({
               checked={filters.types.length === 0}
               onSelect={() => onFiltersChange({ ...filters, types: [] })}
             >
-              Alle Typen
+              {m.entryList.allTypes}
             </MenuItemRadio>
             <MenuSeparator />
             {ENTRY_TYPES.map((type) => (
@@ -394,7 +394,7 @@ export function EntryList({
           </MenuButton>
           <IconButton
             ref={filterButtonRef}
-            label="Einträge filtern"
+            label={m.entryList.filter}
             active={popoverFilterCount > 0 || filtersOpen}
             aria-haspopup="dialog"
             aria-expanded={filtersOpen}
@@ -426,24 +426,24 @@ export function EntryList({
           />
           <MenuButton
             iconOnly
-            label="Sortierung ändern"
+            label={m.entryList.sort}
             className="icon-button"
             trigger={<ArrowUpDown aria-hidden="true" />}
           >
             {(
               [
-                ...(section === 'recent' ? [['used', 'Zuletzt verwendet']] : []),
-                ['updated', 'Zuletzt geändert'],
-                ['title', 'Titel A–Z'],
-                ['security', 'Sicherheitszustand'],
-              ] as Array<[SortMode, string]>
-            ).map(([value, label]) => (
+                ...(section === 'recent' ? ['used' as const] : []),
+                'updated',
+                'title',
+                'security',
+              ] as SortMode[]
+            ).map((value) => (
               <MenuItemRadio
                 key={value}
                 checked={sort === value}
                 onSelect={() => onSortChange(value)}
               >
-                {label}
+                {m.entryList.sortModes[value]}
               </MenuItemRadio>
             ))}
           </MenuButton>
@@ -455,15 +455,15 @@ export function EntryList({
       )}
 
       {error !== null && (
-        <InlineNotice kind="error" title="Einträge konnten nicht geladen werden" detail={error}>
+        <InlineNotice kind="error" title={m.entryList.loadFailed} detail={error}>
           {' '}
           <Button variant="ghost" onClick={onRetry}>
-            Erneut versuchen
+            {m.common.retry}
           </Button>
         </InlineNotice>
       )}
       {!countKnown ? (
-        error === null && <SkeletonRows label="Einträge werden entschlüsselt …" />
+        error === null && <SkeletonRows label={m.entryList.decrypting} />
       ) : entries.length === 0 ? (
         <ListEmptyState
           section={section}
@@ -480,7 +480,7 @@ export function EntryList({
           ref={listRef}
           className={`entry-list entry-list--virtual${selectedEntryIds.length > 0 ? ' entry-list--checking' : ''}`}
           role="listbox"
-          aria-label="Tresoreinträge"
+          aria-label={m.entryList.rows}
           aria-multiselectable="true"
           aria-busy={refreshing}
           style={{ '--list-row-height': `${String(ENTRY_ROW_HEIGHT)}px` } as CSSProperties}
@@ -556,7 +556,7 @@ export function EntryList({
                   <span
                     className="entry-row__select"
                     aria-hidden="true"
-                    title={`${entry.title} auswählen`}
+                    title={m.entryList.select(entry.title)}
                     onClick={(event) => {
                       event.stopPropagation();
                       toggleCheck(entry, false);
@@ -571,7 +571,7 @@ export function EntryList({
                   <span
                     className={`icon-button favorite-toggle${entry.favorite ? ' is-on' : ''}`}
                     aria-hidden="true"
-                    title={entry.favorite ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'}
+                    title={entry.favorite ? m.entryList.removeFavorite : m.entryList.addFavorite}
                     onClick={(event) => {
                       event.stopPropagation();
                       onToggleFavorite(entry);
@@ -612,19 +612,20 @@ function ListEmptyState({
   onNew: () => void;
   onImport: () => void;
 }) {
+  const m = useMessages();
   const clearFilters = (
     <Button variant={search.trim() === '' ? 'primary' : 'ghost'} onClick={onClearFilters}>
-      Filter entfernen
+      {m.entryList.empty.clearFilters}
     </Button>
   );
   if (search.trim() !== '')
     return (
       <EmptyState
-        title={`Keine Treffer für „${search.trim()}“`}
-        description="Prüfe die Schreibweise oder suche nach einem anderen Begriff."
+        title={m.entryList.empty.noMatches(search.trim())}
+        description={m.entryList.empty.noMatchesHint}
         action={
           <Button variant="primary" onClick={onClearSearch}>
-            Suche zurücksetzen
+            {m.entryList.empty.clearSearch}
           </Button>
         }
         secondaryAction={filterCount > 0 && !viewActive ? clearFilters : undefined}
@@ -634,16 +635,16 @@ function ListEmptyState({
     return (
       <EmptyState
         icon={<Shapes />}
-        title="Keine Einträge in dieser Ansicht"
-        description="Einträge, die zu dieser Ansicht passen, erscheinen hier."
+        title={m.entryList.empty.viewTitle}
+        description={m.entryList.empty.viewHint}
       />
     );
   if (filterCount > 0)
     return (
       <EmptyState
         icon={<ListFilter />}
-        title="Keine Einträge für diese Filter"
-        description="Entferne Filter, um wieder mehr Einträge zu sehen."
+        title={m.entryList.empty.filtersTitle}
+        description={m.entryList.empty.filtersHint}
         action={clearFilters}
       />
     );
@@ -651,39 +652,39 @@ function ListEmptyState({
     return (
       <EmptyState
         icon={<Star />}
-        title="Noch keine Favoriten"
-        description="Markiere Einträge mit dem Stern, um sie hier zu sehen."
+        title={m.entryList.empty.favoritesTitle}
+        description={m.entryList.empty.favoritesHint}
       />
     );
   if (section === 'recent')
     return (
       <EmptyState
         icon={<History />}
-        title="Noch nichts verwendet"
-        description="Einträge, deren Daten du kopierst oder anzeigst, erscheinen hier."
+        title={m.entryList.empty.recentTitle}
+        description={m.entryList.empty.recentHint}
       />
     );
   if (section === 'trash')
     return (
       <EmptyState
         icon={<Trash2 />}
-        title="Papierkorb ist leer"
-        description="Gelöschte Einträge erscheinen hier und können wiederhergestellt werden."
+        title={m.entryList.empty.trashTitle}
+        description={m.entryList.empty.trashHint}
       />
     );
   return (
     <EmptyState
       icon={<KeyRound />}
-      title="Noch keine Einträge"
-      description="Lege deinen ersten Eintrag an oder importiere vorhandene Zugangsdaten."
+      title={m.entryList.empty.vaultTitle}
+      description={m.entryList.empty.vaultHint}
       action={
         <Button variant="primary" icon={<Plus />} onClick={onNew}>
-          Ersten Eintrag anlegen
+          {m.entryList.empty.create}
         </Button>
       }
       secondaryAction={
         <Button variant="ghost" icon={<Upload />} onClick={onImport}>
-          Importieren
+          {m.common.import}
         </Button>
       }
     />
@@ -701,7 +702,7 @@ function SecurityStatus({ state }: { state: SecuritySeverity }) {
   const m = useMessages();
   if (state === 'good' || state === 'info') return <span className="entry-row__status" />;
   const Icon = STATUS_ICONS[state];
-  const label = `Sicherheitszustand: ${m.securityStates[state]}`;
+  const label = m.entryList.securityState(m.securityStates[state]);
   return (
     <span
       className={`entry-row__status entry-row__status--${state}`}
@@ -761,7 +762,7 @@ function FilterPopover({
       id={id}
       anchorRef={anchorRef}
       onClose={onClose}
-      label="Filter"
+      label={m.entryList.filters.label}
       className="filter-popover"
       footer={
         <>
@@ -769,16 +770,16 @@ function FilterPopover({
             variant="ghost"
             onClick={() => onChange({ ...filters, tags: [], folderId: null, security: [] })}
           >
-            Zurücksetzen
+            {m.entryList.filters.reset}
           </Button>
           <Button variant="ghost" onClick={onSaveView}>
-            Ansicht speichern …
+            {m.entryList.filters.saveView}
           </Button>
         </>
       }
     >
       <fieldset>
-        <legend>Sicherheitszustand</legend>
+        <legend>{m.entryList.filters.security}</legend>
         <div className="filter-chip-grid">
           {(['critical', 'warning', 'info', 'good'] as SecuritySeverity[]).map((value) => (
             <button
@@ -795,15 +796,15 @@ function FilterPopover({
       </fieldset>
       {knownFolders.length > 0 && (
         <fieldset>
-          <legend>Ordner</legend>
+          <legend>{m.nav.folders}</legend>
           <select
-            aria-label="Ordner"
+            aria-label={m.nav.folders}
             value={filters.folderId ?? ''}
             onChange={(event) =>
               onChange({ ...filters, folderId: event.currentTarget.value || null })
             }
           >
-            <option value="">Alle Ordner</option>
+            <option value="">{m.entryList.filters.allFolders}</option>
             {knownFolders.map((folder) => (
               <option value={folder.id} key={folder.id}>
                 {folder.name}
@@ -813,7 +814,7 @@ function FilterPopover({
         </fieldset>
       )}
       <fieldset>
-        <legend>Tags</legend>
+        <legend>{m.entryList.filters.tags}</legend>
         {knownTags.length > 0 && (
           <div className="filter-chip-grid">
             {knownTags.map((tag) => (
@@ -830,7 +831,7 @@ function FilterPopover({
           </div>
         )}
         <button type="button" className="link-button" onClick={onManageTags}>
-          Tags verwalten
+          {m.entryList.filters.manageTags}
         </button>
       </fieldset>
     </Popover>
@@ -867,7 +868,8 @@ function FilterChips({
       : [
           {
             key: 'folder',
-            label: knownFolders.find((folder) => folder.id === filters.folderId)?.name ?? 'Ordner',
+            label:
+              knownFolders.find((folder) => folder.id === filters.folderId)?.name ?? m.nav.folders,
             remove: () => ({ ...filters, folderId: null }),
           },
         ]),
@@ -878,14 +880,14 @@ function FilterChips({
     })),
   ];
   return (
-    <div className="filter-chips" role="group" aria-label="Aktive Filter">
+    <div className="filter-chips" role="group" aria-label={m.entryList.filters.active}>
       {chips.map((chip) => (
         <button
           type="button"
           className="filter-chips__chip"
           key={chip.key}
-          aria-label={`Filter ${chip.label} entfernen`}
-          title={`Filter ${chip.label} entfernen`}
+          aria-label={m.entryList.filters.remove(chip.label)}
+          title={m.entryList.filters.remove(chip.label)}
           onClick={() => onChange(chip.remove())}
         >
           <span>{chip.label}</span>
@@ -897,7 +899,7 @@ function FilterChips({
         className="link-button"
         onClick={() => onChange({ types: [], tags: [], folderId: null, security: [] })}
       >
-        Alle zurücksetzen
+        {m.entryList.filters.resetAll}
       </button>
     </div>
   );

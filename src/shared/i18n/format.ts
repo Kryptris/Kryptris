@@ -1,4 +1,5 @@
 import { catalogue, getLanguage } from './index';
+import { listFor } from './shape';
 
 /** Display formats follow the current language; sorting and matching stay pinned (ADR 0013). */
 const locale = (): string => catalogue(getLanguage()).meta.locale;
@@ -27,3 +28,6 @@ export const formatBytes = (bytes: number): string =>
     unitDisplay: 'short',
     maximumFractionDigits: 1,
   }).format(bytes / (bytes >= 1024 * 1024 ? 1024 * 1024 : 1024));
+
+/** Names joined into one list in the current language, such as "Ordner, Tags und Ansichten". */
+export const formatList = (values: readonly string[]): string => listFor(locale())(values);

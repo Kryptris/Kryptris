@@ -51,9 +51,9 @@ Je Sprache gibt es einen typisierten TypeScript-Katalog in `src/shared/i18n/`:
 - Sätze mit eingebetteten Elementen (Links, Schaltflächen) nutzen Platzhalter `{name}`, die der
   Renderer durch React-Knoten ersetzt. Beide Sprachen haben dieselben Platzhalter.
 - Die aktuelle Sprache ist Modulzustand in `src/shared/i18n/index.ts`, eine Instanz je Prozess,
-  Standard `de`. Datum, Zahl und Größe formatiert `src/shared/i18n/format.ts` mit `meta.locale`
-  der aktuellen Sprache: `de-DE` und `en-GB` („18 Dec 2026, 15:20“, ausgeschriebener Monat,
-  24-Stunden-Uhr wie im Deutschen).
+  Standard `de`. Datum, Zahl, Größe und Aufzählung („Ordner, Tags und Ansichten“) formatiert
+  `src/shared/i18n/format.ts` mit `meta.locale` der aktuellen Sprache: `de-DE` und `en-GB`
+  („18 Dec 2026, 15:20“, ausgeschriebener Monat, 24-Stunden-Uhr wie im Deutschen).
 
 Der Preload importiert nie einen Katalog. `src/shared/ipc.ts` kennt `Language` nur als
 `import type`, der Wert `LANGUAGES` erscheint nur in `schemas.ts`, und `shared/errors` bleibt im
@@ -172,6 +172,10 @@ Rückstufung.
 Sortierung, Groß- und Kleinschreibung, Tag-Schlüssel, Suche und Dublettenerkennung bleiben fest auf
 `de` beziehungsweise `en-US`. Nur die Anzeige folgt der Sprache. Die Identität gespeicherter Daten
 darf nicht von der Sprache der Oberfläche abhängen.
+
+Der Schnellzugriff (Strg+K) findet jeden Befehl über Bezeichnung und Stichwörter aller Sprachen,
+angezeigt wird die Bezeichnung in der aktuellen Sprache. „papierkorb“ findet also auch in der
+englischen Oberfläche „Trash“.
 
 ### Solange der Schalter aus ist
 

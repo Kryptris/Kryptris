@@ -229,15 +229,18 @@ Direktentsperrung, den Klartextexport, die Offline-Zusagen und die Backup-Texte.
 
 ### Schutz vor Rückfällen
 
-- `tests/unit/user-copy.test.ts` zählt je Quelldatei die deutsch wirkenden Literale (Umlaute, ß
-  oder deutsche Füllwörter) und vergleicht mit `tests/fixtures/i18n-pending.json`. Mehr als dort
-  steht scheitert („neuer deutscher Text: in den Katalog“), weniger auch („Grundlinie senken“).
-  Die Datei schrumpft also nur. Vor dem Einschalten muss sie `{}` sein. Ausgenommen sind die
-  Kataloge, Testattrappen, die deutsche Wortliste, Argumente von `new Error(…)` und die
-  zod-Meldungen in `schemas.ts`, die nie bei der Nutzerin oder dem Nutzer ankommen.
+- `tests/unit/user-copy.test.ts` zählt je Quelldatei die deutsch wirkenden Literale (Umlaute, ß,
+  „, deutsche Wörter und Wortformen wie „-ung“ oder „ent-“) und vergleicht mit
+  `tests/fixtures/i18n-pending.json`. Mehr als dort steht scheitert („neuer Text: in den
+  Katalog“), weniger auch („Grundlinie senken“). Die Datei schrumpft also nur. Vor dem Einschalten
+  muss sie `{}` sein. Ausgenommen sind die Kataloge, erzeugte Dateien, Literaltypen (etwa die
+  gespeicherten WLAN-Werte), Argumente von `new Error(…)` und die zod-Meldungen in `schemas.ts`;
+  die beiden letzten kommen nie bei der Nutzerin oder dem Nutzer an. Testattrappen und die deutsche
+  Wortliste liest der Test ohnehin nicht.
 - Ein Test vergleicht die Kataloge: gleiche Schlüsselpfade, keine leeren Texte, gleiche Zahl der
-  Parameter, gleiche Platzhalter, Mehrzahl für 0, 1, 2 und 1000, vollständiges `meta` und kein
-  Deutsch im Englischen.
+  Parameter, gleiche Platzhalter, Mehrzahl für 0, 1, 2 und 1000 und vollständiges `meta`.
+  `user-copy.test.ts` prüft `en.ts` mit dem englischen Glossar und darauf, dass nichts darin
+  deutsch wirkt.
 - Ein UI-Test rendert die Ansichten auf Englisch und sucht deutsche Wörter.
 - Unit-Tests laufen deutsch: Der Standard ist `de`, `tests/setup.ts` setzt nach jedem Test auf
   `de` zurück, Testattrappen von `getLanguage` antworten `de`, und der E2E-Aufbau legt

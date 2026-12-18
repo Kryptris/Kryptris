@@ -2,7 +2,14 @@ import { KeyRound, LockKeyhole } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useEffect, useRef, useState } from 'react';
 
-import type { AppState, LocalJobProgressEvent, RestoreDryRunResult } from '../../shared/models';
+import { messages } from '../../shared/i18n';
+import {
+  MASTER_PASSWORD_MIN_LENGTH,
+  type AppState,
+  type LocalJobProgressEvent,
+  type RestoreDryRunResult,
+} from '../../shared/models';
+import { useMessages } from '../i18n';
 import type { Notify } from '../types';
 import { type ErrorDetail, describeError } from '../utils';
 import { Button, Field, InlineNotice, Modal, PasswordInput } from './ui';
@@ -26,6 +33,7 @@ export function BackupRestoreModal({
   onRestored,
   onDryRunCompleted,
 }: BackupRestoreModalProps) {
+  const m = useMessages();
   const isDryRun = mode === 'dry-run';
   const [credentialType, setCredentialType] = useState<'master' | 'recovery'>('master');
   const [credential, setCredential] = useState('');
@@ -71,22 +79,13 @@ export function BackupRestoreModal({
     const requestId = activeRequestIdRef.current;
     if (requestId === null || cancelling) return;
     setCancelling(true);
-    setLiveMessage('Abbruch des Backup-Probelaufs wird angefordert.');
+    setLiveMessage(m.restore.dryRun.cancelling);
     try {
       const accepted = await window.vaulta.quality.cancelJob({ requestId });
-      setLiveMessage(
-        accepted
-          ? 'Abbruch des Backup-Probelaufs wurde angefordert.'
-          : 'Der Backup-Probelauf war bereits abgeschlossen oder beendet.',
-      );
+      setLiveMessage(accepted ? m.restore.dryRun.cancelRequested : m.restore.dryRun.alreadyEnded);
     } catch (caught: unknown) {
-      setError(
-        describeError(
-          caught,
-          'Der Backup-Probelauf konnte nicht abgebrochen werden. Versuche es erneut.',
-        ),
-      );
-      setLiveMessage('Der Backup-Probelauf konnte nicht abgebrochen werden.');
+      setError(describeError(caught, m.restore.dryRun.cancelFailed));
+      setLiveMessage(m.restore.dryRun.cancelFailedShort);
       setCancelling(false);
     }
   };
@@ -104,7 +103,7 @@ export function BackupRestoreModal({
     event.preventDefault();
     if (busy) return;
     if (credentialType === 'recovery' && newMasterPassword !== newMasterPasswordConfirmation) {
-      setError('Die beiden neuen Master-Passwörter stimmen nicht überein.');
+      setError(m.restore.passwordsDiffer);
       return;
     }
     setBusy(true);
@@ -118,10 +117,10 @@ export function BackupRestoreModal({
         onRestored(restored);
         notify(
           'success',
-          'Backup vollständig wiederhergestellt',
+          m.restore.restoredTitle,
           credentialType === 'master'
-            ? 'Entsperre das wiederhergestellte Profil mit seinem Master-Passwort.'
-            : 'Das Profil verwendet jetzt dein neues Master-Passwort.',
+            ? m.restore.restoredWithMasterPassword
+            : m.restore.restoredWithRecoveryKey,
         );
         setNewMasterPassword('');
         setNewMasterPasswordConfirmation('');
@@ -145,7 +144,7 @@ export function BackupRestoreModal({
     setCancelling(false);
     setError(null);
     setDryRunProgress(null);
-    setLiveMessage('Backup-Probelauf wurde gestartet.');
+    setLiveMessage(m.restore.dryRun.started);
     try {
       const result = await window.vaulta.backup.dryRun({
         requestId,
@@ -156,16 +155,11 @@ export function BackupRestoreModal({
         clearForm();
         onClose();
       } else {
-        setLiveMessage('Die Dateiauswahl für den Backup-Probelauf wurde abgebrochen.');
+        setLiveMessage(m.restore.dryRun.pickerCancelled);
       }
     } catch (caught: unknown) {
-      setError(
-        describeError(
-          caught,
-          'Der Backup-Probelauf konnte nicht abgeschlossen werden. Der aktuelle Profilstand blieb unverändert.',
-        ),
-      );
-      setLiveMessage('Der Backup-Probelauf konnte nicht abgeschlossen werden.');
+      setError(describeError(caught, m.restore.dryRun.failed));
+      setLiveMessage(m.restore.dryRun.failedShort);
     } finally {
       activeRequestIdRef.current = null;
       setActiveRequestId(null);
@@ -177,9 +171,9 @@ export function BackupRestoreModal({
   };
 
   const progressText = cancelling
-    ? 'Abbruch wird angefordert'
+    ? m.restore.progress.cancelling
     : dryRunProgress === null
-      ? 'Lokaler Probelauf wird vorbereitet'
+      ? m.restore.progress.preparing
       : dryRunProgressCopy(dryRunProgress);
   const progressTotal = Math.max(1, dryRunProgress?.total ?? 2);
   const progressCompleted = Math.min(progressTotal, Math.max(0, dryRunProgress?.completed ?? 0));
@@ -187,17 +181,13 @@ export function BackupRestoreModal({
   return (
     <Modal
       open={open}
-      title={
-        isDryRun
-          ? 'Verschlüsseltes Backup probeweise prüfen'
-          : 'Verschlüsseltes Backup wiederherstellen'
-      }
+      title={isDryRun ? m.restore.dryRunTitle : m.restore.title}
       description={
         isDryRun
-          ? 'Wähle eine .vaulta-backup-Datei. Sie wird in einem getrennten temporären Bereich vollständig geprüft, ohne den aktuellen Profilstand zu verändern.'
+          ? m.restore.dryRunDescription
           : freshProfile
-            ? 'Stelle auf diesem frischen System ein vollständiges Kryptris-Profil aus einer .vaulta-backup-Datei wieder her.'
-            : 'Wähle eine .vaulta-backup-Datei. Version und Integrität werden vollständig geprüft, bevor Daten ersetzt werden.'
+            ? m.restore.freshDescription
+            : m.restore.description
       }
       onClose={close}
     >
@@ -212,7 +202,7 @@ export function BackupRestoreModal({
             onClick={() => setCredentialType('master')}
           >
             <LockKeyhole />
-            Master-Passwort
+            {m.common.masterPassword}
           </button>
           <button
             type="button"
@@ -220,16 +210,16 @@ export function BackupRestoreModal({
             onClick={() => setCredentialType('recovery')}
           >
             <KeyRound />
-            Wiederherstellungsschlüssel
+            {m.common.recoveryKey}
           </button>
         </div>
         <Field
           label={
             credentialType === 'master'
               ? isDryRun
-                ? 'Master-Passwort des Backups für den Probelauf'
-                : 'Master-Passwort des Backups'
-              : 'Wiederherstellungsschlüssel'
+                ? m.restore.dryRunBackupPassword
+                : m.restore.backupPassword
+              : m.common.recoveryKey
           }
         >
           {credentialType === 'master' ? (
@@ -250,14 +240,17 @@ export function BackupRestoreModal({
         </Field>
         {!isDryRun && credentialType === 'recovery' && (
           <>
-            <Field label="Neues Master-Passwort" hint="Mindestens 12 Zeichen">
+            <Field
+              label={m.unlock.recovery.newPassword}
+              hint={m.restore.newPasswordHint(MASTER_PASSWORD_MIN_LENGTH)}
+            >
               <PasswordInput
                 value={newMasterPassword}
                 autoComplete="new-password"
                 onChange={setNewMasterPassword}
               />
             </Field>
-            <Field label="Neues Master-Passwort wiederholen">
+            <Field label={m.unlock.recovery.repeatNewPassword}>
               <PasswordInput
                 value={newMasterPasswordConfirmation}
                 autoComplete="new-password"
@@ -267,21 +260,19 @@ export function BackupRestoreModal({
           </>
         )}
         <InlineNotice kind="info">
-          {isDryRun
-            ? 'Nach der Dateiauswahl wird das Backup in einem getrennten Bereich entschlüsselt und semantisch geprüft. Es werden keine Tresore, Anhänge oder Profile wiederhergestellt.'
-            : 'Nach der Dateiauswahl wird das Backup in einem getrennten Bereich entschlüsselt und geprüft. Bei Abbruch oder Fehler bleiben bestehende Daten unverändert.'}
+          {isDryRun ? m.restore.dryRunNotice : m.restore.notice}
         </InlineNotice>
         {isDryRun && busy && (
-          <section className="backup-dry-run-progress" aria-label="Status des Backup-Probelaufs">
+          <section className="backup-dry-run-progress" aria-label={m.restore.progress.label}>
             <div>
-              <strong>Backup-Probelauf läuft</strong>
+              <strong>{m.restore.progress.running}</strong>
               <span>{progressText}</span>
             </div>
             <progress
               max={progressTotal}
               value={progressCompleted}
-              aria-label={`Backup-Probelauf: ${progressText}`}
-              aria-valuetext={`${String(progressCompleted)} von ${String(progressTotal)} Schritten abgeschlossen`}
+              aria-label={m.restore.progress.bar(progressText)}
+              aria-valuetext={m.restore.progress.steps(progressCompleted, progressTotal)}
             />
           </section>
         )}
@@ -305,7 +296,7 @@ export function BackupRestoreModal({
               close();
             }}
           >
-            {isDryRun && busy ? 'Probelauf abbrechen' : 'Abbrechen'}
+            {isDryRun && busy ? m.restore.cancelDryRun : m.common.cancel}
           </Button>
           <Button
             type="submit"
@@ -315,10 +306,11 @@ export function BackupRestoreModal({
               !credential ||
               (!isDryRun &&
                 credentialType === 'recovery' &&
-                (newMasterPassword.length < 12 || !newMasterPasswordConfirmation))
+                (newMasterPassword.length < MASTER_PASSWORD_MIN_LENGTH ||
+                  !newMasterPasswordConfirmation))
             }
           >
-            {isDryRun ? 'Backup auswählen und probeweise prüfen' : 'Backup auswählen und prüfen'}
+            {isDryRun ? m.restore.dryRunSubmit : m.restore.submit}
           </Button>
         </div>
       </form>
@@ -326,11 +318,9 @@ export function BackupRestoreModal({
   );
 }
 
+/** Called while rendering and from the progress event; reads the language when it runs. */
 function dryRunProgressCopy(progress: LocalJobProgressEvent): string {
-  const phase = {
-    entschluesseln: 'Backup wird in einem getrennten Bereich entschlüsselt',
-    'semantisch-pruefen': 'Profil, Tresore, Anhänge und Protokoll werden geprüft',
-    abgeschlossen: 'Backup-Probelauf wurde abgeschlossen',
-  }[progress.phase];
-  return phase ?? 'Lokaler Backup-Probelauf läuft';
+  const copy = messages().restore.progress;
+  const phases: Readonly<Record<string, string>> = copy.phases;
+  return phases[progress.phase] ?? copy.unknownPhase;
 }

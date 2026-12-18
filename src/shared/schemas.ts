@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import {
   ENTRY_TYPES,
+  MASTER_PASSWORD_MIN_LENGTH,
   SMART_VIEW_KINDS,
   WIFI_SECURITY_VALUES,
   type EntryLifecycleMetadata,
@@ -40,7 +41,7 @@ const longTextSchema = z.string().max(1_000_000);
 function passwordLengthSchema(minimum: number, maximum: number) {
   return z.string().refine((value) => value.length >= minimum && value.length <= maximum);
 }
-const passwordSchema = passwordLengthSchema(12, 1_024);
+const passwordSchema = passwordLengthSchema(MASTER_PASSWORD_MIN_LENGTH, 1_024);
 export const recoveryKeySchema = z.string().min(32).max(256);
 const colorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const fieldPathSchema = z

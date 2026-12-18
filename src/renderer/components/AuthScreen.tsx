@@ -19,8 +19,15 @@ import {
   LANGUAGE_CHOICE_AVAILABLE,
   WINDOWS_HELLO_AVAILABLE,
 } from '../../shared/features.generated';
-import type { AppState, RecoverySetup, StartupProblem, UnlockResult } from '../../shared/models';
+import {
+  MASTER_PASSWORD_MIN_LENGTH,
+  type AppState,
+  type RecoverySetup,
+  type StartupProblem,
+  type UnlockResult,
+} from '../../shared/models';
 import { useMessages } from '../i18n';
+import { richText } from '../rich-text';
 import type { Notify } from '../types';
 import { type ErrorDetail, describeError, windowsHelloUnavailable } from '../utils';
 import {
@@ -89,10 +96,10 @@ export function AuthScreen({ state, onStateChange, onRefreshState, notify }: Aut
         )}
       </div>
       <footer className="auth-footer">
-        <span>Version {state.version}</span>
+        <span>{m.about.version(state.version)}</span>
         <span aria-hidden="true">·</span>
         <button type="button" className="link-button" onClick={() => setAboutOpen(true)}>
-          Über Kryptris
+          {m.about.title}
         </button>
       </footer>
       <AboutDialog open={aboutOpen} version={state.version} onClose={() => setAboutOpen(false)} />
@@ -134,11 +141,11 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
     event.preventDefault();
     setError(null);
     if (password !== confirmation) {
-      setError('Die beiden Passwörter stimmen nicht überein.');
+      setError(m.setup.passwordsDiffer);
       return;
     }
-    if (password.length < 12) {
-      setError('Verwende mindestens 12 Zeichen für dein Master-Passwort.');
+    if (password.length < MASTER_PASSWORD_MIN_LENGTH) {
+      setError(m.setup.tooShort(MASTER_PASSWORD_MIN_LENGTH));
       return;
     }
     setBusy(true);
@@ -158,7 +165,7 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
           confirmation: {},
         });
         onStateChange(nextState);
-        notify('success', 'Kryptris ist bereit', 'Dein erster Tresor wurde sicher angelegt.');
+        notify('success', m.setup.ready, m.setup.vaultCreated);
       }
     } catch (caught: unknown) {
       setError(describeError(caught));
@@ -174,7 +181,7 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
       (index) => !groupAnswers[String(index)]?.trim(),
     );
     if (missing) {
-      setError('Bestätige alle angeforderten Gruppen des Wiederherstellungsschlüssels.');
+      setError(m.setup.recovery.missingGroups);
       return;
     }
     setBusy(true);
@@ -185,7 +192,7 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
         confirmation: groupAnswers,
       });
       onStateChange(nextState);
-      notify('success', 'Kryptris ist bereit', 'Wiederherstellungsschlüssel bestätigt.');
+      notify('success', m.setup.ready, m.setup.recoveryConfirmed);
     } catch (caught: unknown) {
       setError(describeError(caught));
     } finally {
@@ -196,16 +203,12 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
   if (pending) {
     return (
       <section className="auth-card auth-card--recovery" aria-labelledby="setup-recovery-title">
-        <h1 id="setup-recovery-title">Wiederherstellungsschlüssel sichern</h1>
-        <p className="auth-card__lead">
-          Dieser Schlüssel ist der einzige zweite Zugang zu deinen Daten. Kryptris speichert ihn
-          niemals im Klartext.
-        </p>
-        <InlineNotice kind="warning" title="Jetzt sicher aufbewahren">
-          Drucke den Schlüssel aus oder schreibe ihn vollständig ab. Ein Foto auf demselben Gerät
-          ist kein verlässliches Backup.
+        <h1 id="setup-recovery-title">{m.setup.recovery.title}</h1>
+        <p className="auth-card__lead">{m.setup.recovery.lead}</p>
+        <InlineNotice kind="warning" title={m.setup.recovery.keepTitle}>
+          {m.setup.recovery.keepHint}
         </InlineNotice>
-        <div className="recovery-key" aria-label="Wiederherstellungsschlüssel">
+        <div className="recovery-key" aria-label={m.common.recoveryKey}>
           {pending.recovery.groups.map((group, index) => (
             <span key={`${group}-${String(index)}`}>
               <small>{String(index + 1).padStart(2, '0')}</small>
@@ -214,13 +217,13 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
           ))}
         </div>
         <Button type="button" icon={<Printer />} onClick={() => window.print()}>
-          Schlüssel drucken
+          {m.setup.recovery.print}
         </Button>
         <form className="stack recovery-confirm" onSubmit={(event) => void complete(event)}>
-          <h2>Ausgewählte Gruppen bestätigen</h2>
+          <h2>{m.setup.recovery.confirmTitle}</h2>
           <div className="form-grid form-grid--three">
             {pending.recovery.confirmationIndexes.map((index) => (
-              <Field label={`Gruppe ${String(index + 1)}`} key={index}>
+              <Field label={m.setup.recovery.group(index + 1)} key={index}>
                 <input
                   value={groupAnswers[String(index)] ?? ''}
                   autoComplete="off"
@@ -238,7 +241,7 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
           </div>
           {error && <InlineNotice kind="error" detail={error} />}
           <Button type="submit" variant="primary" busy={busy} icon={<Check />}>
-            Schlüssel bestätigen und Kryptris öffnen
+            {m.setup.recovery.submit}
           </Button>
         </form>
       </section>
@@ -247,16 +250,14 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
 
   return (
     <section className="auth-card auth-card--setup" aria-labelledby="setup-title">
-      <h1 id="setup-title">Dein sicherer, lokaler Tresor</h1>
-      <p className="auth-card__lead">
-        Richte ein lokales Profil ein. Deine Daten verlassen dieses Gerät nicht.
-      </p>
+      <h1 id="setup-title">{m.setup.title}</h1>
+      <p className="auth-card__lead">{m.setup.lead}</p>
       <form
         className="stack setup-form"
-        aria-label="Kryptris-Profil einrichten"
+        aria-label={m.setup.formLabel}
         onSubmit={(event) => void begin(event)}
       >
-        <Field label="Name des ersten Tresors">
+        <Field label={m.setup.vaultName}>
           <input
             value={vaultName}
             maxLength={64}
@@ -266,25 +267,25 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
         </Field>
         <div className="setup-form__password">
           <Field
-            label="Master-Passwort"
-            hint="Mindestens 12 Zeichen. Eine lange Passphrase ist leichter zu merken."
+            label={m.common.masterPassword}
+            hint={m.setup.passwordHint(MASTER_PASSWORD_MIN_LENGTH)}
             hintId="setup-master-password-hint"
           >
             <PasswordInput
               value={password}
               autoComplete="new-password"
-              ariaLabel="Master-Passwort"
+              ariaLabel={m.common.masterPassword}
               ariaDescribedBy="setup-master-password-hint"
               onChange={setPassword}
             />
           </Field>
           <PasswordMeter password={password} />
         </div>
-        <Field label="Master-Passwort wiederholen">
+        <Field label={m.setup.repeatPassword}>
           <PasswordInput
             value={confirmation}
             autoComplete="new-password"
-            ariaLabel="Master-Passwort wiederholen"
+            ariaLabel={m.setup.repeatPassword}
             onChange={setConfirmation}
           />
         </Field>
@@ -295,13 +296,13 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
             onChange={(event) => setEnableRecovery(event.currentTarget.checked)}
           />
           <span>
-            <strong>Wiederherstellungsschlüssel erzeugen</strong>
-            <small>Empfohlen. Er wird nur einmal vollständig angezeigt.</small>
+            <strong>{m.setup.createRecovery}</strong>
+            <small>{m.setup.createRecoveryHint}</small>
           </span>
         </label>
         <p className="setup-form__info">
           <Info aria-hidden="true" />
-          Keine Hintertür: Bewahre Master-Passwort und Schlüssel sicher auf.
+          {m.setup.noBackdoor}
         </p>
         {error && <InlineNotice kind="error" detail={error} />}
         <Button
@@ -311,13 +312,16 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
           disabled={!vaultName.trim() || !password || !confirmation}
           icon={<ArrowRight />}
         >
-          Profil sicher einrichten
+          {m.setup.submit}
         </Button>
         <p className="auth-alternative">
-          Du hast bereits ein verschlüsseltes Backup?{' '}
-          <button type="button" className="link-button" onClick={() => setRestoreOpen(true)}>
-            Backup wiederherstellen
-          </button>
+          {richText(m.setup.restoreHint, {
+            restore: (
+              <button type="button" className="link-button" onClick={() => setRestoreOpen(true)}>
+                {m.common.restoreBackup}
+              </button>
+            ),
+          })}
         </p>
       </form>
       <BackupRestoreModal
@@ -337,18 +341,14 @@ function DamagedDataFlow({
   onStateChange,
   notify,
 }: Pick<AuthScreenProps, 'onStateChange' | 'notify'> & { problem: StartupProblem }) {
+  const m = useMessages();
   const [restoreOpen, setRestoreOpen] = useState(false);
   return (
     <section className="auth-card auth-card--unlock" aria-labelledby="damaged-title">
       <h1 id="damaged-title">
-        {problem === 'profile'
-          ? 'Das lokale Profil ist beschädigt.'
-          : 'Eine unterbrochene Dateiänderung lässt sich nicht abschließen.'}
+        {problem === 'profile' ? m.damaged.profile : m.damaged.interrupted}
       </h1>
-      <p className="auth-card__lead">
-        Kryptris kann deine Daten so nicht öffnen. Ein geprüftes Backup ersetzt die lokalen Daten
-        vollständig.
-      </p>
+      <p className="auth-card__lead">{m.damaged.lead}</p>
       <div className="stack">
         <Button
           type="button"
@@ -356,12 +356,9 @@ function DamagedDataFlow({
           icon={<ArchiveRestore />}
           onClick={() => setRestoreOpen(true)}
         >
-          Backup wiederherstellen
+          {m.common.restoreBackup}
         </Button>
-        <InlineNotice kind="info">
-          Kryptris hat nichts gelöscht oder überschrieben. Ohne Backup: Kopiere den
-          Kryptris-Datenordner an einen sicheren Ort, bevor du etwas daran änderst.
-        </InlineNotice>
+        <InlineNotice kind="info">{m.damaged.notice}</InlineNotice>
       </div>
       <BackupRestoreModal
         open={restoreOpen}
@@ -374,6 +371,7 @@ function DamagedDataFlow({
 }
 
 function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreenProps) {
+  const m = useMessages();
   const [stage, setStage] = useState<UnlockStage>('password');
   const [password, setPassword] = useState('');
   const [totpCode, setTotpCode] = useState('');
@@ -445,7 +443,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
   const handleUnlockResult = async (result: UnlockResult) => {
     if (result.status === 'unlocked') {
       await refreshState();
-      notify('success', 'Tresor entsperrt');
+      notify('success', m.unlock.unlocked);
       return;
     }
     if (result.status === 'totp-required') {
@@ -557,14 +555,14 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
       const verified = await window.vaulta.auth.completeSecurityKey(input);
       if (!verified.verified || !verified.unlocked) {
         await fail({
-          message: 'Der Sicherheitsschlüssel konnte nicht bestätigt werden.',
+          message: m.unlock.securityKeyNotConfirmed,
           action: null,
           code: null,
         });
         return;
       }
       await refreshState();
-      notify('success', 'Sicherheitsschlüssel bestätigt');
+      notify('success', m.unlock.securityKeyConfirmed);
     } catch (caught: unknown) {
       await fail(describeError(caught));
     } finally {
@@ -605,7 +603,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
           : { challengeId: pending, response },
       );
       await refreshState();
-      notify('success', 'Tresor entsperrt');
+      notify('success', m.unlock.unlocked);
     } catch (caught: unknown) {
       // A prompt the user closed leaves the challenge waiting in main; it ends here.
       if (challengeId !== null) {
@@ -659,11 +657,11 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
     event.preventDefault();
     setError(null);
     if (newPassword !== newPasswordConfirmation) {
-      setError('Die neuen Passwörter stimmen nicht überein.');
+      setError(m.unlock.recovery.passwordsDiffer);
       return;
     }
-    if (newPassword.length < 12) {
-      setError('Das neue Master-Passwort muss mindestens 12 Zeichen enthalten.');
+    if (newPassword.length < MASTER_PASSWORD_MIN_LENGTH) {
+      setError(m.unlock.recovery.tooShort(MASTER_PASSWORD_MIN_LENGTH));
       return;
     }
     setBusy(true);
@@ -673,11 +671,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
         newMasterPassword: newPassword,
       });
       onStateChange(nextState);
-      notify(
-        'warning',
-        'Wiederherstellung abgeschlossen',
-        'Richte zusätzliche Faktoren erneut ein.',
-      );
+      notify('warning', m.unlock.recovery.doneTitle, m.unlock.recovery.doneMessage);
     } catch (caught: unknown) {
       setError(describeError(caught));
     } finally {
@@ -687,36 +681,15 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
 
   return (
     <section className="auth-card auth-card--unlock" aria-labelledby="unlock-title">
-      <h1 id="unlock-title">
-        {stage === 'password' && 'Willkommen zurück'}
-        {stage === 'totp' && 'Zusätzlichen Code eingeben'}
-        {stage === 'security-key' && 'Sicherheitsschlüssel verwenden'}
-        {stage === 'key-unlock' && 'Mit Sicherheitsschlüssel entsperren'}
-        {stage === 'hello' && 'Mit Windows Hello entsperren'}
-        {stage === 'recovery' && 'Profil wiederherstellen'}
-      </h1>
-      <p className="auth-card__lead">
-        {stage === 'password' && 'Entsperre Kryptris mit deinem Master-Passwort.'}
-        {stage === 'totp' && 'Öffne deine TOTP-App und bestätige den aktuellen Code.'}
-        {stage === 'security-key' &&
-          'Verbinde deinen registrierten Schlüssel und bestätige die Windows-Abfrage.'}
-        {stage === 'key-unlock' &&
-          'Verbinde deinen Sicherheitsschlüssel und bestätige mit seiner PIN (oder seinem Fingerabdruck) und einer Berührung. Das Master-Passwort brauchst du dafür nicht.'}
-        {stage === 'hello' &&
-          'Bestätige die Abfrage von Windows Hello mit Gesicht, Fingerabdruck oder deiner Windows-PIN. Einen eingerichteten Authenticator-Code oder Sicherheitsschlüssel fragt Kryptris danach weiter ab.'}
-        {stage === 'recovery' &&
-          'Der Wiederherstellungsschlüssel ersetzt das bisherige Master-Passwort und entfernt zusätzliche Faktoren.'}
-      </p>
+      <h1 id="unlock-title">{m.unlock.titles[stage]}</h1>
+      <p className="auth-card__lead">{m.unlock.leads[stage]}</p>
 
       {stage === 'password' && (
         <form className="stack" onSubmit={(event) => void unlock(event)}>
           {state.restoreRolledBack === true && (
-            <InlineNotice kind="warning">
-              Die letzte Wiederherstellung wurde zurückgenommen, weil die wiederhergestellten Daten
-              nicht vollständig geprüft werden konnten.
-            </InlineNotice>
+            <InlineNotice kind="warning">{m.unlock.restoreRolledBack}</InlineNotice>
           )}
-          <Field label="Master-Passwort" className={passwordRefused ? 'field--error' : ''}>
+          <Field label={m.common.masterPassword} className={passwordRefused ? 'field--error' : ''}>
             <PasswordInput
               value={password}
               autoFocus
@@ -738,20 +711,16 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
                 <span>
                   {typeof error === 'string' ? error : error.message}
                   {typeof error === 'object' && error.action && (
-                    <> Was du tun kannst: {error.action}</>
+                    <> {m.ui.actionHint(error.action)}</>
                   )}
                 </span>
               </p>
             )}
           </div>
           <Button type="submit" variant="primary" busy={busy} disabled={!password}>
-            {busy ? 'Wird entsperrt …' : 'Kryptris entsperren'}
+            {busy ? m.unlock.submitting : m.unlock.submit}
           </Button>
-          {slowUnlock && (
-            <InlineNotice kind="info">
-              Die Schlüsselableitung dauert länger als üblich …
-            </InlineNotice>
-          )}
+          {slowUnlock && <InlineNotice kind="info">{m.unlock.slow}</InlineNotice>}
           {keyUnlockOffered && (
             <Button
               type="button"
@@ -760,7 +729,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
               disabled={busy}
               onClick={() => void unlockWithKey()}
             >
-              Mit Sicherheitsschlüssel entsperren
+              {m.unlock.titles['key-unlock']}
             </Button>
           )}
           {helloOffered && (
@@ -773,7 +742,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
                 aria-describedby={helloPause === null ? undefined : 'hello-pause'}
                 onClick={() => void unlockWithHello()}
               >
-                Mit Windows Hello entsperren
+                {m.unlock.titles.hello}
               </Button>
               {helloPause !== null && (
                 <p className="auth-card__hint" id="hello-pause">
@@ -784,7 +753,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
           )}
           {state.factorStatus.recoveryEnabled && (
             <Button type="button" variant="ghost" onClick={() => setStage('recovery')}>
-              Wiederherstellungsschlüssel verwenden
+              {m.unlock.useRecoveryKey}
             </Button>
           )}
           <Button
@@ -793,14 +762,14 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
             icon={<ArchiveRestore />}
             onClick={() => setRestoreOpen(true)}
           >
-            Backup wiederherstellen
+            {m.common.restoreBackup}
           </Button>
         </form>
       )}
 
       {stage === 'totp' && (
         <form className="stack" onSubmit={(event) => void verifyTotp(event)}>
-          <Field label="6- oder 8-stelliger TOTP-Code">
+          <Field label={m.unlock.totp.label}>
             <input
               className="totp-input"
               inputMode="numeric"
@@ -812,13 +781,12 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
               onChange={(event) => setTotpCode(event.currentTarget.value.replace(/[^0-9 ]/gu, ''))}
             />
           </Field>
-          <InlineNotice kind="info" title="Lokale Zusatzsperre">
-            TOTP schützt vor beiläufigem Zugriff, ist bei einer vollständigen Gerätekopie aber kein
-            gleichwertiger kryptografischer Faktor.
+          <InlineNotice kind="info" title={m.unlock.totp.noticeTitle}>
+            {m.unlock.totp.notice}
           </InlineNotice>
           {error && <InlineNotice kind="error" detail={error} />}
           <Button type="submit" variant="primary" busy={busy} disabled={totpCode.length < 6}>
-            Code bestätigen
+            {m.unlock.totp.submit}
           </Button>
           <Button
             type="button"
@@ -828,7 +796,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
               leaveTotp();
             }}
           >
-            Zurück
+            {m.common.back}
           </Button>
         </form>
       )}
@@ -848,10 +816,10 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
             icon={<RotateCcw />}
             onClick={() => void authenticateSecurityKey()}
           >
-            Erneut versuchen
+            {m.common.retry}
           </Button>
           <Button type="button" variant="ghost" onClick={() => void cancelSecurityKey()}>
-            Zurück
+            {m.common.back}
           </Button>
         </div>
       )}
@@ -871,7 +839,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
             icon={<RotateCcw />}
             onClick={() => void unlockWithKey()}
           >
-            Erneut versuchen
+            {m.common.retry}
           </Button>
           <Button
             type="button"
@@ -881,7 +849,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
               setStage('password');
             }}
           >
-            Mit Master-Passwort entsperren
+            {m.unlock.withMasterPassword}
           </Button>
         </div>
       )}
@@ -903,7 +871,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
             icon={<RotateCcw />}
             onClick={() => void unlockWithHello()}
           >
-            Erneut versuchen
+            {m.common.retry}
           </Button>
           <Button
             type="button"
@@ -914,18 +882,17 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
               setStage('password');
             }}
           >
-            Mit Master-Passwort entsperren
+            {m.unlock.withMasterPassword}
           </Button>
         </div>
       )}
 
       {stage === 'recovery' && (
         <form className="stack" onSubmit={(event) => void recover(event)}>
-          <InlineNotice kind="warning" title="Sicherheitsfaktoren werden zurückgesetzt">
-            Nach erfolgreicher Wiederherstellung musst du TOTP und Sicherheitsschlüssel erneut
-            einrichten.
+          <InlineNotice kind="warning" title={m.unlock.recovery.noticeTitle}>
+            {m.unlock.recovery.notice}
           </InlineNotice>
-          <Field label="Wiederherstellungsschlüssel">
+          <Field label={m.common.recoveryKey}>
             <textarea
               rows={3}
               value={recoveryKey}
@@ -934,14 +901,14 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
               onChange={(event) => setRecoveryKey(event.currentTarget.value.toUpperCase())}
             />
           </Field>
-          <Field label="Neues Master-Passwort">
+          <Field label={m.unlock.recovery.newPassword}>
             <PasswordInput
               value={newPassword}
               autoComplete="new-password"
               onChange={setNewPassword}
             />
           </Field>
-          <Field label="Neues Master-Passwort wiederholen">
+          <Field label={m.unlock.recovery.repeatNewPassword}>
             <PasswordInput
               value={newPasswordConfirmation}
               autoComplete="new-password"
@@ -955,10 +922,10 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
             busy={busy}
             disabled={!recoveryKey || !newPassword || !newPasswordConfirmation}
           >
-            Wiederherstellen und neues Passwort setzen
+            {m.unlock.recovery.submit}
           </Button>
           <Button type="button" variant="ghost" onClick={() => setStage('password')}>
-            Zurück zur Anmeldung
+            {m.unlock.recovery.back}
           </Button>
         </form>
       )}

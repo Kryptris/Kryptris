@@ -15,6 +15,8 @@ export const de = {
     lock: 'Sperren',
     loading: 'Wird geladen …',
     masterPassword: 'Master-Passwort',
+    recoveryKey: 'Wiederherstellungsschlüssel',
+    restoreBackup: 'Backup wiederherstellen',
     entryCount: (count: number) =>
       plural(count, { one: `${number(count)} Eintrag`, other: `${number(count)} Einträge` }),
   },
@@ -154,6 +156,247 @@ export const de = {
   },
   setup: {
     defaultVaultName: 'Privat',
+    title: 'Dein sicherer, lokaler Tresor',
+    // Sicherheitsaussage
+    lead: 'Richte ein lokales Profil ein. Deine Daten verlassen dieses Gerät nicht.',
+    formLabel: 'Kryptris-Profil einrichten',
+    vaultName: 'Name des ersten Tresors',
+    // Sicherheitsaussage
+    passwordHint: (minimum: number) =>
+      `Mindestens ${number(minimum)} Zeichen. Eine lange Passphrase ist leichter zu merken.`,
+    repeatPassword: 'Master-Passwort wiederholen',
+    createRecovery: 'Wiederherstellungsschlüssel erzeugen',
+    // Sicherheitsaussage
+    createRecoveryHint: 'Empfohlen. Er wird nur einmal vollständig angezeigt.',
+    // Sicherheitsaussage
+    noBackdoor: 'Keine Hintertür: Bewahre Master-Passwort und Schlüssel sicher auf.',
+    submit: 'Profil sicher einrichten',
+    /** {restore} is the button that opens the restore dialog. */
+    restoreHint: 'Du hast bereits ein verschlüsseltes Backup? {restore}',
+    passwordsDiffer: 'Die beiden Passwörter stimmen nicht überein.',
+    // Sicherheitsaussage
+    tooShort: (minimum: number) =>
+      `Verwende mindestens ${number(minimum)} Zeichen für dein Master-Passwort.`,
+    ready: 'Kryptris ist bereit',
+    // Sicherheitsaussage
+    vaultCreated: 'Dein erster Tresor wurde sicher angelegt.',
+    recoveryConfirmed: 'Wiederherstellungsschlüssel bestätigt.',
+    /** The recovery key, shown once while the profile is set up. */
+    recovery: {
+      title: 'Wiederherstellungsschlüssel sichern',
+      // Sicherheitsaussage
+      lead: 'Dieser Schlüssel ist der einzige zweite Zugang zu deinen Daten. Kryptris speichert ihn niemals im Klartext.',
+      keepTitle: 'Jetzt sicher aufbewahren',
+      // Sicherheitsaussage
+      keepHint:
+        'Drucke den Schlüssel aus oder schreibe ihn vollständig ab. Ein Foto auf demselben Gerät ist kein verlässliches Backup.',
+      print: 'Schlüssel drucken',
+      confirmTitle: 'Ausgewählte Gruppen bestätigen',
+      group: (position: number) => `Gruppe ${number(position)}`,
+      submit: 'Schlüssel bestätigen und Kryptris öffnen',
+      missingGroups: 'Bestätige alle angeforderten Gruppen des Wiederherstellungsschlüssels.',
+    },
+  },
+  /** Startup found local data it cannot open. */
+  damaged: {
+    profile: 'Das lokale Profil ist beschädigt.',
+    interrupted: 'Eine unterbrochene Dateiänderung lässt sich nicht abschließen.',
+    // Sicherheitsaussage
+    lead: 'Kryptris kann deine Daten so nicht öffnen. Ein geprüftes Backup ersetzt die lokalen Daten vollständig.',
+    // Sicherheitsaussage
+    notice:
+      'Kryptris hat nichts gelöscht oder überschrieben. Ohne Backup: Kopiere den Kryptris-Datenordner an einen sicheren Ort, bevor du etwas daran änderst.',
+  },
+  unlock: {
+    /** The heading of each step of the unlock. */
+    titles: {
+      password: 'Willkommen zurück',
+      totp: 'Zusätzlichen Code eingeben',
+      'security-key': 'Sicherheitsschlüssel verwenden',
+      'key-unlock': 'Mit Sicherheitsschlüssel entsperren',
+      hello: 'Mit Windows Hello entsperren',
+      recovery: 'Profil wiederherstellen',
+    },
+    leads: {
+      password: 'Entsperre Kryptris mit deinem Master-Passwort.',
+      totp: 'Öffne deine TOTP-App und bestätige den aktuellen Code.',
+      'security-key': 'Verbinde deinen registrierten Schlüssel und bestätige die Windows-Abfrage.',
+      // Sicherheitsaussage
+      'key-unlock':
+        'Verbinde deinen Sicherheitsschlüssel und bestätige mit seiner PIN (oder seinem Fingerabdruck) und einer Berührung. Das Master-Passwort brauchst du dafür nicht.',
+      // Sicherheitsaussage
+      hello:
+        'Bestätige die Abfrage von Windows Hello mit Gesicht, Fingerabdruck oder deiner Windows-PIN. Einen eingerichteten Authenticator-Code oder Sicherheitsschlüssel fragt Kryptris danach weiter ab.',
+      // Sicherheitsaussage
+      recovery:
+        'Der Wiederherstellungsschlüssel ersetzt das bisherige Master-Passwort und entfernt zusätzliche Faktoren.',
+    },
+    // Sicherheitsaussage
+    restoreRolledBack:
+      'Die letzte Wiederherstellung wurde zurückgenommen, weil die wiederhergestellten Daten nicht vollständig geprüft werden konnten.',
+    submit: 'Kryptris entsperren',
+    submitting: 'Wird entsperrt …',
+    slow: 'Die Schlüsselableitung dauert länger als üblich …',
+    withMasterPassword: 'Mit Master-Passwort entsperren',
+    useRecoveryKey: 'Wiederherstellungsschlüssel verwenden',
+    unlocked: 'Tresor entsperrt',
+    securityKeyNotConfirmed: 'Der Sicherheitsschlüssel konnte nicht bestätigt werden.',
+    securityKeyConfirmed: 'Sicherheitsschlüssel bestätigt',
+    totp: {
+      label: '6- oder 8-stelliger TOTP-Code',
+      noticeTitle: 'Lokale Zusatzsperre',
+      // Sicherheitsaussage
+      notice:
+        'TOTP schützt vor beiläufigem Zugriff, ist bei einer vollständigen Gerätekopie aber kein gleichwertiger kryptografischer Faktor.',
+      submit: 'Code bestätigen',
+    },
+    /** A new master password with the recovery key. */
+    recovery: {
+      // Sicherheitsaussage
+      noticeTitle: 'Sicherheitsfaktoren werden zurückgesetzt',
+      // Sicherheitsaussage
+      notice:
+        'Nach erfolgreicher Wiederherstellung musst du TOTP und Sicherheitsschlüssel erneut einrichten.',
+      newPassword: 'Neues Master-Passwort',
+      repeatNewPassword: 'Neues Master-Passwort wiederholen',
+      submit: 'Wiederherstellen und neues Passwort setzen',
+      back: 'Zurück zur Anmeldung',
+      passwordsDiffer: 'Die neuen Passwörter stimmen nicht überein.',
+      // Sicherheitsaussage
+      tooShort: (minimum: number) =>
+        `Das neue Master-Passwort muss mindestens ${number(minimum)} Zeichen enthalten.`,
+      doneTitle: 'Wiederherstellung abgeschlossen',
+      // Sicherheitsaussage
+      doneMessage: 'Richte zusätzliche Faktoren erneut ein.',
+    },
+  },
+  /** Restoring an encrypted backup, or checking one in a dry run. */
+  restore: {
+    title: 'Verschlüsseltes Backup wiederherstellen',
+    dryRunTitle: 'Verschlüsseltes Backup probeweise prüfen',
+    // Sicherheitsaussage
+    description:
+      'Wähle eine .vaulta-backup-Datei. Version und Integrität werden vollständig geprüft, bevor Daten ersetzt werden.',
+    freshDescription:
+      'Stelle auf diesem frischen System ein vollständiges Kryptris-Profil aus einer .vaulta-backup-Datei wieder her.',
+    // Sicherheitsaussage
+    dryRunDescription:
+      'Wähle eine .vaulta-backup-Datei. Sie wird in einem getrennten temporären Bereich vollständig geprüft, ohne den aktuellen Profilstand zu verändern.',
+    backupPassword: 'Master-Passwort des Backups',
+    dryRunBackupPassword: 'Master-Passwort des Backups für den Probelauf',
+    newPasswordHint: (minimum: number) => `Mindestens ${number(minimum)} Zeichen`,
+    // Sicherheitsaussage
+    notice:
+      'Nach der Dateiauswahl wird das Backup in einem getrennten Bereich entschlüsselt und geprüft. Bei Abbruch oder Fehler bleiben bestehende Daten unverändert.',
+    // Sicherheitsaussage
+    dryRunNotice:
+      'Nach der Dateiauswahl wird das Backup in einem getrennten Bereich entschlüsselt und semantisch geprüft. Es werden keine Tresore, Anhänge oder Profile wiederhergestellt.',
+    passwordsDiffer: 'Die beiden neuen Master-Passwörter stimmen nicht überein.',
+    restoredTitle: 'Backup vollständig wiederhergestellt',
+    restoredWithMasterPassword:
+      'Entsperre das wiederhergestellte Profil mit seinem Master-Passwort.',
+    restoredWithRecoveryKey: 'Das Profil verwendet jetzt dein neues Master-Passwort.',
+    submit: 'Backup auswählen und prüfen',
+    dryRunSubmit: 'Backup auswählen und probeweise prüfen',
+    cancelDryRun: 'Probelauf abbrechen',
+    dryRun: {
+      started: 'Backup-Probelauf wurde gestartet.',
+      pickerCancelled: 'Die Dateiauswahl für den Backup-Probelauf wurde abgebrochen.',
+      // Sicherheitsaussage
+      failed:
+        'Der Backup-Probelauf konnte nicht abgeschlossen werden. Der aktuelle Profilstand blieb unverändert.',
+      failedShort: 'Der Backup-Probelauf konnte nicht abgeschlossen werden.',
+      cancelling: 'Abbruch des Backup-Probelaufs wird angefordert.',
+      cancelRequested: 'Abbruch des Backup-Probelaufs wurde angefordert.',
+      alreadyEnded: 'Der Backup-Probelauf war bereits abgeschlossen oder beendet.',
+      cancelFailed: 'Der Backup-Probelauf konnte nicht abgebrochen werden. Versuche es erneut.',
+      cancelFailedShort: 'Der Backup-Probelauf konnte nicht abgebrochen werden.',
+    },
+    progress: {
+      label: 'Status des Backup-Probelaufs',
+      running: 'Backup-Probelauf läuft',
+      bar: (status: string) => `Backup-Probelauf: ${status}`,
+      steps: (completed: number, total: number) =>
+        plural(total, {
+          one: `${number(completed)} von ${number(total)} Schritt abgeschlossen`,
+          other: `${number(completed)} von ${number(total)} Schritten abgeschlossen`,
+        }),
+      cancelling: 'Abbruch wird angefordert',
+      preparing: 'Lokaler Probelauf wird vorbereitet',
+      /** The phases main reports, by their names in LocalJobProgressEvent. */
+      phases: {
+        entschluesseln: 'Backup wird in einem getrennten Bereich entschlüsselt',
+        'semantisch-pruefen': 'Profil, Tresore, Anhänge und Protokoll werden geprüft',
+        abgeschlossen: 'Backup-Probelauf wurde abgeschlossen',
+      },
+      unknownPhase: 'Lokaler Backup-Probelauf läuft',
+    },
+  },
+  /** The first start after setup: a short introduction. */
+  onboarding: {
+    title: 'Willkommen bei Kryptris',
+    // Sicherheitsaussage
+    description: 'Dein Tresor bleibt auf diesem Gerät. Diese kurze Einführung ist optional.',
+    skip: 'Einführung überspringen',
+    start: 'Loslegen',
+    lockTitle: 'Sperre hat Vorrang',
+    // Sicherheitsaussage
+    lockHint: (shortcut: string) => `${shortcut} sperrt sofort und beendet geheime Ansichten.`,
+    recoveryTitle: 'Wiederherstellung vorbereiten',
+    // Sicherheitsaussage
+    recoveryHint: 'Bewahre einen Wiederherstellungsschlüssel getrennt vom Gerät auf.',
+    privacyTitle: 'Sichtschutz bewusst wählen',
+    // Sicherheitsaussage
+    privacyHint:
+      'Fokusmodus und Inhaltsschutz reduzieren Sichtbarkeit, ersetzen aber keine Sperre.',
+    /** {privacy} is the name of the settings tab (settingsTabs.privacy). */
+    later: (privacy: string) =>
+      `Du kannst diese Hinweise später unter Werkzeuge › Hilfe & Datenschutz und die Optionen unter Einstellungen › ${privacy} erneut aufrufen.`,
+  },
+  /** A manual backup that cannot read some attachments asks before it leaves them out. */
+  backupSkip: {
+    title: 'Backup ohne unbrauchbare Anhänge erstellen?',
+    count: (count: number) =>
+      plural(count, {
+        one: 'Ein Anhang ist beschädigt oder fehlt und kann nicht gesichert werden:',
+        other: `${number(count)} Anhänge sind beschädigt oder fehlen und können nicht gesichert werden:`,
+      }),
+    // Sicherheitsaussage
+    rest: 'Alle anderen Daten werden gesichert. Ohne Bestätigung wird nichts geschrieben.',
+    confirm: 'Ohne diese Anhänge sichern',
+  },
+  about: {
+    title: 'Über Kryptris',
+    description: 'Version, Lizenz und Hinweise zu verwendeten Komponenten.',
+    version: (version: string) => `Version ${version}`,
+    // Sicherheitsaussage
+    tagline: 'Lokaler Passwort-Manager für Windows, der vollständig offline arbeitet.',
+    // Sicherheitsaussage
+    dataFolder: (folder: string) => `Deine Daten liegen in ${folder}.`,
+    licence: {
+      title: 'Lizenz',
+      notice:
+        'Kryptris ist freie Software: Du kannst es unter den Bedingungen der GNU General Public License, wie von der Free Software Foundation veröffentlicht, weitergeben und/oder verändern, entweder gemäß Version 3 der Lizenz oder (nach deiner Wahl) jeder späteren Version.',
+      warranty:
+        'Kryptris wird in der Hoffnung verbreitet, dass es nützlich ist, aber OHNE JEDE GEWÄHRLEISTUNG – sogar ohne die implizite Gewährleistung der MARKTGÄNGIGKEIT oder der EIGNUNG FÜR EINEN BESTIMMTEN ZWECK. Einzelheiten stehen in der GNU General Public License. Rechtsverbindlich ist allein der englische Originaltext.',
+      show: 'Lizenztext anzeigen',
+      hide: 'Lizenztext ausblenden',
+      label: 'Lizenztext',
+      source: (version: string) =>
+        `Quellcode: Den vollständigen Quellcode dieser Version findest du im öffentlichen GitHub-Repository github.com/Kryptris/Kryptris unter dem Tag v${version}.`,
+    },
+    thirdParty: {
+      title: 'Komponenten Dritter',
+      intro:
+        'Kryptris enthält Open-Source-Komponenten anderer Projekte, darunter Electron, React, zod und zxcvbn-ts. Ihre Lizenzen und Urheberrechtshinweise sind hier vollständig enthalten.',
+      scoring:
+        'Die Passwortbewertung nutzt Daten aus der EFF-Wortliste (CC BY 4.0), der Passwortsammlung von Mark Burnett (gemeinfrei) und deutschen Worthäufigkeiten aus OpenSubtitles 2024 über OPUS (ODC-BY).',
+      chromium:
+        'Die Lizenzen von Chromium und den darin enthaltenen Komponenten liegen im Programmordner in LICENSES.chromium.html, die von Electron in LICENSE.electron.txt.',
+      show: 'Hinweise anzeigen',
+      hide: 'Hinweise ausblenden',
+      label: 'Hinweise zu Komponenten Dritter',
+    },
   },
   errors: {
     generic: 'Die Aktion konnte nicht abgeschlossen werden.',

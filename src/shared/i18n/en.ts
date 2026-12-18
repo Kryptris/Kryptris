@@ -33,6 +33,9 @@ import { pluralFor } from './shape';
 const LOCALE = 'en-GB';
 const plural = pluralFor<'one'>(LOCALE);
 const number = (value: number): string => new Intl.NumberFormat(LOCALE).format(value);
+/** "1 character", "12 characters": the minimum length of a password. */
+const characters = (count: number): string =>
+  plural(count, { one: `${number(count)} character`, other: `${number(count)} characters` });
 
 export const en: Messages = {
   meta: { endonym: 'English', locale: LOCALE, chromiumLang: 'en-US' },
@@ -44,6 +47,8 @@ export const en: Messages = {
     lock: 'Lock',
     loading: 'Loading …',
     masterPassword: 'Master password',
+    recoveryKey: 'Recovery key',
+    restoreBackup: 'Restore backup',
     entryCount: (count: number) =>
       plural(count, { one: `${number(count)} entry`, other: `${number(count)} entries` }),
   },
@@ -177,6 +182,234 @@ export const en: Messages = {
   },
   setup: {
     defaultVaultName: 'Private',
+    title: 'Your secure, local vault',
+    // Sicherheitsaussage
+    lead: 'Set up a local profile. Your data does not leave this device.',
+    formLabel: 'Set up Kryptris profile',
+    vaultName: 'Name of the first vault',
+    // Sicherheitsaussage
+    passwordHint: (minimum: number) =>
+      `At least ${characters(minimum)}. A long passphrase is easier to remember.`,
+    repeatPassword: 'Repeat master password',
+    createRecovery: 'Create recovery key',
+    // Sicherheitsaussage
+    createRecoveryHint: 'Recommended. It is shown in full only once.',
+    // Sicherheitsaussage
+    noBackdoor: 'No back door: keep your master password and key in a safe place.',
+    submit: 'Set up profile securely',
+    restoreHint: 'Already have an encrypted backup? {restore}',
+    passwordsDiffer: 'The two passwords do not match.',
+    // Sicherheitsaussage
+    tooShort: (minimum: number) => `Use at least ${characters(minimum)} for your master password.`,
+    ready: 'Kryptris is ready',
+    // Sicherheitsaussage
+    vaultCreated: 'Your first vault has been created securely.',
+    recoveryConfirmed: 'Recovery key confirmed.',
+    recovery: {
+      title: 'Save your recovery key',
+      // Sicherheitsaussage
+      lead: 'This key is the only second way into your data. Kryptris never stores it in plain text.',
+      keepTitle: 'Keep it in a safe place now',
+      // Sicherheitsaussage
+      keepHint:
+        'Print the key or copy it down in full. A photo on the same device is not a reliable backup.',
+      print: 'Print key',
+      confirmTitle: 'Confirm the selected groups',
+      group: (position: number) => `Group ${number(position)}`,
+      submit: 'Confirm key and open Kryptris',
+      missingGroups: 'Confirm all requested groups of the recovery key.',
+    },
+  },
+  damaged: {
+    profile: 'The local profile is damaged.',
+    interrupted: 'An interrupted file change cannot be completed.',
+    // Sicherheitsaussage
+    lead: 'Kryptris cannot open your data like this. A verified backup replaces the local data completely.',
+    // Sicherheitsaussage
+    notice:
+      'Kryptris has not deleted or overwritten anything. Without a backup: copy the Kryptris data folder to a safe place before you change anything in it.',
+  },
+  unlock: {
+    titles: {
+      password: 'Welcome back',
+      totp: 'Enter the additional code',
+      'security-key': 'Use your security key',
+      'key-unlock': 'Unlock with a security key',
+      hello: 'Unlock with Windows Hello',
+      recovery: 'Restore profile',
+    },
+    leads: {
+      password: 'Unlock Kryptris with your master password.',
+      totp: 'Open your TOTP app and confirm the current code.',
+      'security-key': 'Connect your registered key and confirm the Windows prompt.',
+      // Sicherheitsaussage
+      'key-unlock':
+        'Connect your security key and confirm with its PIN (or its fingerprint) and a touch. You do not need the master password for this.',
+      // Sicherheitsaussage
+      hello:
+        'Confirm the Windows Hello prompt with your face, your fingerprint or your Windows PIN. If you have set up an authenticator code or a security key, Kryptris asks for it afterwards.',
+      // Sicherheitsaussage
+      recovery:
+        'The recovery key replaces the current master password and removes additional factors.',
+    },
+    // Sicherheitsaussage
+    restoreRolledBack:
+      'The last restore was undone because the restored data could not be fully checked.',
+    submit: 'Unlock Kryptris',
+    submitting: 'Unlocking …',
+    slow: 'Deriving the key is taking longer than usual …',
+    withMasterPassword: 'Unlock with the master password',
+    useRecoveryKey: 'Use the recovery key',
+    unlocked: 'Vault unlocked',
+    securityKeyNotConfirmed: 'The security key could not be confirmed.',
+    securityKeyConfirmed: 'Security key confirmed',
+    totp: {
+      label: '6- or 8-digit TOTP code',
+      noticeTitle: 'Additional local lock',
+      // Sicherheitsaussage
+      notice:
+        'TOTP protects against casual access, but against a complete copy of the device it is not an equivalent cryptographic factor.',
+      submit: 'Confirm code',
+    },
+    recovery: {
+      // Sicherheitsaussage
+      noticeTitle: 'Security factors will be reset',
+      // Sicherheitsaussage
+      notice: 'After a successful restore, you need to set up TOTP and security keys again.',
+      newPassword: 'New master password',
+      repeatNewPassword: 'Repeat new master password',
+      submit: 'Restore and set new password',
+      back: 'Back to sign-in',
+      passwordsDiffer: 'The new passwords do not match.',
+      // Sicherheitsaussage
+      tooShort: (minimum: number) =>
+        `The new master password must contain at least ${characters(minimum)}.`,
+      doneTitle: 'Restore complete',
+      // Sicherheitsaussage
+      doneMessage: 'Set up additional factors again.',
+    },
+  },
+  restore: {
+    title: 'Restore encrypted backup',
+    dryRunTitle: 'Check encrypted backup in a dry run',
+    // Sicherheitsaussage
+    description:
+      'Choose a .vaulta-backup file. Its version and integrity are checked completely before any data is replaced.',
+    freshDescription:
+      'Restore a complete Kryptris profile on this fresh system from a .vaulta-backup file.',
+    // Sicherheitsaussage
+    dryRunDescription:
+      'Choose a .vaulta-backup file. It is checked completely in a separate temporary area, without changing the current state of the profile.',
+    backupPassword: 'Master password of the backup',
+    dryRunBackupPassword: 'Master password of the backup for the dry run',
+    newPasswordHint: (minimum: number) => `At least ${characters(minimum)}`,
+    // Sicherheitsaussage
+    notice:
+      'After you choose the file, the backup is decrypted and checked in a separate area. If you cancel or an error occurs, the existing data stays unchanged.',
+    // Sicherheitsaussage
+    dryRunNotice:
+      'After you choose the file, the backup is decrypted in a separate area and its content is checked for consistency. No vaults, attachments or profiles are restored.',
+    passwordsDiffer: 'The two new master passwords do not match.',
+    restoredTitle: 'Backup fully restored',
+    restoredWithMasterPassword: 'Unlock the restored profile with its master password.',
+    restoredWithRecoveryKey: 'The profile now uses your new master password.',
+    submit: 'Choose backup and check it',
+    dryRunSubmit: 'Choose backup and check it in a dry run',
+    cancelDryRun: 'Cancel dry run',
+    dryRun: {
+      started: 'Backup dry run started.',
+      pickerCancelled: 'Choosing the file for the backup dry run was cancelled.',
+      // Sicherheitsaussage
+      failed:
+        'The backup dry run could not be completed. The current state of the profile was not changed.',
+      failedShort: 'The backup dry run could not be completed.',
+      cancelling: 'Requesting to cancel the backup dry run.',
+      cancelRequested: 'Cancelling the backup dry run has been requested.',
+      alreadyEnded: 'The backup dry run had already completed or ended.',
+      cancelFailed: 'The backup dry run could not be cancelled. Try again.',
+      cancelFailedShort: 'The backup dry run could not be cancelled.',
+    },
+    progress: {
+      label: 'Status of the backup dry run',
+      running: 'Backup dry run in progress',
+      bar: (status: string) => `Backup dry run: ${status}`,
+      steps: (completed: number, total: number) =>
+        plural(total, {
+          one: `${number(completed)} of ${number(total)} step completed`,
+          other: `${number(completed)} of ${number(total)} steps completed`,
+        }),
+      cancelling: 'Requesting to cancel',
+      preparing: 'Preparing the local dry run',
+      phases: {
+        entschluesseln: 'Decrypting the backup in a separate area',
+        'semantisch-pruefen': 'Checking profile, vaults, attachments and activity log',
+        abgeschlossen: 'Backup dry run completed',
+      },
+      unknownPhase: 'Local backup dry run in progress',
+    },
+  },
+  onboarding: {
+    title: 'Welcome to Kryptris',
+    // Sicherheitsaussage
+    description: 'Your vault stays on this device. This short introduction is optional.',
+    skip: 'Skip introduction',
+    start: 'Get started',
+    lockTitle: 'Locking comes first',
+    // Sicherheitsaussage
+    lockHint: (shortcut: string) => `${shortcut} locks at once and closes secret views.`,
+    recoveryTitle: 'Prepare for recovery',
+    // Sicherheitsaussage
+    recoveryHint: 'Keep a recovery key apart from the device.',
+    privacyTitle: 'Choose your privacy screen deliberately',
+    // Sicherheitsaussage
+    privacyHint:
+      'Focus mode and content protection reduce what can be seen, but they do not replace locking.',
+    later: (privacy: string) =>
+      `You can open these notes again later under Tools › Help & privacy, and the options under Settings › ${privacy}.`,
+  },
+  backupSkip: {
+    title: 'Create backup without unusable attachments?',
+    count: (count: number) =>
+      plural(count, {
+        one: 'One attachment is damaged or missing and cannot be backed up:',
+        other: `${number(count)} attachments are damaged or missing and cannot be backed up:`,
+      }),
+    // Sicherheitsaussage
+    rest: 'All other data is backed up. Nothing is written without your confirmation.',
+    confirm: 'Back up without these attachments',
+  },
+  about: {
+    title: 'About Kryptris',
+    description: 'Version, licence and notices for the components used.',
+    version: (version: string) => `Version ${version}`,
+    // Sicherheitsaussage
+    tagline: 'Local password manager for Windows that works completely offline.',
+    // Sicherheitsaussage
+    dataFolder: (folder: string) => `Your data is stored in ${folder}.`,
+    licence: {
+      title: 'Licence',
+      notice:
+        'Kryptris is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.',
+      warranty:
+        'Kryptris is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.',
+      show: 'Show licence text',
+      hide: 'Hide licence text',
+      label: 'Licence text',
+      source: (version: string) =>
+        `Source code: the complete source code of this version is in the public GitHub repository github.com/Kryptris/Kryptris under the tag v${version}.`,
+    },
+    thirdParty: {
+      title: 'Third-party components',
+      intro:
+        'Kryptris contains open-source components of other projects, including Electron, React, zod and zxcvbn-ts. Their licences and copyright notices are included here in full.',
+      scoring:
+        'The password rating uses data from the EFF word list (CC BY 4.0), the password collection of Mark Burnett (public domain) and German word frequencies from OpenSubtitles 2024 via OPUS (ODC-BY).',
+      chromium:
+        'The licences of Chromium and the components it contains are in the program folder in LICENSES.chromium.html, those of Electron in LICENSE.electron.txt.',
+      show: 'Show notices',
+      hide: 'Hide notices',
+      label: 'Third-party notices',
+    },
   },
   errors: {
     generic: 'The action could not be completed.',

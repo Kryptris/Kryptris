@@ -1,6 +1,7 @@
 import { EyeOff, KeyRound, LockKeyhole } from 'lucide-react';
 import { useState } from 'react';
 
+import { useMessages } from '../i18n';
 import { Button, InlineNotice, Modal } from './ui';
 
 export function OnboardingModal({
@@ -10,6 +11,7 @@ export function OnboardingModal({
   open: boolean;
   onComplete: () => Promise<void>;
 }) {
+  const m = useMessages();
   const [busy, setBusy] = useState(false);
 
   const complete = async () => {
@@ -27,17 +29,17 @@ export function OnboardingModal({
   return (
     <Modal
       open={open}
-      title="Willkommen bei Kryptris"
-      description="Dein Tresor bleibt auf diesem Gerät. Diese kurze Einführung ist optional."
+      title={m.onboarding.title}
+      description={m.onboarding.description}
       size="medium"
       onClose={() => void complete()}
       footer={
         <>
           <Button variant="ghost" disabled={busy} onClick={() => void complete()}>
-            Einführung überspringen
+            {m.onboarding.skip}
           </Button>
           <Button variant="primary" busy={busy} onClick={() => void complete()}>
-            Loslegen
+            {m.onboarding.start}
           </Button>
         </>
       }
@@ -46,31 +48,26 @@ export function OnboardingModal({
         <li>
           <LockKeyhole aria-hidden="true" />
           <span>
-            <strong>Sperre hat Vorrang</strong>
-            <small>Strg + L sperrt sofort und beendet geheime Ansichten.</small>
+            <strong>{m.onboarding.lockTitle}</strong>
+            <small>{m.onboarding.lockHint(`${m.keys.ctrl} + L`)}</small>
           </span>
         </li>
         <li>
           <KeyRound aria-hidden="true" />
           <span>
-            <strong>Wiederherstellung vorbereiten</strong>
-            <small>Bewahre einen Wiederherstellungsschlüssel getrennt vom Gerät auf.</small>
+            <strong>{m.onboarding.recoveryTitle}</strong>
+            <small>{m.onboarding.recoveryHint}</small>
           </span>
         </li>
         <li>
           <EyeOff aria-hidden="true" />
           <span>
-            <strong>Sichtschutz bewusst wählen</strong>
-            <small>
-              Fokusmodus und Inhaltsschutz reduzieren Sichtbarkeit, ersetzen aber keine Sperre.
-            </small>
+            <strong>{m.onboarding.privacyTitle}</strong>
+            <small>{m.onboarding.privacyHint}</small>
           </span>
         </li>
       </ol>
-      <InlineNotice kind="info">
-        Du kannst diese Hinweise später unter Werkzeuge › Hilfe & Datenschutz und die Optionen unter
-        Einstellungen › Zwischenablage & Sichtschutz erneut aufrufen.
-      </InlineNotice>
+      <InlineNotice kind="info">{m.onboarding.later(m.settingsTabs.privacy)}</InlineNotice>
     </Modal>
   );
 }

@@ -8,7 +8,11 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../src/renderer/App';
+import { AboutDialog, AboutView } from '../../src/renderer/components/AboutView';
+import { BackupRestoreModal } from '../../src/renderer/components/BackupRestoreModal';
+import { BackupSkipQuestion } from '../../src/renderer/components/BackupSkipQuestion';
 import { ErrorBoundary } from '../../src/renderer/components/ErrorBoundary';
+import { OnboardingModal } from '../../src/renderer/components/OnboardingModal';
 import {
   ActionHint,
   BackButton,
@@ -27,22 +31,36 @@ import {
   windowsHelloUnavailable,
 } from '../../src/renderer/utils';
 import type * as FeaturesModule from '../../src/shared/features.generated';
+import type { AppState } from '../../src/shared/models';
 import { looksGermanInEnglish } from '../unit/german-text';
-import { createApi, main, mainError, unlockedState } from './helpers/api';
+import { createApi, deferred, main, mainError, unlockedState } from './helpers/api';
 
 vi.mock('../../src/shared/features.generated', async (importOriginal) => {
   const actual = await importOriginal<typeof FeaturesModule>();
-  // The experimental banner and the language choice are on, as in the e2e-flags build.
-  return { ...actual, BUILD_VARIANT: 'experimental', LANGUAGE_CHOICE_AVAILABLE: true };
+  // The experimental banner, the language choice and the unlock factors are on, as in the
+  // e2e-flags build.
+  return {
+    ...actual,
+    BUILD_VARIANT: 'experimental',
+    LANGUAGE_CHOICE_AVAILABLE: true,
+    KEY_UNLOCK_AVAILABLE: true,
+    WINDOWS_HELLO_AVAILABLE: true,
+  };
 });
 
 const SHOWN_ATTRIBUTES = ['aria-label', 'title', 'placeholder', 'alt', 'aria-valuetext'];
 
-/** Every text a user meets in the page: text nodes and the attributes shown or read out. */
+/**
+ * Every text a user meets in the page: text nodes and the attributes shown or read out. The
+ * language picker is left out: it names every language in that language (ADR 0013).
+ */
 function pageTexts(root: Node = document.body): string[] {
   const texts: string[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
   for (let node: Node | null = walker.currentNode; node; node = walker.nextNode()) {
+    if ((node instanceof Element ? node : node.parentElement)?.closest('.language-picker')) {
+      continue;
+    }
     if (node instanceof Element) {
       for (const name of SHOWN_ATTRIBUTES) {
         const value = node.getAttribute(name);
@@ -231,6 +249,277 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
     expect(
       screen.getByText('Attachment – “Router” in the vault “Work” (missing)'),
     ).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+  });
+
+  it('Einrichtung mit Wiederherstellungsschlüssel', async () => {
+    const api = createApi({ ...unlockedState, hasProfile: false, locked: true });
+    vi.mocked(api.system.getLanguage).mockResolvedValue('en');
+    vi.mocked(api.setup.begin).mockResolvedValue({
+      pendingId: 'pending-1',
+      recovery: {
+        displayKey: 'ABCD-EFGH-IJKL-MNOP',
+        groups: ['ABCD', 'EFGH', 'IJKL', 'MNOP'],
+        confirmationIndexes: [0, 2],
+      },
+    });
+    window.vaulta = api;
+    render(<App />);
+
+    await screen.findByRole('heading', { name: 'Your secure, local vault' });
+    expect(screen.getByLabelText('Name of the first vault')).toHaveValue('Private');
+    expect(
+      screen.getByText('At least 12 characters. A long passphrase is easier to remember.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Restore backup' })).toBeInTheDocument();
+    const [password, repeated] = [
+      screen.getByLabelText('Master password'),
+      screen.getByLabelText('Repeat master password'),
+    ] as [HTMLElement, HTMLElement];
+    fireEvent.change(password, { target: { value: 'short' } });
+    fireEvent.change(repeated, { target: { value: 'other' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Set up profile securely' }));
+    expect(await screen.findByText('The two passwords do not match.')).toBeInTheDocument();
+    fireEvent.change(repeated, { target: { value: 'short' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Set up profile securely' }));
+    expect(
+      await screen.findByText('Use at least 12 characters for your master password.'),
+    ).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+
+    fireEvent.change(password, { target: { value: 'a long master password' } });
+    fireEvent.change(repeated, { target: { value: 'a long master password' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Set up profile securely' }));
+    await screen.findByRole('heading', { name: 'Save your recovery key' });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm key and open Kryptris' }));
+    expect(
+      await screen.findByText('Confirm all requested groups of the recovery key.'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Group 3')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'About Kryptris' }));
+    expect(await screen.findByRole('dialog', { name: 'About Kryptris' })).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+  });
+
+  it('Beschädigte Daten', async () => {
+    for (const problem of ['profile', 'interrupted-change'] as const) {
+      const api = createApi({ ...unlockedState, locked: true, profileDamaged: problem });
+      vi.mocked(api.system.getLanguage).mockResolvedValue('en');
+      window.vaulta = api;
+      render(<App />);
+
+      await screen.findByRole('heading', {
+        name:
+          problem === 'profile'
+            ? 'The local profile is damaged.'
+            : 'An interrupted file change cannot be completed.',
+      });
+      expect(germanTexts()).toEqual([]);
+      cleanup();
+    }
+  });
+
+  it('Entsperren in allen Schritten', async () => {
+    const lockedState: AppState = {
+      ...unlockedState,
+      locked: true,
+      restoreRolledBack: true,
+      factorStatus: {
+        ...unlockedState.factorStatus,
+        keyUnlock: true,
+        windowsHello: { supported: true, enrolled: true, validUntil: null, paused: 'none' },
+      },
+    };
+    const api = createApi(lockedState);
+    vi.mocked(api.system.getLanguage).mockResolvedValue('en');
+    vi.mocked(api.auth.unlock)
+      .mockRejectedValueOnce(
+        mainError('The master password is wrong.', 'Check it and try again.', 'AUTH_FAILED'),
+      )
+      .mockResolvedValueOnce({ status: 'totp-required', pendingId: 'pending-totp' });
+    vi.mocked(api.auth.beginKeyUnlock).mockRejectedValue(mainError('No key answered.'));
+    vi.mocked(api.auth.unlockWithWindowsHello).mockRejectedValue(
+      mainError('Windows Hello did not confirm.'),
+    );
+    window.vaulta = api;
+    render(<App />);
+
+    await screen.findByRole('heading', { name: 'Welcome back' });
+    expect(
+      screen.getByText(
+        'The last restore was undone because the restored data could not be fully checked.',
+      ),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Master password'), {
+      target: { value: 'a long master password' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock Kryptris' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The master password is wrong. What you can do: Check it and try again.',
+    );
+    expect(germanTexts()).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock Kryptris' }));
+    await screen.findByRole('heading', { name: 'Enter the additional code' });
+    expect(screen.getByLabelText('6- or 8-digit TOTP code')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Unlock with a security key' }));
+    await screen.findByText('No key answered.');
+    expect(screen.getByRole('heading', { name: 'Unlock with a security key' })).toBeVisible();
+    expect(germanTexts()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock with the master password' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Unlock with Windows Hello' }));
+    await screen.findByText('Windows Hello did not confirm.');
+    expect(screen.getByRole('heading', { name: 'Unlock with Windows Hello' })).toBeVisible();
+    expect(germanTexts()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock with the master password' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Use the recovery key' }));
+    await screen.findByRole('heading', { name: 'Restore profile' });
+    fireEvent.change(screen.getByLabelText('Recovery key'), { target: { value: 'KEY' } });
+    fireEvent.change(screen.getByLabelText('New master password'), {
+      target: { value: 'short' },
+    });
+    fireEvent.change(screen.getByLabelText('Repeat new master password'), {
+      target: { value: 'short' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Restore and set new password' }));
+    expect(
+      await screen.findByText('The new master password must contain at least 12 characters.'),
+    ).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+  });
+
+  it('Backup wiederherstellen und probeweise prüfen', async () => {
+    applyLanguage('en');
+    const api = createApi(unlockedState);
+    const dryRun = deferred<null>();
+    vi.mocked(api.backup.dryRun).mockReturnValue(dryRun.promise);
+    window.vaulta = api;
+    for (const freshProfile of [false, true]) {
+      render(
+        <BackupRestoreModal
+          open
+          freshProfile={freshProfile}
+          notify={vi.fn()}
+          onClose={() => undefined}
+          onRestored={() => undefined}
+        />,
+      );
+      expect(screen.getByRole('dialog', { name: 'Restore encrypted backup' })).toBeVisible();
+      fireEvent.click(screen.getByRole('button', { name: 'Recovery key' }));
+      fireEvent.change(screen.getByLabelText('Recovery key'), { target: { value: 'KEY' } });
+      // The hint is part of the label.
+      fireEvent.change(screen.getByLabelText(/^New master password/u), {
+        target: { value: 'a long master password' },
+      });
+      fireEvent.change(screen.getByLabelText('Repeat new master password'), {
+        target: { value: 'another master password' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Choose backup and check it' }));
+      expect(
+        await screen.findByText('The two new master passwords do not match.'),
+      ).toBeInTheDocument();
+      expect(screen.getByText('At least 12 characters')).toBeInTheDocument();
+      expect(germanTexts()).toEqual([]);
+      cleanup();
+    }
+
+    render(
+      <BackupRestoreModal
+        open
+        mode="dry-run"
+        notify={vi.fn()}
+        onClose={() => undefined}
+        onRestored={() => undefined}
+      />,
+    );
+    expect(
+      screen.getByRole('dialog', { name: 'Check encrypted backup in a dry run' }),
+    ).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Master password of the backup for the dry run'), {
+      target: { value: 'the backup password' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Choose backup and check it in a dry run' }),
+    );
+    const requestId = await vi.waitFor(() => {
+      const [call] = vi.mocked(api.backup.dryRun).mock.calls;
+      if (call === undefined) throw new Error('The dry run has not started yet.');
+      return call[0].requestId;
+    });
+    act(() => {
+      main(api).emit('onLocalJobProgress', {
+        job: 'backup-dry-run',
+        requestId,
+        phase: 'semantisch-pruefen',
+        completed: 1,
+        total: 2,
+      });
+    });
+    expect(
+      screen.getByRole('progressbar', {
+        name: 'Backup dry run: Checking profile, vaults, attachments and activity log',
+      }),
+    ).toHaveAttribute('aria-valuetext', '1 of 2 steps completed');
+    expect(germanTexts()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel dry run' }));
+    await act(async () => {
+      dryRun.resolve(null);
+      await dryRun.promise;
+    });
+    expect(
+      await screen.findByText('Choosing the file for the backup dry run was cancelled.'),
+    ).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+  });
+
+  it('Einführung, unbrauchbare Anhänge und Über Kryptris', () => {
+    applyLanguage('en');
+    const attachment = {
+      kind: 'missing' as const,
+      vaultName: 'Work',
+      entryTitle: null,
+      fileName: null,
+    };
+    render(
+      <>
+        <OnboardingModal open onComplete={async () => undefined} />
+        <BackupSkipQuestion
+          items={[attachment]}
+          writing={false}
+          onCancel={() => undefined}
+          onConfirm={() => undefined}
+        />
+        <BackupSkipQuestion
+          items={[attachment, attachment]}
+          writing={false}
+          onCancel={() => undefined}
+          onConfirm={() => undefined}
+        />
+        <AboutView version="1.2.3" />
+        <AboutDialog open version="1.2.3" onClose={() => undefined} />
+      </>,
+    );
+
+    expect(screen.getByText('Ctrl + L locks at once and closes secret views.')).toBeInTheDocument();
+    expect(
+      screen.getByText('One attachment is damaged or missing and cannot be backed up:'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('2 attachments are damaged or missing and cannot be backed up:'),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('Your data is stored in %APPDATA%\\Kryptris.')).toHaveLength(2);
+    for (const button of screen.getAllByRole('button', { name: /^Show / })) {
+      fireEvent.click(button);
+    }
+    // The licence and the notices themselves are English originals; only their frame is checked.
+    for (const legal of document.querySelectorAll('.legal-text')) legal.textContent = '';
     expect(germanTexts()).toEqual([]);
   });
 });

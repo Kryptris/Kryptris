@@ -30,9 +30,12 @@ export async function waitForSetupScreen(page: Page): Promise<void> {
       timeout: 30_000,
       waitUntil: 'domcontentloaded',
     });
-    const setupHeading = page.getByRole('heading', { name: 'Dein sicherer, lokaler Tresor' });
+    // In either language: language.spec.ts starts with a stored English interface (ADR 0013).
+    const setupHeading = page.getByRole('heading', {
+      name: /^(?:Dein sicherer, lokaler Tresor|Your secure, local vault)$/u,
+    });
     const fatalHeading = page.getByRole('heading', {
-      name: 'Kryptris konnte nicht gestartet werden',
+      name: /^(?:Kryptris konnte nicht gestartet werden|Kryptris could not be started)$/u,
     });
     await expect(setupHeading.or(fatalHeading)).toBeVisible({ timeout: 30_000 });
     if (await fatalHeading.isVisible()) {

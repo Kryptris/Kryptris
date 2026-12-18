@@ -1,18 +1,18 @@
 import { useId, useState } from 'react';
 
 import { DATA_DIR_NAME } from '../../shared/features.generated';
+import { useMessages } from '../i18n';
 import { LICENSE_TEXT, THIRD_PARTY_NOTICES } from '../legal-texts';
 import { Button, Modal, ToolPage } from './ui';
 
-const TITLE = 'Über Kryptris';
-const DESCRIPTION = 'Version, Lizenz und Hinweise zu verwendeten Komponenten.';
 /** The same line as package.json build.copyright, which the exe carries as LegalCopyright. */
 export const COPYRIGHT = 'Copyright © 2026 Kryptris contributors';
 
 /** Werkzeuge › Über Kryptris: version, licence and third-party notices, all offline. */
 export function AboutView({ version }: { version: string }) {
+  const m = useMessages();
   return (
-    <ToolPage title={TITLE} description={DESCRIPTION} className="about-view">
+    <ToolPage title={m.about.title} description={m.about.description} className="about-view">
       <AboutContent version={version} headingLevel={2} />
     </ToolPage>
   );
@@ -28,11 +28,12 @@ export function AboutDialog({
   version: string;
   onClose: () => void;
 }) {
+  const m = useMessages();
   return (
     <Modal
       open={open}
-      title={TITLE}
-      description={DESCRIPTION}
+      title={m.about.title}
+      description={m.about.description}
       size="wide"
       dismissOnBackdrop
       onClose={onClose}
@@ -43,61 +44,39 @@ export function AboutDialog({
 }
 
 function AboutContent({ version, headingLevel }: { version: string; headingLevel: 2 | 3 }) {
+  const m = useMessages();
   const Heading = headingLevel === 2 ? 'h2' : 'h3';
   return (
     <div className="about-view__sections">
       <section className="about-view__section">
         <Heading>Kryptris {version}</Heading>
-        <p>Lokaler Passwort-Manager für Windows, der vollständig offline arbeitet.</p>
+        <p>{m.about.tagline}</p>
         <p>{COPYRIGHT}</p>
-        <p>{`Deine Daten liegen in %APPDATA%\\${DATA_DIR_NAME}.`}</p>
+        <p>{m.about.dataFolder(`%APPDATA%\\${DATA_DIR_NAME}`)}</p>
       </section>
 
       <section className="about-view__section">
-        <Heading>Lizenz</Heading>
-        <p>
-          Kryptris ist freie Software: Du kannst es unter den Bedingungen der GNU General Public
-          License, wie von der Free Software Foundation veröffentlicht, weitergeben und/oder
-          verändern, entweder gemäß Version 3 der Lizenz oder (nach deiner Wahl) jeder späteren
-          Version.
-        </p>
-        <p>
-          Kryptris wird in der Hoffnung verbreitet, dass es nützlich ist, aber OHNE JEDE
-          GEWÄHRLEISTUNG – sogar ohne die implizite Gewährleistung der MARKTGÄNGIGKEIT oder der
-          EIGNUNG FÜR EINEN BESTIMMTEN ZWECK. Einzelheiten stehen in der GNU General Public License.
-          Rechtsverbindlich ist allein der englische Originaltext.
-        </p>
+        <Heading>{m.about.licence.title}</Heading>
+        <p>{m.about.licence.notice}</p>
+        <p>{m.about.licence.warranty}</p>
         <LegalText
-          showLabel="Lizenztext anzeigen"
-          hideLabel="Lizenztext ausblenden"
-          label="Lizenztext"
+          showLabel={m.about.licence.show}
+          hideLabel={m.about.licence.hide}
+          label={m.about.licence.label}
           text={LICENSE_TEXT}
         />
-        <p>
-          Quellcode: Den vollständigen Quellcode dieser Version findest du im öffentlichen
-          GitHub-Repository github.com/Kryptris/Kryptris unter dem Tag v{version}.
-        </p>
+        <p>{m.about.licence.source(version)}</p>
       </section>
 
       <section className="about-view__section">
-        <Heading>Komponenten Dritter</Heading>
-        <p>
-          Kryptris enthält Open-Source-Komponenten anderer Projekte, darunter Electron, React, zod
-          und zxcvbn-ts. Ihre Lizenzen und Urheberrechtshinweise sind hier vollständig enthalten.
-        </p>
-        <p>
-          Die Passwortbewertung nutzt Daten aus der EFF-Wortliste (CC BY 4.0), der Passwortsammlung
-          von Mark Burnett (gemeinfrei) und deutschen Worthäufigkeiten aus OpenSubtitles 2024 über
-          OPUS (ODC-BY).
-        </p>
-        <p>
-          Die Lizenzen von Chromium und den darin enthaltenen Komponenten liegen im Programmordner
-          in LICENSES.chromium.html, die von Electron in LICENSE.electron.txt.
-        </p>
+        <Heading>{m.about.thirdParty.title}</Heading>
+        <p>{m.about.thirdParty.intro}</p>
+        <p>{m.about.thirdParty.scoring}</p>
+        <p>{m.about.thirdParty.chromium}</p>
         <LegalText
-          showLabel="Hinweise anzeigen"
-          hideLabel="Hinweise ausblenden"
-          label="Hinweise zu Komponenten Dritter"
+          showLabel={m.about.thirdParty.show}
+          hideLabel={m.about.thirdParty.hide}
+          label={m.about.thirdParty.label}
           text={THIRD_PARTY_NOTICES}
         />
       </section>

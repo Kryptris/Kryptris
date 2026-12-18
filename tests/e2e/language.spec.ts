@@ -1,8 +1,8 @@
 /**
  * ADR 0013: the language of the interface. `pnpm test:e2e` runs the release build, where the
  * switch is off; `pnpm test:e2e-flags` runs dist-e2e-flags/ with the picker on the first screen
- * and in Settings › Erweitert. Only a few texts are in the catalogues yet: the prefilled vault name
- * and the settings section show the switch, <html lang> and preferences.json show the rest.
+ * and in Settings › Erweitert. Not every text is in the catalogues yet: the first screen and the
+ * settings section show the switch, <html lang> and preferences.json show the rest.
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -29,6 +29,9 @@ test.skip(
 );
 
 const PICKER = 'Sprache / Language';
+/** Texts of the setup screen in both languages; the locator follows a switch. */
+const VAULT_NAME = /^(?:Name des ersten Tresors|Name of the first vault)$/u;
+const SET_UP = /^(?:Profil sicher einrichten|Set up profile securely)$/u;
 
 async function storedLanguage(userData: string): Promise<unknown> {
   return JSON.parse(await readFile(path.join(userData, 'preferences.json'), 'utf8')) as unknown;
@@ -95,7 +98,8 @@ test('wählt die Sprache auf dem ersten Bildschirm und in den Einstellungen und 
     const picker = page.getByRole('combobox', { name: PICKER });
     await expect(picker).toHaveValue('en');
     expect(await pageLanguage(page)).toBe('en');
-    const vaultName = page.getByLabel('Name des ersten Tresors');
+    await expect(page.getByRole('heading', { name: 'Your secure, local vault' })).toBeVisible();
+    const vaultName = page.getByLabel(VAULT_NAME);
     await expect(vaultName).toHaveValue('Private');
     await expectSetupLayout(app, page);
 
@@ -147,7 +151,7 @@ test('wählt die Sprache auf dem ersten Bildschirm und in den Einstellungen und 
 
 /** The rules of visual-smoke.spec.ts for the setup, with the picker in the title bar. */
 async function expectSetupLayout(app: VaultaElectronApp, page: Page): Promise<void> {
-  const submit = page.getByRole('button', { name: 'Profil sicher einrichten' });
+  const submit = page.getByRole('button', { name: SET_UP });
   const picker = page.getByRole('combobox', { name: PICKER });
   for (const size of [
     { width: 1440, height: 900 },

@@ -1,4 +1,5 @@
 import type { UnusableAttachmentItem } from '../../shared/models';
+import { useMessages } from '../i18n';
 import { describeUnusableAttachment } from '../utils';
 import { Button, Modal } from './ui';
 
@@ -17,31 +18,28 @@ export function BackupSkipQuestion({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const m = useMessages();
   const cancel = () => {
     // The backup is already being written; there is nothing left to cancel.
     if (!writing) onCancel();
   };
 
   return (
-    <Modal open title="Backup ohne unbrauchbare Anhänge erstellen?" onClose={cancel}>
+    <Modal open title={m.backupSkip.title} onClose={cancel}>
       <div className="stack">
-        <p>
-          {items.length === 1
-            ? 'Ein Anhang ist beschädigt oder fehlt und kann nicht gesichert werden:'
-            : `${String(items.length)} Anhänge sind beschädigt oder fehlen und können nicht gesichert werden:`}
-        </p>
+        <p>{m.backupSkip.count(items.length)}</p>
         <ul className="backup-skip-list">
           {items.map((item, index) => (
             <li key={index}>• {describeUnusableAttachment(item)}</li>
           ))}
         </ul>
-        <p>Alle anderen Daten werden gesichert. Ohne Bestätigung wird nichts geschrieben.</p>
+        <p>{m.backupSkip.rest}</p>
         <div className="modal__inline-actions">
           <Button type="button" variant="ghost" data-autofocus disabled={writing} onClick={cancel}>
-            Abbrechen
+            {m.common.cancel}
           </Button>
           <Button type="button" variant="primary" busy={writing} onClick={onConfirm}>
-            Ohne diese Anhänge sichern
+            {m.backupSkip.confirm}
           </Button>
         </div>
       </div>

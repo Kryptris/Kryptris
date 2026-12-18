@@ -46,8 +46,11 @@ afterEach(() => {
   document.documentElement.lang = 'de';
 });
 
+/** The vault-name field of the setup screen, whose label follows the language as well. */
 function vaultNameField(): Promise<HTMLInputElement> {
-  return screen.findByRole<HTMLInputElement>('textbox', { name: 'Name des ersten Tresors' });
+  return screen.findByRole<HTMLInputElement>('textbox', {
+    name: /^(?:Name des ersten Tresors|Name of the first vault)$/u,
+  });
 }
 
 describe('Sprache beim Start', () => {

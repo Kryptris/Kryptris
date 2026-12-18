@@ -113,3 +113,36 @@ kommt auf jedem PC in das Profil, auf dem das Profil oder ein Backup davon liegt
 Wer einmal so entsperrt, kann alle Daten des Profils lesen, auch Backups; ein späterer
 Passwortwechsel macht das nicht rückgängig (ADR 0011, Abschnitt „Ehrliche Einordnung“). Das galt
 schon bisher für jeden, der einmal das Master-Passwort kannte.
+
+## Nachtrag Stufe 7-4: Schnellentsperrung mit Windows Hello
+
+Zweiter neuer, abschaltbarer Entsperrweg ([ADR 0011](adr-0011-quick-unlock.md), Teil 2): Eine
+Windows-Hello-Geste (Gesicht, Fingerabdruck oder Windows-PIN) ersetzt auf diesem PC und in diesem
+Windows-Konto das Master-Passwort, höchstens sieben Tage nach dem letzten Entsperren mit dem
+Master-Passwort (Entscheidung F2). Authenticator-Code und ein verpflichtender PRF-Schlüssel bleiben
+erforderlich. Eingerichtet wird der Weg nur aus einer entsperrten Sitzung mit erneut eingegebenem
+Master-Passwort; solange `WINDOWS_HELLO_AVAILABLE` in der Release-Variante aus ist, gibt es ihn dort
+nicht, und das native Modul wird nicht geladen.
+
+Damit genügt für eine Entschlüsselung auf dem PC mit eingerichtetem Windows Hello auch eine
+Hello-Geste in diesem Windows-Konto, zusammen mit den eingerichteten Zusatzfaktoren. Für ruhende
+Daten bleibt der Schutz bestehen: Der mit einer Hello-Signatur verpackte Gate-Key liegt nur in einer
+Gerätedatei unter `%LOCALAPPDATA%`, nie im Datenordner, in Backups, Tresor-Paketen oder Exporten.
+Ohne den Hello-Schlüssel im TPM dieses PCs öffnet weder diese Datei noch eine Kopie davon etwas;
+Kopien von `profile.json` und Backups brauchen weiter Master-Passwort oder
+Wiederherstellungsschlüssel.
+
+- Die Windows-PIN genügt immer als Geste. Wer sie kennt und am angemeldeten PC sitzt, entsperrt
+  Kryptris, falls kein Zusatzfaktor eingerichtet ist; Kryptris sagt das in den Einstellungen.
+- Über Remotedesktop lehnt Kryptris Windows Hello ab.
+- Fehlversuchszähler (fünf, auch Abbrüche) und Ablauf nach sieben Tagen sind Regeln der Oberfläche,
+  keine kryptografische Sperre; die Grenze gegen Raten setzt das TPM.
+- Invariante 8 gilt auch hier: Die Wiederherstellung entfernt Windows Hello, ebenso ein Wechsel des
+  Master-Passworts, eine Backup-Wiederherstellung, der Import eines Tresor-Pakets und jede Änderung
+  an TOTP oder Sicherheitsschlüsseln. Sperren, automatische Sperre und Standby lassen es bestehen.
+- Invariante 7 gilt auch hier: Aktivitäts- und Fehlerprotokoll nennen nur Ereignistypen und
+  Fehlercodes.
+
+Wer Kryptris einmal so entsperrt, kann alle Daten des Profils lesen, auch Backups; ein späterer
+Passwortwechsel, das Ausschalten oder der Ablauf machen das nicht rückgängig (ADR 0011, Abschnitt
+„Ehrliche Einordnung“).

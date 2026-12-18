@@ -158,3 +158,20 @@ Einzige Ausnahme ist „Protokoll öffnen“: Der Kanal `vaulta:system:open-erro
 Eingabe an und ruft im Main `shell.showItemInFolder` für die feste Datei des Fehlerprotokolls auf
 (ADR-0008), höchstens einmal je 1,5 Sekunden. Es gibt weiterhin kein `openExternal`, kein
 `openPath` und keine Link-Bridge; der Pfad verlässt den Main-Prozess nicht.
+
+## Nachtrag Stufe 7-4: natives Modul nur im Main-Prozess
+
+Windows Hello braucht das native Modul `kryptris-native`
+([ADR 0010](adr-0010-native-rust-components.md), [ADR 0011](adr-0011-quick-unlock.md)). Es
+erweitert die Grenze nicht:
+
+- Nur der Main-Prozess lädt es, und erst beim ersten Gebrauch: wenn `WINDOWS_HELLO_AVAILABLE` gilt
+  und `process.platform === 'win32'`, aus `process.resourcesPath/native/kryptris_native.node`.
+  Renderer und Preload laden nie nativen Code; ist der Schalter aus, wird die Datei nie angefasst.
+- Scheitert das Laden, fehlt nur Windows Hello; Kryptris startet und entsperrt weiter mit
+  Master-Passwort und Sicherheitsschlüssel.
+- Der Renderer erfährt nur Ergebnisse wie beim Entsperren mit Passwort und deutsche Fehlertexte.
+  Öffentlicher Schlüssel, Signatur, Abfrage und Fensterhandle bleiben im Main-Prozess.
+- Die Fuses bleiben unverändert. Das Modul liegt später außerhalb von `app.asar`
+  (`extraResources`); seine Unversehrtheit sichern die SHA-256-Prüfung der Release-Pipeline und
+  später die Signatur.

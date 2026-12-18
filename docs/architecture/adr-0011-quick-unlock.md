@@ -1,8 +1,10 @@
 # ADR 0011: Schnellentsperrung (Sicherheitsschlüssel und Windows Hello)
 
-- Status: angenommen für Teil 1 (Sicherheitsschlüssel); Teil 2 (Windows Hello) folgt mit Stufe 7-4
+- Status: angenommen für Teil 1 (Sicherheitsschlüssel, Stufe 7-2) und Teil 2 (Windows Hello,
+  Stufe 7-4); beide bleiben in der Release-Variante ausgeschaltet bis zum Hardwaretest des
+  Projektinhabers
 - Datum: 18. Dezember 2026
-- Bezug: Stufe 7-2, Entscheidung F1 des Projektinhabers
+- Bezug: Stufe 7-2 und 7-4, Entscheidungen F1, F2 und F4 des Projektinhabers
 
 ## Problem
 
@@ -12,8 +14,8 @@ FIDO2-Sicherheitsschlüssel mit PRF-Erweiterung und eigener PIN besitzt, möchte
 Schlüssel allein öffnen: antippen, Schlüssel-PIN eingeben, fertig.
 
 Diese ADR beschreibt die Schnellentsperrung allgemein. Teil 1 regelt die Direktentsperrung mit
-einem Sicherheitsschlüssel. Teil 2 (Windows Hello) ergänzt sie in Stufe 7-4 und nutzt dasselbe
-Slot-Schema.
+einem Sicherheitsschlüssel. Teil 2 regelt Windows Hello (Stufe 7-4) und nutzt dasselbe Schema der
+Faktordaten.
 
 ## Entscheidung (Teil 1)
 
@@ -39,7 +41,7 @@ wie bisher im Klartext lesbar und mit einem HMAC unter dem Master-Gate-Key authe
 ```text
 quickUnlock: {
   keySlots: [{ slotId, keyId, credentialId, directSalt, epoch, wrapped }],
-  windowsHello: null            // reserviert für Teil 2 (Stufe 7-4)
+  windowsHello: null            // Zeiger aus Teil 2, siehe dort
 }
 ```
 
@@ -54,7 +56,8 @@ quickUnlock: {
   wird“).
 - `wrapped`: AES-256-GCM-Umschlag (siehe unten).
 
-Version 2 wird nur geschrieben, solange mindestens ein Slot existiert. Ohne Slot bleibt Version 1,
+Version 2 wird nur geschrieben, solange mindestens ein Slot existiert (ein Schlüssel-Slot oder der
+Windows-Hello-Zeiger aus Teil 2). Ohne Slot bleibt Version 1,
 damit Kryptris 2.0.0 ein solches Profil weiter öffnet. Die Abwärtsregel steht in
 [data-migrations.md](../data-migrations.md).
 
@@ -189,17 +192,20 @@ Ausgepackt wird der **Master-Gate-Key**. Er ist stabil: Ein Wechsel des Master-P
 denselben Gate-Key neu (`changeMasterPassword`); nur die Ersteinrichtung und die Wiederherstellung
 erzeugen einen neuen (`beginSetup`, `recover`). Der **Profil-Hauptschlüssel** wird nie ersetzt.
 
-- Jede erfolgreiche Entsperrung, ob mit Passwort, Schlüssel oder (später) Windows Hello, legt
-  beide Schlüssel in den Speicher; `isUnlocked()` verlangt beide.
+- Jede erfolgreiche Entsperrung, ob mit Passwort, Schlüssel oder Windows Hello, legt beide
+  Schlüssel in den Speicher; `isUnlocked()` verlangt beide.
 - Der Master-Zugang jedes Backups ist mit `HKDF(Gate-Key, 'backup-access:master')` verpackt, der
   Wiederherstellungszugang mit `HKDF(Profil-Hauptschlüssel, 'backup-access:recovery')`
   (`withBackupAccessKeys`).
 
-Folge: Wer die Schnellentsperrung einmal erfolgreich nutzt (bei diesem Weg: wer Schlüssel und
-Schlüssel-PIN hat), kann den Tresor und jedes vorhandene und künftige Backup dieses Profils
-entschlüsseln. Ein späterer Passwortwechsel und das Ausschalten der Direktentsperrung machen das
-nicht rückgängig. **Das gilt heute schon** für jeden, der einmal das Master-Passwort kannte; die
-Schnellentsperrung senkt nur die Hürde, diesen Zugang zu bekommen.
+Folge: Wer die Schnellentsperrung einmal erfolgreich nutzt (bei der Direktentsperrung: wer
+Schlüssel und Schlüssel-PIN hat; bei Windows Hello: wer die Windows-PIN kennt, Schadsoftware im
+selben Benutzerkonto, die eine echte Hello-Abfrage auslöst und bestätigt bekommt, und bei
+eingerichtetem Zusatzfaktor nur zusammen mit diesem), kann den Tresor und jedes vorhandene und
+künftige Backup dieses Profils entschlüsseln. Ein späterer Passwortwechsel, das Ausschalten der
+Schnellentsperrung und der Ablauf nach sieben Tagen machen das nicht rückgängig. **Das gilt heute
+schon** für jeden, der einmal das Master-Passwort kannte; die Schnellentsperrung senkt nur die
+Hürde, diesen Zugang zu bekommen.
 
 Entscheidung: **keine Rotation des Gate-Keys in Stufe 7**. Den Gate-Key allein zu ersetzen hilft
 nicht, denn der statische Profil-Hauptschlüssel, den jede Entsperrung ebenfalls liefert, öffnet das
@@ -211,7 +217,10 @@ außerhalb von Stufe 7 und als nächste Stufe danach empfohlen.
 Text für Einstellungen und Rückfragen: „Wer die Direktentsperrung einmal erfolgreich nutzt, kann
 alle Daten dieses Profils lesen – auch Backups. Ein späterer Passwortwechsel macht das nicht
 rückgängig.“ Dazu steht dort, dass Ausschalten oder Entfernen des Schlüssels nur auf das aktuelle
-Profil wirkt und ältere Kopien des Datenordners sich weiter mit Schlüssel und PIN öffnen.
+Profil wirkt und ältere Kopien des Datenordners sich weiter mit Schlüssel und PIN öffnen. Für
+Windows Hello lautet der Satz: „Wer die Schnellentsperrung einmal erfolgreich nutzt, kann alle
+Daten dieses Profils lesen – auch Sicherungen. Ein späterer Passwortwechsel macht das nicht
+rückgängig.“
 
 ### Protokoll und Fehlerprotokoll
 
@@ -220,15 +229,248 @@ entfernt“, „Mit Sicherheitsschlüssel entsperrt“; ein Fehlversuch erschein
 „Entsperrversuch fehlgeschlagen“. Weder PRF-Ergebnisse, Salts, Credential-IDs noch Schlüsselbytes
 gelangen in Aktivitäts- oder Fehlerprotokoll.
 
+## Entscheidung (Teil 2: Windows Hello)
+
+Nach einer Sperre oder einem Neustart von Kryptris ersetzt eine Windows-Hello-Geste (Gesicht,
+Fingerabdruck oder die Windows-PIN) das Master-Passwort. Der Projektinhaber hat dafür F2 =
+„Neustartfest, 7 Tage“ gewählt und F4 = „Unsigniert nach Hardwaretest“:
+
+- Opt-in, nur aus einer entsperrten Sitzung und nur nach erneuter Eingabe des Master-Passworts.
+- Gilt nur auf diesem PC und in diesem Windows-Konto; über Remotedesktop gesperrt.
+- Funktioniert auch nach einem Neustart von Kryptris oder Windows, aber höchstens sieben Tage nach
+  dem letzten Entsperren mit dem Master-Passwort.
+- Ersetzt **nur** das Master-Passwort. Der Authenticator-Code (TOTP) und ein verpflichtender
+  PRF-Sicherheitsschlüssel bleiben erforderlich, falls eingerichtet. Das ist anders als bei der
+  Direktentsperrung aus Teil 1.
+- Sicherungen, andere PCs, die Wiederherstellung und das Einrichten von Faktoren brauchen weiter
+  das Master-Passwort oder den Wiederherstellungsschlüssel. Ein Backup öffnet sich nie mit Windows
+  Hello.
+- Der Schalter `WINDOWS_HELLO_AVAILABLE` ist in der Release-Variante `false`. Dort lehnt der
+  Main-Prozess jeden Einstieg mit `FEATURE_DISABLED` ab und lädt das native Modul nicht.
+  Eingeschaltet wird er erst nach dem Hardwaretest des Projektinhabers in einem experimentellen
+  Build (eigener Commit, `docs/acceptance.md`); ausgeliefert wird dann unsigniert, die Signatur
+  folgt mit SignPath (F4, [Erweiterungsplan](../extensions.md) Abschnitt 13.2).
+
+### Mechanismus: Schlüssel von Windows Hello, Kek aus der Signatur
+
+Kryptris nutzt die WinRT-Schnittstelle `KeyCredentialManager`. Sie legt im Windows-Hello-Container
+des Windows-Kontos einen RSA-2048-Schlüssel an, mit TPM meist im Sicherheitschip; der private
+Schlüssel verlässt Windows nie, und jede Signatur verlangt eine Hello-Geste. Der Name des
+Schlüssels ist das Präfix der Build-Variante und die Profil-ID (`Kryptris-<profileId>` in der
+Release-Variante, eigene Präfixe in Testbuilds). Kryptris leitet aus der Signatur einer festen
+Abfrage einen Schlüssel ab, der den Master-Gate-Key verpackt. Das funktioniert, weil
+RSASSA-PKCS1-v1_5 deterministisch ist: Dieselbe Abfrage ergibt dieselbe Signatur. Microsoft nennt
+in der Dokumentation von `KeyCredentialManager` RSA-PSS, das zufällig wäre; Chromium,
+Bitwarden und KeePassXC beobachten PKCS #1 v1.5. Kryptris verlässt sich deshalb nicht darauf und
+prüft das Verfahren bei der Einrichtung (Schritt 5).
+
+Verworfen wurden ein WebAuthn-Plattform-Authenticator mit PRF (erst ab Windows 11 24H2 mit einem
+Update vom Februar 2026, das PRF-Ergebnis liefe durch den Renderer) und DPAPI mit
+`UserConsentVerifier` (jeder Prozess des Benutzers entschlüsselt ohne Abfrage; die Abfrage ist
+nicht kryptografisch gebunden).
+
+### Einrichtung
+
+Voraussetzung: entsperrte Sitzung und erneut eingegebenes Master-Passwort; Windows Hello ist
+eingerichtet (`helloIsSupported()`), und die Sitzung ist keine Remotedesktop-Sitzung
+(`helloIsRemoteSession()`).
+
+1. `slotId` = neue zufällige UUID, `epoch` = 1 + `epoch` des vorherigen Zeigers (sonst 1).
+2. `helloCreate(Präfix + profileId)` mit `ReplaceExisting` (Hello-Abfrage). Ein älterer Schlüssel
+   mit diesem Namen wird dabei ersetzt.
+3. **Nachweis des Sicherheitschips (Allowlist):** Nur `KeyCredentialAttestationStatus.Success` wird
+   angenommen. Jeder andere Status (`NotSupported`, `UnknownError`, `TemporaryFailure`) führt zum
+   Abbruch mit „Windows Hello ist auf diesem Gerät nicht nachweisbar an einen Sicherheitschip (TPM)
+   gebunden und wird deshalb nicht unterstützt.“; der Schlüssel wird gelöscht. Kryptris wertet den
+   Nachweis nicht selbst aus, sondern nimmt das Ergebnis von Windows; ob Windows dafür das Netz
+   nutzt, prüft der Hardwaretest mit einem Netzwerkmonitor.
+4. `challenge` = 32 zufällige Bytes; `sig = helloSign(Name, challenge, Fenster)` (Hello-Abfrage;
+   Windows kann sie mit der aus Schritt 2 zusammenfassen).
+5. `sig` muss als RSASSA-PKCS1-v1_5 mit SHA-256 zum öffentlichen Schlüssel (SPKI aus Schritt 2)
+   passen, sonst Abbruch mit „Diese Windows-Version wird für Windows Hello nicht unterstützt.“, und
+   der Schlüssel wird gelöscht.
+6. Ableitung und Umschlag, `kek` mit 32 Bytes:
+
+   ```text
+   kek     = HKDF-SHA256(IKM = sig, salt = challenge,
+               info = 'kryptris/windows-hello/v1|' + profileId + '|' + slotId)
+   wrapped = AES-256-GCM(kek, Gate-Key,
+               AAD = 'kryptris/windows-hello-wrap/v1|' + profileId + '|' + slotId + '|'
+                     + epoch + '|' + sha256(passwordAccess(header)))
+   ```
+
+   `passwordAccess(header)` sind die Passwortfelder des Profilheaders (KDF-Parameter,
+   Prüfwert und verpackter Gate-Key), `sha256` als Hexadezimaltext. Nur der Gate-Key wird
+   verpackt; das Geheimnis eines PRF-Schlüssels nicht.
+
+7. `sig`, `kek` und die Zwischenwerte werden überschrieben. Kryptris schreibt die Gerätedatei,
+   danach den Zeiger im Profilheader. Scheitert der Header, entfernt Kryptris Gerätedatei und
+   Hello-Schlüssel wieder.
+
+### Gerätedatei
+
+`%LOCALAPPDATA%\<Datenordnername>\device\windows-hello-<profileId>.json`, geschrieben mit
+`storage/atomic-file.ts`. Der Ordner liegt außerhalb des Datenordners: Er wandert nicht mit einem
+servergespeicherten Profil, steht in keinem Backup, Tresor-Paket oder Export und wird bei einer
+Wiederherstellung nicht mitkopiert. Inhalt, ohne Klartextgeheimnis:
+
+```text
+{ version: 1, profileId, slotId, epoch, credentialName, challenge, publicKeySha256,
+  wrapped, attempts, createdAt }
+```
+
+Eine Windows-Benutzer-SID steht nicht darin: `%LOCALAPPDATA%` und die Hello-Schlüssel gehören
+schon einem Windows-Konto. Testbuilds nutzen ihren eigenen Datenordnernamen, E2E-Läufe den
+Testordner aus `KRYPTRIS_E2E_DATA_DIR`; die Gerätedatei der installierten Kryptris berühren sie
+nie. Ohne `%LOCALAPPDATA%` gibt es kein Windows Hello.
+
+### Zeiger im Profilheader
+
+`quickUnlock.windowsHello = { slotId, epoch, validUntil }` in den öffentlichen Faktordaten, mit dem
+HMAC unter dem Gate-Key authentifiziert. `validUntil` ist Einrichtung oder letzte Entsperrung mit
+dem Master-Passwort plus sieben Tage; jede Entsperrung, die mit dem Master-Passwort beginnt (auch
+mit TOTP oder Schlüssel danach), schreibt den Wert neu. Der Zeiger allein öffnet nichts: Der
+Umschlag liegt nur in der Gerätedatei.
+
+### Entsperren
+
+`VaultaController.quickUnlockHello`, in der Reihenfolge von `authenticationOperations`; ein zweiter
+Aufruf, solange einer läuft, wird abgelehnt.
+
+1. `assertNoStartupProblem`, Fehlversuchsgrenze, `AuthenticationSession.begin`.
+2. Remotedesktop: Abbruch mit „Über Remotedesktop ist die Entsperrung mit Windows Hello nicht
+   möglich.“ Das zählt nicht als Fehlversuch.
+3. Gerätedatei: Es muss eine für diese Profil-ID geben, deren Slot und `epoch` zum noch nicht
+   authentifizierten Zeiger passen; sonst „nicht eingerichtet“, und nichts wird gelöscht.
+   `attempts < 5` und der noch nicht authentifizierte `validUntil` liegt in der Zukunft; sonst
+   pausiert Windows Hello bis zum nächsten Entsperren mit dem Master-Passwort.
+4. `helloOpen(Name)` liefert den öffentlichen Schlüssel; sein SHA-256 muss `publicKeySha256`
+   gleichen.
+5. Kryptris holt sein Fenster nach vorn; `helloSign(Name, challenge, Fenster)` (Hello-Abfrage),
+   dann `kek` ableiten und `wrapped` öffnen.
+6. `ProfileService.openMasterGateWithKey` prüft den HMAC der Faktordaten mit dem Gate-Key, dass der
+   Zeiger mit Slot und `epoch` genau so in den authentifizierten Daten steht, den authentifizierten
+   `validUntil` und dass die Passwortfelder des Headers noch die aus der AAD sind.
+7. `continueWithGate` setzt fort wie nach dem Master-Passwort: erst der Codeschritt aus Stufe 7-1,
+   falls TOTP eingerichtet ist, dann die Abfrage des Sicherheitsschlüssels, falls einer registriert
+   ist, sonst öffnet sich die Sitzung. Ein verpflichtender PRF-Wrap öffnet sich nur mit dem
+   PRF-Ergebnis des Schlüssels.
+
+Kein Argon2id auf diesem Weg. Der Gate-Key entsteht erst in Schritt 5 und wird an die Sitzung, den
+Codeschritt oder die Schlüsselabfrage übergeben oder überschrieben.
+
+### Fehlversuche und Ablauf: Regeln der Oberfläche, keine Kryptografie
+
+- Jedes Ergebnis von Windows Hello außer Erfolg, auch ein Abbruch durch den Benutzer, erhöht
+  `attempts` in der Gerätedatei. Bei 5 pausiert Windows Hello, bis Kryptris wieder mit dem
+  Master-Passwort entsperrt wurde. Ein Erfolg und jede Entsperrung mit dem Master-Passwort setzen
+  den Zähler auf 0.
+- `validUntil` und `attempts` binden nur die Oberfläche von Kryptris. Wer die Gerätedatei oder den
+  noch nicht geprüften Header ändern kann, setzt den Zähler zurück; einen späteren `validUntil`
+  lehnt Kryptris aber nach der Hello-Geste ab, weil der HMAC ihn deckt. Die echte Grenze gegen
+  Raten ist die Sperre des TPM gegen wiederholte falsche PINs (Anti-Hammering) und die
+  Biometrie-Sperre von Windows. Echte Widerrufe sind nur `DeleteAsync` des Hello-Schlüssels und
+  das Löschen der Gerätedatei.
+
+### Wann Windows Hello ungültig wird
+
+Sofort gelöscht (Gerätedatei, Hello-Schlüssel per `DeleteAsync`; den Zeiger entfernt die nächste
+entsperrte Sitzung) wird nur, wenn die Ursache sicher beim Gerät liegt:
+
+- der Umschlag der Gerätedatei öffnet sich nicht (AEAD-Fehler; zählt auch als Fehlversuch);
+- `helloOpen` meldet `NotFound`: Die Datei ist lokal, also fehlt wirklich der Hello-Schlüssel
+  (PIN zurückgesetzt, Hello entfernt, TPM gelöscht);
+- der öffentliche Schlüssel weicht ab (ein anderer Prozess hat den Namen ersetzt; zählt als
+  Fehlversuch).
+
+Ein HMAC-Fehler oder ein abweichender Zeiger **nach** erfolgreichem Auspacken heißt dagegen, dass
+`profile.json` ersetzt oder verändert wurde. Kryptris lehnt ab und zählt einen Fehlversuch, löscht
+die Einrichtung aber nicht: Eine veränderbare Datei darf sie nicht zerstören können.
+
+| Ereignis                                                   | Wirkung auf Windows Hello                              |
+| ---------------------------------------------------------- | ------------------------------------------------------ |
+| Windows Hello ausschalten                                  | entfällt, ohne Master-Passwort (schützt nur stärker)   |
+| Master-Passwort ändern                                     | entfällt; zusätzlich passt die AAD nicht mehr          |
+| Wiederherstellung mit Wiederherstellungsschlüssel          | entfällt (neuer Gate-Key, alle Faktordaten entfallen)  |
+| Backup-Wiederherstellung                                   | entfällt, auch der Zeiger aus dem Backup               |
+| Tresor-Paket importieren                                   | entfällt (vorsichtshalber)                             |
+| neues Profil (Ersteinrichtung) oder verworfene Einrichtung | jede Gerätedatei dieses Datenordners entfällt          |
+| Sicherheitsschlüssel oder TOTP hinzufügen oder entfernen   | entfällt (vorsichtshalber; neu einrichten ist einfach) |
+| Sperren, automatische Sperre, Standby, Neustart            | bleibt (dafür ist sie da)                              |
+
+Gelöscht wird nur der Hello-Schlüssel mit dem Namen aus Präfix und Profil-ID, nie ein Name aus der
+Gerätedatei, damit eine veränderte Datei keinen fremden Schlüssel löschen lässt.
+
+### Die Windows-PIN
+
+Windows Hello erlaubt immer auch die Windows-PIN; einen Modus „nur Gesicht oder Finger“ gibt es für
+diese Schnittstelle nicht. Wer die Windows-PIN kennt und an diesem PC im selben Windows-Konto
+angemeldet ist, kann Kryptris also entsperren, sofern kein Authenticator-Code oder
+Sicherheitsschlüssel eingerichtet ist. Kryptris empfiehlt deshalb, mindestens einen davon zu nutzen.
+Text in den Einstellungen: „Gilt nur auf diesem PC und in diesem Windows-Konto. Wichtig: Windows
+Hello erlaubt immer auch deine Windows-PIN – wer sie kennt, kann Kryptris auf diesem PC entsperren.
+Authenticator-Code und Sicherheitsschlüssel bleiben erforderlich, falls eingerichtet; wir
+empfehlen, mindestens eines davon zu nutzen. Nach 7 Tagen ohne Master-Passwort pausiert Windows
+Hello. Über Remotedesktop ist Windows Hello gesperrt. Sicherungen, andere PCs und die
+Wiederherstellung brauchen weiter dein Master-Passwort oder deinen Wiederherstellungsschlüssel.“
+
+### Bedrohungsmodell (Windows Hello)
+
+| Angreifer                                                        | Ergebnis                                                                                                                   |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Kopie von Profil, Backup und Gerätedatei, ohne diesen PC         | kein Zugang; der Hello-Schlüssel liegt im TPM dieses PCs                                                                   |
+| gestohlener PC, ausgeschaltet                                    | kein Zugang ohne Windows-Anmeldung und Hello-Geste; TPM-Sperre gegen PIN-Raten                                             |
+| kennt die Windows-PIN und sitzt am angemeldeten PC               | Zugang, falls weder TOTP noch Sicherheitsschlüssel eingerichtet sind; sonst braucht er diese zusätzlich                    |
+| Remotedesktop-Sitzung                                            | Kryptris lehnt ab (`GetSystemMetrics(SM_REMOTESESSION)`)                                                                   |
+| Schadsoftware im selben Benutzerkonto (gesperrtes Kryptris)      | kann eine echte Hello-Abfrage mit dem Namen auslösen; Zugang nur, wenn der Benutzer sie bestätigt. Restrisiko wie ADR 0005 |
+| verändertes `profile.json` oder veränderte Gerätedatei           | kein Zugang; Ablehnung. Zähler und Ablauf lassen sich nur als Oberflächenregel umgehen, nicht kryptografisch               |
+| anderes Windows-Konto am selben PC                               | kein Zugang; `%LOCALAPPDATA%` und Hello-Schlüssel gehören dem eigenen Konto                                                |
+| Gerät ohne nachweisbares TPM (auch VM ohne vTPM)                 | Einrichtung abgelehnt (Allowlist)                                                                                          |
+| Administrator oder Schadsoftware im entsperrten Kryptris-Prozess | außerhalb des Modells (ADR 0001), unverändert                                                                              |
+
+### Natives Modul und Fenster
+
+Die Aufrufe liegen im Modul `kryptris-native` ([ADR 0010](adr-0010-native-rust-components.md)): je
+Aufruf eine napi-`AsyncTask` auf einem Thread des libuv-Pools, WinRT im Multithread-Apartment,
+Rückgabe nur Rohdaten (SPKI, Signatur) oder ein Fehlercode, keine Kryptografie. Jeder Aufruf hat eine
+Zeitgrenze im Modul (Abfragen mit Hello-Geste zwei Minuten, alle anderen zehn Sekunden) und bricht
+die WinRT-Operation danach ab. Der Main-Prozess lädt das Modul erst beim ersten Gebrauch und nur,
+wenn `WINDOWS_HELLO_AVAILABLE` gilt und Kryptris unter Windows läuft
+([ADR 0004](adr-0004-electron-boundary.md)); scheitert das Laden, fehlt nur Windows Hello.
+
+Die Hello-Abfrage muss vor dem Kryptris-Fenster erscheinen. `KeyCredentialManager` bietet in den
+Metadaten des `windows`-Crates (0.62.2, auch 0.101.0) keine Variante mit Fensterbezug
+(`…ForWindowAsync`); die neueren Varianten aus dem Windows SDK 26100 fehlen dort und sind nicht
+dokumentiert. Deshalb gilt: Der Main-Prozess holt das Kryptris-Fenster vor jeder Abfrage nach vorn
+(wiederherstellen, zeigen, fokussieren) und übergibt sein Fensterhandle. Das Modul erlaubt dem
+Dialog von Windows den Wechsel in den Vordergrund (`AllowSetForegroundWindow`) und holt ihn,
+solange das Kryptris-Fenster vorn ist, höchstens fünf Sekunden lang nach vorn, falls Windows ihn
+dahinter öffnet. Ob das auf echter Hardware genügt, prüft die Handmatrix.
+
+### Protokoll (Windows Hello)
+
+Aktivitätsprotokoll ohne Werte: „Schnellentsperrung mit Windows Hello eingerichtet“, „… entfernt“
+(auch wenn Kryptris sie wegen eines Ereignisses aus der Tabelle oben entfernt), „Mit Windows Hello
+entsperrt“; ein Fehlversuch erscheint wie bisher als „Entsperrversuch fehlgeschlagen“. Das
+Fehlerprotokoll enthält nur Fehlercodes und HRESULT-Werte, nie Signaturen, Abfragen, öffentliche
+Schlüssel, Profil-IDs oder Pfade.
+
 ## Folgen
 
-- Sicherheit: eine bewusste, abschaltbare Abschwächung, die das Master-Passwort voraussetzt.
-  Schlüssel und Schlüssel-PIN ersetzen Master-Passwort und TOTP und wandern mit dem Profil und
-  seinen Backups. Offline-Angriffe auf das Profil bleiben ohne das interne Geheimnis des Schlüssels
-  aussichtslos.
-- Kompatibilität: Profile mit Slot sind Faktordaten Version 2; Kryptris 2.0.0 öffnet sie nicht.
-  Ausschalten aller Slots schreibt wieder Version 1.
-- Kein neuer nativer Code, keine neue Abhängigkeit.
+- Sicherheit (Teil 1): eine bewusste, abschaltbare Abschwächung, die das Master-Passwort
+  voraussetzt. Schlüssel und Schlüssel-PIN ersetzen Master-Passwort und TOTP und wandern mit dem
+  Profil und seinen Backups. Offline-Angriffe auf das Profil bleiben ohne das interne Geheimnis des
+  Schlüssels aussichtslos.
+- Sicherheit (Teil 2): eine bewusste, abschaltbare Abschwächung auf diesem PC und in diesem
+  Windows-Konto. Eine Windows-Hello-Geste (auch die Windows-PIN) ersetzt nur das Master-Passwort;
+  TOTP und ein verpflichtender PRF-Schlüssel bleiben. Kopien von Profil, Gerätedatei oder Backup
+  sind ohne den Hello-Schlüssel im TPM nutzlos.
+- Kompatibilität: Profile mit Slot oder Windows-Hello-Zeiger sind Faktordaten Version 2;
+  Kryptris 2.0.0 öffnet sie nicht. Ausschalten aller Slots und von Windows Hello schreibt wieder
+  Version 1.
+- Teil 1 bringt keinen nativen Code und keine Abhängigkeit. Teil 2 nutzt das native Modul
+  `kryptris-native` ([ADR 0010](adr-0010-native-rust-components.md)) mit den Crates `windows` und
+  `windows-future` von Microsoft.
 
 ## Nachweise
 
@@ -246,3 +488,12 @@ ohne UV-Bit und Ausschalten. Ob der virtuelle Authenticator für Antworten mit u
 verschiedene PRF-Ergebnisse liefert, ist nicht belegt; die kryptografische UV-Bindung prüft deshalb
 nur die Integration mit nachgebildetem Schlüssel. Echte Schlüssel über `webauthn.dll` prüft die
 Handmatrix in [docs/acceptance.md](../acceptance.md).
+
+Teil 2 (Stufe 7-4): Integration `windows-hello` mit nachgebildetem Hello-Adapter
+(`src/e2e-support`) und echten RSA-Schlüsseln aus `node:crypto` (Umschlag, AAD und `epoch`, jeder
+Ungültigkeitspunkt, Pause nach 5 Fehlversuchen samt Abbruch, gefälschter `validUntil`, kein Löschen
+bei HMAC-Fehler, Remotedesktop, Allowlist des Nachweises, TOTP über den Codeschritt, PRF-Pflicht,
+Protokoll-Canary) und Unit `windows-hello-loader` (bei ausgeschaltetem Schalter wird das Modul nie
+geladen). Das Modul selbst prüft die CI auf `windows-2025` und `windows-11-arm` ohne Hello-Abfrage
+(Rückgabetypen, keine Remotesitzung, `helloOpen` eines fehlenden Namens). Echtes Windows Hello prüft
+nur die Handmatrix in [docs/acceptance.md](../acceptance.md).

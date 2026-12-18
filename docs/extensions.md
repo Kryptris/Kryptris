@@ -464,8 +464,22 @@ Threat Model, Prototyp und klare Entscheidung des Produktverantwortlichen nötig
 
 ### 13.2 Windows-Hello-/Passkey-Provider
 
-Die No-Go-Kriterien aus `docs/passkey-research.md` bleiben verbindlich. Produktive Arbeit beginnt
-erst mit signierter nativer Komponente, geklärter Recovery/Portabilität und Hardware-/Browser-Matrix.
+Die No-Go-Kriterien aus `docs/passkey-research.md` bleiben verbindlich. Produktive Arbeit am
+**Passkey-Provider** beginnt erst mit signierter nativer Komponente, geklärter
+Recovery/Portabilität und Hardware-/Browser-Matrix.
+
+Die Schnellentsperrung mit Windows Hello aus Stufe 7-4
+([ADR 0011](architecture/adr-0011-quick-unlock.md), Teil 2) ist **kein** Passkey-Provider: Kryptris
+registriert sich nicht bei Windows, stellt Browsern und Apps keine Anmeldedaten bereit und
+speichert keine Passkeys. Windows Hello ist dort nur ein weiterer lokaler Weg, Kryptris selbst zu
+entsperren. Für diesen Weg gilt nach Entscheidung F4 des
+Projektinhabers eine eigene Signaturregel: Das native Modul darf **unsigniert** ausgeliefert und
+eingeschaltet werden, sobald der Projektinhaber Windows Hello auf echter Hardware geprüft hat
+(`docs/acceptance.md`); es bleibt opt-in. Die Release-Pipeline prüft die SHA-256-Werte des Moduls;
+signiert wird es zusammen mit `Kryptris.exe`, sobald die Signatur über die SignPath Foundation
+steht. Ein unsigniertes Modul kann jemand mit den Windows-Rechten des Benutzers austauschen, genau
+wie die heute schon unsignierte `Kryptris.exe`; SmartScreen oder Defender können es eher
+beanstanden. Für einen Passkey-Provider gilt die Signaturpflicht oben unverändert.
 
 ### 13.3 Cloud-Sync, Teams und Teilen
 

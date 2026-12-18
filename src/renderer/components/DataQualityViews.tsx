@@ -11,7 +11,6 @@ import {
 import { useEffect, useRef, useState } from 'react';
 
 import {
-  ENTRY_TYPE_LABELS,
   type DataQualityFindingCode,
   type DataQualityFindingDto,
   type DataQualityFixPreviewDto,
@@ -28,6 +27,7 @@ import {
   type DuplicateScanDto,
   type LocalJobProgressEvent,
 } from '../../shared/models';
+import { useMessages } from '../i18n';
 import { type ErrorDetail, describeError, formatDate } from '../utils';
 import { Button, EmptyState, InlineNotice, LoadingState, Modal } from './ui';
 
@@ -700,6 +700,7 @@ function DuplicatePanel({
   onOpenMerge: (candidate: DuplicateCandidateDto, survivor: 'left' | 'right') => void;
   onTrashCandidate: (candidate: DuplicateCandidateDto['left']) => void;
 }) {
+  const m = useMessages();
   return (
     <div className="quality-panel">
       <header className="quality-panel__header">
@@ -789,7 +790,7 @@ function DuplicatePanel({
                           ? 'Wahrscheinliche Dublette'
                           : 'Mögliche Dublette'}
                       </span>
-                      <span>{ENTRY_TYPE_LABELS[candidate.type]}</span>
+                      <span>{m.entryTypes[candidate.type]}</span>
                     </div>
                     <small>{String(candidate.reasons.length)} nachvollziehbare Gründe</small>
                   </header>

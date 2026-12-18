@@ -12,18 +12,6 @@ export const ENTRY_TYPES = [
 
 export type EntryType = (typeof ENTRY_TYPES)[number];
 
-export const ENTRY_TYPE_LABELS: Record<EntryType, string> = {
-  credential: 'Zugangsdaten',
-  'secure-note': 'Sichere Notizen',
-  'credit-card': 'Kreditkarten',
-  identity: 'Identitäten',
-  wifi: 'WLAN',
-  'software-license': 'Softwarelizenzen',
-  'ssh-key': 'SSH-Schlüssel',
-  file: 'Dateien',
-  custom: 'Sonstige',
-};
-
 export type CustomFieldType = 'text' | 'secret' | 'url' | 'number' | 'date' | 'boolean';
 
 export interface CustomField {
@@ -336,15 +324,6 @@ export const SMART_VIEW_KINDS = [
 ] as const;
 
 export type SmartViewKind = (typeof SMART_VIEW_KINDS)[number];
-
-export const SMART_VIEW_LABELS: Record<SmartViewKind, string> = {
-  'recently-changed': 'Kürzlich geändert',
-  'without-folder': 'Ohne Ordner',
-  'without-tags': 'Ohne Tags',
-  'rotation-due': 'Rotation fällig',
-  'without-two-factor': 'Ohne Zwei-Faktor-Schutz',
-  'with-attachments': 'Mit Anhängen',
-};
 
 export interface SavedViewFilters {
   search: string;
@@ -979,6 +958,12 @@ export interface FactorStatus {
   /** Windows Hello on this PC (ADR 0011); absent while WINDOWS_HELLO_AVAILABLE is off. */
   windowsHello?: WindowsHelloStatus;
 }
+
+/** F2 "Neustartfest, 7 Tage": Windows Hello unlocks at most this long after the master password. */
+export const WINDOWS_HELLO_VALIDITY_DAYS = 7;
+export const WINDOWS_HELLO_VALIDITY_MS = WINDOWS_HELLO_VALIDITY_DAYS * 24 * 60 * 60 * 1_000;
+/** After this many Windows Hello results other than success, only the master password helps. */
+export const WINDOWS_HELLO_MAX_ATTEMPTS = 5;
 
 /**
  * Windows Hello quick unlock for the current profile on this PC. Locked, `enrolled`, `validUntil`

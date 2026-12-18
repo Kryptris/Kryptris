@@ -4,21 +4,15 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { formatNumber } from '../../shared/i18n/format';
 import {
-  ENTRY_TYPE_LABELS,
   ENTRY_TYPES,
   type CustomFieldType,
   type EntryTemplate,
   type EntryType,
   type LocalReport,
 } from '../../shared/models';
+import { useMessages } from '../i18n';
 import type { Notify } from '../types';
-import {
-  CUSTOM_FIELD_TYPE_LABELS,
-  describeError,
-  type ErrorDetail,
-  formatBytes,
-  formatDate,
-} from '../utils';
+import { describeError, type ErrorDetail, formatBytes, formatDate } from '../utils';
 import {
   Button,
   EmptyState,
@@ -43,6 +37,7 @@ export function ReportsView({
   onRefresh: () => void;
   onOpenEntry: (vaultId: string, entryId: string) => void;
 }) {
+  const m = useMessages();
   useEffect(() => {
     onEnsureReport();
   }, [onEnsureReport]);
@@ -87,7 +82,7 @@ export function ReportsView({
                 const max = Math.max(1, ...Object.values(report.typeCounts));
                 return (
                   <div className="chart-row" key={type}>
-                    <span>{ENTRY_TYPE_LABELS[type]}</span>
+                    <span>{m.entryTypes[type]}</span>
                     <div>
                       <i style={{ width: `${String((value / max) * 100)}%` }} />
                     </div>
@@ -117,7 +112,7 @@ export function ReportsView({
                   >
                     <span>
                       <strong>{entry.title}</strong>
-                      <small>{ENTRY_TYPE_LABELS[entry.type]}</small>
+                      <small>{m.entryTypes[entry.type]}</small>
                     </span>
                     <time>{formatDate(entry.updatedAt)}</time>
                   </button>
@@ -166,6 +161,7 @@ export function TemplatesView({
   notify: Notify;
   onUseTemplate: (template: EntryTemplate) => void;
 }) {
+  const m = useMessages();
   const [templates, setTemplates] = useState<EntryTemplate[]>([]);
   const [editorOpen, setEditorOpen] = useState(false);
   const [draft, setDraft] = useState<TemplateDraft>(EMPTY_TEMPLATE);
@@ -274,8 +270,7 @@ export function TemplatesView({
                   <div>
                     <h2>{template.name}</h2>
                     <p>
-                      {ENTRY_TYPE_LABELS[template.entryType]} · {String(template.fields.length)}{' '}
-                      Felder
+                      {m.entryTypes[template.entryType]} · {String(template.fields.length)} Felder
                     </p>
                   </div>
                 </div>
@@ -284,7 +279,7 @@ export function TemplatesView({
                 {template.fields.slice(0, 5).map((field, index) => (
                   <li key={`${field.label}-${String(index)}`}>
                     <span>{field.label}</span>
-                    <small>{CUSTOM_FIELD_TYPE_LABELS[field.secret ? 'secret' : field.type]}</small>
+                    <small>{m.customFieldTypes[field.secret ? 'secret' : field.type]}</small>
                   </li>
                 ))}
               </ul>
@@ -351,7 +346,7 @@ export function TemplatesView({
               >
                 {ENTRY_TYPES.map((type) => (
                   <option value={type} key={type}>
-                    {ENTRY_TYPE_LABELS[type]}
+                    {m.entryTypes[type]}
                   </option>
                 ))}
               </select>
@@ -412,9 +407,9 @@ export function TemplatesView({
                       }));
                     }}
                   >
-                    {(Object.keys(CUSTOM_FIELD_TYPE_LABELS) as CustomFieldType[]).map((type) => (
+                    {(Object.keys(m.customFieldTypes) as CustomFieldType[]).map((type) => (
                       <option key={type} value={type}>
-                        {CUSTOM_FIELD_TYPE_LABELS[type]}
+                        {m.customFieldTypes[type]}
                       </option>
                     ))}
                   </select>

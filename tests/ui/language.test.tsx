@@ -73,6 +73,29 @@ describe('Sprache beim Start', () => {
     expect(screen.getByRole('combobox', { name: PICKER })).toHaveValue('en');
   });
 
+  it('zeigt einen Startfehler und das Laden schon in der gewählten Sprache', async () => {
+    const api = createApi(setupState);
+    vi.mocked(api.system.getLanguage).mockResolvedValue('en');
+    const failure = deferred<AppState>();
+    vi.mocked(api.system.getState).mockReturnValue(failure.promise);
+    window.vaulta = api;
+
+    render(<App />);
+
+    expect(await screen.findByText('Loading Kryptris …')).toBeInTheDocument();
+    await act(async () => {
+      failure.reject(mainError('The profile file is locked.', 'Close other programs.'));
+      await Promise.resolve();
+    });
+    expect(
+      await screen.findByRole('heading', { name: 'Kryptris could not be started' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('What you can do: Close other programs.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Window controls')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close Kryptris' })).toBeInTheDocument();
+  });
+
   it('bleibt deutsch, wenn Main die Sprache nicht nennen kann', async () => {
     const api = createApi(setupState);
     vi.mocked(api.system.getLanguage).mockRejectedValue(mainError('Kaputt.'));

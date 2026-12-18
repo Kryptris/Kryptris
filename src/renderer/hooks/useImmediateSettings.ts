@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { messages } from '../../shared/i18n';
 import type { BackupRotation, LocalReminderSettings, VaultaSettings } from '../../shared/models';
 import { isSecurityWeakeningSettingsChange } from '../../shared/settings-security';
 import type { Notify } from '../types';
@@ -129,7 +130,7 @@ export function useImmediateSettings({
         if (item.settle) item.settle.reject(error);
         else if (mountedRef.current)
           setStatus(item.control, { kind: 'error', error: describeError(error) });
-        else notify('error', 'Einstellung konnte nicht gespeichert werden', describeError(error));
+        else notify('error', messages().app.settingSaveFailed, describeError(error));
       }
     }
     runningRef.current = false;

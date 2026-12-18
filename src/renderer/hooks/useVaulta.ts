@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { LANGUAGE_CHOICE_AVAILABLE } from '../../shared/features.generated';
-import type { Language } from '../../shared/i18n';
+import { messages, type Language } from '../../shared/i18n';
 import type { AppState, VaultaSettings } from '../../shared/models';
 import { applyLanguage } from '../i18n';
 import type { Notify, ToastMessage } from '../types';
@@ -92,6 +92,9 @@ export function useVaultaState() {
 }
 
 const MAX_TOASTS = 3;
+
+/** The texts of the toasts raised here; useToasts has its own `messages`, the toast list. */
+const appTexts = () => messages().app;
 
 /** How long a toast stays on its own; null: until the user closes it. */
 function toastDuration(message: ToastMessage): number | null {
@@ -228,7 +231,8 @@ export function useToasts() {
   useEffect(
     () =>
       window.vaulta.events.onClipboardCleared(() => {
-        notify('info', 'Zwischenablage geleert', 'Der von Kryptris kopierte Wert wurde entfernt.');
+        const { title, message } = appTexts().clipboardCleared;
+        notify('info', title, message);
       }),
     [notify],
   );
@@ -239,7 +243,7 @@ export function useToasts() {
         // A calm hint from main (ADR-0009) is shown once only: it waits for the user, too.
         notify(
           warning.tone ?? 'warning',
-          warning.title ?? 'Hintergrundaktion fehlgeschlagen',
+          warning.title ?? appTexts().backgroundActionFailed,
           { message: warning.message, action: warning.action, code: null },
           { persistent: true },
         );

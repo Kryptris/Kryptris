@@ -1,25 +1,18 @@
 import type { IpcErrorObject, VaultaErrorCode } from '../shared/errors';
+import { messages, type Messages } from '../shared/i18n';
 import {
   createDefaultEntryLifecycleMetadata,
   type CustomField,
-  type CustomFieldType,
   type EntryInput,
   type EntryTemplate,
   type EntryType,
-  type SecuritySeverity,
   type UnusableAttachmentItem,
   type VaultEntry,
+  WINDOWS_HELLO_MAX_ATTEMPTS,
+  WINDOWS_HELLO_VALIDITY_DAYS,
   type WindowsHelloStatus,
 } from '../shared/models';
 import type { Notify } from './types';
-
-/** Glossary labels of the four security states, for rows, filters and status badges. */
-export const SECURITY_STATE_LABELS: Record<SecuritySeverity, string> = {
-  good: 'Sicher',
-  info: 'Hinweis',
-  warning: 'Warnung',
-  critical: 'Kritisch',
-};
 
 /** The avatar colour pair (0–7) of a title: the same title always gets the same pair. */
 export const avatarHue = (title: string): number => {
@@ -32,27 +25,15 @@ export const avatarHue = (title: string): number => {
 export const avatarLetter = (title: string): string =>
   ([...title.trim()][0] ?? '?').toLocaleUpperCase('de-DE');
 
-/** German labels of the custom field types, in the order the type pickers offer them. */
-export const CUSTOM_FIELD_TYPE_LABELS: Record<CustomFieldType, string> = {
-  text: 'Text',
-  secret: 'Geheimnis',
-  url: 'URL',
-  number: 'Zahl',
-  date: 'Datum',
-  boolean: 'Ein/Aus',
-};
-
 /** Date and time, and sizes, in the current language (src/shared/i18n/format.ts). */
 export { formatBytes, formatDateTime as formatDate } from '../shared/i18n/format';
 
-/** What the renderer shows of a failure: a German message and, where main gives one, an action. */
+/** What the renderer shows of a failure: a message and, where main gives one, an action. */
 export interface ErrorDetail {
   message: string;
   action: string | null;
   code: VaultaErrorCode | null;
 }
-
-const GENERIC_ERROR = 'Die Aktion konnte nicht abgeschlossen werden.';
 
 const isIpcErrorObject = (error: unknown): error is IpcErrorObject => {
   if (typeof error !== 'object' || error === null) return false;
@@ -66,51 +47,27 @@ const isIpcErrorObject = (error: unknown): error is IpcErrorObject => {
   );
 };
 
-type SecurityKeyFailure = Omit<ErrorDetail, 'code'>;
-
-const SECURITY_KEY_ABORTED: SecurityKeyFailure = {
-  message: 'Die Anfrage an den Sicherheitsschlüssel wurde abgebrochen.',
-  action: 'Versuche es erneut.',
-};
-
-const SECURITY_KEY_ALREADY_REGISTERED: SecurityKeyFailure = {
-  message: 'Dieser Sicherheitsschlüssel ist bereits registriert.',
-  action: 'Verwende einen anderen Sicherheitsschlüssel.',
-};
-
-const SECURITY_KEY_NOT_SUPPORTED: SecurityKeyFailure = {
-  message: 'Dieser Sicherheitsschlüssel unterstützt das nötige Verfahren nicht.',
-  action: 'Verwende einen anderen Sicherheitsschlüssel.',
-};
+type SecurityKeyFailure = keyof Messages['errors']['securityKey'];
 
 // A security-key prompt fails with a DOMException, or with an @simplewebauthn WebAuthnError that
-// keeps the DOMException's name and adds a code. Both carry English texts.
+// keeps the DOMException's name and adds a code. Both carry English texts of the engine.
 const SECURITY_KEY_ERRORS_BY_NAME: Record<string, SecurityKeyFailure> = {
-  NotAllowedError: {
-    message: 'Die Anfrage an den Sicherheitsschlüssel wurde abgebrochen oder ist abgelaufen.',
-    action: 'Versuche es erneut und bestätige die Anfrage rechtzeitig am Sicherheitsschlüssel.',
-  },
-  AbortError: SECURITY_KEY_ABORTED,
-  InvalidStateError: SECURITY_KEY_ALREADY_REGISTERED,
-  SecurityError: {
-    message: 'Der Sicherheitsschlüssel wurde aus Sicherheitsgründen abgelehnt.',
-    action: null,
-  },
-  NotSupportedError: SECURITY_KEY_NOT_SUPPORTED,
-  ConstraintError: SECURITY_KEY_NOT_SUPPORTED,
+  NotAllowedError: 'notAllowed',
+  AbortError: 'aborted',
+  InvalidStateError: 'alreadyRegistered',
+  SecurityError: 'rejected',
+  NotSupportedError: 'notSupported',
+  ConstraintError: 'notSupported',
 };
 
 const SECURITY_KEY_ERRORS_BY_CODE: Record<string, SecurityKeyFailure> = {
-  ERROR_CEREMONY_ABORTED: SECURITY_KEY_ABORTED,
-  ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED: SECURITY_KEY_ALREADY_REGISTERED,
-  ERROR_AUTHENTICATOR_GENERAL_ERROR: {
-    message: 'Der Sicherheitsschlüssel konnte die Anfrage nicht verarbeiten.',
-    action: 'Versuche es erneut.',
-  },
-  ERROR_AUTHENTICATOR_MISSING_DISCOVERABLE_CREDENTIAL_SUPPORT: SECURITY_KEY_NOT_SUPPORTED,
-  ERROR_AUTHENTICATOR_MISSING_USER_VERIFICATION_SUPPORT: SECURITY_KEY_NOT_SUPPORTED,
-  ERROR_AUTO_REGISTER_USER_VERIFICATION_FAILURE: SECURITY_KEY_NOT_SUPPORTED,
-  ERROR_AUTHENTICATOR_NO_SUPPORTED_PUBKEYCREDPARAMS_ALG: SECURITY_KEY_NOT_SUPPORTED,
+  ERROR_CEREMONY_ABORTED: 'aborted',
+  ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED: 'alreadyRegistered',
+  ERROR_AUTHENTICATOR_GENERAL_ERROR: 'failed',
+  ERROR_AUTHENTICATOR_MISSING_DISCOVERABLE_CREDENTIAL_SUPPORT: 'notSupported',
+  ERROR_AUTHENTICATOR_MISSING_USER_VERIFICATION_SUPPORT: 'notSupported',
+  ERROR_AUTO_REGISTER_USER_VERIFICATION_FAILURE: 'notSupported',
+  ERROR_AUTHENTICATOR_NO_SUPPORTED_PUBKEYCREDPARAMS_ALG: 'notSupported',
 };
 
 const securityKeyFailure = (error: unknown): SecurityKeyFailure | undefined => {
@@ -126,17 +83,20 @@ const securityKeyFailure = (error: unknown): SecurityKeyFailure | undefined => {
 };
 
 /**
- * The only way the renderer reads a failure for display. Main's texts are German and shown as they
- * are; a security-key failure gets a German text by its name; any other error (a library or
- * browser text, often English) gets `fallback`, or else a generic German text.
+ * The only way the renderer reads a failure for display. Main's texts are in the current language
+ * and shown as they are; a security-key failure gets a catalogue text by its name; any other error
+ * (a library or browser text, often English) gets `fallback`, or else a generic text.
  */
-export const describeError = (error: unknown, fallback = GENERIC_ERROR): ErrorDetail => {
+export const describeError = (error: unknown, fallback?: string): ErrorDetail => {
   if (isIpcErrorObject(error)) {
     return { message: error.message, action: error.action, code: error.code };
   }
   const securityKey = securityKeyFailure(error);
-  if (securityKey !== undefined) return { ...securityKey, code: null };
-  return { message: fallback, action: null, code: null };
+  if (securityKey !== undefined) {
+    const text = messages().errors.securityKey[securityKey];
+    return { message: text.message, action: 'action' in text ? text.action : null, code: null };
+  }
+  return { message: fallback ?? messages().errors.generic, action: null, code: null };
 };
 
 /** Starts a call nobody waits for. Its failure becomes an error toast instead of vanishing. */
@@ -158,12 +118,12 @@ export const refreshAfterWrite = async (
   try {
     await refresh();
   } catch (error: unknown) {
-    notify('warning', 'Anzeige konnte nicht aktualisiert werden', describeError(error));
+    notify('warning', messages().app.refreshFailed, describeError(error));
   }
 };
 
 export const lockNow = (notify: Notify): void =>
-  runDetached(() => window.vaulta.system.lock(), notify, 'Kryptris konnte nicht gesperrt werden');
+  runDetached(() => window.vaulta.system.lock(), notify, messages().app.lockFailed);
 
 const customField = (order: number): CustomField => ({
   id: crypto.randomUUID(),
@@ -331,9 +291,10 @@ export const toEntryInput = (entry: VaultEntry): EntryInput => ({
 
 /** An attachment a manual backup cannot read; entry title and file name only for the open vault. */
 export function describeUnusableAttachment(item: UnusableAttachmentItem): string {
-  const state = item.kind === 'damaged' ? 'beschädigt' : 'fehlt';
-  if (item.entryTitle === null) return `Ein Anhang im Tresor „${item.vaultName}“ (${state})`;
-  return `${item.fileName ?? 'Anhang'} – „${item.entryTitle}“ im Tresor „${item.vaultName}“ (${state})`;
+  const damaged = item.kind === 'damaged';
+  const text = messages().unusableAttachment;
+  if (item.entryTitle === null) return text.inVault(item.vaultName, damaged);
+  return text.inEntry(item.fileName, item.entryTitle, item.vaultName, damaged);
 }
 
 /**
@@ -341,16 +302,15 @@ export function describeUnusableAttachment(item: UnusableAttachmentItem): string
  * main's refusals, so the lock screen says it before a prompt would count an attempt.
  */
 export function windowsHelloUnavailable(status: WindowsHelloStatus): string | null {
+  const text = messages().windowsHello;
   switch (status.paused) {
     case 'too-many-attempts':
-      return 'Windows Hello pausiert nach 5 Versuchen ohne Erfolg. Entsperre Kryptris einmal mit dem Master-Passwort.';
+      return text.tooManyAttempts(WINDOWS_HELLO_MAX_ATTEMPTS);
     case 'expired':
-      return 'Windows Hello pausiert, weil Kryptris seit 7 Tagen nicht mit dem Master-Passwort entsperrt wurde. Entsperre Kryptris einmal mit dem Master-Passwort.';
+      return text.expired(WINDOWS_HELLO_VALIDITY_DAYS);
     case 'remote-session':
-      return 'Über Remotedesktop ist die Entsperrung mit Windows Hello nicht möglich.';
+      return text.remoteSession;
     case 'none':
-      return status.supported
-        ? null
-        : 'Windows Hello ist auf diesem PC nicht verfügbar. Prüfe in den Windows-Einstellungen unter „Konten“ > „Anmeldeoptionen“, ob es für dein Windows-Konto eingerichtet ist.';
+      return status.supported ? null : text.unavailable;
   }
 }

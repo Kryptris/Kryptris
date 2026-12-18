@@ -17,15 +17,15 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import type { CSSProperties, ReactNode, RefObject } from 'react';
 
 import {
-  ENTRY_TYPE_LABELS,
   ENTRY_TYPES,
   type EntrySummary,
   type EntryType,
   type Folder,
   type SecuritySeverity,
 } from '../../shared/models';
+import { useMessages } from '../i18n';
 import type { EntryFilters, WorkspaceSection } from '../types';
-import { type ErrorDetail, SECURITY_STATE_LABELS } from '../utils';
+import { type ErrorDetail } from '../utils';
 import type { SortMode } from '../view-policy';
 import { EntryAvatar, EntryTypeGlyph } from './EntryIcon';
 import { MenuButton, MenuItemCheckbox, MenuItemRadio, MenuSeparator, Popover } from './Menu';
@@ -111,6 +111,7 @@ export function EntryList({
   onRevealed,
   onToggleFavorite,
 }: EntryListProps) {
+  const m = useMessages();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterButtonRef = useRef<HTMLButtonElement>(null);
   const filterPopoverId = useId();
@@ -145,7 +146,7 @@ export function EntryList({
     filters.types.length === 0
       ? 'Alle Typen'
       : filters.types.length === 1
-        ? ENTRY_TYPE_LABELS[filters.types[0] as EntryType]
+        ? m.entryTypes[filters.types[0] as EntryType]
         : `${String(filters.types.length)} Typen`;
   const toggleType = (type: EntryType) =>
     onFiltersChange({
@@ -387,7 +388,7 @@ export function EntryList({
                 icon={<EntryTypeGlyph type={type} />}
                 onSelect={() => toggleType(type)}
               >
-                {ENTRY_TYPE_LABELS[type]}
+                {m.entryTypes[type]}
               </MenuItemCheckbox>
             ))}
           </MenuButton>
@@ -564,7 +565,7 @@ export function EntryList({
                   <EntryAvatar title={entry.title} />
                   <span className="entry-row__text">
                     <strong>{entry.title}</strong>
-                    {!focusMode && <small>{entry.subtitle || ENTRY_TYPE_LABELS[entry.type]}</small>}
+                    {!focusMode && <small>{entry.subtitle || m.entryTypes[entry.type]}</small>}
                   </span>
                   <SecurityStatus state={entry.securityState} />
                   <span
@@ -697,9 +698,10 @@ const STATUS_ICONS = { critical: OctagonX, warning: TriangleAlert } as const;
  * nearly every row would say nothing. The filter, the detail and Sicherheit still show it.
  */
 function SecurityStatus({ state }: { state: SecuritySeverity }) {
+  const m = useMessages();
   if (state === 'good' || state === 'info') return <span className="entry-row__status" />;
   const Icon = STATUS_ICONS[state];
-  const label = `Sicherheitszustand: ${SECURITY_STATE_LABELS[state]}`;
+  const label = `Sicherheitszustand: ${m.securityStates[state]}`;
   return (
     <span
       className={`entry-row__status entry-row__status--${state}`}
@@ -735,6 +737,7 @@ function FilterPopover({
   onSaveView: () => void;
   onManageTags: () => void;
 }) {
+  const m = useMessages();
   const toggleSecurity = (security: SecuritySeverity) => {
     onChange({
       ...filters,
@@ -785,7 +788,7 @@ function FilterPopover({
               key={value}
               onClick={() => toggleSecurity(value)}
             >
-              {SECURITY_STATE_LABELS[value]}
+              {m.securityStates[value]}
             </button>
           ))}
         </div>
@@ -844,15 +847,16 @@ function FilterChips({
   knownFolders: Folder[];
   onChange: (filters: EntryFilters) => void;
 }) {
+  const m = useMessages();
   const chips: Array<{ key: string; label: string; remove: () => EntryFilters }> = [
     ...filters.types.map((type) => ({
       key: `type:${type}`,
-      label: ENTRY_TYPE_LABELS[type],
+      label: m.entryTypes[type],
       remove: () => ({ ...filters, types: filters.types.filter((value) => value !== type) }),
     })),
     ...filters.security.map((security) => ({
       key: `security:${security}`,
-      label: SECURITY_STATE_LABELS[security],
+      label: m.securityStates[security],
       remove: () => ({
         ...filters,
         security: filters.security.filter((value) => value !== security),

@@ -5,7 +5,12 @@ import path from 'node:path';
 import { z } from 'zod';
 
 import { VaultaError } from '../../shared/errors';
-import type { UnlockResult, WindowsHelloStatus } from '../../shared/models';
+import {
+  WINDOWS_HELLO_MAX_ATTEMPTS,
+  WINDOWS_HELLO_VALIDITY_MS,
+  type UnlockResult,
+  type WindowsHelloStatus,
+} from '../../shared/models';
 import { storedTimestampSchema } from '../../shared/schemas';
 import { reportDiagnostic } from '../diagnostics/diagnostics';
 import type { WindowsHelloError } from '../native/windows-hello';
@@ -23,10 +28,8 @@ import { AtomicFileWriter } from '../storage/atomic-file';
 import type { FactorService, UnlockMethod } from './factor-service';
 import type { ProfileService } from './profile-service';
 
-/** F2 "Neustartfest, 7 Tage": valid at most this long after the last master-password unlock. */
-export const WINDOWS_HELLO_VALIDITY_MS = 7 * 24 * 60 * 60 * 1_000;
-/** After this many Windows Hello results other than success, only the master password helps. */
-export const WINDOWS_HELLO_MAX_ATTEMPTS = 5;
+// Shared with the renderer, which names them on the lock screen (ADR 0013).
+export { WINDOWS_HELLO_MAX_ATTEMPTS, WINDOWS_HELLO_VALIDITY_MS };
 /** How long the status keeps Windows' answer whether Windows Hello is set up. */
 const SUPPORTED_CACHE_MS = 30_000;
 

@@ -8,13 +8,6 @@ export const SETTINGS_TAB_ORDER: readonly SettingsTab[] = [
   'advanced',
 ];
 
-export const SETTINGS_TAB_LABELS: Record<SettingsTab, string> = {
-  security: 'Sicherheit',
-  privacy: 'Zwischenablage & Sichtschutz',
-  backup: 'Backups',
-  advanced: 'Erweitert',
-};
-
 /** A section inside a tab that a link outside Einstellungen can scroll to. */
 export type SettingsSection = 'factors';
 

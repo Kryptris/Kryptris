@@ -47,17 +47,12 @@ import type {
   TagSummary,
   VaultaSettings,
 } from '../../shared/models';
-import {
-  ENTRY_TYPE_LABELS,
-  ENTRY_TYPES,
-  SMART_VIEW_KINDS,
-  SMART_VIEW_LABELS,
-} from '../../shared/models';
+import { ENTRY_TYPES, SMART_VIEW_KINDS } from '../../shared/models';
 import { UNAVAILABLE_VAULT_ACTION } from '../../shared/errors';
 import { useVaultData } from '../hooks/useVaultData';
+import { useMessages } from '../i18n';
 import { OFF_CANVAS_QUERY } from '../layout';
 import {
-  SETTINGS_TAB_LABELS,
   SETTINGS_TAB_ORDER,
   resolveSettingsLink,
   type SettingsLink,
@@ -194,6 +189,7 @@ export function VaultWorkspace({
   onSettingsSaved,
   notify: notifyApp,
 }: VaultWorkspaceProps) {
+  const m = useMessages();
   const notify = useSessionNotify(notifyApp);
   const [section, setSection] = useState<WorkspaceSection>('all');
   // Every tool page shares one scroller; a page opens at its top, not at the offset of the
@@ -1234,7 +1230,7 @@ export function VaultWorkspace({
   // The list title: a saved view, an intelligent view, a folder, else the section.
   const listTitle =
     savedViews.find((view) => view.id === activeSavedViewId)?.name ??
-    (smartView === null ? undefined : SMART_VIEW_LABELS[smartView]) ??
+    (smartView === null ? undefined : m.smartViews[smartView]) ??
     folders.find((folder) => folder.id === filters.folderId)?.name ??
     LIST_TITLES[section] ??
     'Einträge';
@@ -1436,14 +1432,14 @@ export function VaultWorkspace({
     },
     ...SMART_VIEW_KINDS.map((view): SwitcherCommand => ({
       id: `smart-${view}`,
-      label: SMART_VIEW_LABELS[view],
+      label: m.smartViews[view],
       keywords: 'ansicht intelligente ansichten',
       group: 'command',
       run: () => applySmartView(view),
     })),
     ...ENTRY_TYPES.map((type): SwitcherCommand => ({
       id: `type-${type}`,
-      label: `Typ: ${ENTRY_TYPE_LABELS[type]}`,
+      label: `Typ: ${m.entryTypes[type]}`,
       keywords: 'typen filter kategorie',
       group: 'command',
       icon: <Shapes />,
@@ -1595,7 +1591,7 @@ export function VaultWorkspace({
     },
     ...SETTINGS_TAB_ORDER.map((tab): SwitcherCommand => ({
       id: `settings-${tab}`,
-      label: `Einstellungen: ${SETTINGS_TAB_LABELS[tab]}`,
+      label: `Einstellungen: ${m.settingsTabs[tab]}`,
       keywords: 'optionen',
       group: 'command',
       icon: <Settings />,
@@ -1943,9 +1939,9 @@ export function VaultWorkspace({
           folders={folders}
           activeFolderId={filters.folderId}
           loadFailures={[
-            ...(data.foldersError === null ? [] : ['Ordner']),
-            ...(data.tagsError === null ? [] : ['Tags']),
-            ...(data.savedViewsError === null ? [] : ['Ansichten']),
+            ...(data.foldersError === null ? [] : (['folders'] as const)),
+            ...(data.tagsError === null ? [] : (['tags'] as const)),
+            ...(data.savedViewsError === null ? [] : (['savedViews'] as const)),
           ]}
           onRetryLoad={data.retryLookups}
           securityBadge={securityBadge}

@@ -13,7 +13,9 @@ import {
 import type { ReactNode, Ref } from 'react';
 import { useEffect, useId, useState } from 'react';
 
+import type { Messages } from '../../shared/i18n';
 import type { AppState, Folder } from '../../shared/models';
+import { useMessages } from '../i18n';
 import type { WorkspaceSection } from '../types';
 import { IconButton } from './ui';
 
@@ -32,14 +34,17 @@ const TOOL_SECTIONS: readonly WorkspaceSection[] = [
 /** The tabs of the Sicherheit page. */
 const SECURITY_SECTIONS: readonly WorkspaceSection[] = ['security', 'quality', 'reports'];
 
+/** What of the sidebar's own data could not be loaded. */
+export type LoadFailure = keyof Messages['loadFailures'];
+
 interface SidebarProps {
   state: AppState;
   section: WorkspaceSection;
   folders: Folder[];
   /** The folder the list is filtered by, null without one. */
   activeFolderId: string | null;
-  /** What could not be loaded ('Ordner', 'Tags', 'Ansichten'); empty while everything is there. */
-  loadFailures: string[];
+  /** What could not be loaded; empty while everything is there. */
+  loadFailures: LoadFailure[];
   onRetryLoad: () => void;
   /** Entries with critical or warning findings; null shows no badge. */
   securityBadge?: { count: number; critical: boolean } | null;
@@ -69,6 +74,7 @@ export function Sidebar({
   sidebarRef,
   onDismiss,
 }: SidebarProps) {
+  const m = useMessages();
   const [foldersOpen, setFoldersOpen] = useState(false);
   const folderListId = useId();
   const folderActive = (folder: Folder) => section === 'all' && activeFolderId === folder.id;
@@ -139,14 +145,15 @@ export function Sidebar({
           </div>
           {loadFailures.length > 0 && (
             <p className="sidebar__load-error" role="alert">
-              {joinNames(loadFailures)} konnten nicht geladen werden.{' '}
+              {joinNames(loadFailures.map((failure) => m.loadFailures[failure]))} konnten nicht
+              geladen werden.{' '}
               <button type="button" onClick={onRetryLoad}>
                 Erneut versuchen
               </button>
             </p>
           )}
           <div id={folderListId} className="nav-folders__list" hidden={!foldersOpen}>
-            {folders.length === 0 && !loadFailures.includes('Ordner') ? (
+            {folders.length === 0 && !loadFailures.includes('folders') ? (
               <p className="nav-folders__empty">Noch keine Ordner</p>
             ) : (
               folders.map((folder) => (

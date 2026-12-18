@@ -38,14 +38,9 @@ import type {
   Folder,
   TotpCode,
 } from '../../shared/models';
+import { useMessages } from '../i18n';
 import type { Notify } from '../types';
-import {
-  type ErrorDetail,
-  SECURITY_STATE_LABELS,
-  describeError,
-  formatBytes,
-  formatDate,
-} from '../utils';
+import { type ErrorDetail, describeError, formatBytes, formatDate } from '../utils';
 import { EntryAvatar } from './EntryIcon';
 import { MenuButton, MenuItem, MenuSeparator } from './Menu';
 import { VaultTransferDialog } from './ProductivityViews';
@@ -123,6 +118,7 @@ export function EntryDetailPanel({
   onBack,
   onOpenSecurity,
 }: EntryDetailPanelProps) {
+  const m = useMessages();
   // Revealed values belong to the version of the entry they were revealed for (`entry`). A reveal
   // that resolves after another entry was opened is dropped, and a saved change hides them again.
   const entryKey = detail ? `${detail.vaultId}\n${detail.id}\n${detail.updatedAt}` : null;
@@ -380,7 +376,7 @@ export function EntryDetailPanel({
   };
 
   const securityState = summary?.securityState ?? 'info';
-  const securityLabel = SECURITY_STATE_LABELS[securityState];
+  const securityLabel = m.securityStates[securityState];
   const SecurityIcon = SECURITY_ICONS[securityState];
 
   return (

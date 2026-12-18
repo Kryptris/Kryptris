@@ -1,6 +1,7 @@
 import { AlertTriangle, LockKeyhole, RotateCcw } from 'lucide-react';
 import { Component, Fragment, type ReactNode } from 'react';
 
+import { messages, subscribeLanguage } from '../../shared/i18n';
 import type { Notify, ToastMessage } from '../types';
 import { type ErrorDetail, runDetached } from '../utils';
 import { Button, FramelessShell, InlineNotice, Modal } from './ui';
@@ -33,9 +34,22 @@ interface ErrorBoundaryState {
  */
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   public override state: ErrorBoundaryState = { failed: false, generation: 0, notice: null };
+  private unsubscribeLanguage: (() => void) | null = null;
 
   public static getDerivedStateFromError(): Partial<ErrorBoundaryState> {
     return { failed: true };
+  }
+
+  public override componentDidMount(): void {
+    // A class cannot use useMessages(): the fallback follows a language switch this way.
+    this.unsubscribeLanguage = subscribeLanguage(() => {
+      if (this.state.failed) this.forceUpdate();
+    });
+  }
+
+  public override componentWillUnmount(): void {
+    this.unsubscribeLanguage?.();
+    this.unsubscribeLanguage = null;
   }
 
   public override componentDidUpdate(previous: ErrorBoundaryProps): void {
@@ -63,19 +77,20 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         if (this.props.variant === 'window') this.reload();
       },
       this.notify,
-      'Kryptris konnte nicht gesperrt werden',
+      messages().app.lockFailed,
     );
   };
 
   private renderFallback(): ReactNode {
     const { notice } = this.state;
+    const m = messages();
     const content = (
       <div className="fatal-screen" role="alert">
         <span className="fatal-screen__icon" aria-hidden="true">
           <AlertTriangle />
         </span>
-        <h2>Diese Ansicht konnte nicht angezeigt werden.</h2>
-        <p>Lade die Ansicht neu. Falls der Fehler bleibt, sperre Kryptris.</p>
+        <h2>{m.viewError.title}</h2>
+        <p>{m.viewError.hint}</p>
         {notice && (
           <InlineNotice
             kind={notice.kind}
@@ -85,10 +100,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         )}
         <div className="button-row">
           <Button variant="primary" icon={<RotateCcw />} onClick={this.reload}>
-            Ansicht neu laden
+            {m.viewError.reload}
           </Button>
           <Button icon={<LockKeyhole />} onClick={this.lock}>
-            Sperren
+            {m.common.lock}
           </Button>
         </div>
       </div>
@@ -106,7 +121,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         this.props.onClose?.();
       };
       return (
-        <Modal open title="Anzeigefehler" onClose={close}>
+        <Modal open title={m.viewError.dialogTitle} onClose={close}>
           {content}
         </Modal>
       );

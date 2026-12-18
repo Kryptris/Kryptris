@@ -1,10 +1,10 @@
 import {
   SMART_VIEW_KINDS,
-  SMART_VIEW_LABELS,
   type SavedView,
   type SecurityReport,
   type SmartViewKind,
 } from '../../shared/models';
+import { useMessages } from '../i18n';
 import type { WorkspaceSection } from '../types';
 import type { ErrorDetail } from '../utils';
 import { MenuGroupLabel, MenuItem, MenuItemRadio, MenuSeparator } from './Menu';
@@ -48,6 +48,7 @@ export function ListViewMenu({
   onSaveView,
   onManageViews,
 }: ListViewMenuProps) {
+  const m = useMessages();
   // A failed check counts nothing: no number reads as zero.
   const report = overviewError === null ? overview : null;
   const countOf = (view: SmartViewKind): string | undefined => {
@@ -77,7 +78,7 @@ export function ListViewMenu({
           shortcut={countOf(view)}
           onSelect={() => onSmartView(view)}
         >
-          {SMART_VIEW_LABELS[view]}
+          {m.smartViews[view]}
         </MenuItemRadio>
       ))}
       {overviewError !== null && (

@@ -35,8 +35,9 @@ import type {
   SecurityFindingKind,
   SecuritySeverity,
 } from '../../shared/models';
+import { useMessages } from '../i18n';
 import type { Notify, WorkspaceSection } from '../types';
-import { type ErrorDetail, SECURITY_STATE_LABELS, describeError, formatDate } from '../utils';
+import { type ErrorDetail, describeError, formatDate } from '../utils';
 import { Button, EmptyState, Field, InlineNotice, LoadingState, Modal, PasswordInput } from './ui';
 
 interface SecurityJob {
@@ -1027,6 +1028,7 @@ const SecurityAreaRow = memo(function SecurityAreaRow({
   disabled: boolean;
   onAction: (card: SecurityCenterCardDto) => void;
 }) {
+  const m = useMessages();
   const copy = CARD_COPY[card.id];
   const detail =
     card.findingCodes.length > 0
@@ -1043,7 +1045,7 @@ const SecurityAreaRow = memo(function SecurityAreaRow({
         </small>
       </span>
       <span className="security-area__state">
-        {SECURITY_STATE_LABELS[card.severity]}
+        {m.securityStates[card.severity]}
         {card.count > 0 ? ` · ${String(card.count)}` : ''}
       </span>
       {card.action === 'none' ? (

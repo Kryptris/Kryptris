@@ -6,9 +6,11 @@ import { OnboardingModal } from './components/OnboardingModal';
 import { ActionHint, Button, FramelessShell, LoadingState, ToastRegion } from './components/ui';
 import { VaultWorkspace } from './components/VaultWorkspace';
 import { useToasts, useVaultaState } from './hooks/useVaulta';
+import { useMessages } from './i18n';
 import { describeError } from './utils';
 
 export function App() {
+  const m = useMessages();
   const { state, applyState, refreshState, patchSettings, fatalError } = useVaultaState();
   const { messages, notify, dismiss, hold } = useToasts();
 
@@ -29,16 +31,13 @@ export function App() {
   const helloEnrolled =
     state === null || state.locked ? null : (state.factorStatus.windowsHello?.enrolled ?? null);
   const shownHelloEnrolled = useRef(helloEnrolled);
+  const helloDisabled = m.windowsHello.disabled;
   useEffect(() => {
     if (shownHelloEnrolled.current === true && helloEnrolled === false) {
-      notify(
-        'info',
-        'Windows Hello ausgeschaltet',
-        'Windows Hello entsperrt Kryptris auf diesem PC nicht mehr. Du kannst es in den Einstellungen unter „Zugang & Faktoren“ neu einrichten.',
-      );
+      notify('info', helloDisabled.title, helloDisabled.message);
     }
     shownHelloEnrolled.current = helloEnrolled;
-  }, [helloEnrolled, notify]);
+  }, [helloEnrolled, helloDisabled, notify]);
 
   const toasts = <ToastRegion messages={messages} onDismiss={dismiss} onHoldChange={hold} />;
 
@@ -50,11 +49,11 @@ export function App() {
             <span className="fatal-screen__icon" aria-hidden="true">
               <AlertTriangle />
             </span>
-            <h1>Kryptris konnte nicht gestartet werden</h1>
+            <h1>{m.app.startFailed}</h1>
             <p>{fatalError.message}</p>
             <ActionHint action={fatalError.action} />
             <Button icon={<RotateCcw />} variant="primary" onClick={() => window.location.reload()}>
-              Erneut versuchen
+              {m.common.retry}
             </Button>
           </main>
         </FramelessShell>
@@ -84,7 +83,7 @@ export function App() {
       });
       patchSettings(settings);
     } catch (error: unknown) {
-      notify('error', 'Einführung konnte nicht abgeschlossen werden', describeError(error));
+      notify('error', m.app.onboardingFailed, describeError(error));
       throw error;
     }
   };

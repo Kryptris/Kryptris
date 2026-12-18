@@ -18,6 +18,7 @@ import {
   type ResourceTarget,
   type SettledResource,
 } from '../data/latest-resource';
+import { messages, type Messages } from '../../shared/i18n';
 import { useLanguage } from '../i18n';
 import type { Notify } from '../types';
 import { describeError, type ErrorDetail } from '../utils';
@@ -231,16 +232,16 @@ export function useVaultData(input: VaultDataInput): VaultData {
   });
 
   useEffect(() => {
-    // `failureTitle` is null for what the view shows as failed in place. Otherwise a failure is
+    // `failure` is null for what the view shows as failed in place. Otherwise a failure is
     // toasted when it starts, not again for every refresh that fails the same way after it.
     const settle = <Value>(
       set: Dispatch<SetStateAction<Slot<Value>>>,
-      failureTitle: string | null,
+      failure: keyof Messages['loadFailed'] | null,
     ): ((next: SettledResource<Value>) => void) => {
       let failing = false;
       return (next) => {
-        if (next.error !== null && failureTitle !== null && !failing) {
-          notifyRef.current('error', failureTitle, describeError(next.error));
+        if (next.error !== null && failure !== null && !failing) {
+          notifyRef.current('error', messages().loadFailed[failure], describeError(next.error));
         }
         failing = next.error !== null;
         // A failed refresh keeps the value it could not replace.
@@ -266,22 +267,22 @@ export function useVaultData(input: VaultDataInput): VaultData {
       createLatestResource({
         target: () => targetsRef.current.folders,
         fetch: (id: string) => window.vaulta.vaults.listFolders(id),
-        commit: settle(setFolders, 'Ordner konnten nicht geladen werden'),
+        commit: settle(setFolders, 'folders'),
       }),
       createLatestResource({
         target: () => targetsRef.current.tags,
         fetch: (id: string) => window.vaulta.productivity.listTags(id),
-        commit: settle(setTags, 'Tags konnten nicht geladen werden'),
+        commit: settle(setTags, 'tags'),
       }),
       createLatestResource({
         target: () => targetsRef.current.savedViews,
         fetch: (id: string) => window.vaulta.productivity.listSavedViews(id),
-        commit: settle(setSavedViews, 'Gespeicherte Ansichten konnten nicht geladen werden'),
+        commit: settle(setSavedViews, 'savedViews'),
       }),
       createLatestResource({
         target: () => targetsRef.current.overview,
         fetch: (id: string) => window.vaulta.security.scan(id),
-        commit: settle(setOverview, 'Sicherheit konnte nicht geprüft werden'),
+        commit: settle(setOverview, 'overview'),
       }),
     ];
     resourcesRef.current = resources;

@@ -232,7 +232,8 @@ deutschen Texten und ein englisches auf `en.ts`; dieselbe Tabelle steht oben in 
 | du                                          | you                        |
 
 Englische Texte nennen Windows-Einstellungen mit ihren englischen Namen („Settings > Accounts >
-Sign-in options“).
+Sign-in options“). Die Rechtschreibung ist britisch wie das Datumsformat („minimise“, „licence“,
+„colour“).
 
 ### Sicherheitsaussagen
 
@@ -266,9 +267,11 @@ Direktentsperrung, den Klartextexport, die Offline-Zusagen und die Backup-Texte.
   `user-copy.test.ts` prüft `en.ts` mit dem englischen Glossar und darauf, dass nichts darin
   deutsch wirkt. Englische Wörter, die die Erkennung für deutsch hält (etwa „Forgotten“), stehen
   dort in einer kurzen Ausnahmeliste, jedes mit Grund.
-- Ein UI-Test rendert die Ansichten auf Englisch und sucht deutsche Wörter. Ein Test in Main
-  prüft ebenso die Texte, die Main erzeugt: Menü im Infobereich, Stufen der Passwortstärke,
-  Feldbezeichnungen der Eintragsansicht, Benachrichtigungen und Dialoge.
+- Ein UI-Test (`tests/ui/english-smoke.test.tsx`) rendert die Ansichten auf Englisch und sucht
+  mit derselben Erkennung (`tests/unit/german-text.ts`) deutsche Wörter in Texten und
+  vorgelesenen Attributen. Ein Test in Main prüft ebenso die Texte, die Main erzeugt: Menü im
+  Infobereich, Stufen der Passwortstärke, Feldbezeichnungen der Eintragsansicht,
+  Benachrichtigungen und Dialoge.
 - Die Erkennung deutscher Texte ist eine Heuristik. Sie übersieht einzelne deutsche Wörter, eine
   leere Grundlinie beweist also nicht, dass kein Deutsch mehr im Quelltext steht. Vor dem
   Einschalten gelten deshalb drei Bedingungen: Die Grundlinie ist `{}`, die englischen Tests von

@@ -12,7 +12,6 @@ import type { FormEvent, ReactNode, Ref } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 
 import {
-  ENTRY_TYPE_LABELS,
   ENTRY_TYPES,
   WIFI_SECURITY_VALUES,
   createDefaultEntryLifecycleMetadata,
@@ -24,14 +23,9 @@ import {
   type Folder,
   type IdentityAddress,
 } from '../../shared/models';
+import { useMessages } from '../i18n';
 import type { Notify } from '../types';
-import {
-  CUSTOM_FIELD_TYPE_LABELS,
-  type ErrorDetail,
-  createEmptyEntry,
-  describeError,
-  newCustomField,
-} from '../utils';
+import { type ErrorDetail, createEmptyEntry, describeError, newCustomField } from '../utils';
 import { SecretGenerator } from './SecretGenerator';
 import {
   Button,
@@ -127,6 +121,7 @@ export function EntryEditor({
   onClose,
   onSaved,
 }: EntryEditorProps) {
+  const m = useMessages();
   const [entry, setEntry] = useState<EntryInput>(() =>
     initial ? structuredClone(initial) : createEmptyEntry(initialType),
   );
@@ -398,7 +393,7 @@ export function EntryEditor({
                 >
                   {ENTRY_TYPES.map((type) => (
                     <option value={type} key={type}>
-                      {ENTRY_TYPE_LABELS[type]}
+                      {m.entryTypes[type]}
                     </option>
                   ))}
                 </select>
@@ -651,6 +646,7 @@ function PrimaryFields({
   passwordRef: Ref<HTMLInputElement>;
   onOpenGenerator: () => void;
 }) {
+  const m = useMessages();
   switch (entry.data.type) {
     case 'credential': {
       const value = entry.data.value;
@@ -850,7 +846,9 @@ function PrimaryFields({
               }}
             >
               {WIFI_SECURITY_VALUES.map((item) => (
-                <option key={item}>{item}</option>
+                <option key={item} value={item}>
+                  {m.wifiSecurity[item]}
+                </option>
               ))}
             </select>
           </Field>
@@ -1673,6 +1671,7 @@ function CustomFieldEditor({
   onMove: (direction: -1 | 1) => void;
   onRemove: () => void;
 }) {
+  const m = useMessages();
   const set = <Key extends keyof CustomField>(key: Key, value: CustomField[Key]) =>
     onChange({ ...field, [key]: value });
   const inputValue = typeof field.value === 'boolean' ? '' : String(field.value);
@@ -1715,9 +1714,9 @@ function CustomFieldEditor({
             });
           }}
         >
-          {(Object.keys(CUSTOM_FIELD_TYPE_LABELS) as CustomFieldType[]).map((value) => (
+          {(Object.keys(m.customFieldTypes) as CustomFieldType[]).map((value) => (
             <option key={value} value={value}>
-              {CUSTOM_FIELD_TYPE_LABELS[value]}
+              {m.customFieldTypes[value]}
             </option>
           ))}
         </select>

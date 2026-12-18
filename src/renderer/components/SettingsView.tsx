@@ -25,7 +25,6 @@ import {
   useImmediateSettings,
 } from '../hooks/useImmediateSettings';
 import {
-  SETTINGS_TAB_LABELS,
   SETTINGS_TAB_ORDER,
   settingsSectionId,
   type SettingsSection,
@@ -90,6 +89,7 @@ export function SettingsView({
   initialTab?: SettingsTab;
   request?: SettingsRequest | null;
 }) {
+  const m = useMessages();
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const settings = useImmediateSettings({
     initial: state.settings ?? DEFAULT_SETTINGS,
@@ -228,7 +228,7 @@ export function SettingsView({
               key={value}
               value={value}
               current={tab}
-              label={SETTINGS_TAB_LABELS[value]}
+              label={m.settingsTabs[value]}
               onSelect={selectTab}
               onKeyDown={handleTabKeyDown}
               tabRef={tabRefs}

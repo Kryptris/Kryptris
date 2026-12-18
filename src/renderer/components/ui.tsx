@@ -35,6 +35,7 @@ import {
 } from 'react';
 
 import { BUILD_VARIANT, PRODUCT_NAME } from '../../shared/features.generated';
+import { useMessages } from '../i18n';
 import { restoreFocus, trapTab, useLayer } from '../layer-stack';
 import type { Notify, ToastMessage } from '../types';
 import { describeError, type ErrorDetail, runDetached } from '../utils';
@@ -103,41 +104,30 @@ export function Brand({ compact = false }: { compact?: boolean }) {
 }
 
 export function WindowControls({ notify }: { notify: Notify }) {
+  const m = useMessages();
   return (
-    <div className="window-controls no-drag" aria-label="Fenstersteuerung">
+    <div className="window-controls no-drag" aria-label={m.window.controls}>
       <WindowButton
-        label="Minimieren"
+        label={m.window.minimize}
         onClick={() =>
-          runDetached(
-            () => window.vaulta.window.minimize(),
-            notify,
-            'Fenster konnte nicht minimiert werden',
-          )
+          runDetached(() => window.vaulta.window.minimize(), notify, m.window.minimizeFailed)
         }
       >
         <Minus />
       </WindowButton>
       <WindowButton
-        label="Maximieren oder wiederherstellen"
+        label={m.window.maximize}
         onClick={() =>
-          runDetached(
-            () => window.vaulta.window.toggleMaximize(),
-            notify,
-            'Fenstergröße konnte nicht geändert werden',
-          )
+          runDetached(() => window.vaulta.window.toggleMaximize(), notify, m.window.maximizeFailed)
         }
       >
         <Maximize2 />
       </WindowButton>
       <WindowButton
-        label="Kryptris schließen"
+        label={m.window.close}
         className="window-control--close"
         onClick={() =>
-          runDetached(
-            () => window.vaulta.window.close(),
-            notify,
-            'Kryptris konnte nicht geschlossen werden',
-          )
+          runDetached(() => window.vaulta.window.close(), notify, m.window.closeFailed)
         }
       >
         <X />
@@ -208,9 +198,10 @@ function ModalLayer({
   dismissOnBackdrop = false,
   focusFallback,
   footer,
-  closeLabel = 'Dialog schließen',
+  closeLabel,
   children,
 }: ModalProps) {
+  const m = useMessages();
   const titleId = useId();
   const descriptionId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -274,7 +265,7 @@ function ModalLayer({
             <h2 id={titleId}>{title}</h2>
             {description && <p id={descriptionId}>{description}</p>}
           </div>
-          <IconButton label={closeLabel} onClick={() => requestClose('button')}>
+          <IconButton label={closeLabel ?? m.ui.closeDialog} onClick={() => requestClose('button')}>
             <X />
           </IconButton>
         </header>
@@ -300,12 +291,13 @@ export function PasswordConfirm({
   open,
   title,
   description,
-  confirmationLabel = 'Bestätigen',
+  confirmationLabel,
   danger = false,
   busy = false,
   onClose,
   onConfirm,
 }: PasswordConfirmProps) {
+  const m = useMessages();
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<ErrorDetail | null>(null);
@@ -333,7 +325,7 @@ export function PasswordConfirm({
   return (
     <Modal open={open} title={title} description={description} size="small" onClose={close}>
       <form className="stack" onSubmit={submit}>
-        <Field label="Master-Passwort">
+        <Field label={m.common.masterPassword}>
           <PasswordInput
             value={password}
             onChange={setPassword}
@@ -344,7 +336,7 @@ export function PasswordConfirm({
         {error && <InlineNotice kind="error" detail={error} />}
         <div className="modal__inline-actions">
           <Button type="button" variant="ghost" onClick={close}>
-            Abbrechen
+            {m.common.cancel}
           </Button>
           <Button
             type="submit"
@@ -352,7 +344,7 @@ export function PasswordConfirm({
             disabled={!password}
             busy={busy || pending}
           >
-            {confirmationLabel}
+            {confirmationLabel ?? m.common.confirm}
           </Button>
         </div>
       </form>
@@ -427,6 +419,7 @@ export function PasswordInput({
   invalid = false,
   inputRef,
 }: PasswordInputProps) {
+  const m = useMessages();
   const [visible, setVisible] = useState(false);
   return (
     <span className="input-with-action">
@@ -446,7 +439,7 @@ export function PasswordInput({
       />
       <IconButton
         type="button"
-        label={visible ? 'Wert ausblenden' : 'Wert anzeigen'}
+        label={visible ? m.ui.hideValue : m.ui.showValue}
         aria-pressed={visible}
         onClick={() => setVisible((current) => !current)}
       >
@@ -487,8 +480,11 @@ export function Disclosure({
   );
 }
 
+const METER_STEPS = 4;
+
 /** A rough strength in four steps, from the length and the mix of character classes. */
 export function PasswordMeter({ password }: { password: string }) {
+  const m = useMessages();
   let score = 0;
   if (password.length >= 12) score++;
   if (password.length >= 18) score++;
@@ -498,9 +494,9 @@ export function PasswordMeter({ password }: { password: string }) {
     <div
       className="password-meter"
       role="meter"
-      aria-label={`Passwortstärke ${String(score)} von 4`}
+      aria-label={m.ui.passwordStrength(score, METER_STEPS)}
       aria-valuemin={0}
-      aria-valuemax={4}
+      aria-valuemax={METER_STEPS}
       aria-valuenow={score}
     >
       {[1, 2, 3, 4].map((part) => (
@@ -512,8 +508,9 @@ export function PasswordMeter({ password }: { password: string }) {
 
 /** The one place that words what the user can do about a failure, as main gives it. */
 export function ActionHint({ action }: { action: string | null | undefined }) {
+  const m = useMessages();
   if (!action) return null;
-  return <p className="action-hint">Was du tun kannst: {action}</p>;
+  return <p className="action-hint">{m.ui.actionHint(action)}</p>;
 }
 
 export function InlineNotice({
@@ -571,6 +568,7 @@ export function FramelessShell({
 
 /** Every screen of a test build says so; a release build shows nothing. */
 export function BuildVariantBanner() {
+  const m = useMessages();
   useEffect(() => {
     // Electron takes the window title (taskbar, Alt+Tab) from index.html, which says Kryptris.
     if (BUILD_VARIANT !== 'release') document.title = PRODUCT_NAME;
@@ -578,16 +576,17 @@ export function BuildVariantBanner() {
   if (BUILD_VARIANT === 'release') return null;
   return (
     <div className="build-variant-banner" role="note">
-      EXPERIMENTELL – nicht für echte Daten
+      {m.app.experimentalBanner}
     </div>
   );
 }
 
-export function LoadingState({ label = 'Kryptris wird geladen …' }: { label?: string }) {
+export function LoadingState({ label }: { label?: string }) {
+  const m = useMessages();
   return (
     <div className="loading-state" role="status">
       <LoaderCircle className="spin" aria-hidden="true" />
-      <span>{label}</span>
+      <span>{label ?? m.app.loading}</span>
     </div>
   );
 }
@@ -631,13 +630,15 @@ export function EmptyState({
  */
 export function SkeletonRows({
   rows = 8,
-  label = 'Wird geladen …',
+  label: ownLabel,
   pulse = false,
 }: {
   rows?: number;
   label?: string;
   pulse?: boolean;
 }) {
+  const m = useMessages();
+  const label = ownLabel ?? m.common.loading;
   const [shown, setShown] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => setShown(true), 150);
@@ -862,6 +863,7 @@ function Toast({
   onDismiss: (id: number) => void;
   onFocusGone: () => void;
 }) {
+  const m = useMessages();
   const node = useRef<HTMLDivElement>(null);
   const [running, setRunning] = useState(false);
   const button = message.actionButton;
@@ -913,7 +915,7 @@ function Toast({
       )}
       <IconButton
         className="toast__close"
-        label="Meldung schließen"
+        label={m.ui.closeMessage}
         onClick={() => onDismiss(message.id)}
       >
         <X />
@@ -1023,10 +1025,11 @@ export function CopyButton({ label, onCopy }: { label: string; onCopy: () => voi
   );
 }
 
-export function BackButton({ onClick, label = 'Zurück' }: { onClick: () => void; label?: string }) {
+export function BackButton({ onClick, label }: { onClick: () => void; label?: string }) {
+  const m = useMessages();
   return (
     <Button variant="ghost" icon={<ChevronLeft />} onClick={onClick}>
-      {label}
+      {label ?? m.common.back}
     </Button>
   );
 }

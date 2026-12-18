@@ -499,6 +499,46 @@ nach dem letzten Entsperren mit dem Master-Passwort und nie Backups, die Wiederh
 Einrichten von Faktoren. Ein neues Master-Passwort ohne das alte gibt es nur mit dem
 Wiederherstellungsschlüssel.
 
+## Sprachen der Oberfläche – Deutsch und Englisch
+
+Stand: 18. Dezember 2026
+
+**In Arbeit, in Release-Builds ausgeschaltet.** Kryptris bekommt eine englische Oberfläche neben
+der deutschen ([ADR 0013](architecture/adr-0013-ui-languages.md)). Der Schalter
+`LANGUAGE_CHOICE_AVAILABLE` ist nur in den Varianten `experimental` und `e2e-flags` an. In der
+Release-Variante ist Kryptris immer deutsch, liest und schreibt keine `preferences.json` und zeigt
+keine Sprachauswahl; `system.setLanguage` antwortet mit `FEATURE_DISABLED`. Die Texte ziehen
+Bereich für Bereich in die Kataloge um. Der zweisprachige Installer und das Einschalten folgen im
+selben Release, erst nach der Handabnahme unten und nachdem `tests/fixtures/i18n-pending.json`
+leer ist.
+
+### Lokale Prüfungen
+
+Werden mit den Commits ergänzt, die Sprachauswahl und Texte bringen.
+
+### Handabnahme unter Windows
+
+Mit einem Build aus `windows-release.yml` desselben Stands, auf dem der Schalter an ist: der
+ZIP-Testbuild (Variante `experimental`) für die Zeilen 1 bis 7 und 9, der Installer für Zeile 8.
+Je eine VM mit deutschem und mit englischem Windows 11. Nur ein Testprofil mit erfundenen Daten
+verwenden. Die Sprache steht in `preferences.json` im Datenordner
+(`%APPDATA%\Kryptris-Experimentell` beziehungsweise `%APPDATA%\Kryptris`).
+
+| Nr. | Schritt                                                                                                                      | Erwartung                                                                                                                                                              | Ergebnis |
+| --- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| 1   | Deutsches Windows, leerer Datenordner: Kryptris starten                                                                      | Einrichtung auf Deutsch, Sprachauswahl oben rechts zeigt „Deutsch“; `preferences.json` mit `de`                                                                        | offen    |
+| 2   | Englisches Windows, leerer Datenordner: Kryptris starten                                                                     | Einrichtung auf Englisch, Auswahl zeigt „English“; `preferences.json` mit `en`                                                                                         | offen    |
+| 3   | Deutsches Windows, unter Einstellungen › Zeit und Sprache Englisch als erste bevorzugte Sprache, leerer Datenordner: starten | Ergebnis notieren. Erwartet: Englisch, weil die erste bevorzugte Sprache zählt                                                                                         | offen    |
+| 4   | Auf dem Einrichtungsbildschirm die Sprache wechseln, ohne den Tresornamen zu ändern                                          | alle Texte wechseln sofort, der vorgeschlagene Tresorname folgt („Privat“/„Private“), die Karte wird nicht höher                                                       | offen    |
+| 5   | Einrichten, einen Eintrag anlegen, in den Einstellungen › Erweitert die Sprache wechseln                                     | Oberfläche, Untertitel, Feldbezeichnungen, Befunde und Passwortstärke wechseln ohne Neustart; Infobereich ebenfalls                                                    | offen    |
+| 6   | Kryptris beenden und neu starten, bei einem Zusatzfeld vom Typ „Datum“ die Datumsauswahl öffnen                              | Sprache bleibt; die Datumsauswahl ist jetzt in der gewählten Sprache                                                                                                   | offen    |
+| 7   | Erinnerung und Übergabe an den Browser auslösen, je einmal in beiden Sprachen                                                | Benachrichtigungen in der gewählten Sprache; die Erinnerung nennt keinen Inhalt                                                                                        | offen    |
+| 8   | Installer auf beiden VMs starten                                                                                             | Installer auf dem deutschen Windows deutsch, auf dem englischen englisch; kein Sprachdialog. Ergebnis für ein Windows mit `de-AT` oder `de-CH` notieren, falls möglich | offen    |
+| 9   | Ein Datenordner von 2.0 mit Tresor, aber ohne `preferences.json`, auf dem englischen Windows                                 | Kryptris startet deutsch und schreibt `de`                                                                                                                             | offen    |
+
+Vor dem Einschalten liest der Projektinhaber außerdem die Liste aller Texte mit der Markierung
+`// Sicherheitsaussage`, Deutsch neben Englisch, und gibt sie frei.
+
 ## Festgelegte Produktentscheidungen
 
 Alle Entscheidungen aus Abschnitt 16 des Konzepts sind eingehalten: Kryptris ist eine deutsche,

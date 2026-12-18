@@ -868,7 +868,8 @@ export type AuditEventType =
   | 'recovery-readiness-failed'
   | 'integrity-check-completed'
   | 'breach-list-imported'
-  | 'breach-list-removed';
+  | 'breach-list-removed'
+  | 'browser-credentials-handed-over';
 
 export interface AuditEvent {
   id: string;
@@ -877,6 +878,8 @@ export interface AuditEvent {
   vaultId: string | null;
   entryId: string | null;
   summary: string;
+  /** ADR 0012: the pairing of a handover to a browser; no address and no browser name. */
+  pairingId?: string;
 }
 
 export interface BackupRotation {

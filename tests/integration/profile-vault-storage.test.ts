@@ -490,6 +490,33 @@ describe('Profil- und Tresorpersistenz', () => {
     expect(stored).not.toContain('vault-technical-id');
   });
 
+  it('protokolliert eine Übergabe an den Browser nur mit Eintrags- und Kopplungs-ID', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'vaulta-audit-'));
+    roots.push(root);
+    const { profile } = await setupProfile(root);
+    const audit = new AuditService({ rootDir: root, profileService: profile });
+    await audit.record({
+      type: 'browser-credentials-handed-over',
+      entryId: 'entry-technical-id',
+      pairingId: 'pairing-technical-id',
+    });
+    await audit.record({ type: 'locked' });
+    const [handover, locked] = (await audit.list()).sort((a, b) => a.type.localeCompare(b.type));
+    expect(handover).toMatchObject({
+      type: 'browser-credentials-handed-over',
+      vaultId: null,
+      entryId: 'entry-technical-id',
+      pairingId: 'pairing-technical-id',
+      summary: 'Anmeldedaten an Browser übergeben',
+    });
+    expect(Object.keys(handover ?? {}).sort()).toEqual(
+      ['entryId', 'id', 'occurredAt', 'pairingId', 'summary', 'type', 'vaultId'].sort(),
+    );
+    expect(locked).not.toHaveProperty('pairingId');
+    const stored = await readFile(path.join(root, 'audit.vaulta'), 'utf8');
+    expect(stored).not.toContain('pairing-technical-id');
+  });
+
   it('zeigt gespeicherte Ereignisse älterer Versionen mit dem aktuellen Produktnamen', async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), 'vaulta-audit-'));
     roots.push(root);

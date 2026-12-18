@@ -36,6 +36,8 @@ export interface AuditRecordInput {
   type: AuditEventType;
   vaultId?: string | null;
   entryId?: string | null;
+  /** Only for 'browser-credentials-handed-over' (ADR 0012). */
+  pairingId?: string;
 }
 
 export interface PreparedAuditWrite {
@@ -90,6 +92,7 @@ const AUDIT_SUMMARIES: Record<AuditEventType, string> = {
   'integrity-check-completed': 'Vollständige Integritätsprüfung abgeschlossen',
   'breach-list-imported': 'Lokale Datenleckliste importiert',
   'breach-list-removed': 'Lokale Datenleckliste entfernt',
+  'browser-credentials-handed-over': 'Anmeldedaten an Browser übergeben',
 };
 
 export function readAuditDocumentFormatVersion(value: unknown): number {
@@ -173,6 +176,7 @@ export class AuditService {
         vaultId: input.vaultId ?? null,
         entryId: input.entryId ?? null,
         summary: AUDIT_SUMMARIES[input.type],
+        ...(input.pairingId === undefined ? {} : { pairingId: input.pairingId }),
       };
       document.events.push(event);
       document.events = this.applyRetention(document.events, now);
@@ -234,6 +238,7 @@ export class AuditService {
           vaultId: input.vaultId ?? null,
           entryId: input.entryId ?? null,
           summary: AUDIT_SUMMARIES[input.type],
+          ...(input.pairingId === undefined ? {} : { pairingId: input.pairingId }),
         }));
         document.events.push(...events);
         document.events = this.applyRetention(document.events, now);

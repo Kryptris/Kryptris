@@ -264,9 +264,12 @@ also als derselbe Benutzer und damit außerhalb des Modells. Der Klick in Kryptr
 HMAC-Werte bestätigen den Schlüssel in beide Richtungen.
 
 Gespeichert wird je Seite nur das gemeinsame Geheimnis `S` und die Kopplungs-ID: in Kryptris in den
-geschützten Profilmetadaten (Namensraum `BROWSER_PAIRINGS`, verschlüsselt mit dem Profilschlüssel,
+geschützten Profilmetadaten (Namensraum `browser-pairings`, verschlüsselt mit dem Profilschlüssel,
 zusammen mit dem Browsernamen aus dem Dialog), in der Erweiterung als nicht exportierbarer
 `CryptoKey` in ihrer IndexedDB. Die privaten X25519-Schlüssel werden nach der Kopplung verworfen.
+Im selben Namensraum liegt auch die Einstellung selbst; Ausschalten schreibt Einstellung und leere
+Kopplungsliste deshalb in einem Schritt. Schlägt das Lauschen nach dem Einschalten fehl (etwa weil
+der Name besetzt ist), setzt Kryptris die Einstellung wieder auf aus.
 
 ### Sitzung
 
@@ -352,7 +355,8 @@ ist, nicht vor einer bösartigen Erweiterung (dafür Abschnitt „Grenzen, Pause
 
 - Je Kopplung höchstens 30 `find` pro Minute sowie 3 `get` pro Minute und 30 pro Stunde. Die
   erste Anfrage über einer Grenze wird abgelehnt und **pausiert die Kopplung**, bis der Benutzer sie
-  unter „Verbundene Browser“ mit „Wieder aktivieren“ freigibt.
+  unter „Verbundene Browser“ mit „Wieder aktivieren“ freigibt. Mit zählt auch eine Anfrage, die wegen
+  fremder Origin oder abgelaufenem `find`-Fenster abgelehnt wird.
 - Jede Übergabe (jedes beantwortete `get`) meldet Kryptris als Windows-Hinweis „Kryptris hat
   Anmeldedaten an <Browsername> übergeben.“, ohne Host, damit keine Adresse im
   Benachrichtigungsverlauf von Windows landet. Windows zeigt den Hinweis nur, wenn es

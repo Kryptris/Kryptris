@@ -83,6 +83,11 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   besetzt statt geteilt. In Main liegt er hinter einer Schnittstelle, die Tests unter Linux durch
   eine nachgebildete Pipe über Unix-Sockets ersetzen; die Windows-CI prüft ihn mit dem echten
   Relay. Main lädt das native Modul jetzt über eine gemeinsame Datei höchstens einmal.
+- Dienst der Browser-Anbindung in Main, noch an nichts angeschlossen: Kopplung mit Bestätigung in
+  Kryptris, Suche nur nach exakter https-Origin, Übergabe nur kurz nach einer Suche, Grenzen mit
+  Pause, Windows-Hinweis und Eintrag „Anmeldedaten an Browser übergeben“ im Aktivitätsprotokoll.
+  Tests mit der nachgebildeten Pipe decken gesperrtes Kryptris, unbekannte und pausierte Kopplungen,
+  fremde Origins, Subdomains, `http`, abgelaufene Suchfenster und Grenzen ab.
 
 ## [2.0.0] – 2026-12-17
 

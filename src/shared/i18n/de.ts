@@ -1196,6 +1196,7 @@ export const de = {
       },
       onSystemLock: {
         label: 'Bei Windows-Sitzungssperre sperren',
+        // Sicherheitsaussage
         description: 'Reagiert auf Benutzerwechsel und Win + L.',
       },
       onSuspend: {
@@ -1424,6 +1425,7 @@ export const de = {
      * why Windows Hello is paused are the top-level `windowsHello` keys, shared with main.
      */
     windowsHello: {
+      // Sicherheitsaussage
       lead: 'Schnell entsperren auf diesem PC, ohne das Master-Passwort einzutippen.',
       toggle: 'Schnell entsperren mit Windows Hello',
       disabling: 'Windows Hello wird ausgeschaltet …',
@@ -1537,6 +1539,7 @@ export const de = {
     },
     storage: {
       title: 'Speicher & Protokoll',
+      // Sicherheitsaussage
       description: 'Grenzen für lokale Anhänge und das verschlüsselte Aktivitätsprotokoll.',
       attachmentLimit: 'Anhangslimit (MB)',
       maxEvents: 'Max. Ereignisse',
@@ -2189,6 +2192,7 @@ export const de = {
     },
     fix: {
       title: 'Korrekturvorschau',
+      // Sicherheitsaussage
       description: 'Prüfe die fachliche Änderung, bevor Kryptris sie anwendet.',
       close: 'Korrekturvorschau schließen',
       confirm: 'Vorschau bestätigen',

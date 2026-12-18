@@ -1152,6 +1152,7 @@ export const en: Messages = {
       },
       onSystemLock: {
         label: 'Lock when the Windows session locks',
+        // Sicherheitsaussage
         description: 'Reacts to switching users and to Win + L.',
       },
       onSuspend: {
@@ -1366,6 +1367,7 @@ export const en: Messages = {
         'Windows then asks for the key twice: touch it each time and enter its PIN. A later change of the master password leaves key unlock in place.',
     },
     windowsHello: {
+      // Sicherheitsaussage
       lead: 'Unlock quickly on this PC without typing the master password.',
       toggle: 'Quick unlock with Windows Hello',
       disabling: 'Windows Hello is being turned off …',
@@ -1473,6 +1475,7 @@ export const en: Messages = {
     },
     storage: {
       title: 'Storage & log',
+      // Sicherheitsaussage
       description: 'Limits for local attachments and the encrypted activity log.',
       attachmentLimit: 'Attachment limit (MB)',
       maxEvents: 'Max. events',
@@ -2103,6 +2106,7 @@ export const en: Messages = {
     },
     fix: {
       title: 'Fix preview',
+      // Sicherheitsaussage
       description: 'Review the change to your data before Kryptris applies it.',
       close: 'Close fix preview',
       confirm: 'Confirm preview',

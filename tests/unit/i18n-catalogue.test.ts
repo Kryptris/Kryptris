@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 
+import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -47,6 +48,32 @@ function emptyTexts(node: Tree, prefix = ''): string[] {
   return Object.entries(node).flatMap(([key, child]) =>
     emptyTexts(child, prefix === '' ? key : `${prefix}.${key}`),
   );
+}
+
+const SECURITY_MARKER = '// Sicherheitsaussage';
+
+/** The key paths that carry the security-statement marker, and how many markers the file has. */
+function securityStatements(file: string): { readonly paths: string[]; readonly markers: number } {
+  const text = readFileSync(file, 'utf8');
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const paths: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) {
+      const comments = ts.getLeadingCommentRanges(text, node.getFullStart()) ?? [];
+      if (comments.some((range) => text.slice(range.pos, range.end) === SECURITY_MARKER)) {
+        const names: string[] = [];
+        for (let current: ts.Node | undefined = node; current; current = current.parent) {
+          if (ts.isPropertyAssignment(current) || ts.isShorthandPropertyAssignment(current)) {
+            names.unshift(current.name.getText().replace(/^'|'$/gu, ''));
+          }
+        }
+        paths.push(names.join('.'));
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return { paths: paths.sort(), markers: text.split(SECURITY_MARKER).length - 1 };
 }
 
 describe('Sprachkataloge', () => {
@@ -161,6 +188,24 @@ describe('Sprachkataloge', () => {
       'entries checked',
       'findings',
     ]);
+  });
+
+  it('markieren dieselben Sicherheitsaussagen in jeder Sprache', () => {
+    const german = securityStatements('src/shared/i18n/de.ts');
+    const english = securityStatements('src/shared/i18n/en.ts');
+
+    // Every marker stands directly above a key, and both catalogues mark the same keys.
+    expect(german.paths).toHaveLength(german.markers);
+    expect(english.paths).toHaveLength(english.markers);
+    expect(english.paths).toEqual(german.paths);
+    expect(german.paths).toEqual(
+      expect.arrayContaining([
+        'settings.autoLock.onSystemLock.description',
+        'settings.windowsHello.lead',
+        'settings.storage.description',
+        'dataQuality.fix.description',
+      ]),
+    );
   });
 
   it('nennen in einem ganzen Satz, was die Seitenleiste nicht laden konnte', () => {

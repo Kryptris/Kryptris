@@ -124,10 +124,25 @@ Das ist dieselbe Grenze wie beim Master-Passwort, das solche Software ohnehin mi
   verschlüsselte Antwort fälschen. Unverschlüsselte Fehlermeldungen (`error`) kann er senden;
   deshalb gelten sie der Erweiterung nur als Hinweis (Abschnitt „Sitzung“). Er kann die Anbindung
   außerdem blockieren (Dienstverweigerung); Kryptris meldet das beim nächsten Versuch zu lauschen.
-- **Threads:** Je Verbindung ein blockierender E/A-Thread im Modul; Rahmen erreichen JavaScript
-  über eine napi-`ThreadsafeFunction`, Antworten gehen über einen Aufruf in eine Warteschlange.
-  Beim Stoppen bricht das Modul blockierte Aufrufe ab, trennt die Clients und schließt die
-  Handles, bevor es zurückkehrt; die `ThreadsafeFunction` hält Node nicht am Leben.
+- **Threads:** Ein Thread nimmt Verbindungen an, je Verbindung ein E/A-Thread im Modul, der seine
+  Instanz allein besitzt und überlappte E/A nutzt; so kann er Lesen, Schreiben und Stoppen
+  gleichzeitig abwarten. Rahmen erreichen JavaScript über eine napi-`ThreadsafeFunction`, die
+  Node nicht am Leben hält; die Antwort übergibt JavaScript mit `pipeSend`, der Thread schreibt
+  sie. Das Modul prüft die Länge jedes Rahmens (1 Byte bis 64 KiB), bevor es Speicher anlegt.
+- **Wechsel auch im Server:** Kommt ein Rahmen, bevor JavaScript den vorigen beantwortet hat,
+  trennt das Modul die Verbindung (`out-of-turn`). Je Verbindung wartet so höchstens ein Rahmen
+  auf JavaScript; eine Warteschlange ohne Grenze gibt es nicht.
+- **Stoppen:** `pipeStop` bricht laufende E/A ab, wartet, bis Windows Puffer und `OVERLAPPED`
+  freigegeben hat, schließt alle Handles und wartet auf jeden Thread, bevor es zurückkehrt, auch
+  wenn gerade ein Client auf eine Antwort wartet. Endet der Prozess ohne `pipeStop`, schließt
+  Windows die Pipe. `pipeClose` trennt eine Verbindung, nachdem die Antwort geschrieben ist
+  (höchstens zwei Sekunden).
+- **Schnittstelle:** `pipeStart(name, onEvent)`, `pipeSend(connId, bytes)`, `pipeClose(connId)`,
+  `pipeStop()`; Ereignisse `open`, `frame`, `close` (mit Grund) und `error`. Fehler sind nur
+  Codes (`squatted`, `already-running`, `not-connected`, `out-of-turn`, `windows-error:0x…` und
+  andere). In Main kapselt `src/main/native/browser-pipe.ts` das hinter der Schnittstelle
+  `PipeTransport` und lädt das Modul erst, wenn die Anbindung lauschen soll; Tests nutzen eine
+  nachgebildete Pipe über Unix-Sockets mit denselben Regeln (`src/e2e-support`).
 
 ## Relay
 
@@ -471,7 +486,8 @@ dass eine getrennte Kopplung mit einem älteren Backup zurückkehrt.
   SignPath Foundation (F4); die Release-Pipeline prüft ihre SHA-256-Werte, Main prüft sie vor dem
   Registrieren.
 - Das native Modul erhält den Pipe-Server und dafür weitere Funktionen des `windows`-Crates;
-  `unsafe` bleibt auf `src/win32.rs` beschränkt ([ADR 0010](adr-0010-native-rust-components.md)).
+  `unsafe` bleibt auf das Modul `win32` beschränkt (`src/win32.rs` mit `src/win32/pipe.rs`,
+  [ADR 0010](adr-0010-native-rust-components.md)).
 - Keine neue npm-Abhängigkeit, keine Public Suffix List. Die Erweiterung enthält außer zod keinen
   Fremdcode.
 - Die Erweiterung ist ein eigenes Release-Artefakt (ZIP für die Stores), ihre Veröffentlichung ein

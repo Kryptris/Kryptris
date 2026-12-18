@@ -129,15 +129,22 @@ describe('native workspace', () => {
     });
     expect(packaging).not.toMatch(/native|\.node\b/iu);
 
-    // Stage 7-4: only the lazy loader of Windows Hello names the module, in resources/native/.
+    // Since stage 7-5 only native-module.ts names the module, in resources/native/; the lazy
+    // loaders of Windows Hello and of the browser pipe both load it through that file.
     const references = filesBelow('src').filter((file) =>
       /kryptris[_-]native|native\/(?:dist|target)|\.node['"]/u.test(read(file)),
     );
-    expect(references).toEqual([path.join('src', 'main', 'native', 'windows-hello.ts')]);
-    const loader = read('src/main/native/windows-hello.ts');
+    expect(references).toEqual([path.join('src', 'main', 'native', 'native-module.ts')]);
+    const loader = read('src/main/native/native-module.ts');
     expect(loader).toContain("export const NATIVE_MODULE_FILE = 'kryptris_native.node';");
     expect(loader).toContain("path.join(resourcesPath, 'native', NATIVE_MODULE_FILE)");
     expect(loader).not.toMatch(/\brequire\(|import\(/u);
+    const users = filesBelow('src').filter((file) => read(file).includes('loadNativeModule('));
+    expect(users.sort()).toEqual(
+      ['browser-pipe.ts', 'native-module.ts', 'windows-hello.ts'].map((name) =>
+        path.join('src', 'main', 'native', name),
+      ),
+    );
   });
 
   it('lässt cargo-deny vorgebaute Dateien in Crates der Bauzeit ablehnen', () => {

@@ -78,6 +78,11 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   Pipe von Kryptris durch, öffnet die Pipe nur mit Identifikationsstufe und protokolliert nichts.
   Die CI baut es für x64 und arm64, prüft Subsystem und Importe und testet unter Windows mit einem
   Test-Pipe-Server, dass ein fremder Server den Benutzer nicht vertreten kann.
+- Pipe-Server der Browser-Anbindung im nativen Modul, noch ohne Wirkung: Named Pipe nur für den
+  eigenen Windows-Benutzer und SYSTEM, ohne Netzwerk-Clients, und ein schon belegter Name gilt als
+  besetzt statt geteilt. In Main liegt er hinter einer Schnittstelle, die Tests unter Linux durch
+  eine nachgebildete Pipe über Unix-Sockets ersetzen; die Windows-CI prüft ihn mit dem echten
+  Relay. Main lädt das native Modul jetzt über eine gemeinsame Datei höchstens einmal.
 
 ## [2.0.0] – 2026-12-17
 

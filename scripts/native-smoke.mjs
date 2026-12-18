@@ -2,7 +2,8 @@
 //
 //   node scripts/native-smoke.mjs --arch=x64|arm64 <path to kryptris_native.node>
 //
-// Expected on a CI runner: the exact export list, isSupported() true, helloIsRemoteSession()
+// Expected on a CI runner: the exact export list (the pipe exports are checked by
+// scripts/pipe-smoke.mjs), isSupported() true, helloIsRemoteSession()
 // false, helloIsSupported() a boolean, helloCancelAll() returning nothing and not affecting a
 // later call, helloOpen('kryptris-ci-missing') rejected with not-found or not-supported, and invalid arguments of helloCreate/helloSign/helloDelete rejected with
 // invalid-argument before Windows Hello is asked (so no prompt can appear). A hung WinRT call
@@ -25,6 +26,10 @@ const EXPORTS = [
   'helloOpen',
   'helloSign',
   'isSupported',
+  'pipeClose',
+  'pipeSend',
+  'pipeStart',
+  'pipeStop',
 ];
 const CHILD_FLAG = '--child';
 

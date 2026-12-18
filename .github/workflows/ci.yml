@@ -231,6 +231,18 @@ jobs:
           $wrong = @($expected.Keys | Where-Object { $info.$_ -cne $expected[$_] })
           if ($numeric -ne $package.version) { $wrong += "FILEVERSION $numeric" }
           if ($wrong.Count -ne 0) { $info | Format-List | Out-String | Write-Host; throw "VERSIONINFO weicht ab: $($wrong -join ', ')" }
+      - name: Pipe-Server mit dem Relay prüfen (x64)
+        # ADR 0012 (S2): round trips through the real relay, the remote path \\localhost\pipe\
+        # refused, a held name reported as squatted, pipeStop while the relay waits, process exit
+        # with an open pipe. Each scenario runs in a child process that the script ends after
+        # 60 s; the step ends after 5 minutes.
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $module = (Resolve-Path 'native/dist/x64/kryptris_native.node').Path
+          $relay = (Resolve-Path 'native/dist/browser-host/x64/kryptris-browser-host.exe').Path
+          node scripts/pipe-smoke.mjs --arch=x64 $module $relay
+          if ($LASTEXITCODE -ne 0) { throw 'Der Pipe-Server hat eine Prüfung nicht bestanden.' }
 
   native-arm64:
     # GitHub's Windows 11 ARM64 runner: builds and loads the arm64 module natively.
@@ -340,3 +352,15 @@ jobs:
           $wrong = @($expected.Keys | Where-Object { $info.$_ -cne $expected[$_] })
           if ($numeric -ne $package.version) { $wrong += "FILEVERSION $numeric" }
           if ($wrong.Count -ne 0) { $info | Format-List | Out-String | Write-Host; throw "VERSIONINFO weicht ab: $($wrong -join ', ')" }
+      - name: Pipe-Server mit dem Relay prüfen (arm64)
+        # ADR 0012 (S2): round trips through the real relay, the remote path \\localhost\pipe\
+        # refused, a held name reported as squatted, pipeStop while the relay waits, process exit
+        # with an open pipe. Each scenario runs in a child process that the script ends after
+        # 60 s; the step ends after 5 minutes.
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $module = (Resolve-Path 'native/dist/arm64/kryptris_native.node').Path
+          $relay = (Resolve-Path 'native/dist/browser-host/arm64/kryptris-browser-host.exe').Path
+          node scripts/pipe-smoke.mjs --arch=arm64 $module $relay
+          if ($LASTEXITCODE -ne 0) { throw 'Der Pipe-Server hat eine Prüfung nicht bestanden.' }

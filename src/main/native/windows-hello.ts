@@ -1,13 +1,14 @@
-import path from 'node:path';
-
 import { WINDOWS_HELLO_AVAILABLE } from '../../shared/features.generated';
 import { reportDiagnostic } from '../diagnostics/diagnostics';
+import { loadNativeModule, type NativeDlopen } from './native-module';
+
+export { NATIVE_MODULE_FILE } from './native-module';
 
 /**
  * Windows Hello for the quick unlock (ADR 0011): the calls of the native module, behind an
  * interface that the tests and the e2e build replace with a fake. The module is the only native
  * code of Kryptris; main loads it on first use, only when WINDOWS_HELLO_AVAILABLE is on and
- * Kryptris runs on Windows (ADR 0004, ADR 0010). This file is the only one in src/ that names it.
+ * Kryptris runs on Windows (ADR 0004, ADR 0010), through native-module.ts.
  */
 
 /** The codes the native module rejects with; anything else becomes 'unknown-error'. */
@@ -75,7 +76,7 @@ export interface WindowsHelloAdapter {
   cancelAll(): void;
 }
 
-/** The exports of the native module (native/kryptris-native/src/hello.rs). */
+/** The exports of the native module (hello.rs of the native crate, ADR-0010). */
 interface NativeModule {
   helloIsSupported(): Promise<boolean>;
   helloIsRemoteSession(): boolean;
@@ -95,9 +96,6 @@ const NATIVE_FUNCTIONS = [
   'helloDelete',
   'helloCancelAll',
 ] as const;
-
-/** Where electron-builder puts the module: resources/native/ next to app.asar. */
-export const NATIVE_MODULE_FILE = 'kryptris_native.node';
 
 function isNativeModule(value: unknown): value is NativeModule {
   return (
@@ -163,7 +161,7 @@ export interface WindowsHelloLoaderOptions {
   /** Electron's process.resourcesPath. */
   resourcesPath?: string;
   /** process.dlopen; a test passes its own. */
-  dlopen?: (module: { exports: unknown }, filename: string) => void;
+  dlopen?: NativeDlopen;
 }
 
 /**
@@ -181,15 +179,15 @@ export function createWindowsHelloLoader(
     if ((options.platform ?? process.platform) !== 'win32') return null;
     loaded = { adapter: null };
     try {
-      const resourcesPath = options.resourcesPath ?? process.resourcesPath;
-      const module = { exports: {} as unknown };
-      const dlopen = options.dlopen ?? ((target, file) => process.dlopen(target, file));
-      dlopen(module, path.join(resourcesPath, 'native', NATIVE_MODULE_FILE));
-      if (!isNativeModule(module.exports)) {
+      const exports = loadNativeModule(
+        options.resourcesPath ?? process.resourcesPath,
+        options.dlopen,
+      );
+      if (!isNativeModule(exports)) {
         reportDiagnostic('windows-hello.load', undefined, { reason: 'missing-exports' });
         return null;
       }
-      loaded.adapter = adaptNativeModule(module.exports);
+      loaded.adapter = adaptNativeModule(exports);
     } catch (error) {
       const code = (error as { code?: unknown } | null)?.code;
       reportDiagnostic('windows-hello.load', undefined, {

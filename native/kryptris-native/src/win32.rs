@@ -1,6 +1,9 @@
-//! The Win32 calls of the Windows Hello exports, the only `unsafe` code of the module (ADR-0010).
-//! Each function wraps one documented Win32 call with plain Rust types; nothing here keeps a
-//! pointer beyond the call.
+//! The Win32 calls of the Windows Hello exports and, in the submodule `pipe`, of the pipe server:
+//! the only `unsafe` code of the module (ADR-0010). Each function wraps one documented Win32 call
+//! with plain Rust types; nothing here keeps a pointer beyond the call, except the overlapped
+//! operations of `pipe`, which own their buffers until Windows has finished with them.
+
+pub mod pipe;
 
 use std::marker::PhantomData;
 use std::sync::atomic::{AtomicBool, Ordering};

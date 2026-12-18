@@ -56,12 +56,16 @@ Neu geprüft wird ein Umschreiben erst, wenn einer dieser Auslöser eintritt:
 - **Keine Fuse-Änderung.** Die Electron-Fuses bleiben, wie sie sind
   ([ADR 0004](adr-0004-electron-boundary.md)).
 - **`unsafe` nur in einem Modul.** Das Modul verbietet `unsafe` (`#![deny(unsafe_code)]`). Die
-  einzige Ausnahme ist `src/win32.rs` mit den Win32-Aufrufen des `windows`-Crates; `lib.rs`
+  einzige Ausnahme ist das Modul `win32` (`src/win32.rs`, seit Stufe 7-5 mit dem Untermodul
+  `src/win32/pipe.rs` für den Pipe-Server der Browser-Anbindung,
+  [ADR 0012](adr-0012-browser-bridge.md)) mit den Win32-Aufrufen des `windows`-Crates; `lib.rs`
   erlaubt `unsafe` dort ausdrücklich und begründet das. Jeder `unsafe`-Block trägt einen
   `SAFETY`-Kommentar (Clippy `undocumented_unsafe_blocks`), und jede Funktion dort kapselt genau
-  einen Aufruf mit einfachen Rust-Typen. Alles andere, auch die WinRT-Aufrufe für Windows Hello,
-  kommt ohne `unsafe` aus. (Nachtrag Stufe 7-4: vorher hieß die Regel „nur an den Aufrufstellen“;
-  ein einzelnes Modul ist leichter zu prüfen.)
+  einen Aufruf mit einfachen Rust-Typen. Ausnahme davon sind die überlappten Lese- und
+  Schreibaufrufe der Pipe: Ihre Typen besitzen Puffer und `OVERLAPPED`, bis Windows fertig ist, und
+  brechen beim Freigeben ab und warten. Alles andere, auch die WinRT-Aufrufe für Windows Hello und
+  die Logik des Pipe-Servers, kommt ohne `unsafe` aus. (Nachtrag Stufe 7-4: vorher hieß die Regel
+  „nur an den Aufrufstellen“; ein einzelnes Modul ist leichter zu prüfen.)
 - **Keine Panik über die Node-API-Grenze.** Exporte geben Fehler als Ablehnung mit einem
   Fehlercode zurück und rufen weder `unwrap` noch `expect` auf Werte von Windows auf.
 - **Kryptografie bleibt in TypeScript.** Das Modul liefert nur Fehlercodes und Rohdaten der
@@ -137,7 +141,10 @@ Neu geprüft wird ein Umschreiben erst, wenn einer dieser Auslöser eintritt:
 - Ab Stufe 7-4 nennt nur `src/main/native/windows-hello.ts` das Modul: Es lädt es zur Laufzeit per
   `process.dlopen` aus `resources/native/`, nur unter Windows und nur bei eingeschaltetem
   `WINDOWS_HELLO_AVAILABLE`. Einen Import aus `native/` gibt es weiterhin nicht;
-  `tests/unit/native-workspace.test.ts` hält das fest.
+  `tests/unit/native-workspace.test.ts` hält das fest. (Nachtrag Stufe 7-5: Seitdem nennt nur
+  `src/main/native/native-module.ts` das Modul und lädt es höchstens einmal je Prozess; die Lader
+  von Windows Hello und der Pipe der Browser-Anbindung ([ADR 0012](adr-0012-browser-bridge.md))
+  nutzen beide diese Datei, jeweils nur bei eingeschaltetem Schalter und nur unter Windows.)
 - Stufe 7-4 verpackt das Modul: `extraResources` legt es je Architektur nach `resources/native/`,
   Lizenzprüfung und Hinweise laufen mit `--include-native`, und die Release-Prüfungen decken es ab
   (SHA-256 gegen `SHA256SUMS`, PE-Prüfung und Versionsangaben vor dem Verpacken, dieselbe Datei in

@@ -19,6 +19,10 @@ export type DiagnosticArea =
   | 'windows-hello.load'
   /** ADR 0011: a Windows Hello call failed; the reason is its error code or HRESULT. */
   | 'windows-hello.failed'
+  /** ADR 0012: the native pipe server did not load; the reason is a Node error code. */
+  | 'browser-pipe.load'
+  /** ADR 0012: the browser bridge or its pipe failed; the reason is a fixed code, never data. */
+  | 'browser-bridge.failed'
   | `background.${BackgroundWarningKind}`;
 
 export interface DiagnosticDetails {

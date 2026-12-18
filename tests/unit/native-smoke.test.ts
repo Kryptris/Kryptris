@@ -26,6 +26,10 @@ const RUNNER = {
   helloSign:
     "(name, challenge, window) => fail(valid(name) && challenge.length > 0 && [0, 8].includes(window.length) ? 'not-supported' : 'invalid-argument')",
   helloDelete: "(name) => fail(valid(name) ? 'not-found' : 'invalid-argument')",
+  pipeStart: '() => undefined',
+  pipeSend: '() => undefined',
+  pipeClose: '() => undefined',
+  pipeStop: '() => undefined',
 };
 
 async function smoke(exports: Record<string, string>) {

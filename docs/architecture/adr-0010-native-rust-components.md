@@ -55,8 +55,15 @@ Neu geprüft wird ein Umschreiben erst, wenn einer dieser Auslöser eintritt:
   Master-Passwort und Sicherheitsschlüssel.
 - **Keine Fuse-Änderung.** Die Electron-Fuses bleiben, wie sie sind
   ([ADR 0004](adr-0004-electron-boundary.md)).
-- **`unsafe` nur an den Aufrufstellen des `windows`-Crates.** Das Modul verbietet `unsafe` sonst
-  (`#![deny(unsafe_code)]`); jede Ausnahme steht einzeln an ihrer Aufrufstelle.
+- **`unsafe` nur in einem Modul.** Das Modul verbietet `unsafe` (`#![deny(unsafe_code)]`). Die
+  einzige Ausnahme ist `src/win32.rs` mit den Win32-Aufrufen des `windows`-Crates; `lib.rs`
+  erlaubt `unsafe` dort ausdrücklich und begründet das. Jeder `unsafe`-Block trägt einen
+  `SAFETY`-Kommentar (Clippy `undocumented_unsafe_blocks`), und jede Funktion dort kapselt genau
+  einen Aufruf mit einfachen Rust-Typen. Alles andere, auch die WinRT-Aufrufe für Windows Hello,
+  kommt ohne `unsafe` aus. (Nachtrag Stufe 7-4: vorher hieß die Regel „nur an den Aufrufstellen“;
+  ein einzelnes Modul ist leichter zu prüfen.)
+- **Keine Panik über die Node-API-Grenze.** Exporte geben Fehler als Ablehnung mit einem
+  Fehlercode zurück und rufen weder `unwrap` noch `expect` auf Werte von Windows auf.
 - **Kryptografie bleibt in TypeScript.** Das Modul liefert nur Fehlercodes und Rohdaten der
   Windows-Schnittstellen.
 - **Statische C-Laufzeit.** `native/.cargo/config.toml` setzt `+crt-static`, dazu `/Brepro` für
@@ -88,7 +95,11 @@ Neu geprüft wird ein Umschreiben erst, wenn einer dieser Auslöser eintritt:
   Lizenzen, ausführbare Dateien und Bibliotheken in Crates der Bauzeit und Quellen (nur
   crates.io).
 - Die CI baut und lädt das Modul auf `windows-2025` (x64) und `windows-11-arm` (arm64), jeweils
-  nativ auf der eigenen Architektur.
+  nativ auf der eigenen Architektur. `scripts/native-smoke.mjs` prüft dabei die Liste der Exporte
+  und ruft jede Windows-Hello-Funktion auf, die ohne Nutzer auskommt (Verfügbarkeit,
+  Remotedesktop, Öffnen eines fehlenden Schlüssels, ungültige Argumente). Jeder Aufruf hat
+  10 Sekunden; das Skript beendet seinen Prüfprozess nach 60 Sekunden, damit ein hängender
+  WinRT-Aufruf die CI nicht aufhält.
 
 ## Lizenzen und Hinweise
 

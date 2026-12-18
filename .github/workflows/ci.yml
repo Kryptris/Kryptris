@@ -79,7 +79,7 @@ jobs:
           }
 
   # Stage 7-3: the Rust workspace in native/ (ADR-0010). Built, linted and smoke-loaded only;
-  # nothing packages the module yet.
+  # nothing packages the module yet. Stage 7-4 adds the Windows Hello exports to the smoke test.
   native-x64:
     runs-on: windows-2025
     timeout-minutes: 45
@@ -154,7 +154,7 @@ jobs:
           node scripts/generate-third-party-notices.mjs --include-native "--file=$notices"
           if ($LASTEXITCODE -ne 0) { throw 'Die Drittanbieterhinweise ließen sich nicht erzeugen.' }
           $text = Get-Content -LiteralPath $notices -Raw
-          foreach ($needle in @('NATIVES MODUL (RUST)', 'napi@3.8.5', 'compiler_builtins@', 'std@0.0.0')) {
+          foreach ($needle in @('NATIVES MODUL (RUST)', 'napi@3.8.5', 'windows@0.62.2', 'compiler_builtins@', 'std@0.0.0')) {
             if (-not $text.Contains($needle)) { throw "Die Hinweise nennen $needle nicht." }
           }
           node scripts/generate-third-party-notices.mjs --check
@@ -177,12 +177,15 @@ jobs:
           if ($numeric -ne $package.version) { $wrong += "FILEVERSION $numeric" }
           if ($wrong.Count -ne 0) { $info | Format-List | Out-String | Write-Host; throw "VERSIONINFO weicht ab: $($wrong -join ', ')" }
       - name: Natives Modul in Node 24 x64 laden
+        # Exports, remote-session check and Windows Hello calls without a prompt; each call has
+        # 10 s, the script ends its child process after 60 s, the step after 5 minutes.
+        timeout-minutes: 5
         shell: pwsh
         run: |
           $module = (Resolve-Path 'native/dist/x64/kryptris_native.node').Path
           node -p 'process.arch'
-          node -e 'const m = require(process.argv[1]); const keys = Object.keys(m).join(); if (process.arch !== `x64` || keys !== `isSupported` || m.isSupported() !== true) { console.error(process.arch, keys); process.exit(1); } console.log(`isSupported() = true`);' $module
-          if ($LASTEXITCODE -ne 0) { throw 'Das native Modul ließ sich nicht laden oder meldet sich nicht als unterstützt.' }
+          node scripts/native-smoke.mjs --arch=x64 $module
+          if ($LASTEXITCODE -ne 0) { throw 'Das native Modul ließ sich nicht laden oder eine Prüfung ist fehlgeschlagen.' }
 
   native-arm64:
     # GitHub's Windows 11 ARM64 runner: builds and loads the arm64 module natively.
@@ -252,9 +255,12 @@ jobs:
           if ($numeric -ne $package.version) { $wrong += "FILEVERSION $numeric" }
           if ($wrong.Count -ne 0) { $info | Format-List | Out-String | Write-Host; throw "VERSIONINFO weicht ab: $($wrong -join ', ')" }
       - name: Natives Modul in Node 24 arm64 laden
+        # Exports, remote-session check and Windows Hello calls without a prompt; each call has
+        # 10 s, the script ends its child process after 60 s, the step after 5 minutes.
+        timeout-minutes: 5
         shell: pwsh
         run: |
           $module = (Resolve-Path 'native/dist/arm64/kryptris_native.node').Path
           node -p 'process.arch'
-          node -e 'const m = require(process.argv[1]); const keys = Object.keys(m).join(); if (process.arch !== `arm64` || keys !== `isSupported` || m.isSupported() !== true) { console.error(process.arch, keys); process.exit(1); } console.log(`isSupported() = true`);' $module
-          if ($LASTEXITCODE -ne 0) { throw 'Das native Modul ließ sich nicht laden oder meldet sich nicht als unterstützt.' }
+          node scripts/native-smoke.mjs --arch=arm64 $module
+          if ($LASTEXITCODE -ne 0) { throw 'Das native Modul ließ sich nicht laden oder eine Prüfung ist fehlgeschlagen.' }

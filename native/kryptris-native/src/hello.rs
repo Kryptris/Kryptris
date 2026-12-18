@@ -1,0 +1,393 @@
+//! Windows Hello exports for the quick unlock (ADR 0011, part 2).
+//!
+//! Each call runs as a napi `AsyncTask` on a libuv worker thread, in the multithreaded apartment,
+//! and returns raw data (public key as SPKI, signature) or rejects with an error whose message is
+//! one code: `not-supported`, `not-found`, `user-canceled`, `user-prefers-password`,
+//! `already-exists`, `security-device-locked`, `unknown-error`, `timeout`, `invalid-argument` or
+//! `windows-error:0x<HRESULT>`. No cryptography happens here; main verifies and derives.
+
+use std::sync::mpsc;
+use std::time::Duration;
+
+use napi::bindgen_prelude::{AsyncTask, Buffer};
+use napi::{Env, Error, Status, Task};
+use napi_derive::napi;
+use windows::Security::Credentials::{
+    KeyCredential, KeyCredentialAttestationStatus, KeyCredentialCreationOption,
+    KeyCredentialManager, KeyCredentialRetrievalResult, KeyCredentialStatus,
+};
+use windows::Security::Cryptography::Core::CryptographicPublicKeyBlobType;
+use windows::Security::Cryptography::CryptographicBuffer;
+use windows::Storage::Streams::IBuffer;
+use windows::core::{Array, HRESULT, HSTRING, RuntimeType};
+use windows_future::{IAsyncAction, IAsyncOperation};
+
+use crate::win32::{self, Apartment, PromptFocus};
+
+/// Calls that show a Windows Hello prompt wait for the user at most this long.
+const PROMPT_LIMIT: Duration = Duration::from_secs(120);
+/// Every other call (availability, open, delete) must answer within this.
+const QUICK_LIMIT: Duration = Duration::from_secs(10);
+const MAX_NAME_LENGTH: usize = 128;
+const MAX_CHALLENGE_LENGTH: usize = 1024;
+
+/// Why a call failed; JavaScript sees only `code()`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Failure {
+    NotSupported,
+    NotFound,
+    UserCanceled,
+    UserPrefersPassword,
+    AlreadyExists,
+    SecurityDeviceLocked,
+    UnknownError,
+    Timeout,
+    InvalidArgument,
+    Windows(HRESULT),
+}
+
+impl Failure {
+    fn code(self) -> String {
+        match self {
+            Self::NotSupported => "not-supported".into(),
+            Self::NotFound => "not-found".into(),
+            Self::UserCanceled => "user-canceled".into(),
+            Self::UserPrefersPassword => "user-prefers-password".into(),
+            Self::AlreadyExists => "already-exists".into(),
+            Self::SecurityDeviceLocked => "security-device-locked".into(),
+            Self::UnknownError => "unknown-error".into(),
+            Self::Timeout => "timeout".into(),
+            Self::InvalidArgument => "invalid-argument".into(),
+            Self::Windows(code) => format!("windows-error:0x{:08x}", code.0 as u32),
+        }
+    }
+
+    /// HRESULTs with a clear meaning get their own code; every other one is passed on as is.
+    fn from_hresult(code: HRESULT) -> Self {
+        match code.0 as u32 {
+            // NTE_NOT_FOUND, NTE_NO_KEY, ERROR_NOT_FOUND, ERROR_FILE_NOT_FOUND
+            0x8009_0011 | 0x8009_000D | 0x8007_0490 | 0x8007_0002 => Self::NotFound,
+            // NTE_NOT_SUPPORTED, E_NOTIMPL, REGDB_E_CLASSNOTREG, ERROR_NOT_SUPPORTED
+            0x8009_0029 | 0x8000_4001 | 0x8004_0154 | 0x8007_0032 => Self::NotSupported,
+            // ERROR_CANCELLED
+            0x8007_04C7 => Self::UserCanceled,
+            _ => Self::Windows(code),
+        }
+    }
+
+    fn from_status(status: KeyCredentialStatus) -> Self {
+        match status {
+            KeyCredentialStatus::NotFound => Self::NotFound,
+            KeyCredentialStatus::UserCanceled => Self::UserCanceled,
+            KeyCredentialStatus::UserPrefersPassword => Self::UserPrefersPassword,
+            KeyCredentialStatus::CredentialAlreadyExists => Self::AlreadyExists,
+            KeyCredentialStatus::SecurityDeviceLocked => Self::SecurityDeviceLocked,
+            _ => Self::UnknownError,
+        }
+    }
+}
+
+impl From<windows::core::Error> for Failure {
+    fn from(error: windows::core::Error) -> Self {
+        Self::from_hresult(error.code())
+    }
+}
+
+impl From<Failure> for Error {
+    fn from(failure: Failure) -> Self {
+        Error::new(Status::GenericFailure, failure.code())
+    }
+}
+
+type Outcome<T> = Result<T, Failure>;
+
+/// Runs `call` in the multithreaded apartment and turns a failure into the JavaScript error.
+fn in_apartment<T>(call: impl FnOnce() -> Outcome<T>) -> napi::Result<T> {
+    let _apartment = Apartment::enter().map_err(Failure::from_hresult)?;
+    Ok(call()?)
+}
+
+/// Waits for `operation` at most `limit`; on expiry it is cancelled and the call fails.
+fn wait<T>(operation: &IAsyncOperation<T>, limit: Duration) -> Outcome<T>
+where
+    T: RuntimeType + Send + 'static,
+{
+    let (sender, receiver) = mpsc::sync_channel(1);
+    operation.when(move |result| {
+        // The receiver is gone after a timeout; the late result is dropped.
+        let _ = sender.send(result);
+    })?;
+    match receiver.recv_timeout(limit) {
+        Ok(result) => Ok(result?),
+        Err(_) => {
+            let _ = operation.Cancel();
+            Err(Failure::Timeout)
+        }
+    }
+}
+
+fn wait_action(action: &IAsyncAction, limit: Duration) -> Outcome<()> {
+    let (sender, receiver) = mpsc::sync_channel(1);
+    action.when(move |result| {
+        let _ = sender.send(result);
+    })?;
+    match receiver.recv_timeout(limit) {
+        Ok(result) => Ok(result?),
+        Err(_) => {
+            let _ = action.Cancel();
+            Err(Failure::Timeout)
+        }
+    }
+}
+
+/// A key credential name: the variant's prefix and the profile id, ASCII only.
+fn checked_name(name: &str) -> Outcome<HSTRING> {
+    let valid = !name.is_empty()
+        && name.len() <= MAX_NAME_LENGTH
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'));
+    if valid {
+        Ok(HSTRING::from(name))
+    } else {
+        Err(Failure::InvalidArgument)
+    }
+}
+
+/// The window handle from `BrowserWindow.getNativeWindowHandle()`; empty means no window.
+fn checked_window(handle: &[u8]) -> Outcome<usize> {
+    if handle.is_empty() {
+        return Ok(0);
+    }
+    let bytes: [u8; size_of::<usize>()] =
+        handle.try_into().map_err(|_| Failure::InvalidArgument)?;
+    Ok(usize::from_ne_bytes(bytes))
+}
+
+fn bytes_of(buffer: &IBuffer) -> Outcome<Vec<u8>> {
+    let mut array = Array::<u8>::new();
+    CryptographicBuffer::CopyToByteArray(buffer, &mut array)?;
+    Ok(array.to_vec())
+}
+
+fn credential_of(result: &KeyCredentialRetrievalResult) -> Outcome<KeyCredential> {
+    let status = result.Status()?;
+    if status != KeyCredentialStatus::Success {
+        return Err(Failure::from_status(status));
+    }
+    Ok(result.Credential()?)
+}
+
+fn public_key_of(credential: &KeyCredential) -> Outcome<Vec<u8>> {
+    let key = credential
+        .RetrievePublicKeyWithBlobType(CryptographicPublicKeyBlobType::X509SubjectPublicKeyInfo)?;
+    bytes_of(&key)
+}
+
+fn hello_supported() -> Outcome<bool> {
+    wait(&KeyCredentialManager::IsSupportedAsync()?, QUICK_LIMIT)
+}
+
+fn open_credential(name: &HSTRING) -> Outcome<KeyCredential> {
+    if !hello_supported()? {
+        return Err(Failure::NotSupported);
+    }
+    credential_of(&wait(&KeyCredentialManager::OpenAsync(name)?, QUICK_LIMIT)?)
+}
+
+fn attestation_code(credential: &KeyCredential) -> &'static str {
+    let status = credential
+        .GetAttestationAsync()
+        .map_err(Failure::from)
+        .and_then(|operation| wait(&operation, PROMPT_LIMIT))
+        .and_then(|result| Ok(result.Status()?));
+    match status {
+        Ok(KeyCredentialAttestationStatus::Success) => "success",
+        Ok(KeyCredentialAttestationStatus::NotSupported) => "not-supported",
+        Ok(KeyCredentialAttestationStatus::TemporaryFailure) => "temporary-failure",
+        // UnknownError, an unknown status or a failed call: never accepted by main.
+        _ => "unknown-error",
+    }
+}
+
+pub struct HelloIsSupported;
+
+impl Task for HelloIsSupported {
+    type Output = bool;
+    type JsValue = bool;
+
+    /// Any failure, including a timeout or a missing WinRT class, means "not supported".
+    fn compute(&mut self) -> napi::Result<bool> {
+        Ok(in_apartment(hello_supported).unwrap_or(false))
+    }
+
+    fn resolve(&mut self, _env: Env, output: bool) -> napi::Result<bool> {
+        Ok(output)
+    }
+}
+
+/// `KeyCredentialManager.IsSupportedAsync()`: Windows Hello is set up for this Windows account.
+#[napi]
+pub fn hello_is_supported() -> AsyncTask<HelloIsSupported> {
+    AsyncTask::new(HelloIsSupported)
+}
+
+/// `GetSystemMetrics(SM_REMOTESESSION)`: true in a Remote Desktop session. Synchronous, no WinRT.
+#[napi]
+pub fn hello_is_remote_session() -> bool {
+    win32::is_remote_session()
+}
+
+#[napi(object, object_from_js = false)]
+pub struct HelloCreated {
+    /// The public key as X.509 SubjectPublicKeyInfo (DER).
+    pub spki: Buffer,
+    /// `success`, `not-supported`, `temporary-failure` or `unknown-error`.
+    pub attestation_status: String,
+}
+
+pub struct HelloCreate {
+    name: String,
+    window: Vec<u8>,
+}
+
+impl Task for HelloCreate {
+    type Output = (Vec<u8>, &'static str);
+    type JsValue = HelloCreated;
+
+    fn compute(&mut self) -> napi::Result<Self::Output> {
+        in_apartment(|| {
+            let name = checked_name(&self.name)?;
+            let window = checked_window(&self.window)?;
+            let operation = KeyCredentialManager::RequestCreateAsync(
+                &name,
+                KeyCredentialCreationOption::ReplaceExisting,
+            )?;
+            let result = {
+                let _focus = PromptFocus::start(window);
+                wait(&operation, PROMPT_LIMIT)?
+            };
+            let credential = credential_of(&result)?;
+            let spki = public_key_of(&credential)?;
+            Ok((spki, attestation_code(&credential)))
+        })
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> napi::Result<HelloCreated> {
+        Ok(HelloCreated {
+            spki: Buffer::from(output.0),
+            attestation_status: output.1.into(),
+        })
+    }
+}
+
+/// `RequestCreateAsync(name, ReplaceExisting)` (Hello prompt), then the public key and the result
+/// of `GetAttestationAsync`. `window` is the Kryptris window handle, or empty.
+#[napi]
+pub fn hello_create(name: String, window: Option<Buffer>) -> AsyncTask<HelloCreate> {
+    AsyncTask::new(HelloCreate {
+        name,
+        window: window.map(|buffer| buffer.to_vec()).unwrap_or_default(),
+    })
+}
+
+pub struct HelloOpen {
+    name: String,
+}
+
+impl Task for HelloOpen {
+    type Output = Vec<u8>;
+    type JsValue = Buffer;
+
+    fn compute(&mut self) -> napi::Result<Vec<u8>> {
+        in_apartment(|| {
+            let name = checked_name(&self.name)?;
+            public_key_of(&open_credential(&name)?)
+        })
+    }
+
+    fn resolve(&mut self, _env: Env, output: Vec<u8>) -> napi::Result<Buffer> {
+        Ok(Buffer::from(output))
+    }
+}
+
+/// `OpenAsync(name)` without a prompt: the public key (SPKI) of an existing credential.
+/// `not-supported` without Windows Hello, `not-found` without the credential.
+#[napi]
+pub fn hello_open(name: String) -> AsyncTask<HelloOpen> {
+    AsyncTask::new(HelloOpen { name })
+}
+
+pub struct HelloSign {
+    name: String,
+    challenge: Vec<u8>,
+    window: Vec<u8>,
+}
+
+impl Task for HelloSign {
+    type Output = Vec<u8>;
+    type JsValue = Buffer;
+
+    fn compute(&mut self) -> napi::Result<Vec<u8>> {
+        in_apartment(|| {
+            let name = checked_name(&self.name)?;
+            let window = checked_window(&self.window)?;
+            if self.challenge.is_empty() || self.challenge.len() > MAX_CHALLENGE_LENGTH {
+                return Err(Failure::InvalidArgument);
+            }
+            let credential = open_credential(&name)?;
+            let data = CryptographicBuffer::CreateFromByteArray(&self.challenge)?;
+            let operation = credential.RequestSignAsync(&data)?;
+            let result = {
+                let _focus = PromptFocus::start(window);
+                wait(&operation, PROMPT_LIMIT)?
+            };
+            let status = result.Status()?;
+            if status != KeyCredentialStatus::Success {
+                return Err(Failure::from_status(status));
+            }
+            bytes_of(&result.Result()?)
+        })
+    }
+
+    fn resolve(&mut self, _env: Env, output: Vec<u8>) -> napi::Result<Buffer> {
+        Ok(Buffer::from(output))
+    }
+}
+
+/// `RequestSignAsync(challenge)` (Hello prompt): the raw signature. `window` is the Kryptris
+/// window handle, or empty.
+#[napi]
+pub fn hello_sign(name: String, challenge: Buffer, window: Buffer) -> AsyncTask<HelloSign> {
+    AsyncTask::new(HelloSign {
+        name,
+        challenge: challenge.to_vec(),
+        window: window.to_vec(),
+    })
+}
+
+pub struct HelloDelete {
+    name: String,
+}
+
+impl Task for HelloDelete {
+    type Output = ();
+    type JsValue = ();
+
+    fn compute(&mut self) -> napi::Result<()> {
+        in_apartment(|| {
+            let name = checked_name(&self.name)?;
+            wait_action(&KeyCredentialManager::DeleteAsync(&name)?, QUICK_LIMIT)
+        })
+    }
+
+    fn resolve(&mut self, _env: Env, _output: ()) -> napi::Result<()> {
+        Ok(())
+    }
+}
+
+/// `DeleteAsync(name)`: removes the credential; `not-found` if there is none.
+#[napi]
+pub fn hello_delete(name: String) -> AsyncTask<HelloDelete> {
+    AsyncTask::new(HelloDelete { name })
+}

@@ -242,9 +242,9 @@ describe('release workflows', () => {
       expect(build).toContain(`run: node scripts/build-native.mjs --arch=${arch}`);
       const load = step(native, `Natives Modul in Node 24 ${arch} laden`);
       expect(load).toContain(`native/dist/${arch}/kryptris_native.node`);
-      expect(load).toContain('require(process.argv[1])');
-      expect(load).toContain('keys !== `isSupported` || m.isSupported() !== true');
-      expect(load).toContain(`process.arch !== \`${arch}\``);
+      // Stage 7-4: the smoke script checks every export; a hung WinRT call cannot hang CI.
+      expect(load).toContain(`node scripts/native-smoke.mjs --arch=${arch} $module\n`);
+      expect(load).toContain('timeout-minutes: 5\n');
       expect(load).toContain('$LASTEXITCODE');
       const std = step(native, 'Lizenzergänzung der Rust-Standardbibliothek passt zur Toolchain');
       expect(std).toContain('run: node scripts/rust-std-notices.mjs --check');

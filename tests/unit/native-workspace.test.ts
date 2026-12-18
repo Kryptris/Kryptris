@@ -45,14 +45,33 @@ describe('native workspace', () => {
     expect(channel).toMatch(/^\d+\.\d+\.\d+$/u);
     expect(std.toolchain).toBe(channel);
 
-    const manifest = read('native/kryptris-native/Cargo.toml');
-    const dependencies = manifest
+    // Plain and platform-specific sections ([target.'cfg(windows)'.dependencies]); a dependency
+    // written as its own table ([...dependencies.windows]) must pin its version line exactly.
+    const sections = read('native/kryptris-native/Cargo.toml')
       .split(/^\[/mu)
-      .filter((section) => /^(?:build-|dev-)?dependencies\]/u.test(section))
-      .flatMap((section) => section.split('\n').slice(1))
-      .filter((line) => /^[a-z]/u.test(line));
-    expect(dependencies.length).toBeGreaterThanOrEqual(4);
+      .map((section) => ({
+        header: section.split('\n')[0] ?? '',
+        lines: section
+          .split('\n')
+          .slice(1)
+          .filter((line) => /^[a-z]/u.test(line)),
+      }));
+    const prefix = String.raw`^(?:target\.'[^']+'\.)?(?:build-|dev-)?dependencies`;
+    const dependencies = sections
+      .filter(({ header }) => new RegExp(`${prefix}\\]$`, 'u').test(header))
+      .flatMap(({ lines }) => lines);
+    const tables = sections.filter(({ header }) =>
+      new RegExp(`${prefix}\\.[a-z0-9_-]+\\]$`, 'u').test(header),
+    );
+    expect(dependencies.length).toBeGreaterThanOrEqual(5);
+    expect(tables.map(({ header }) => header)).toEqual([
+      "target.'cfg(windows)'.dependencies.windows]",
+    ]);
     for (const line of dependencies) expect(line).toMatch(/^[a-z0-9_-]+ = (?:\{ version = )?"=/u);
+    for (const { lines } of tables)
+      expect(lines.filter((line) => line.startsWith('version = '))).toEqual([
+        expect.stringMatching(/^version = "=/u),
+      ]);
   });
 
   it('bleibt außerhalb des Pakets und des App-Codes', () => {

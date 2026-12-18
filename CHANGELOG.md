@@ -33,6 +33,11 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   prüft, auf statisch gelinkte C-Laufzeit untersucht und in Node lädt. Die Lizenzprüfung deckt die
   Rust-Crates und die Rust-Standardbibliothek mit ab. Es wird noch nichts davon ausgeliefert;
   Kryptris selbst und `THIRD_PARTY_NOTICES.txt` ändern sich nicht.
+- Natives Modul mit den Windows-Hello-Aufrufen für die geplante Schnellentsperrung (ADR 0011):
+  Verfügbarkeit, Remotedesktop-Erkennung, Schlüssel anlegen, öffnen, signieren und löschen. Das
+  Modul liefert nur Rohdaten und Fehlercodes, die Kryptografie bleibt in TypeScript. Die CI ruft in
+  x64 und arm64 jede Funktion auf, die ohne Nutzer auskommt, mit festen Zeitlimits. Noch nicht
+  ausgeliefert.
 
 ## [2.0.0] – 2026-12-17
 

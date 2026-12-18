@@ -46,6 +46,10 @@ const PENDING_LIFETIME_MS = 2 * 60 * 1_000;
 const MAX_TOTP_ATTEMPTS = 5;
 const KEY_UNLOCK_NOT_SET_UP =
   'Dieser Schlüssel ist nicht für die direkte Entsperrung eingerichtet.';
+const WINDOWS_HELLO_MISMATCH =
+  'Windows Hello passt nicht zu diesem Profil. Entsperre Kryptris mit dem Master-Passwort.';
+const WINDOWS_HELLO_EXPIRED =
+  'Windows Hello pausiert, weil Kryptris seit 7 Tagen nicht mit dem Master-Passwort entsperrt wurde. Entsperre Kryptris einmal mit dem Master-Passwort.';
 const KEY_WITHOUT_PIN =
   'Der Sicherheitsschlüssel hat keine PIN. Bitte richte zuerst eine PIN für den Schlüssel ein.';
 
@@ -87,6 +91,19 @@ const keySlotSchema = z
   })
   .strict();
 
+/**
+ * The header's pointer to the Windows Hello enrolment of this PC (ADR 0011, part 2). The wrap
+ * itself lives only in the device file; `validUntil` is a rule of the interface, covered by the
+ * HMAC so that a later date cannot be forged.
+ */
+const windowsHelloPointerSchema = z
+  .object({
+    slotId: z.string().uuid(),
+    epoch: z.number().int().positive(),
+    validUntil: storedTimestampSchema,
+  })
+  .strict();
+
 const publicFactorFields = {
   totpEnabled: z.boolean(),
   prfSalt: z.string().regex(/^[A-Za-z0-9_-]{40,64}$/u),
@@ -94,9 +111,9 @@ const publicFactorFields = {
 };
 
 /**
- * Version 1 is what Kryptris 2.0.0 reads. Version 2 adds the quick-unlock slots and is stored
- * only while at least one slot exists, so a profile without one stays readable by 2.0.0
- * (docs/data-migrations.md). `windowsHello` is reserved for stage 7-4 and always null for now.
+ * Version 1 is what Kryptris 2.0.0 reads. Version 2 adds the quick unlock: key slots and the
+ * Windows Hello pointer. It is stored only while a slot or the pointer exists, so a profile
+ * without either stays readable by 2.0.0 (docs/data-migrations.md).
  */
 const publicFactorSchema = z
   .discriminatedUnion('version', [
@@ -107,10 +124,11 @@ const publicFactorSchema = z
         ...publicFactorFields,
         quickUnlock: z
           .object({
-            keySlots: z.array(keySlotSchema).min(1).max(MAX_KEY_SLOTS),
-            windowsHello: z.null(),
+            keySlots: z.array(keySlotSchema).max(MAX_KEY_SLOTS),
+            windowsHello: windowsHelloPointerSchema.nullable(),
           })
-          .strict(),
+          .strict()
+          .refine((quick) => quick.keySlots.length > 0 || quick.windowsHello !== null),
       })
       .strict(),
   ])
@@ -133,22 +151,55 @@ const publicFactorSchema = z
 type PublicFactorData = z.infer<typeof publicFactorSchema>;
 type SecurityKey = PublicFactorData['securityKeys'][number];
 type KeySlot = z.infer<typeof keySlotSchema>;
+export type WindowsHelloPointer = z.infer<typeof windowsHelloPointerSchema>;
+
+/** How an unlock began; the Windows Hello bookkeeping and the audit event depend on it. */
+export type UnlockMethod = 'password' | 'windows-hello' | 'key';
 
 function keySlotsOf(data: { version: 1 } | { version: 2; quickUnlock: { keySlots: KeySlot[] } }) {
   return data.version === 2 ? data.quickUnlock.keySlots : [];
 }
 
-/** The factor data with these slots: version 2 with at least one slot, version 1 without. */
-function withKeySlots(data: PublicFactorData, keySlots: KeySlot[]): PublicFactorData {
+function windowsHelloOf(data: PublicFactorData): WindowsHelloPointer | null {
+  return data.version === 2 ? data.quickUnlock.windowsHello : null;
+}
+
+/** The factor data with this quick unlock: version 2 while a slot or the pointer exists. */
+function withQuickUnlock(
+  data: PublicFactorData,
+  keySlots: KeySlot[],
+  windowsHello: WindowsHelloPointer | null,
+): PublicFactorData {
   const { totpEnabled, prfSalt, securityKeys } = data;
-  if (keySlots.length === 0) return { version: 1, totpEnabled, prfSalt, securityKeys };
+  if (keySlots.length === 0 && windowsHello === null)
+    return { version: 1, totpEnabled, prfSalt, securityKeys };
   return {
     version: 2,
     totpEnabled,
     prfSalt,
     securityKeys,
-    quickUnlock: { keySlots, windowsHello: null },
+    quickUnlock: { keySlots, windowsHello },
   };
+}
+
+/** The factor data with these slots; the Windows Hello pointer stays as it is. */
+function withKeySlots(data: PublicFactorData, keySlots: KeySlot[]): PublicFactorData {
+  return withQuickUnlock(data, keySlots, windowsHelloOf(data));
+}
+
+/**
+ * The factor data after adding or removing TOTP or a security key: the Windows Hello pointer
+ * ends with it (ADR 0011, conservative; enrolling again is cheap).
+ */
+function withoutWindowsHello(data: PublicFactorData): PublicFactorData {
+  return withQuickUnlock(data, keySlotsOf(data), null);
+}
+
+/** What the caller of an unlock is told to do when the code step ended. */
+function restartHint(method: UnlockMethod): string {
+  return method === 'password'
+    ? 'Gib das Master-Passwort erneut ein.'
+    : 'Entsperre Kryptris erneut.';
 }
 
 interface ProtectedFactorData {
@@ -168,7 +219,12 @@ export interface FactorProfileAdapter {
   openMasterGate(masterPassword: string): Promise<MasterGate>;
   openMasterGateWithKey(
     masterGateKey: Buffer,
-    assertSlot: (publicFactorData: ProtectedMetadataValue, profileId: string) => void,
+    assertSlot: (
+      publicFactorData: ProtectedMetadataValue,
+      profileId: string,
+      passwordAccessDigest: string,
+    ) => void,
+    mismatchMessage?: string,
   ): Promise<MasterGate>;
   readUnverifiedPublicFactorData(): Promise<{
     profileId: string;
@@ -204,6 +260,7 @@ interface PendingAuthentication {
   /** Direct unlock only: the profile the slots were read from, not yet authenticated. */
   directUnlockProfileId: string | null;
   totpCode: Buffer | null;
+  method: UnlockMethod;
   expiresAt: number;
   timer: NodeJS.Timeout | null;
 }
@@ -243,6 +300,7 @@ interface PendingTotpUnlock {
   id: string;
   gate: MasterGate;
   publicData: PublicFactorData;
+  method: UnlockMethod;
   failures: number;
   expiresAt: number;
   timer: NodeJS.Timeout | null;
@@ -284,13 +342,17 @@ export class FactorService {
   private readonly totpSetups = new Map<string, PendingTotp>();
   private readonly keyUnlockEnrolments = new Map<string, PendingKeyUnlockEnrolment>();
   private pendingTotpUnlock: PendingTotpUnlock | null = null;
+  /** How the last code step began, for the hint once it has ended. */
+  private lastTotpMethod: UnlockMethod = 'password';
+  /** How the session that just opened began; read once by `takeUnlockMethod`. */
+  private unlockedWith: UnlockMethod | null = null;
   private readonly crypto = new CryptoService();
 
   public constructor(options: FactorServiceOptions) {
     this.profile = options.profile;
     this.getOrigin = options.origin;
     this.totp = options.totp ?? new TotpService();
-    this.now = options.now ?? Date.now;
+    this.now = options.now ?? (() => Date.now());
     this.setTimer = options.setTimer ?? setTimeout;
     this.clearTimer = options.clearTimer ?? clearTimeout;
     this.onAuthenticationExpired = options.onAuthenticationExpired ?? (() => undefined);
@@ -348,12 +410,79 @@ export class FactorService {
   public async beginUnlock(masterPassword: string, totpCode?: string): Promise<UnlockResult> {
     this.pruneExpired();
     this.cancelAuthentications();
-    let gate: MasterGate | null = null;
+    this.unlockedWith = null;
+    let gate: MasterGate;
     try {
       gate = await this.profile.openMasterGate(masterPassword);
-      const publicData = this.parsePublic(gate.publicFactorData);
+    } catch (error) {
+      this.profile.lock();
+      throw error;
+    }
+    return this.continueAfterGate(gate, totpCode, 'password');
+  }
+
+  /**
+   * The unlock with Windows Hello (ADR 0011) after the device file released `gateKey`: the gate
+   * opens only when the key authenticates the current header, the pointer names exactly this slot
+   * and epoch and is still valid, and the password fields are the ones the wrap was bound to.
+   * Then it goes on as after the master password: code step, security key, or the session.
+   */
+  public async beginWindowsHelloUnlock(
+    gateKey: Buffer,
+    expected: { profileId: string; slotId: string; epoch: number; passwordAccessDigest: string },
+  ): Promise<UnlockResult> {
+    this.pruneExpired();
+    this.cancelAuthentications();
+    this.unlockedWith = null;
+    let gate: MasterGate;
+    try {
+      // The gate owns the released gate key from here on and erases it, also when it refuses.
+      gate = await this.profile.openMasterGateWithKey(
+        gateKey,
+        (verified, profileId, passwordAccessDigest) => {
+          const pointer = windowsHelloOf(this.parsePublic(verified));
+          if (
+            profileId !== expected.profileId ||
+            passwordAccessDigest !== expected.passwordAccessDigest ||
+            pointer?.slotId !== expected.slotId ||
+            pointer.epoch !== expected.epoch
+          ) {
+            throw new VaultaError('AUTH_FAILED', WINDOWS_HELLO_MISMATCH);
+          }
+          if (Date.parse(pointer.validUntil) <= this.now()) {
+            throw new VaultaError('AUTH_FAILED', WINDOWS_HELLO_EXPIRED);
+          }
+        },
+        WINDOWS_HELLO_MISMATCH,
+      );
+    } catch (error) {
+      this.profile.lock();
+      throw error;
+    }
+    return this.continueAfterGate(gate, undefined, 'windows-hello');
+  }
+
+  /** How the session that just opened began; null when no unlock finished since the last call. */
+  public takeUnlockMethod(): UnlockMethod | null {
+    const method = this.unlockedWith;
+    this.unlockedWith = null;
+    return method;
+  }
+
+  /**
+   * The factor steps after an opened gate: the code step when TOTP is on and no code came along,
+   * otherwise the challenge of the registered keys, otherwise the session. Takes over `gate`.
+   */
+  private async continueAfterGate(
+    opened: MasterGate,
+    totpCode: string | undefined,
+    method: UnlockMethod,
+  ): Promise<UnlockResult> {
+    let gate: MasterGate | null = opened;
+    try {
+      const publicData = this.parsePublic(opened.publicFactorData);
       if (publicData.totpEnabled && totpCode === undefined) {
-        const result = this.awaitTotp(gate, publicData);
+        const result = this.awaitTotp(opened, publicData, method);
         // The pending code step owns the gate key from here on.
         gate = null;
         return result;
@@ -364,8 +493,9 @@ export class FactorService {
         const result = await this.createAuthenticationChallenge(
           allowedKeys,
           publicData,
-          gate,
+          opened,
           totpCode,
+          method,
         );
         // The pending challenge owns the gate key from here on.
         gate = null;
@@ -373,8 +503,9 @@ export class FactorService {
         return result;
       }
 
-      await gate.unlock();
+      await opened.unlock();
       await this.verifyTotpGate(publicData, totpCode);
+      this.unlockedWith = method;
       return { status: 'unlocked' };
     } catch (error) {
       this.profile.lock();
@@ -392,12 +523,13 @@ export class FactorService {
    */
   public async completeTotpUnlock(pendingId: string, totpCode: string): Promise<UnlockResult> {
     this.pruneExpired();
+    this.unlockedWith = null;
     const pending = this.pendingTotpUnlock;
     if (pending?.id !== pendingId) {
       // Not a failed attempt: the step ended (expiry, a lock, Windows) and nothing was guessed.
       throw new VaultaError(
         'LOCKED',
-        'Die Codeabfrage ist abgelaufen. Gib das Master-Passwort erneut ein.',
+        `Die Codeabfrage ist abgelaufen. ${restartHint(this.lastTotpMethod)}`,
       );
     }
     const prfKeys = pending.publicData.securityKeys.filter((key) => key.mode === 'prf');
@@ -413,6 +545,7 @@ export class FactorService {
           pending.publicData,
           pending.gate,
           totpCode,
+          pending.method,
           pending.expiresAt,
         );
         gateHandedOver = true;
@@ -428,7 +561,7 @@ export class FactorService {
         if (pending.failures >= MAX_TOTP_ATTEMPTS) {
           throw new VaultaError(
             'AUTH_FAILED',
-            'Zu viele ungültige TOTP-Codes. Gib das Master-Passwort erneut ein.',
+            `Zu viele ungültige TOTP-Codes. ${restartHint(pending.method)}`,
             null,
             { cause: error },
           );
@@ -437,6 +570,7 @@ export class FactorService {
         keepPending = this.pendingTotpUnlock === pending;
         throw error;
       }
+      this.unlockedWith = pending.method;
       return { status: 'unlocked' };
     } catch (error) {
       this.profile.lock();
@@ -452,6 +586,7 @@ export class FactorService {
     prfResult?: string;
   }): Promise<WebAuthnAuthenticationResult> {
     this.pruneExpired();
+    this.unlockedWith = null;
     const pending = this.authentications.get(input.challengeId);
     if (pending === undefined)
       throw new VaultaError('AUTH_FAILED', 'Die Sicherheitsabfrage ist abgelaufen.');
@@ -491,6 +626,7 @@ export class FactorService {
       }
       await this.verifyTotpGate(pending.publicData, pending.totpCode?.toString('utf8'));
       await this.storeCounter(key, newCounter);
+      this.unlockedWith = pending.method;
       return { verified: true, unlocked: true };
     } catch (error) {
       this.profile.lock();
@@ -530,6 +666,7 @@ export class FactorService {
       gate: null,
       directUnlockProfileId: unverified.profileId,
       totpCode: null,
+      method: 'key',
       expiresAt,
       timer: null,
     });
@@ -549,6 +686,7 @@ export class FactorService {
     input: CompleteKeyUnlockInput,
   ): Promise<WebAuthnAuthenticationResult> {
     this.pruneExpired();
+    this.unlockedWith = null;
     const pending = this.authentications.get(input.challengeId);
     if (pending === undefined)
       throw new VaultaError('AUTH_FAILED', 'Die Sicherheitsabfrage ist abgelaufen.');
@@ -604,6 +742,7 @@ export class FactorService {
         additionalSecret === null ? undefined : { keyId: key.keyId, secret: additionalSecret },
       );
       await this.storeCounter(key, newCounter);
+      this.unlockedWith = 'key';
       return { verified: true, unlocked: true };
     } catch (error) {
       this.profile.lock();
@@ -763,26 +902,66 @@ export class FactorService {
   }
 
   /**
-   * A restored backup brings back the slots it had when it was made; they end with the restore
-   * (ADR 0011). Only a restored header that has any costs one Argon2id run to open its gate.
+   * A restored backup brings back the quick unlock it had when it was made: key slots and the
+   * Windows Hello pointer. Both end with the restore (ADR 0011). Only a restored header that has
+   * any costs one Argon2id run to open its gate.
    */
-  public async removeKeyUnlockAfterRestore(masterPassword: string): Promise<void> {
+  public async removeQuickUnlockAfterRestore(masterPassword: string): Promise<void> {
     const unverified = await this.profile.readUnverifiedPublicFactorData();
-    let hasSlots = true;
+    let hasQuickUnlock = true;
     try {
-      hasSlots = keySlotsOf(this.parsePublic(unverified.publicFactorData)).length > 0;
+      hasQuickUnlock = this.parsePublic(unverified.publicFactorData).version === 2;
     } catch {
       // Unreadable: decide on the authenticated data below.
     }
-    if (!hasSlots) return;
+    if (!hasQuickUnlock) return;
     const gate = await this.profile.openMasterGate(masterPassword);
     try {
       const publicData = this.parsePublic(gate.publicFactorData);
-      if (keySlotsOf(publicData).length > 0)
-        await gate.replacePublicFactorData(withKeySlots(publicData, []));
+      if (publicData.version === 2)
+        await gate.replacePublicFactorData(withQuickUnlock(publicData, [], null));
     } finally {
       gate.close();
     }
+  }
+
+  /**
+   * The Windows Hello pointer and the profile ID of the current header, before its MAC can be
+   * checked: only to find the device file while locked. The unlock checks the authenticated
+   * pointer afterwards (`beginWindowsHelloUnlock`).
+   */
+  public async readUnverifiedWindowsHello(): Promise<{
+    profileId: string;
+    pointer: WindowsHelloPointer | null;
+  }> {
+    const unverified = await this.profile.readUnverifiedPublicFactorData();
+    let pointer: WindowsHelloPointer | null = null;
+    try {
+      pointer = windowsHelloOf(this.parsePublic(unverified.publicFactorData));
+    } catch {
+      // Unreadable: no pointer; the unlock then reports that Windows Hello is not set up.
+    }
+    return { profileId: unverified.profileId, pointer };
+  }
+
+  /** The authenticated Windows Hello pointer of the unlocked session. */
+  public async getWindowsHelloPointer(): Promise<WindowsHelloPointer | null> {
+    this.requireUnlocked();
+    return windowsHelloOf(await this.readPublic());
+  }
+
+  /** Sets or removes the pointer in one header write; false when nothing changed. */
+  public async setWindowsHelloPointer(pointer: WindowsHelloPointer | null): Promise<boolean> {
+    this.requireUnlocked();
+    const publicData = await this.readPublic();
+    if (isDeepStrictEqual(windowsHelloOf(publicData), pointer)) return false;
+    await this.commitFactorState({
+      namespace: FACTOR_NAMESPACE,
+      expectedPublicFactorData: publicData,
+      publicFactorData: withQuickUnlock(publicData, keySlotsOf(publicData), pointer),
+      protectedMetadata: await this.readProtected(),
+    });
+    return true;
   }
 
   public async beginTotpSetup(masterPassword: string): Promise<{
@@ -838,7 +1017,7 @@ export class FactorService {
     await this.commitFactorState({
       namespace: FACTOR_NAMESPACE,
       expectedPublicFactorData: previousPublic,
-      publicFactorData: { ...previousPublic, totpEnabled: true },
+      publicFactorData: withoutWindowsHello({ ...previousPublic, totpEnabled: true }),
       protectedMetadata: nextProtected,
     });
   }
@@ -853,7 +1032,7 @@ export class FactorService {
     await this.commitFactorState({
       namespace: FACTOR_NAMESPACE,
       expectedPublicFactorData: publicData,
-      publicFactorData: { ...publicData, totpEnabled: false },
+      publicFactorData: withoutWindowsHello({ ...publicData, totpEnabled: false }),
       protectedMetadata: { ...protectedData, totp: null },
     });
   }
@@ -937,7 +1116,10 @@ export class FactorService {
       mode,
       createdAt: new Date(this.now()).toISOString(),
     } satisfies PublicFactorData['securityKeys'][number];
-    const nextPublic = { ...publicData, securityKeys: [...publicData.securityKeys, key] };
+    const nextPublic = withoutWindowsHello({
+      ...publicData,
+      securityKeys: [...publicData.securityKeys, key],
+    });
     const nextProtected: ProtectedFactorData = {
       ...protectedData,
       keyNames: { ...protectedData.keyNames, [pending.keyId]: pending.name },
@@ -987,10 +1169,11 @@ export class FactorService {
     await this.commitFactorState({
       namespace: FACTOR_NAMESPACE,
       expectedPublicFactorData: publicData,
-      // A direct-unlock slot never outlives its key.
-      publicFactorData: withKeySlots(
+      // A direct-unlock slot never outlives its key; Windows Hello ends with any key change.
+      publicFactorData: withQuickUnlock(
         { ...publicData, securityKeys: remaining },
         keySlotsOf(publicData).filter((slot) => slot.keyId !== keyId),
+        null,
       ),
       protectedMetadata: { ...protectedData, keyNames },
       ...(target.mode === 'prf'
@@ -1037,12 +1220,18 @@ export class FactorService {
     if (pending?.id === pendingId) this.endTotpUnlock(pending, true);
   }
 
-  private awaitTotp(gate: MasterGate, publicData: PublicFactorData): UnlockResult {
+  private awaitTotp(
+    gate: MasterGate,
+    publicData: PublicFactorData,
+    method: UnlockMethod,
+  ): UnlockResult {
     const id = randomUUID();
+    this.lastTotpMethod = method;
     const pending: PendingTotpUnlock = {
       id,
       gate,
       publicData: structuredClone(publicData),
+      method,
       failures: 0,
       expiresAt: this.now() + PENDING_LIFETIME_MS,
       timer: null,
@@ -1066,6 +1255,7 @@ export class FactorService {
     publicData: PublicFactorData,
     gate: MasterGate,
     totpCode: string | null | undefined,
+    method: UnlockMethod,
     deadline = Number.POSITIVE_INFINITY,
   ): Promise<UnlockResult> {
     const expiresAt = Math.min(this.now() + PENDING_LIFETIME_MS, deadline);
@@ -1084,6 +1274,7 @@ export class FactorService {
       gate,
       directUnlockProfileId: null,
       totpCode: totpCode === null || totpCode === undefined ? null : Buffer.from(totpCode, 'utf8'),
+      method,
       expiresAt,
       timer: null,
     });

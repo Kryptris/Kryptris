@@ -932,6 +932,31 @@ describe('FactorService: Faktordaten Version 2 mit Schnellentsperr-Slots', () =>
     expect(release200PublicFactorSchema.safeParse(profile.publicData).success).toBe(true);
   });
 
+  it('liest Version 2 mit nur einem Windows-Hello-Zeiger und schreibt ohne ihn wieder Version 1', async () => {
+    const profile = new MemoryFactorProfile();
+    profile.publicData = publicFactors([prfKey]);
+    profile.protectedData = protectedFactors();
+    const service = createService(profile);
+
+    await expect(service.setWindowsHelloPointer(helloPointer)).resolves.toBe(true);
+    expect(profile.publicData).toEqual(publicFactorsWithHello([prfKey], helloPointer));
+    await expect(service.getWindowsHelloPointer()).resolves.toEqual(helloPointer);
+    await expect(service.setWindowsHelloPointer(helloPointer)).resolves.toBe(false);
+
+    await expect(service.setWindowsHelloPointer(null)).resolves.toBe(true);
+    expect(profile.publicData).toEqual(publicFactors([prfKey]));
+  });
+
+  it('nimmt den Windows-Hello-Zeiger mit jeder Faktoränderung heraus', async () => {
+    const profile = new MemoryFactorProfile();
+    profile.publicData = publicFactorsWithHello([prfKey, presenceKey], helloPointer);
+    profile.protectedData = protectedFactors();
+
+    await createService(profile).removeSecurityKey(presenceKey.keyId, 'master-passwort');
+
+    expect(profile.publicData).toEqual(publicFactors([prfKey]));
+  });
+
   it('wird von Kryptris 2.0.0 als Version 2 abgelehnt (Abwärtsregel)', () => {
     expect(
       release200PublicFactorSchema.safeParse(publicFactorsV2([prfKey], [keySlot()])).success,
@@ -962,11 +987,19 @@ describe('FactorService: Faktordaten Version 2 mit Schnellentsperr-Slots', () =>
         ),
     ],
     [
-      'Version 2 mit Windows-Hello-Daten vor Stufe 7-4',
+      'Version 2 mit unvollständigem Windows-Hello-Zeiger',
       () => ({
         ...publicFactorsV2([prfKey], [keySlot()]),
-        quickUnlock: { keySlots: [keySlot()], windowsHello: { slotId: keySlot().slotId } },
+        quickUnlock: { keySlots: [keySlot()], windowsHello: { slotId: helloPointer.slotId } },
       }),
+    ],
+    [
+      'Version 2 mit Windows-Hello-Zeiger in Epoche 0',
+      () => publicFactorsWithHello([prfKey], { ...helloPointer, epoch: 0 }),
+    ],
+    [
+      'Version 2 mit unbekanntem Feld im Windows-Hello-Zeiger',
+      () => publicFactorsWithHello([prfKey], { ...helloPointer, name: 'Kryptris-1' }),
     ],
     [
       'Version 2 mit unbekanntem Feld im Slot',
@@ -1049,6 +1082,19 @@ function publicFactorsV2(
     version: 2,
     quickUnlock: { keySlots: structuredClone(keySlots), windowsHello: null },
   };
+}
+
+const helloPointer = {
+  slotId: '55555555-5555-4555-8555-555555555555',
+  epoch: 1,
+  validUntil: '2026-01-08T00:00:00.000Z',
+};
+
+function publicFactorsWithHello(
+  securityKeys: readonly (typeof prfKey | typeof presenceKey)[],
+  windowsHello: object,
+) {
+  return { ...publicFactorsV2(securityKeys, []), quickUnlock: { keySlots: [], windowsHello } };
 }
 
 /** The public factor schema of Kryptris 2.0.0, frozen here to check the downgrade rule. */

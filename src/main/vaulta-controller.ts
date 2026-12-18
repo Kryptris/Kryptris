@@ -15,7 +15,11 @@ import jsQR from 'jsqr';
 import QRCode from 'qrcode';
 
 import { toVaultaError, VaultaError } from '../shared/errors';
-import { KEY_UNLOCK_AVAILABLE } from '../shared/features.generated';
+import {
+  HELLO_CREDENTIAL_PREFIX,
+  KEY_UNLOCK_AVAILABLE,
+  WINDOWS_HELLO_AVAILABLE,
+} from '../shared/features.generated';
 import { IPC_CHANNELS, type VaultaApi } from '../shared/ipc';
 import {
   createDefaultEntryLifecycleMetadata,
@@ -63,6 +67,7 @@ import {
   type SavedViewRecord,
   type TagSummary,
   type TotpConfiguration,
+  type UnlockResult,
   type VaultaSettings,
   type VaultChangedEvent,
   type VaultChangeKind,
@@ -84,6 +89,7 @@ import { isSecurityWeakeningSettingsChange } from '../shared/settings-security';
 import { normalizeTags } from '../shared/tags';
 import { reportDiagnostic } from './diagnostics/diagnostics';
 import { pathAfterMove } from './data-folder';
+import { createWindowsHelloLoader, type WindowsHelloAdapter } from './native/windows-hello';
 import {
   AttachmentService,
   UnusableAttachmentError,
@@ -135,6 +141,7 @@ import {
   FactorService,
   type CompleteKeyUnlockEnrolmentInput,
   type CompleteKeyUnlockInput,
+  type UnlockMethod,
 } from './services/factor-service';
 import { ImportMappingProfileService } from './services/import-mapping-profile-service';
 import { ImportService, type ImportPreparedEntry } from './services/import-service';
@@ -149,6 +156,7 @@ import {
 } from './services/persistent-migration-service';
 import { ProfileService, type ProtectedMetadataValue } from './services/profile-service';
 import { ProductivityService } from './services/productivity-service';
+import { QuickUnlockService } from './services/quick-unlock-service';
 import {
   explainTooLargeZipImport,
   isZipImportSource,
@@ -353,6 +361,12 @@ const PENDING_SETUP_TIMEOUT_MS = 5 * 60 * 1_000;
 const DAY_MS = 24 * 60 * 60 * 1_000;
 const DAY_CHANGE_CHECK_INTERVAL_MS = 60 * 1_000;
 const STATE_PUSH_RETRY_MS = 500;
+/** The audit event of a finished unlock, by how it began. */
+const UNLOCKED_AUDIT_TYPES = {
+  password: 'unlocked',
+  key: 'unlocked-with-key',
+  'windows-hello': 'unlocked-with-windows-hello',
+} as const satisfies Record<UnlockMethod, AuditEventType>;
 const MAX_QR_IMAGE_BYTES = 20 * 1024 * 1024;
 const DATA_QUALITY_FIX_TTL_MS = 5 * 60 * 1_000;
 const INTEGRITY_REPORT_TTL_MS = 30 * 60 * 1_000;
@@ -542,6 +556,15 @@ export interface VaultaControllerOptions {
    * old one is moved along after unlock, so that no backup creates the old folder again.
    */
   movedDataFolder?: { readonly from: string; readonly to: string } | null;
+  /**
+   * ADR 0011: the folder of the Windows Hello device file (`%LOCALAPPDATA%\<name>\device`, the
+   * test folder in e2e runs; null: no Windows Hello) and, for tests, the adapter in place of the
+   * native module.
+   */
+  windowsHello?: {
+    readonly deviceDir: string | null;
+    readonly loadAdapter?: () => WindowsHelloAdapter | null;
+  };
 }
 
 /**
@@ -820,6 +843,7 @@ export class VaultaController {
   private readonly backupHealth: BackupHealthService;
   private readonly migrations: PersistentMigrationService;
   private readonly factors: FactorService;
+  private readonly quickUnlock: QuickUnlockService;
   private readonly generator = new PasswordGeneratorService();
   private readonly totp = new TotpService();
   private readonly security = new SecurityCheckService();
@@ -867,8 +891,12 @@ export class VaultaController {
   private missingAttachmentsAfterRestore = 0;
   /** The one open question "Backup ohne unbrauchbare Anhänge erstellen?". */
   private pendingSkippingBackup: PendingSkippingBackup | null = null;
-  /** 'unlocked' events in unlock order; a direct unlock with a security key has its own type. */
-  private readonly pendingUnlockedAuditEvents: Array<'unlocked' | 'unlocked-with-key'> = [];
+  /** 'unlocked' events in unlock order; a quick unlock has its own type. */
+  private readonly pendingUnlockedAuditEvents: Array<
+    'unlocked' | 'unlocked-with-key' | 'unlocked-with-windows-hello'
+  > = [];
+  /** A Windows Hello unlock or enrolment is running; a second click is refused, not queued. */
+  private windowsHelloBusy = false;
   private pendingAuditFlush: Promise<void> | null = null;
   private backupTimer: NodeJS.Timeout | null = null;
   private authorizedBackupFolder: string | null = null;
@@ -973,6 +1001,13 @@ export class VaultaController {
         this.profile.lock();
         void this.emitState().catch(() => undefined);
       },
+    });
+    this.quickUnlock = new QuickUnlockService({
+      factors: this.factors,
+      profile: this.profile,
+      loadAdapter: options.windowsHello?.loadAdapter ?? createWindowsHelloLoader(),
+      deviceDir: options.windowsHello?.deviceDir ?? null,
+      credentialPrefix: HELLO_CREDENTIAL_PREFIX,
     });
     this.clipboard = new ClipboardService({
       clipboard,
@@ -1325,6 +1360,8 @@ export class VaultaController {
           throw new VaultaError('NOT_FOUND', 'Die ausstehende Einrichtung wurde nicht gefunden.');
         await this.profile.completeSetup(input.pendingId, input.confirmation);
         profileWritten = true;
+        // No device file of an earlier profile of this build survives a new one (ADR 0011).
+        await this.forgetAllWindowsHello();
         this.authentication.assertEpoch(epoch);
         this.pendingVaultNames.delete(input.pendingId);
         this.settings = cloneSettings();
@@ -1379,6 +1416,7 @@ export class VaultaController {
    */
   private async discardIncompleteSetup(): Promise<void> {
     this.activeVaultId = null;
+    await this.forgetAllWindowsHello();
     const vaultFiles = await readdir(path.join(this.rootDir, 'vaults')).catch(() => []);
     const files = [
       'profile.json',
@@ -1525,7 +1563,7 @@ export class VaultaController {
       try {
         const result = await this.factors.completeKeyUnlock(input);
         this.authentication.assertEpoch(epoch);
-        await this.finishUnlock(epoch, 'unlocked-with-key');
+        await this.finishUnlock(epoch);
         return result;
       } catch (error) {
         this.authentication.reset();
@@ -1548,6 +1586,126 @@ export class VaultaController {
     }
   }
 
+  /**
+   * Unlock with Windows Hello (ADR 0011): one Hello gesture replaces the master password; TOTP and
+   * a registered security key are still asked, through the same steps as after the password.
+   */
+  public async quickUnlockHello(): Promise<UnlockResult> {
+    this.assertWindowsHelloAvailable();
+    return this.whileWindowsHelloIdle(() =>
+      this.authenticationOperations.run(async () => {
+        this.assertNoStartupProblem();
+        this.assertNotRateLimited();
+        await this.transactions.completePendingRecovery();
+        const epoch = this.authentication.begin();
+        const systemLocks = this.systemLocks;
+        try {
+          const result = await this.quickUnlock.unlock(() => this.windowForPrompt());
+          this.authentication.assertEpoch(epoch);
+          if (result.status !== 'unlocked') this.assertNoSystemLockSince(systemLocks);
+          if (result.status === 'unlocked') await this.finishUnlock(epoch);
+          else if (result.status === 'security-key-required' && result.challengeId !== undefined)
+            this.authentication.awaitChallenge(result.challengeId, epoch);
+          else this.authentication.reset();
+          return result;
+        } catch (error) {
+          this.authentication.reset();
+          this.factors.cancelAuthentication();
+          this.profile.lock();
+          this.registerUnlockFailure(error);
+          throw error;
+        }
+      }),
+    );
+  }
+
+  /** Enrolment needs the unlocked session and the master password again. */
+  public async enableWindowsHello(input: { masterPassword: string }): Promise<void> {
+    this.assertWindowsHelloAvailable();
+    const epoch = this.requireUnlocked();
+    await this.whileWindowsHelloIdle(() =>
+      this.factorOperations.run(() =>
+        this.quickUnlock.enable(input.masterPassword, () => this.windowForPrompt()),
+      ),
+    );
+    this.assertAuthenticated(epoch);
+    await this.recordAfterSave({ type: 'windows-hello-enabled' });
+    this.assertAuthenticated(epoch);
+    await this.emitState();
+  }
+
+  /** Turning Windows Hello off needs no master password: it only strengthens protection. */
+  public async disableWindowsHello(): Promise<void> {
+    this.assertWindowsHelloAvailable();
+    const epoch = this.requireUnlocked();
+    const removed = await this.factorOperations.run(() => this.quickUnlock.disable());
+    this.assertAuthenticated(epoch);
+    if (!removed) {
+      throw new VaultaError('NOT_FOUND', 'Windows Hello ist für Kryptris nicht eingerichtet.');
+    }
+    await this.recordAfterSave({ type: 'windows-hello-disabled' });
+    this.assertAuthenticated(epoch);
+    await this.emitState();
+  }
+
+  /** Not in release builds until the owner has accepted the feature (WINDOWS_HELLO_AVAILABLE). */
+  private assertWindowsHelloAvailable(): void {
+    if (!WINDOWS_HELLO_AVAILABLE) {
+      throw new VaultaError(
+        'FEATURE_DISABLED',
+        'Die Entsperrung mit Windows Hello ist in dieser Version nicht verfügbar.',
+      );
+    }
+  }
+
+  private async whileWindowsHelloIdle<T>(operation: () => Promise<T>): Promise<T> {
+    if (this.windowsHelloBusy) {
+      throw new VaultaError('CONFLICT', 'Windows Hello ist bereits geöffnet.');
+    }
+    this.windowsHelloBusy = true;
+    try {
+      return await operation();
+    } finally {
+      this.windowsHelloBusy = false;
+    }
+  }
+
+  /**
+   * Brings the Kryptris window to the front before a Windows Hello prompt, which Windows may
+   * otherwise open behind it, and returns its native handle for the module (ADR 0011).
+   */
+  private windowForPrompt(): Buffer | null {
+    const window = this.getWindow();
+    if (window === null || window.isDestroyed()) return null;
+    if (window.isMinimized()) window.restore();
+    window.show();
+    window.focus();
+    return window.getNativeWindowHandle();
+  }
+
+  /**
+   * Ends the Windows Hello enrolment of the unlocked profile after an event of ADR 0011's table
+   * (password change, recovery, package import, a factor added or removed). Best effort: the
+   * change itself is done; what stays behind is removed at the next unlock.
+   */
+  private async invalidateWindowsHello(): Promise<void> {
+    if (!WINDOWS_HELLO_AVAILABLE) return;
+    try {
+      const removed = await this.factorOperations.run(() => this.quickUnlock.disable());
+      if (removed) await this.recordAfterSave({ type: 'windows-hello-disabled' });
+    } catch (error) {
+      reportDiagnostic('windows-hello.failed', error, { reason: 'invalidate' });
+    }
+  }
+
+  /** Every device file of this build ends with a new, discarded or restored profile. */
+  private async forgetAllWindowsHello(): Promise<void> {
+    if (!WINDOWS_HELLO_AVAILABLE) return;
+    await this.quickUnlock.forgetAll().catch((error: unknown) => {
+      reportDiagnostic('windows-hello.failed', error, { reason: 'forget-all' });
+    });
+  }
+
   public async recover(input: RecoverInput): Promise<AppState> {
     return this.authenticationOperations.run(async () => {
       this.assertNoStartupProblem();
@@ -1567,6 +1725,8 @@ export class VaultaController {
         this.authentication.complete(this.profile.isUnlocked(), epoch);
         this.startAuthenticatedServices();
         this.resetUnlockFailures();
+        // The recovery dropped every factor with the header's factor data (ADR 0011).
+        await this.invalidateWindowsHello();
         return this.emitState();
       } catch (error) {
         this.authentication.reset();
@@ -1583,6 +1743,8 @@ export class VaultaController {
     await this.profile.changeMasterPassword(input.currentPassword, input.newPassword, () =>
       this.assertAuthenticated(epoch),
     );
+    // Windows Hello ends with the password (ADR 0011); its wrap no longer opens anyway.
+    await this.invalidateWindowsHello();
   }
 
   public async listVaults(): Promise<VaultSummary[]> {
@@ -3002,14 +3164,16 @@ export class VaultaController {
             credential: input.credential,
             replaceExisting: true,
           });
-          // The restored profile brings back the direct-unlock slots of the backup; they end
-          // with the restore (ADR 0011). If that fails, the previous profile comes back.
+          // The restored profile brings back the quick unlock of the backup (key slots, the
+          // Windows Hello pointer); it ends with the restore (ADR 0011). If that fails, the
+          // previous profile comes back.
           await this.factors
-            .removeKeyUnlockAfterRestore(input.credential.value)
+            .removeQuickUnlockAfterRestore(input.credential.value)
             .catch(async (error: unknown) => {
               await this.backups.recoverInterruptedRestore();
               throw error;
             });
+          await this.forgetAllWindowsHello();
           this.startupProblem = null;
           this.restoreRolledBack = false;
           this.pendingRestoredAuditEvent = true;
@@ -3050,6 +3214,7 @@ export class VaultaController {
         this.authentication.complete(this.profile.isUnlocked(), epoch);
         this.startAuthenticatedServices();
         this.resetUnlockFailures();
+        await this.forgetAllWindowsHello();
         return this.emitState();
       } catch (error) {
         this.authentication.reset();
@@ -3574,6 +3739,8 @@ export class VaultaController {
         });
         imported = result;
         await this.publishCommittedVaultPackageImport(epoch, preparedPlan.document);
+        // A foreign package changes what the profile holds; Windows Hello ends, as a precaution.
+        await this.invalidateWindowsHello();
       } catch (error) {
         importFailure = error;
         throw error;
@@ -3804,6 +3971,7 @@ export class VaultaController {
     );
     this.assertAuthenticated(epoch);
     await this.recordAfterSave({ type: 'factor-added' });
+    await this.invalidateWindowsHello();
     this.assertAuthenticated(epoch);
     await this.emitState();
   }
@@ -3813,6 +3981,7 @@ export class VaultaController {
     await this.factorOperations.run(() => this.factors.removeTotp(input.masterPassword));
     this.assertAuthenticated(epoch);
     await this.recordAfterSave({ type: 'factor-removed' });
+    await this.invalidateWindowsHello();
     this.assertAuthenticated(epoch);
     await this.emitState();
   }
@@ -3837,6 +4006,7 @@ export class VaultaController {
     );
     this.assertAuthenticated(epoch);
     await this.recordAfterSave({ type: 'factor-added' });
+    await this.invalidateWindowsHello();
     this.assertAuthenticated(epoch);
     await this.emitState();
     return result;
@@ -3849,6 +4019,7 @@ export class VaultaController {
     );
     this.assertAuthenticated(epoch);
     await this.recordAfterSave({ type: 'factor-removed' });
+    await this.invalidateWindowsHello();
     this.assertAuthenticated(epoch);
     await this.emitState();
   }
@@ -4708,12 +4879,10 @@ export class VaultaController {
     this.requireWindow().setContentProtection(this.settings.contentProtection);
   }
 
-  private async finishUnlock(
-    epoch: number,
-    auditType: 'unlocked' | 'unlocked-with-key' = 'unlocked',
-  ): Promise<void> {
+  private async finishUnlock(epoch: number): Promise<void> {
+    const method = this.factors.takeUnlockMethod() ?? 'password';
     await this.loadUnlockedData(epoch);
-    this.pendingUnlockedAuditEvents.push(auditType);
+    this.pendingUnlockedAuditEvents.push(UNLOCKED_AUDIT_TYPES[method]);
     let auditFailure: unknown;
     try {
       auditFailure = await this.writePendingAuditEvents(() =>
@@ -4730,7 +4899,24 @@ export class VaultaController {
     // Reported after startAuthenticatedServices, which starts the warnings of a new session.
     if (auditFailure !== null) this.reportAuditWriteFailure(auditFailure);
     this.resetUnlockFailures();
+    await this.updateWindowsHelloAfterUnlock(epoch, method);
     await this.emitState();
+  }
+
+  /**
+   * ADR 0011: an unlock that began with the master password extends Windows Hello by 7 days and
+   * ends its pause; an enrolment that ended while locked leaves the header now. Bookkeeping: a
+   * failure is logged and never fails the unlock.
+   */
+  private async updateWindowsHelloAfterUnlock(epoch: number, method: UnlockMethod): Promise<void> {
+    if (!WINDOWS_HELLO_AVAILABLE) return;
+    try {
+      const removed = await this.factorOperations.run(() => this.quickUnlock.afterUnlock(method));
+      this.assertAuthenticated(epoch);
+      if (removed) await this.recordAfterSave({ type: 'windows-hello-disabled' });
+    } catch (error) {
+      reportDiagnostic('windows-hello.failed', error, { reason: 'after-unlock' });
+    }
   }
 
   /**

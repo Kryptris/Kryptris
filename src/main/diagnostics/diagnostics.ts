@@ -15,6 +15,10 @@ export type DiagnosticArea =
   | 'derivation.worker-start'
   | 'storage.damaged'
   | 'ipc.unexpected'
+  /** ADR 0011: the native module did not load; the reason is a Node error code. */
+  | 'windows-hello.load'
+  /** ADR 0011: a Windows Hello call failed; the reason is its error code or HRESULT. */
+  | 'windows-hello.failed'
   | `background.${BackgroundWarningKind}`;
 
 export interface DiagnosticDetails {

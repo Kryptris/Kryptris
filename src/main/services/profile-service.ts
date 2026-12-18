@@ -293,6 +293,11 @@ function passwordAccess(header: StoredProfileHeader): string {
   return JSON.stringify([kdf, passwordVerifier, wrappedMasterGateKey]);
 }
 
+/** SHA-256 of `passwordAccess` as hex: what the Windows Hello wrap binds (ADR 0011). */
+function passwordAccessDigest(header: StoredProfileHeader): string {
+  return createHash('sha256').update(passwordAccess(header), 'utf8').digest('hex');
+}
+
 function parseJsonValue(serialized: string): ProtectedMetadataValue {
   try {
     const parsed = JSON.parse(serialized) as unknown;
@@ -475,27 +480,28 @@ export class ProfileService {
    * Opens the gate from a master gate key that a quick-unlock slot released (ADR 0011), without
    * Argon2id. The key must authenticate the public factor data of the current header: a key that
    * does not means a replaced or changed header and is a failed unlock (AUTH_FAILED).
-   * `assertSlot` gets the authenticated data and must throw unless the slot used is part of it;
-   * it runs at opening and again before `unlock`. The gate takes over `masterGateKey` and erases
-   * it on `close()`, or at once when opening fails.
+   * `assertSlot` gets the authenticated data, the profile ID and the digest of the header's
+   * password fields, and must throw unless the slot used is part of it; it runs at opening and
+   * again before `unlock`. The gate takes over `masterGateKey` and erases it on `close()`, or at
+   * once when opening fails. `mismatchMessage` names the factor that released the key.
    */
   public async openMasterGateWithKey(
     masterGateKey: Buffer,
-    assertSlot: (publicFactorData: ProtectedMetadataValue, profileId: string) => void,
+    assertSlot: (
+      publicFactorData: ProtectedMetadataValue,
+      profileId: string,
+      passwordAccessDigest: string,
+    ) => void,
+    mismatchMessage = 'Der Sicherheitsschlüssel passt nicht zu diesem Profil.',
   ): Promise<MasterGate> {
     const authenticate = (current: StoredProfileHeader): ProtectedMetadataValue => {
       let verified: ProtectedMetadataValue;
       try {
         verified = this.verifyPublicFactorData(current, masterGateKey);
       } catch (error) {
-        throw new VaultaError(
-          'AUTH_FAILED',
-          'Der Sicherheitsschlüssel passt nicht zu diesem Profil.',
-          null,
-          { cause: error },
-        );
+        throw new VaultaError('AUTH_FAILED', mismatchMessage, null, { cause: error });
       }
-      assertSlot(verified, current.profileId);
+      assertSlot(verified, current.profileId, passwordAccessDigest(current));
       return verified;
     };
     let publicFactorData: ProtectedMetadataValue;
@@ -698,6 +704,11 @@ export class ProfileService {
     } finally {
       this.crypto.erase(gate);
     }
+  }
+
+  /** The digest of the current header's password fields, which the Windows Hello wrap binds. */
+  public async passwordAccessDigest(): Promise<string> {
+    return passwordAccessDigest(await this.readPublicHeader());
   }
 
   /**

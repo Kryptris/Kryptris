@@ -586,7 +586,7 @@ describe('Direktentsperrung: wann der Slot entfällt', () => {
     await harness.controller.disableKeyUnlock({ keyId: await keyId(harness) });
     await harness.controller.lock();
     const before = await readFile(path.join(harness.root, 'profile.json'), 'utf8');
-    vi.spyOn(FactorService.prototype, 'removeKeyUnlockAfterRestore').mockRejectedValueOnce(
+    vi.spyOn(FactorService.prototype, 'removeQuickUnlockAfterRestore').mockRejectedValueOnce(
       new Error('Schreibfehler'),
     );
 

@@ -134,6 +134,10 @@ Neu geprüft wird ein Umschreiben erst, wenn einer dieser Auslöser eintritt:
 - Stufe 7-3 liefert nichts aus: `native/dist/` und `native/target/` stehen nicht im Git und nicht
   im Dateisatz von electron-builder, `src/` importiert nichts aus `native/`. App, Installer und
   `THIRD_PARTY_NOTICES.txt` bleiben unverändert.
+- Ab Stufe 7-4 nennt nur `src/main/native/windows-hello.ts` das Modul: Es lädt es zur Laufzeit per
+  `process.dlopen` aus `resources/native/`, nur unter Windows und nur bei eingeschaltetem
+  `WINDOWS_HELLO_AVAILABLE`. Einen Import aus `native/` gibt es weiterhin nicht;
+  `tests/unit/native-workspace.test.ts` hält das fest.
 - Der erste Commit, der das Modul verpackt (Stufe 7-4 oder 7-5), legt es per `extraResources` je
   Architektur nach `resources/native/`, schaltet `--include-native` für Lizenzprüfung und Hinweise
   ein und erweitert die Release-Prüfungen (Versionsangaben, Artefakt-Scan, SHA-256).

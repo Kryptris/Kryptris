@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // The native workspace (ADR-0010) stays in step with the app and stays out of the package until a
-// later stage wires it in on purpose.
+// later stage wires it in on purpose; main may only load it through the Windows Hello loader.
 const read = (file: string): string => readFileSync(file, 'utf8');
 const project = JSON.parse(read('package.json')) as {
   version: string;
@@ -83,10 +83,15 @@ describe('native workspace', () => {
     });
     expect(packaging).not.toMatch(/native|\.node\b/iu);
 
+    // Stage 7-4: only the lazy loader of Windows Hello names the module, in resources/native/.
     const references = filesBelow('src').filter((file) =>
       /kryptris[_-]native|native\/(?:dist|target)|\.node['"]/u.test(read(file)),
     );
-    expect(references).toEqual([]);
+    expect(references).toEqual([path.join('src', 'main', 'native', 'windows-hello.ts')]);
+    const loader = read('src/main/native/windows-hello.ts');
+    expect(loader).toContain("export const NATIVE_MODULE_FILE = 'kryptris_native.node';");
+    expect(loader).toContain("path.join(resourcesPath, 'native', NATIVE_MODULE_FILE)");
+    expect(loader).not.toMatch(/\brequire\(|import\(/u);
   });
 
   it('lässt cargo-deny vorgebaute Dateien in Crates der Bauzeit ablehnen', () => {

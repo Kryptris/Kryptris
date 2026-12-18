@@ -201,24 +201,30 @@ Profil bleibt erhalten.
 
 Die öffentlichen Faktordaten (`publicFactorData` in `profile.json`, lesbar und mit einem HMAC unter
 dem Master-Gate-Key authentifiziert) kennen ab Stufe 7-2 zwei Versionen. Version 2 ergänzt
-`quickUnlock: { keySlots, windowsHello }` für die Direktentsperrung mit Sicherheitsschlüssel
-([ADR-0011](architecture/adr-0011-quick-unlock.md)); `windowsHello` ist bis Stufe 7-4 immer `null`.
-`profile.json` selbst bleibt Version 1, es gibt keinen Snapshot und keine Vorwärtsmigration:
+`quickUnlock: { keySlots, windowsHello }` für die Direktentsperrung mit Sicherheitsschlüssel und
+ab Stufe 7-4 für den Zeiger der Schnellentsperrung mit Windows Hello
+([ADR-0011](architecture/adr-0011-quick-unlock.md)). Der Zeiger ist `null` oder
+`{ slotId, epoch, validUntil }` (UUID, ganze Zahl ab 1, Zeitstempel); alles Weitere steht in der
+Gerätedatei außerhalb des Profilordners. `profile.json` selbst bleibt Version 1, es gibt keinen
+Snapshot und keine Vorwärtsmigration:
 
-- Kryptris schreibt Version 2 nur, solange mindestens ein Slot existiert. Ein Profil ohne Slot
-  bleibt bei jeder Faktoränderung Version 1, auch in einer Version mit diesem Code.
-- Der erste eingerichtete Slot schreibt Version 2 in derselben Header-Generation wie den Slot.
-  Entfällt der letzte Slot (Ausschalten, Schlüssel entfernen), schreibt Kryptris wieder Version 1
-  ohne `quickUnlock`.
-- Der Parser ist strikt: Version 2 ohne Slot, ein Slot ohne passenden registrierten
-  PRF-Schlüssel, zwei Slots für denselben Schlüssel, Windows-Hello-Daten vor Stufe 7-4, unbekannte
-  Felder und Version 3 oder höher gelten als manipuliert (`CORRUPT_DATA`).
+- Kryptris schreibt Version 2 nur, solange mindestens ein Slot oder ein Windows-Hello-Zeiger
+  existiert. Ein Profil ohne beides bleibt bei jeder Faktoränderung Version 1, auch in einer
+  Version mit diesem Code.
+- Der erste eingerichtete Slot oder Zeiger schreibt Version 2 in derselben Header-Generation.
+  Entfällt das Letzte davon (Ausschalten, Schlüssel entfernen, jede Faktoränderung für den
+  Zeiger), schreibt Kryptris wieder Version 1 ohne `quickUnlock`.
+- Der Parser ist strikt: Version 2 ohne Slot und ohne Zeiger, ein Slot ohne passenden registrierten
+  PRF-Schlüssel, zwei Slots für denselben Schlüssel, ein unvollständiger Zeiger oder einer mit
+  Epoche 0, unbekannte Felder und Version 3 oder höher gelten als manipuliert (`CORRUPT_DATA`).
 
 Abwärtsregel: Kryptris 2.0.0 kennt nur Version 1 und lehnt ein Profil mit Version 2 beim Entsperren
-als manipuliert ab. Wer zu 2.0.0 zurück will, schaltet vorher jede Direktentsperrung aus; danach
-liest 2.0.0 das Profil wieder. Ein Backup mit Version 2 lässt sich mit dem Master-Passwort nur in
-einer Version mit Stufe 7-2 öffnen. Mit dem Wiederherstellungsschlüssel öffnet auch 2.0.0 ein
-solches Profil oder Backup, denn die Wiederherstellung liest die alten Faktordaten nicht; dabei
-entfallen wie bei jeder Wiederherstellung alle Zusatzfaktoren samt Slots.
-Nachweise: Unit `factor-service` (Version 1 bleibt Version 1, Rückkehr zu Version 1, Abgleich mit
-dem eingefrorenen Schema von 2.0.0, abgelehnte Formen).
+als manipuliert ab, eine Version mit Stufe 7-2 oder 7-3 ebenso ein Profil mit Windows-Hello-Zeiger.
+Wer zu einer solchen Version zurück will, schaltet vorher jede Direktentsperrung und Windows Hello
+aus; danach liest sie das Profil wieder. Ein Backup mit Version 2 lässt sich mit dem Master-Passwort
+nur in einer Version mit Stufe 7-2 öffnen, eines mit Windows-Hello-Zeiger erst ab Stufe 7-4. Mit
+dem Wiederherstellungsschlüssel öffnet auch 2.0.0 ein solches Profil oder Backup, denn die
+Wiederherstellung liest die alten Faktordaten nicht; dabei entfallen wie bei jeder
+Wiederherstellung alle Zusatzfaktoren samt Slots und Zeiger.
+Nachweise: Unit `factor-service` (Version 1 bleibt Version 1, Rückkehr zu Version 1, Version 2 nur
+mit Zeiger, Abgleich mit dem eingefrorenen Schema von 2.0.0, abgelehnte Formen).

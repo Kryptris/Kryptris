@@ -38,6 +38,12 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   Modul liefert nur Rohdaten und Fehlercodes, die Kryptografie bleibt in TypeScript. Die CI ruft in
   x64 und arm64 jede Funktion auf, die ohne Nutzer auskommt, mit festen Zeitlimits. Noch nicht
   ausgeliefert.
+- Schnellentsperrung mit Windows Hello im Hauptprozess, in Release-Builds noch nicht vorhanden:
+  Eine Hello-Geste ersetzt das Master-Passwort, ein Authenticator-Code und ein registrierter
+  Sicherheitsschlüssel werden weiter abgefragt. Sie gilt 7 Tage ab der letzten Entsperrung mit dem
+  Master-Passwort, pausiert nach 5 Versuchen ohne Erfolg und entfällt mit jeder Änderung an
+  Master-Passwort oder Faktoren, bei Wiederherstellung, Backup-Wiederherstellung und dem Import
+  eines Tresor-Pakets. Release-Builds laden das native Modul nicht. Bedienoberfläche folgt.
 
 ## [2.0.0] – 2026-12-17
 

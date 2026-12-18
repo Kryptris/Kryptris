@@ -140,6 +140,19 @@ function sendValue<T>(channel: string, value: T): void {
   if (canSend(window)) window.webContents.send(channel, value);
 }
 
+/**
+ * ADR 0011: the Windows Hello device file lies outside the data folder, below
+ * %LOCALAPPDATA%\<data folder name>\device, so it never roams and is never in a backup. Test runs
+ * use their own folder; the device file of the installed Kryptris is never touched by them.
+ */
+function windowsHelloDeviceDir(e2eDataRoot: string | undefined): string | null {
+  if (e2eDataRoot !== undefined) return path.join(e2eDataRoot, 'device');
+  if (process.env.VAULTA_E2E_MODE !== undefined) return null;
+  const localAppData = process.env.LOCALAPPDATA;
+  if (localAppData === undefined || !path.isAbsolute(localAppData)) return null;
+  return path.join(localAppData, DATA_DIR_NAME, 'device');
+}
+
 function showMainWindow(): void {
   const window = mainWindow;
   if (window === null || window.isDestroyed()) return;
@@ -437,6 +450,7 @@ async function createWindow(): Promise<void> {
     onBackgroundWarning: (warning) => backgroundWarnings.push(warning),
     desktopSettingsPolicy: windowsIntegration,
     movedDataFolder: dataFolder === null ? null : dataFolderMove(dataFolder),
+    windowsHello: { deviceDir: windowsHelloDeviceDir(e2eDataRoot) },
   });
   // Created once the reporter exists; its warning waits for the page like every other one.
   windowsIntegration.initialize();

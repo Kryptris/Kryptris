@@ -70,3 +70,30 @@ Jeder Rückfall, jede Zeitüberschreitung und jeder Absturz der Ableitung hinter
 [Fehlerprotokoll](adr-0008-local-error-log.md). Die Build-Prüfung scheitert, wenn ihre eigene
 Ableitung den Rückfall gebraucht hat. Nachweise: Unit `key-derivation-fallback`,
 `key-derivation-equality`, Integration `unlock-derivation-count`.
+
+## Nachtrag Stufe 7-2: Wrap für die Direktentsperrung
+
+Ein Slot der Direktentsperrung ([ADR 0011](adr-0011-quick-unlock.md)) ist ein weiterer Zugang zum
+Profil-Gate-Key, gleichrangig neben dem Argon2id-Wrap des Master-Passworts:
+
+```text
+PRF des Sicherheitsschlüssels mit directSalt (nur mit Benutzerverifikation)
+  -> HKDF-SHA-256(salt = directSalt,
+       info = "kryptris/key-unlock/v1|<profileId>|<keyId>|<slotId>")  -> kek
+       -> AES-256-GCM(Profil-Gate-Key || PRF-Geheimnis des Schlüssel-Wraps,
+            AAD = "kryptris/key-unlock-wrap/v1|<profileId>|<keyId>|<credentialId>|<slotId>|<epoch>")
+```
+
+- Der Slot liegt in den öffentlichen Faktordaten des Profilheaders, die unter dem Gate-Key
+  authentifiziert sind (Faktordaten Version 2). Nach dem Auspacken prüft Kryptris diesen HMAC mit
+  dem ausgepackten Gate-Key und, dass Slot und Schlüssel genau so dort stehen.
+- Das eingebettete PRF-Geheimnis ist dasselbe, das den verpflichtenden Zusatz-Wrap
+  `HKDF(Profil-Gate-Key || PRF-Ergebnis, keyId)` dieses Schlüssels öffnet. Dieser Wrap bleibt
+  unverändert und verpflichtend; der Profil-Hauptschlüssel wird weiterhin nur über ihn
+  freigegeben. Ohne eingebettetes Geheimnis bleibt er zu.
+- Der Profil-Hauptschlüssel selbst wird nicht zusätzlich verpackt, und es entsteht kein
+  Master-only-Wrap.
+- Die Info- und AAD-Texte stehen ohne das sonst übliche Präfix `vaulta:` genau so in ADR 0011;
+  jeder Bestandteil ist an Profil, Schlüssel, Credential, Slot und Generation gebunden.
+- Ein Passwortwechsel ändert den Gate-Key nicht und lässt den Slot gültig; die Wiederherstellung
+  erzeugt einen neuen Gate-Key und entfernt alle Faktordaten samt Slots.

@@ -32,3 +32,21 @@ Wenn der Authenticator die PRF-Erweiterung liefert, geht das 32-Byte-Ergebnis in
 ## Restrisiko
 
 WebAuthn bindet Credentials an `localhost`, nicht an einen Port. Ein bösartiger lokaler Prozess könnte ebenfalls eine `localhost`-Origin betreiben. Er kennt bei nicht auffindbaren Credentials jedoch weder Credential-ID noch den authentifizierten PRF-Salt aus einem gesperrten Profil; jede Benutzung erfordert außerdem Benutzerinteraktion. Dieses Restrisiko liegt innerhalb der offen benannten Grenze für bereits aktive lokale Schadsoftware. Eine spätere native Bindung an die Windows-WebAuthn-API kann die Loopback-Origin ersetzen, benötigt aber eine gepflegte, reproduzierbar gebaute Native-Komponente.
+
+## Nachtrag Stufe 7-2: Direktentsperrung mit Sicherheitsschlüssel
+
+Für die Direktentsperrung ([ADR 0011](adr-0011-quick-unlock.md)) verlangt Kryptris die
+Benutzerverifikation des Schlüssels (PIN oder Fingerabdruck am Schlüssel):
+`userVerification: 'required'` in der Abfrage, und der Main-Prozess prüft die Assertion mit
+`requireUserVerification: true` sowie das UV-Bit in den signierten `authenticatorData`, bei der
+Einrichtung wie beim Entsperren. Die übrigen Wege (Registrierung, Schlüssel nach dem
+Master-Passwort) bleiben bei `preferred`.
+
+Das Restrisiko oben ändert sich: Für die Direktentsperrung muss das Profil gesperrt lesbar machen,
+welche Credentials infrage kommen. Credential-ID und `directSalt` jedes Slots stehen deshalb im
+lesbaren Teil des Headers. Ein Prozess desselben Windows-Benutzers kann damit eine eigene
+`localhost`-Origin betreiben und die richtige Abfrage stellen. Das Geheimnis bekommt er nur, wenn
+der Benutzer dafür den Schlüssel berührt und die PIN des Schlüssels eingibt. Das ist dieselbe
+Klasse wie eine vorgetäuschte Windows-Hello-Abfrage und liegt innerhalb der Grenze aus ADR 0001 für
+bereits aktive Schadsoftware im selben Benutzerkonto. Ohne Slot bleibt die Aussage oben
+unverändert.

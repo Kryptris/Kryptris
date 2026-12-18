@@ -79,3 +79,32 @@ Sicherheitsschlüssels; Schadsoftware mit Zugriff auf den Kryptris-Prozess bleib
 Modells. TOTP bleibt eine lokale Sperre und kein kryptografischer Faktor (ADR 0002). Nachweise: Unit
 `factor-service`, Integration `unlock-derivation-count`, UI `App`, Electron-E2E
 `electron-vault-flow`.
+
+## Nachtrag Stufe 7-2: Direktentsperrung mit Sicherheitsschlüssel
+
+Neuer, abschaltbarer Entsperrweg ([ADR 0011](adr-0011-quick-unlock.md)): Ein registrierter
+PRF-Sicherheitsschlüssel mit eigener PIN kann Kryptris ohne Master-Passwort und ohne
+Authenticator-Code öffnen (Entscheidung F1 „Schlüssel + PIN reicht“). Eingerichtet wird er nur aus
+einer entsperrten Sitzung mit erneut eingegebenem Master-Passwort. Solange der Schalter
+`KEY_UNLOCK_AVAILABLE` in der Release-Variante aus ist, gibt es diesen Weg dort nicht.
+
+Damit gilt der Satz der Entscheidung oben für Profile mit eingerichteter Direktentsperrung nur
+eingeschränkt: Für eine Entschlüsselung genügen dann das Master-Passwort, der
+Wiederherstellungsschlüssel **oder** dieser Sicherheitsschlüssel zusammen mit seiner PIN. Für
+ruhende Daten bleibt der Schutz bestehen: Eine Kopie von `profile.json` oder eines Backups enthält
+nur einen mit einem PRF-Ergebnis des Schlüssels verpackten Gate-Key; ohne das interne Geheimnis des
+Schlüssels ist sie offline nicht angreifbar. Wer Schlüssel und PIN hat, kommt dagegen auf jedem PC
+in das Profil, auf dem das Profil oder ein Backup davon liegt.
+
+- Der Weg leitet das Master-Passwort nicht ab und hält den Gate-Key nur so lange wie die
+  Schlüsselabfrage nach dem Master-Passwort: höchstens zwei Minuten, verworfen bei jeder Sperre,
+  Windows-Sitzungssperre, Standby, neuem Entsperren und Programmende.
+- Ein Fehlversuch (falscher Schlüssel, falsches PRF-Ergebnis, veränderter Header) zählt wie ein
+  falsches Master-Passwort für Fehlversuchsgrenze und Wartezeit.
+- Invariante 8 gilt auch hier: Die Wiederherstellung entfernt jede Direktentsperrung. Ein Wechsel
+  des Master-Passworts lässt sie bestehen, weil Gate-Key und Slot unverändert bleiben.
+- Invariante 7 gilt auch hier: Aktivitäts- und Fehlerprotokoll nennen nur Ereignistypen.
+
+Wer einmal so entsperrt, kann alle Daten des Profils lesen, auch Backups; ein späterer
+Passwortwechsel macht das nicht rückgängig (ADR 0011, Abschnitt „Ehrliche Einordnung“). Das galt
+schon bisher für jeden, der einmal das Master-Passwort kannte.

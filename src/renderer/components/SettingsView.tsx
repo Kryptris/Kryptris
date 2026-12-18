@@ -88,6 +88,13 @@ export function SettingsView({
   });
   const { reset: resetSettings } = settings;
   const [factors, setFactors] = useState<FactorStatus>(state.factorStatus);
+  // Main pushes a new status also for writes made elsewhere (a password change ends Windows
+  // Hello, ADR 0011); it replaces the copy while rendering, not in an effect.
+  const [shownFactorStatus, setShownFactorStatus] = useState(state.factorStatus);
+  if (shownFactorStatus !== state.factorStatus) {
+    setShownFactorStatus(state.factorStatus);
+    setFactors(state.factorStatus);
+  }
   const [loading, setLoading] = useState(!state.settings);
   const [busy, setBusy] = useState(false);
   const [trashRetentionToConfirm, setTrashRetentionToConfirm] = useState<number | null>(null);
@@ -318,6 +325,7 @@ export function SettingsView({
         open={changePasswordOpen}
         notify={notify}
         onClose={() => setChangePasswordOpen(false)}
+        onChanged={refreshFactors}
       />
       <PasswordConfirm
         open={totpPasswordOpen}
@@ -1548,10 +1556,13 @@ function ChangeMasterPassword({
   open,
   notify,
   onClose,
+  onChanged,
 }: {
   open: boolean;
   notify: Notify;
   onClose: () => void;
+  /** The change ends Windows Hello (ADR 0011); the factor status follows. */
+  onChanged: () => Promise<void>;
 }) {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -1579,9 +1590,11 @@ function ChangeMasterPassword({
       setConfirmation('');
     } catch (caught: unknown) {
       setError(describeError(caught));
+      return;
     } finally {
       setBusy(false);
     }
+    await onChanged();
   };
   return (
     <Modal

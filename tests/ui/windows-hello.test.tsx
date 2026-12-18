@@ -305,6 +305,49 @@ describe('Windows Hello in den Einstellungen', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('zeigt Windows Hello nach einem Passwortwechsel als ausgeschaltet', async () => {
+    const { api } = renderSettings(enrolled);
+    const ended = { ...enrolled, enrolled: false, validUntil: null };
+    vi.mocked(api.factors.status).mockResolvedValue({
+      ...unlockedState.factorStatus,
+      windowsHello: ended,
+    });
+    expect(screen.getByRole('checkbox', { name: TOGGLE })).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Passwort ändern' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Master-Passwort ändern' });
+    for (const [label, value] of [
+      ['Aktuelles Master-Passwort', 'altes-langes-master-passwort'],
+      ['Neues Master-Passwort', 'neues-langes-master-passwort'],
+      ['Neues Passwort wiederholen', 'neues-langes-master-passwort'],
+    ] as const)
+      fireEvent.change(within(dialog).getByLabelText(label), { target: { value } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Passwort ändern' }));
+
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: TOGGLE })).not.toBeChecked());
+    expect(api.auth.changeMasterPassword).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Windows Hello gilt bis/u)).toBeNull();
+  });
+
+  it('übernimmt den Faktorstatus, den Main nach einer Änderung schickt', () => {
+    const state = { ...lockedWith(enrolled), locked: false };
+    window.vaulta = createApi(state);
+    const props = {
+      notify: vi.fn(),
+      onRefreshState: vi.fn(async () => undefined),
+      onSettingsSaved: vi.fn(),
+    };
+    const { rerender } = render(<SettingsView state={state} {...props} />);
+    expect(screen.getByRole('checkbox', { name: TOGGLE })).toBeChecked();
+    const ended = { ...enrolled, enrolled: false, validUntil: null };
+    rerender(
+      <SettingsView
+        state={{ ...state, factorStatus: { ...state.factorStatus, windowsHello: ended } }}
+        {...props}
+      />,
+    );
+    expect(screen.getByRole('checkbox', { name: TOGGLE })).not.toBeChecked();
+  });
+
   it('sperrt den Schalter, solange Windows Hello auf diesem PC fehlt', () => {
     renderSettings({ supported: false, enrolled: false, validUntil: null, paused: 'none' });
     expect(screen.getByRole('checkbox', { name: TOGGLE })).toBeDisabled();

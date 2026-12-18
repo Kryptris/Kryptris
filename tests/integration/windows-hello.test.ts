@@ -717,6 +717,7 @@ describe('Windows Hello: wann die Einrichtung entfällt', () => {
       newPassword: NEW_MASTER_PASSWORD,
     });
     await expectNothingEnrolled(harness);
+    expectPushedNotEnrolled(harness);
     expect((await auditTypes(harness))[0]).toBe('windows-hello-disabled');
   });
 
@@ -785,6 +786,7 @@ describe('Windows Hello: wann die Einrichtung entfällt', () => {
       allowNameConflict: false,
     });
     await expectNothingEnrolled(harness);
+    expectPushedNotEnrolled(harness);
   });
 
   it.each([
@@ -809,6 +811,7 @@ describe('Windows Hello: wann die Einrichtung entfällt', () => {
     expect((await storedFactorData(harness.root))?.quickUnlock?.windowsHello).toBeUndefined();
     expect(await readDevice(harness)).toBeNull();
     expect(harness.hello.hasKey(harness.credentialName)).toBe(false);
+    expectPushedNotEnrolled(harness);
     expect(await auditTypes(harness)).toContain('windows-hello-disabled');
   });
 
@@ -1080,12 +1083,13 @@ async function createProfile(
     focus: vi.fn(),
     getNativeWindowHandle: vi.fn(() => WINDOW_HANDLE),
   };
+  const onStateChanged = vi.fn<(state: AppState) => void>();
   const controller = new VaultaController({
     rootDir: root,
     version: 'test',
     getWindow: () => window as never,
     getOrigin: () => 'https://vaulta.invalid',
-    onStateChanged: vi.fn<(state: AppState) => void>(),
+    onStateChanged,
     onLocked: vi.fn(),
     onClipboardCleared: vi.fn(),
     onBackgroundWarning: vi.fn(),
@@ -1124,6 +1128,7 @@ async function createProfile(
     deviceDir,
     devicePath: path.join(deviceDir, `windows-hello-${profileId}.json`),
     controller,
+    onStateChanged,
     hello,
     loadAdapter,
     window,
@@ -1189,6 +1194,13 @@ async function expectNothingEnrolled(harness: Harness): Promise<void> {
   expect(harness.hello.hasKey(harness.credentialName)).toBe(false);
   expect((await storedFactorData(harness.root))?.quickUnlock?.windowsHello).toBeUndefined();
   expect(await storedFactorVersion(harness.root)).toBe(1);
+}
+
+/** The renderer learns of the ended enrolment from main's last push, not only on request. */
+function expectPushedNotEnrolled(harness: Harness): void {
+  const pushed = harness.onStateChanged.mock.lastCall?.[0];
+  expect(pushed?.locked).toBe(false);
+  expect(pushed?.factorStatus.windowsHello).toMatchObject({ enrolled: false });
 }
 
 async function waitForLocked(harness: Harness): Promise<void> {

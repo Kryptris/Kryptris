@@ -1698,15 +1698,18 @@ export class VaultaController {
   /**
    * Ends the Windows Hello enrolment of the unlocked profile after an event of ADR 0011's table
    * (password change, recovery, package import, a factor added or removed). Best effort: the
-   * change itself is done; what stays behind is removed at the next unlock.
+   * change itself is done; what stays behind is removed at the next unlock. Resolves with
+   * whether an enrolment ended, so that a caller without its own state push can send one.
    */
-  private async invalidateWindowsHello(): Promise<void> {
-    if (!WINDOWS_HELLO_AVAILABLE) return;
+  private async invalidateWindowsHello(): Promise<boolean> {
+    if (!WINDOWS_HELLO_AVAILABLE) return false;
     try {
       const removed = await this.factorOperations.run(() => this.quickUnlock.disable());
       if (removed) await this.recordAfterSave({ type: 'windows-hello-disabled' });
+      return removed;
     } catch (error) {
       reportDiagnostic('windows-hello.failed', error, { reason: 'invalidate' });
+      return false;
     }
   }
 
@@ -1755,8 +1758,9 @@ export class VaultaController {
     await this.profile.changeMasterPassword(input.currentPassword, input.newPassword, () =>
       this.assertAuthenticated(epoch),
     );
-    // Windows Hello ends with the password (ADR 0011); its wrap no longer opens anyway.
-    await this.invalidateWindowsHello();
+    // Windows Hello ends with the password (ADR 0011); its wrap no longer opens anyway. The push
+    // shows the ended enrolment; the change itself is done, so a failed push only waits.
+    if (await this.invalidateWindowsHello()) await this.emitState().catch(() => undefined);
   }
 
   public async listVaults(): Promise<VaultSummary[]> {
@@ -3752,7 +3756,9 @@ export class VaultaController {
         imported = result;
         await this.publishCommittedVaultPackageImport(epoch, preparedPlan.document);
         // A foreign package changes what the profile holds; Windows Hello ends, as a precaution.
-        await this.invalidateWindowsHello();
+        // The publish above pushed the state before; the ended enrolment needs one more push.
+        if ((await this.invalidateWindowsHello()) && this.isAuthenticationCurrent(epoch))
+          await this.emitState().catch(() => undefined);
       } catch (error) {
         importFailure = error;
         throw error;

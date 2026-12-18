@@ -683,6 +683,9 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
     expect(germanTexts()).toEqual([]);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Move to folder …' }));
     expect(await screen.findByRole('dialog', { name: 'Move to folder' })).toBeInTheDocument();
+    expect(
+      screen.getByText('“GitHub” will be moved to the folder you choose.'),
+    ).toBeInTheDocument();
     expect(germanTexts()).toEqual([]);
     cleanup();
 
@@ -768,6 +771,14 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
       }
       expect(germanTexts(), type).toEqual([]);
       if (type === 'credential') {
+        expect(
+          screen.getByText('The entry is then no longer listed under “Rotation due”.'),
+        ).toBeInTheDocument();
+        expect(
+          screen.getByText(
+            'This mark does not check with any provider and does not store a new secret.',
+          ),
+        ).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Save' }));
         expect(await screen.findByText('Give the entry a title.')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -865,6 +876,8 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
     expect(german()).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Manage vaults' }));
     const manager = await screen.findByRole('dialog', { name: 'Manage vaults' });
+    // The vault in use carries a status, not an action.
+    expect(within(manager).getByText('Active')).toHaveClass('status-pill');
     fireEvent.click(within(manager).getByRole('button', { name: 'New vault' }));
     expect(within(manager).getByLabelText('Vault name')).toBeInTheDocument();
     fireEvent.click(within(manager).getByRole('button', { name: 'Delete Work' }));
@@ -930,6 +943,7 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
     expect(german()).toEqual([]);
     fireEvent.change(search, { target: { value: '>' } });
     expect(within(switcher).getByText('Ctrl+N')).toBeInTheDocument();
+    expect(within(switcher).getByRole('option', { name: 'Backup dry run' })).toBeInTheDocument();
     expect(german()).toEqual([]);
     // The commands are found by their words in either language.
     fireEvent.change(search, { target: { value: '>papierkorb' } });

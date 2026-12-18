@@ -576,7 +576,7 @@ export const en: Messages = {
       dataQuality: 'Check data quality',
       integrity: 'Check integrity',
       backupCreate: 'Create backup',
-      backupDryRun: 'Dry run',
+      backupDryRun: 'Backup dry run',
       export: 'Export',
       package: 'Export vault package',
       audit: 'Activity log',
@@ -751,7 +751,7 @@ export const en: Messages = {
     create: 'New vault',
     name: 'Vault name',
     save: 'Save vault',
-    open: 'Open',
+    open: 'Active',
     summary: (entries: number, deleted: number, changed: string) =>
       `${entryCount(entries)} · ${number(deleted)} in the trash · changed ${changed}`,
     missing: 'The file of this vault is missing.',
@@ -909,7 +909,7 @@ export const en: Messages = {
     },
     moveDialog: {
       title: 'Move to folder',
-      description: (title: string) => `“${title}” is moved to the chosen folder.`,
+      description: (title: string) => `“${title}” will be moved to the folder you choose.`,
       submit: 'Move',
     },
     transferDescription: (title: string) => `The action applies to “${title}”.`,
@@ -954,13 +954,14 @@ export const en: Messages = {
       // Sicherheitsaussage
       hint: 'Local reminders, without a history of passwords or secrets',
       exclude: 'Deliberately exclude from rotation',
-      excludeHint: (rotationDue: string) => `The entry then does not appear as “${rotationDue}”.`,
+      excludeHint: (rotationDue: string) =>
+        `The entry is then no longer listed under “${rotationDue}”.`,
       interval: 'Rotation interval (days)',
       intervalHint: 'Empty means no reminder.',
       nextRotation: 'Next rotation',
       twoFactor: 'Two-factor status confirmed locally',
       // Sicherheitsaussage
-      twoFactorHint: 'This mark checks no provider and stores no new secret.',
+      twoFactorHint: 'This mark does not check with any provider and does not store a new secret.',
       // Sicherheitsaussage
       expiryHint: 'Kryptris stores only the date and reports it in the local overview.',
     },

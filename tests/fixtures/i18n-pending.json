@@ -60,7 +60,6 @@
   "src/main/storage/path-safety.ts": 4,
   "src/main/vaulta-controller.ts": 259,
   "src/renderer/components/BackupAuditViews.tsx": 153,
-  "src/renderer/components/DataQualityViews.tsx": 217,
   "src/renderer/components/HelpView.tsx": 35,
   "src/renderer/components/ProductivityViews.tsx": 74,
   "src/renderer/components/ReportsTemplatesViews.tsx": 45,

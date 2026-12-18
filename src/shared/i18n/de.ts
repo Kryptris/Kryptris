@@ -1872,6 +1872,323 @@ export const de = {
       },
     },
   },
+  /** Duplicates and data quality, the two checks on the tabs of the Sicherheit page. */
+  dataQuality: {
+    /** Why a pair of entries is shown, by main's reason code. */
+    reasons: {
+      title: 'Gleicher oder sehr ähnlicher Titel',
+      'credential-username': 'Übereinstimmender Benutzername',
+      'credential-website-host': 'Gleiche Website',
+      'credential-app-name': 'Gleiche Anwendung',
+      'credential-password': 'Übereinstimmendes Passwort',
+      'credential-totp-secret': 'Gleiche Zwei-Faktor-Konfiguration',
+      'secure-note-content': 'Übereinstimmender Notizinhalt',
+      'credit-card-number': 'Gleiche Kartennummer',
+      'credit-card-cardholder': 'Gleicher Karteninhaber',
+      'credit-card-issuer': 'Gleicher Kartenaussteller',
+      'credit-card-expiry': 'Gleiches Ablaufdatum',
+      'credit-card-website-host': 'Gleiche Karten-Website',
+      'identity-name': 'Übereinstimmender Name',
+      'identity-email': 'Übereinstimmende E-Mail-Adresse',
+      'identity-phone': 'Übereinstimmende Telefonnummer',
+      'identity-address': 'Übereinstimmende Adresse',
+      'identity-government-id': 'Übereinstimmendes Ausweisdokument',
+      'wifi-ssid': 'Gleicher WLAN-Name',
+      'wifi-router-host': 'Gleiche Router-Adresse',
+      'wifi-router-username': 'Gleicher Router-Benutzername',
+      'wifi-password': 'Übereinstimmendes WLAN-Passwort',
+      'software-product': 'Gleiches Softwareprodukt',
+      'software-order-number': 'Gleiche Bestellnummer',
+      'software-download-host': 'Gleiche Download-Website',
+      'software-license-key': 'Übereinstimmender Lizenzschlüssel',
+      'ssh-host': 'Gleicher SSH-Host',
+      'ssh-username': 'Gleicher SSH-Benutzername',
+      'ssh-fingerprint': 'Übereinstimmender Fingerabdruck',
+      'ssh-public-key': 'Übereinstimmender öffentlicher Schlüssel',
+      'ssh-private-key': 'Übereinstimmender privater Schlüssel',
+      'file-description': 'Übereinstimmende Dateibeschreibung',
+      'file-attachment': 'Gleicher authentifizierter Anhang',
+      'custom-description': 'Übereinstimmende Beschreibung',
+      'custom-field': 'Übereinstimmendes eigenes Feld',
+      'custom-secret-field': 'Übereinstimmendes geheimes Feld',
+    },
+    /** A data quality finding, by main's finding code. */
+    findings: {
+      'invalid-url': {
+        title: 'Ungültige Webadresse',
+        description:
+          'Eine gespeicherte Webadresse kann nicht zuverlässig als URL verarbeitet werden.',
+      },
+      'url-needs-normalization': {
+        title: 'Webadresse kann vereinheitlicht werden',
+        description:
+          'Leerzeichen oder ein fehlendes HTTPS-Schema verhindern eine einheitliche Darstellung.',
+      },
+      'duplicate-website': {
+        title: 'Website doppelt eingetragen',
+        description: 'Dieselbe Website ist in diesem Eintrag mehrfach hinterlegt.',
+      },
+      'similar-website': {
+        title: 'Sehr ähnliche Websites',
+        description:
+          'Mehrere Websites dieses Eintrags sind sehr ähnlich und sollten bewusst geprüft werden.',
+      },
+      'empty-title': {
+        title: 'Titel fehlt',
+        description: 'Ein Eintrag besitzt keinen verständlichen Titel.',
+      },
+      'import-placeholder-title': {
+        title: 'Platzhaltertitel aus Import',
+        description: 'Ein importierter Eintrag verwendet noch einen allgemeinen Platzhaltertitel.',
+      },
+      'expired-credit-card': {
+        title: 'Kreditkarte abgelaufen',
+        description: 'Das hinterlegte Ablaufdatum dieser Kreditkarte liegt in der Vergangenheit.',
+      },
+      'expired-license': {
+        title: 'Lizenz abgelaufen',
+        description:
+          'Das hinterlegte Ablaufdatum dieser Softwarelizenz liegt in der Vergangenheit.',
+      },
+      'unusual-totp-parameters': {
+        title: 'Ungewöhnliche Zwei-Faktor-Einstellungen',
+        description:
+          'Zeitraum, Stellenzahl oder Algorithmus weichen von häufig verwendeten Einstellungen ab.',
+      },
+      'attachment-metadata-mismatch': {
+        title: 'Anhangsmetadaten passen nicht',
+        description: 'Gespeicherte Metadaten und authentifizierter Anhang stimmen nicht überein.',
+      },
+      'attachment-file-missing': {
+        title: 'Anhangsdatei fehlt',
+        description: 'Zu einem gespeicherten Anhang wurde keine zugehörige lokale Datei gefunden.',
+      },
+      'attachment-file-corrupt': {
+        title: 'Anhang konnte nicht verifiziert werden',
+        description: 'Die lokale Anhangsdatei hat die authentifizierte Prüfung nicht bestanden.',
+      },
+      'attachment-file-orphan': {
+        title: 'Verwaiste Anhangsdatei',
+        description: 'Eine lokale Anhangsdatei ist keinem vorhandenen Eintrag mehr zugeordnet.',
+      },
+      'orphan-folder-reference': {
+        title: 'Ordnerzuordnung ist verwaist',
+        description: 'Ein Eintrag verweist auf einen Ordner, der nicht mehr vorhanden ist.',
+      },
+      'saved-view-orphan-reference': {
+        title: 'Gespeicherte Ansicht enthält verwaiste Verweise',
+        description:
+          'Eine gespeicherte Ansicht verweist auf einen nicht mehr vorhandenen Ordner oder Tag.',
+      },
+    },
+    /** What a finding refers to. */
+    references: { entry: 'Eintrag', 'saved-view': 'Gespeicherte Ansicht', attachment: 'Anhang' },
+    /** The phase of a running check, by main's phase name. */
+    phases: {
+      indexing: 'Einträge werden vorbereitet',
+      matching: 'Mögliche Dubletten werden verglichen',
+      entries: 'Einträge werden geprüft',
+      attachments: 'Anhänge werden authentifiziert geprüft',
+      'saved-views': 'Gespeicherte Ansichten werden geprüft',
+    },
+    /** The running check, by kind; its progress texts are those of security.job. */
+    jobs: {
+      duplicates: 'Dubletten werden geprüft',
+      'data-quality': 'Datenqualität wird geprüft',
+    },
+    preparing: 'Prüfung wird vorbereitet',
+    running: 'Lokale Prüfung läuft',
+    actionFailed: 'Aktion fehlgeschlagen',
+    /** The accessible names of the two panels. */
+    duplicatesLabel: 'Dubletten',
+    dataQualityLabel: 'Datenqualität',
+    checkNow: 'Jetzt prüfen',
+    refresh: 'Aktualisieren',
+    /** Read out by screen readers when a check or an action starts, ends or fails. */
+    live: {
+      duplicatesRefreshing: 'Dublettenprüfung wird aktualisiert.',
+      duplicatesStarted: 'Dublettenprüfung wurde gestartet.',
+      duplicatesFound: (count: number) =>
+        plural(count, {
+          one: 'Ein mögliches Dublettenpaar wurde gefunden.',
+          other: `${String(count)} mögliche Dublettenpaare wurden gefunden.`,
+        }),
+      duplicatesFailed: 'Die Dublettenprüfung konnte nicht abgeschlossen werden.',
+      qualityRefreshing: 'Datenqualitätsprüfung wird aktualisiert.',
+      qualityStarted: 'Datenqualitätsprüfung wurde gestartet.',
+      findingsFound: (count: number) =>
+        plural(count, {
+          one: 'Ein Datenqualitätsbefund wurde gefunden.',
+          other: `${String(count)} Datenqualitätsbefunde wurden gefunden.`,
+        }),
+      qualityFailed: 'Die Datenqualitätsprüfung konnte nicht abgeschlossen werden.',
+      cancelRequested: 'Abbruch wurde angefordert.',
+      alreadyEnded: 'Die Prüfung war bereits abgeschlossen oder wurde schon beendet.',
+      cancelFailed: 'Die Prüfung konnte nicht abgebrochen werden.',
+      mergeOpened: 'Merge-Vorschau wurde geöffnet.',
+      mergeLoadFailed: 'Die Merge-Vorschau konnte nicht geladen werden.',
+      // Sicherheitsaussage
+      merged: 'Die Einträge wurden zusammengeführt. Der doppelte Eintrag liegt im Papierkorb.',
+      mergeFailed: 'Die Einträge konnten nicht zusammengeführt werden.',
+      // Sicherheitsaussage
+      keptSeparate:
+        'Die beiden Einträge bleiben unverändert und wurden aus dieser Ergebnisliste ausgeblendet.',
+      trashed: 'Der ausgewählte Eintrag wurde in den Papierkorb verschoben.',
+      trashFailed: 'Der Eintrag konnte nicht in den Papierkorb verschoben werden.',
+      previewOpened: 'Die Korrekturvorschau wurde geöffnet.',
+      previewFailed: 'Die Korrekturvorschau konnte nicht geladen werden.',
+      fixApplied: 'Die bestätigte Korrektur wurde angewendet.',
+      fixFailed: 'Die Korrektur konnte nicht angewendet werden.',
+    },
+    duplicates: {
+      title: 'Mögliche Dubletten',
+      // Sicherheitsaussage
+      description:
+        'Gründe werden aus normalisierten Merkmalen abgeleitet. Werte bleiben im entsperrten Arbeitsspeicher.',
+      mergedTitle: 'Einträge zusammengeführt',
+      copiedAttachments: (count: number) =>
+        plural(count, {
+          one: 'Ein Anhang wurde übernommen.',
+          other: `${String(count)} Anhänge wurden übernommen.`,
+        }),
+      deduplicatedAttachments: (count: number) =>
+        plural(count, {
+          one: 'Ein bereits vorhandener Anhang wurde nicht doppelt gespeichert.',
+          other: `${String(count)} bereits vorhandene Anhänge wurden nicht doppelt gespeichert.`,
+        }),
+      searching: 'Dubletten werden lokal gesucht …',
+      emptyTitle: 'Noch keine Dublettenprüfung',
+      // Sicherheitsaussage
+      emptyDescription: 'Starte die lokale Prüfung. Es wird nichts dauerhaft indiziert.',
+      check: 'Dubletten prüfen',
+      /** The figures above the list; each label stands under its number. */
+      summary: {
+        label: 'Zusammenfassung der Dublettenprüfung',
+        checked: 'aktive Einträge geprüft',
+        pairs: 'mögliche Paare',
+        limited: 'Begrenzt',
+        complete: 'Vollständig',
+        scope: 'Ergebnisumfang',
+      },
+      truncatedTitle: 'Ergebnisliste wurde begrenzt',
+      truncated:
+        'Es existieren weitere mögliche Paare. Bearbeite Treffer und aktualisiere die Prüfung anschließend.',
+      noneTitle: 'Keine möglichen Dubletten',
+      none: 'Für den aktuellen Stand wurden keine ausreichend ähnlichen Einträge gefunden.',
+      likely: 'Wahrscheinliche Dublette',
+      possible: 'Mögliche Dublette',
+      // German shows the plural for every count, as it always has.
+      reasonCount: (count: number) => `${String(count)} nachvollziehbare Gründe`,
+      left: 'Eintrag links',
+      right: 'Eintrag rechts',
+      why: 'Warum dieses Paar angezeigt wird',
+      keepSeparate: 'Getrennt behalten',
+      leftAsMain: 'Links als Haupteintrag',
+      rightAsMain: 'Rechts als Haupteintrag',
+      untitled: 'Eintrag ohne Titel',
+      noDescription: 'Keine zusätzliche Beschreibung',
+      vault: (name: string) => `Tresor: ${name}`,
+      changed: (date: string) => `Geändert: ${date}`,
+      moveToTrash: 'In Papierkorb verschieben',
+    },
+    quality: {
+      title: 'Lokale Datenqualitätsprüfung',
+      // Sicherheitsaussage
+      description:
+        'Fachliche Korrekturen werden nie automatisch ausgeführt. Jede unterstützte Änderung erhält zuerst eine Vorschau.',
+      fixedTitle: 'Korrektur angewendet',
+      entriesAdjusted: (count: number) =>
+        plural(count, {
+          one: 'Ein Eintrag wurde angepasst.',
+          other: `${String(count)} Einträge wurden angepasst.`,
+        }),
+      savedViewsCleaned: (count: number) =>
+        plural(count, {
+          one: 'Eine gespeicherte Ansicht wurde bereinigt.',
+          other: `${String(count)} gespeicherte Ansichten wurden bereinigt.`,
+        }),
+      checkAgain: 'Starte die Prüfung erneut, um den aktuellen Stand zu sehen.',
+      checking: 'Datenqualität wird lokal geprüft …',
+      emptyTitle: 'Noch keine Datenqualitätsprüfung',
+      // Sicherheitsaussage
+      emptyDescription:
+        'Die Prüfung untersucht Einträge, Anhänge und fachliche Referenzen ausschließlich lokal.',
+      check: 'Datenqualität prüfen',
+      /** The figures above the list; each label stands under its number or date. */
+      summary: {
+        label: 'Zusammenfassung der Datenqualitätsprüfung',
+        checked: 'Einträge geprüft',
+        findings: 'Befunde',
+        date: 'Stand der Prüfung',
+      },
+      noneTitle: 'Keine Datenqualitätsbefunde',
+      none: 'Für den geprüften Stand wurden keine unterstützten Pflegeprobleme gefunden.',
+      listLabel: 'Datenqualitätsbefunde',
+      /** The badge of a finding, by its severity. */
+      severity: { warning: 'Prüfen', info: 'Hinweis' },
+      openEntry: 'Eintrag öffnen',
+      manual: 'Manuell prüfen',
+      reviewFix: 'Korrektur prüfen',
+    },
+    merge: {
+      title: 'Dubletten zusammenführen',
+      // Sicherheitsaussage
+      description:
+        'Wähle für jedes Feld nachvollziehbar die Quelle. Der Haupteintrag bleibt bestehen.',
+      close: 'Merge-Vorschau schließen',
+      submit: 'Auswahl zusammenführen',
+      // Sicherheitsaussage
+      survivorKept: 'Haupteintrag bleibt erhalten',
+      // Sicherheitsaussage
+      duplicateTrashed: 'Doppelter Eintrag kommt in den Papierkorb',
+      fieldsTitle: 'Werte pro Feld wählen',
+      // Sicherheitsaussage
+      fieldsDescription:
+        'Geheime Vorschauen bleiben so redigiert, wie der Main-Prozess sie liefert.',
+      secretField: 'Geheimes Feld',
+      fromSurvivor: 'Aus Haupteintrag',
+      fromDuplicate: 'Aus doppeltem Eintrag',
+      empty: 'Leer',
+      collectionsTitle: 'Sammlungen zusammenführen',
+      collectionsDescription: 'Wähle Haupteintrag, doppelten Eintrag oder die Vereinigungsmenge.',
+      survivorOnly: 'Nur Haupteintrag',
+      duplicateOnly: 'Nur doppelter Eintrag',
+      union: 'Zusammenführen',
+      unionHint: 'Einmalige Werte aus beiden Einträgen',
+      /** How many values of a collection an entry holds. */
+      present: (count: number) => `${String(count)} vorhanden`,
+      attachmentsTitle: 'Anhangsprüfung',
+      // Sicherheitsaussage
+      attachments: (count: number) =>
+        plural(count, {
+          one: 'Ein möglicherweise gleicher Anhang wird vor dem Merge über den authentifizierten Inhaltspfad verifiziert.',
+          other: `${String(count)} möglicherweise gleiche Anhänge werden vor dem Merge über den authentifizierten Inhaltspfad verifiziert.`,
+        }),
+      confirmTitle: 'Merge verbindlich bestätigen',
+      // Sicherheitsaussage
+      confirm:
+        'Ich habe die Feldquellen geprüft. Der doppelte Eintrag wird nach erfolgreichem, atomarem Merge in den Papierkorb verschoben.',
+    },
+    trash: {
+      title: 'Eintrag in den Papierkorb verschieben',
+      // Sicherheitsaussage
+      description: 'Der andere Eintrag bleibt unverändert. Es werden keine Werte zusammengeführt.',
+      close: 'Papierkorb-Bestätigung schließen',
+      noticeTitle: 'Ausgewählten Eintrag verschieben',
+      // Sicherheitsaussage
+      restorable:
+        'Der Eintrag kann über den Papierkorb wiederhergestellt werden. Dieses Dublettenpaar verschwindet anschließend aus der aktuellen Ergebnisliste.',
+      failed: 'Verschieben fehlgeschlagen',
+    },
+    fix: {
+      title: 'Korrekturvorschau',
+      description: 'Prüfe die fachliche Änderung, bevor Kryptris sie anwendet.',
+      close: 'Korrekturvorschau schließen',
+      confirm: 'Vorschau bestätigen',
+      proposed: 'Vorgeschlagene Änderung',
+      validUntil: (date: string) => `Vorschau gültig bis ${date}`,
+    },
+  },
   errors: {
     generic: 'Die Aktion konnte nicht abgeschlossen werden.',
     /** A security-key prompt that failed in the browser engine, by what went wrong. */

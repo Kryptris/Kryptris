@@ -11,7 +11,6 @@ import {
 import { useEffect, useRef, useState } from 'react';
 
 import {
-  type DataQualityFindingCode,
   type DataQualityFindingDto,
   type DataQualityFixPreviewDto,
   type DataQualityFixResultDto,
@@ -23,7 +22,6 @@ import {
   type DuplicateMergeCollectionChoiceDto,
   type DuplicateMergeDescriptionDto,
   type DuplicateMergeResultDto,
-  type DuplicateReasonCode,
   type DuplicateScanDto,
   type LocalJobProgressEvent,
 } from '../../shared/models';
@@ -74,119 +72,6 @@ export interface DataQualityViewsProps {
   onCountsChange?: (counts: QualityCounts) => void;
 }
 
-const DUPLICATE_REASON_LABELS: Record<DuplicateReasonCode, string> = {
-  title: 'Gleicher oder sehr ähnlicher Titel',
-  'credential-username': 'Übereinstimmender Benutzername',
-  'credential-website-host': 'Gleiche Website',
-  'credential-app-name': 'Gleiche Anwendung',
-  'credential-password': 'Übereinstimmendes Passwort',
-  'credential-totp-secret': 'Gleiche Zwei-Faktor-Konfiguration',
-  'secure-note-content': 'Übereinstimmender Notizinhalt',
-  'credit-card-number': 'Gleiche Kartennummer',
-  'credit-card-cardholder': 'Gleicher Karteninhaber',
-  'credit-card-issuer': 'Gleicher Kartenaussteller',
-  'credit-card-expiry': 'Gleiches Ablaufdatum',
-  'credit-card-website-host': 'Gleiche Karten-Website',
-  'identity-name': 'Übereinstimmender Name',
-  'identity-email': 'Übereinstimmende E-Mail-Adresse',
-  'identity-phone': 'Übereinstimmende Telefonnummer',
-  'identity-address': 'Übereinstimmende Adresse',
-  'identity-government-id': 'Übereinstimmendes Ausweisdokument',
-  'wifi-ssid': 'Gleicher WLAN-Name',
-  'wifi-router-host': 'Gleiche Router-Adresse',
-  'wifi-router-username': 'Gleicher Router-Benutzername',
-  'wifi-password': 'Übereinstimmendes WLAN-Passwort',
-  'software-product': 'Gleiches Softwareprodukt',
-  'software-order-number': 'Gleiche Bestellnummer',
-  'software-download-host': 'Gleiche Download-Website',
-  'software-license-key': 'Übereinstimmender Lizenzschlüssel',
-  'ssh-host': 'Gleicher SSH-Host',
-  'ssh-username': 'Gleicher SSH-Benutzername',
-  'ssh-fingerprint': 'Übereinstimmender Fingerabdruck',
-  'ssh-public-key': 'Übereinstimmender öffentlicher Schlüssel',
-  'ssh-private-key': 'Übereinstimmender privater Schlüssel',
-  'file-description': 'Übereinstimmende Dateibeschreibung',
-  'file-attachment': 'Gleicher authentifizierter Anhang',
-  'custom-description': 'Übereinstimmende Beschreibung',
-  'custom-field': 'Übereinstimmendes eigenes Feld',
-  'custom-secret-field': 'Übereinstimmendes geheimes Feld',
-};
-
-const DATA_QUALITY_COPY: Record<DataQualityFindingCode, { title: string; description: string }> = {
-  'invalid-url': {
-    title: 'Ungültige Webadresse',
-    description: 'Eine gespeicherte Webadresse kann nicht zuverlässig als URL verarbeitet werden.',
-  },
-  'url-needs-normalization': {
-    title: 'Webadresse kann vereinheitlicht werden',
-    description:
-      'Leerzeichen oder ein fehlendes HTTPS-Schema verhindern eine einheitliche Darstellung.',
-  },
-  'duplicate-website': {
-    title: 'Website doppelt eingetragen',
-    description: 'Dieselbe Website ist in diesem Eintrag mehrfach hinterlegt.',
-  },
-  'similar-website': {
-    title: 'Sehr ähnliche Websites',
-    description:
-      'Mehrere Websites dieses Eintrags sind sehr ähnlich und sollten bewusst geprüft werden.',
-  },
-  'empty-title': {
-    title: 'Titel fehlt',
-    description: 'Ein Eintrag besitzt keinen verständlichen Titel.',
-  },
-  'import-placeholder-title': {
-    title: 'Platzhaltertitel aus Import',
-    description: 'Ein importierter Eintrag verwendet noch einen allgemeinen Platzhaltertitel.',
-  },
-  'expired-credit-card': {
-    title: 'Kreditkarte abgelaufen',
-    description: 'Das hinterlegte Ablaufdatum dieser Kreditkarte liegt in der Vergangenheit.',
-  },
-  'expired-license': {
-    title: 'Lizenz abgelaufen',
-    description: 'Das hinterlegte Ablaufdatum dieser Softwarelizenz liegt in der Vergangenheit.',
-  },
-  'unusual-totp-parameters': {
-    title: 'Ungewöhnliche Zwei-Faktor-Einstellungen',
-    description:
-      'Zeitraum, Stellenzahl oder Algorithmus weichen von häufig verwendeten Einstellungen ab.',
-  },
-  'attachment-metadata-mismatch': {
-    title: 'Anhangsmetadaten passen nicht',
-    description: 'Gespeicherte Metadaten und authentifizierter Anhang stimmen nicht überein.',
-  },
-  'attachment-file-missing': {
-    title: 'Anhangsdatei fehlt',
-    description: 'Zu einem gespeicherten Anhang wurde keine zugehörige lokale Datei gefunden.',
-  },
-  'attachment-file-corrupt': {
-    title: 'Anhang konnte nicht verifiziert werden',
-    description: 'Die lokale Anhangsdatei hat die authentifizierte Prüfung nicht bestanden.',
-  },
-  'attachment-file-orphan': {
-    title: 'Verwaiste Anhangsdatei',
-    description: 'Eine lokale Anhangsdatei ist keinem vorhandenen Eintrag mehr zugeordnet.',
-  },
-  'orphan-folder-reference': {
-    title: 'Ordnerzuordnung ist verwaist',
-    description: 'Ein Eintrag verweist auf einen Ordner, der nicht mehr vorhanden ist.',
-  },
-  'saved-view-orphan-reference': {
-    title: 'Gespeicherte Ansicht enthält verwaiste Verweise',
-    description:
-      'Eine gespeicherte Ansicht verweist auf einen nicht mehr vorhandenen Ordner oder Tag.',
-  },
-};
-
-const PROGRESS_PHASE_LABELS: Record<string, string> = {
-  indexing: 'Einträge werden vorbereitet',
-  matching: 'Mögliche Dubletten werden verglichen',
-  entries: 'Einträge werden geprüft',
-  attachments: 'Anhänge werden authentifiziert geprüft',
-  'saved-views': 'Gespeicherte Ansichten werden geprüft',
-};
-
 const toReference = (reference: DuplicateEntryReferenceDto): DuplicateEntryReferenceDto => ({
   vaultId: reference.vaultId,
   entryId: reference.entryId,
@@ -197,17 +82,6 @@ const sameReference = (
   left: DuplicateEntryReferenceDto,
   right: DuplicateEntryReferenceDto,
 ): boolean => left.vaultId === right.vaultId && left.entryId === right.entryId;
-
-const findingReferenceLabel = (finding: DataQualityFindingDto): string => {
-  switch (finding.reference.kind) {
-    case 'entry':
-      return 'Eintrag';
-    case 'saved-view':
-      return 'Gespeicherte Ansicht';
-    case 'attachment':
-      return 'Anhang';
-  }
-};
 
 export function DataQualityViews({
   tab: activeTab,
@@ -223,6 +97,7 @@ export function DataQualityViews({
   onOpenFinding,
   onCountsChange,
 }: DataQualityViewsProps) {
+  const m = useMessages();
   const [duplicateScan, setDuplicateScan] = useState<DuplicateScanDto | null>(null);
   const [qualityReport, setQualityReport] = useState<DataQualityReportDto | null>(null);
   const [activeJob, setActiveJob] = useState<{
@@ -295,19 +170,15 @@ export function DataQualityViews({
     setError(null);
     setMergeResult(null);
     setLiveMessage(
-      refresh ? 'Dublettenprüfung wird aktualisiert.' : 'Dublettenprüfung wurde gestartet.',
+      refresh ? m.dataQuality.live.duplicatesRefreshing : m.dataQuality.live.duplicatesStarted,
     );
     try {
       const result = await onScanDuplicates({ requestId, refresh });
       setDuplicateScan(result);
-      setLiveMessage(
-        result.candidates.length === 1
-          ? 'Ein mögliches Dublettenpaar wurde gefunden.'
-          : `${String(result.candidates.length)} mögliche Dublettenpaare wurden gefunden.`,
-      );
+      setLiveMessage(m.dataQuality.live.duplicatesFound(result.candidates.length));
     } catch (scanError: unknown) {
       setError(describeError(scanError));
-      setLiveMessage('Die Dublettenprüfung konnte nicht abgeschlossen werden.');
+      setLiveMessage(m.dataQuality.live.duplicatesFailed);
     } finally {
       if (activeJobRef.current?.requestId === requestId) {
         activeJobRef.current = null;
@@ -326,21 +197,15 @@ export function DataQualityViews({
     setError(null);
     setFixResult(null);
     setLiveMessage(
-      refresh
-        ? 'Datenqualitätsprüfung wird aktualisiert.'
-        : 'Datenqualitätsprüfung wurde gestartet.',
+      refresh ? m.dataQuality.live.qualityRefreshing : m.dataQuality.live.qualityStarted,
     );
     try {
       const result = await onScanDataQuality({ requestId, refresh });
       setQualityReport(result);
-      setLiveMessage(
-        result.findings.length === 1
-          ? 'Ein Datenqualitätsbefund wurde gefunden.'
-          : `${String(result.findings.length)} Datenqualitätsbefunde wurden gefunden.`,
-      );
+      setLiveMessage(m.dataQuality.live.findingsFound(result.findings.length));
     } catch (scanError: unknown) {
       setError(describeError(scanError));
-      setLiveMessage('Die Datenqualitätsprüfung konnte nicht abgeschlossen werden.');
+      setLiveMessage(m.dataQuality.live.qualityFailed);
     } finally {
       if (activeJobRef.current?.requestId === requestId) {
         activeJobRef.current = null;
@@ -357,13 +222,11 @@ export function DataQualityViews({
     try {
       const cancelled = await onCancel(job.requestId);
       setLiveMessage(
-        cancelled
-          ? 'Abbruch wurde angefordert.'
-          : 'Die Prüfung war bereits abgeschlossen oder wurde schon beendet.',
+        cancelled ? m.dataQuality.live.cancelRequested : m.dataQuality.live.alreadyEnded,
       );
     } catch (cancelError: unknown) {
       setError(describeError(cancelError));
-      setLiveMessage('Die Prüfung konnte nicht abgebrochen werden.');
+      setLiveMessage(m.dataQuality.live.cancelFailed);
       setCancelling(false);
     }
   };
@@ -387,10 +250,10 @@ export function DataQualityViews({
         Object.fromEntries(description.collectionFields.map((field) => [field.field, 'union'])),
       );
       setMergeConfirmed(false);
-      setLiveMessage('Merge-Vorschau wurde geöffnet.');
+      setLiveMessage(m.dataQuality.live.mergeOpened);
     } catch (descriptionError: unknown) {
       setError(describeError(descriptionError));
-      setLiveMessage('Die Merge-Vorschau konnte nicht geladen werden.');
+      setLiveMessage(m.dataQuality.live.mergeLoadFailed);
     } finally {
       setDescribeBusy(false);
     }
@@ -440,12 +303,10 @@ export function DataQualityViews({
       setFieldChoices({});
       setCollectionChoices({});
       setMergeConfirmed(false);
-      setLiveMessage(
-        'Die Einträge wurden zusammengeführt. Der doppelte Eintrag liegt im Papierkorb.',
-      );
+      setLiveMessage(m.dataQuality.live.merged);
     } catch (mergeError: unknown) {
       setError(describeError(mergeError));
-      setLiveMessage('Die Einträge konnten nicht zusammengeführt werden.');
+      setLiveMessage(m.dataQuality.live.mergeFailed);
     } finally {
       setMergeBusy(false);
     }
@@ -466,9 +327,7 @@ export function DataQualityViews({
             ),
           },
     );
-    setLiveMessage(
-      'Die beiden Einträge bleiben unverändert und wurden aus dieser Ergebnisliste ausgeblendet.',
-    );
+    setLiveMessage(m.dataQuality.live.keptSeparate);
   };
 
   const openTrashConfirmation = (candidate: DuplicateCandidateDto['left']) => {
@@ -503,11 +362,11 @@ export function DataQualityViews({
             },
       );
       setTrashCandidate(null);
-      setLiveMessage('Der ausgewählte Eintrag wurde in den Papierkorb verschoben.');
+      setLiveMessage(m.dataQuality.live.trashed);
       window.setTimeout(() => duplicatePanelRef.current?.focus(), 0);
     } catch (trashFailure: unknown) {
       setTrashError(describeError(trashFailure));
-      setLiveMessage('Der Eintrag konnte nicht in den Papierkorb verschoben werden.');
+      setLiveMessage(m.dataQuality.live.trashFailed);
     } finally {
       setTrashBusy(false);
     }
@@ -520,10 +379,10 @@ export function DataQualityViews({
     try {
       const preview = await onPreviewFix(finding.id);
       setFixPreview(preview);
-      setLiveMessage('Die Korrekturvorschau wurde geöffnet.');
+      setLiveMessage(m.dataQuality.live.previewOpened);
     } catch (previewError: unknown) {
       setError(describeError(previewError));
-      setLiveMessage('Die Korrekturvorschau konnte nicht geladen werden.');
+      setLiveMessage(m.dataQuality.live.previewFailed);
     } finally {
       setPreviewBusyFindingId(null);
     }
@@ -542,10 +401,10 @@ export function DataQualityViews({
       setFixResult(result);
       setFixPreview(null);
       setQualityReport(null);
-      setLiveMessage('Die bestätigte Korrektur wurde angewendet.');
+      setLiveMessage(m.dataQuality.live.fixApplied);
     } catch (fixError: unknown) {
       setError(describeError(fixError));
-      setLiveMessage('Die Korrektur konnte nicht angewendet werden.');
+      setLiveMessage(m.dataQuality.live.fixFailed);
     } finally {
       setFixBusy(false);
     }
@@ -557,7 +416,9 @@ export function DataQualityViews({
         {liveMessage}
       </p>
 
-      {error !== null && <InlineNotice kind="error" title="Aktion fehlgeschlagen" detail={error} />}
+      {error !== null && (
+        <InlineNotice kind="error" title={m.dataQuality.actionFailed} detail={error} />
+      )}
 
       {activeJob !== null && (
         <JobProgress
@@ -571,7 +432,7 @@ export function DataQualityViews({
       {activeTab === 'duplicates' ? (
         <section
           ref={duplicatePanelRef}
-          aria-label="Dubletten"
+          aria-label={m.dataQuality.duplicatesLabel}
           aria-busy={activeJob?.kind === 'duplicates'}
           tabIndex={-1}
         >
@@ -586,7 +447,10 @@ export function DataQualityViews({
           />
         </section>
       ) : (
-        <section aria-label="Datenqualität" aria-busy={activeJob?.kind === 'data-quality'}>
+        <section
+          aria-label={m.dataQuality.dataQualityLabel}
+          aria-busy={activeJob?.kind === 'data-quality'}
+        >
           <QualityPanel
             report={qualityReport}
             busy={activeJob !== null}
@@ -647,13 +511,14 @@ function JobProgress({
   cancelling: boolean;
   onCancel: () => void;
 }) {
+  const m = useMessages();
   const total = Math.max(1, progress?.total ?? 1);
   const completed = Math.min(total, Math.max(0, progress?.completed ?? 0));
-  const title = kind === 'duplicates' ? 'Dubletten werden geprüft' : 'Datenqualität wird geprüft';
+  const title = m.dataQuality.jobs[kind];
+  // Main reports the phase as a string; one the catalogue does not know reads as running.
+  const phases: Readonly<Record<string, string | undefined>> = m.dataQuality.phases;
   const phase =
-    progress === null
-      ? 'Prüfung wird vorbereitet'
-      : (PROGRESS_PHASE_LABELS[progress.phase] ?? 'Lokale Prüfung läuft');
+    progress === null ? m.dataQuality.preparing : (phases[progress.phase] ?? m.dataQuality.running);
 
   return (
     <section className="quality-job" aria-labelledby="quality-job-title">
@@ -662,22 +527,22 @@ function JobProgress({
         <span>
           {phase}
           {progress !== null && progress.total > 0
-            ? ` · ${String(completed)} von ${String(progress.total)}`
+            ? ` · ${m.security.job.progress(completed, progress.total)}`
             : ''}
         </span>
       </div>
       <progress
         max={total}
         value={completed}
-        aria-label={`${title}: ${phase}`}
+        aria-label={m.security.job.label(title, phase)}
         aria-valuetext={
           progress !== null && progress.total > 0
-            ? `${String(completed)} von ${String(progress.total)} abgeschlossen`
-            : 'Wird vorbereitet'
+            ? m.security.job.completed(completed, progress.total)
+            : m.security.job.waiting
         }
       />
       <Button variant="ghost" icon={<X aria-hidden="true" />} busy={cancelling} onClick={onCancel}>
-        Abbrechen
+        {m.common.cancel}
       </Button>
     </section>
   );
@@ -705,72 +570,68 @@ function DuplicatePanel({
     <div className="quality-panel">
       <header className="quality-panel__header">
         <div>
-          <h2>Mögliche Dubletten</h2>
-          <p>
-            Gründe werden aus normalisierten Merkmalen abgeleitet. Werte bleiben im entsperrten
-            Arbeitsspeicher.
-          </p>
+          <h2>{m.dataQuality.duplicates.title}</h2>
+          <p>{m.dataQuality.duplicates.description}</p>
         </div>
         <Button
           icon={<RefreshCw aria-hidden="true" />}
           busy={busy}
           onClick={() => onScan(scan !== null)}
         >
-          {scan === null ? 'Jetzt prüfen' : 'Aktualisieren'}
+          {scan === null ? m.dataQuality.checkNow : m.dataQuality.refresh}
         </Button>
       </header>
 
       {mergeResult !== null && (
-        <InlineNotice kind="success" title="Einträge zusammengeführt">
-          {mergeResult.copiedAttachments === 1
-            ? 'Ein Anhang wurde übernommen.'
-            : `${String(mergeResult.copiedAttachments)} Anhänge wurden übernommen.`}{' '}
-          {mergeResult.deduplicatedAttachments === 1
-            ? 'Ein bereits vorhandener Anhang wurde nicht doppelt gespeichert.'
-            : `${String(mergeResult.deduplicatedAttachments)} bereits vorhandene Anhänge wurden nicht doppelt gespeichert.`}
+        <InlineNotice kind="success" title={m.dataQuality.duplicates.mergedTitle}>
+          {m.dataQuality.duplicates.copiedAttachments(mergeResult.copiedAttachments)}{' '}
+          {m.dataQuality.duplicates.deduplicatedAttachments(mergeResult.deduplicatedAttachments)}
         </InlineNotice>
       )}
 
       {scan === null ? (
         busy ? (
-          <LoadingState label="Dubletten werden lokal gesucht …" />
+          <LoadingState label={m.dataQuality.duplicates.searching} />
         ) : (
           <EmptyState
-            title="Noch keine Dublettenprüfung"
-            description="Starte die lokale Prüfung. Es wird nichts dauerhaft indiziert."
+            title={m.dataQuality.duplicates.emptyTitle}
+            description={m.dataQuality.duplicates.emptyDescription}
             action={
               <Button icon={<Search aria-hidden="true" />} onClick={() => onScan(false)}>
-                Dubletten prüfen
+                {m.dataQuality.duplicates.check}
               </Button>
             }
           />
         )
       ) : (
         <>
-          <div className="quality-summary" aria-label="Zusammenfassung der Dublettenprüfung">
+          <div className="quality-summary" aria-label={m.dataQuality.duplicates.summary.label}>
             <span>
               <strong>{String(scan.activeEntryCount)}</strong>
-              <small>aktive Einträge geprüft</small>
+              <small>{m.dataQuality.duplicates.summary.checked}</small>
             </span>
             <span>
               <strong>{String(scan.candidates.length)}</strong>
-              <small>mögliche Paare</small>
+              <small>{m.dataQuality.duplicates.summary.pairs}</small>
             </span>
             <span>
-              <strong>{scan.truncated ? 'Begrenzt' : 'Vollständig'}</strong>
-              <small>Ergebnisumfang</small>
+              <strong>
+                {scan.truncated
+                  ? m.dataQuality.duplicates.summary.limited
+                  : m.dataQuality.duplicates.summary.complete}
+              </strong>
+              <small>{m.dataQuality.duplicates.summary.scope}</small>
             </span>
           </div>
           {scan.truncated && (
-            <InlineNotice kind="warning" title="Ergebnisliste wurde begrenzt">
-              Es existieren weitere mögliche Paare. Bearbeite Treffer und aktualisiere die Prüfung
-              anschließend.
+            <InlineNotice kind="warning" title={m.dataQuality.duplicates.truncatedTitle}>
+              {m.dataQuality.duplicates.truncated}
             </InlineNotice>
           )}
           {scan.candidates.length === 0 ? (
             <EmptyState
-              title="Keine möglichen Dubletten"
-              description="Für den aktuellen Stand wurden keine ausreichend ähnlichen Einträge gefunden."
+              title={m.dataQuality.duplicates.noneTitle}
+              description={m.dataQuality.duplicates.none}
             />
           ) : (
             <div className="duplicate-list">
@@ -787,16 +648,16 @@ function DuplicatePanel({
                         }`}
                       >
                         {candidate.confidence === 'likely'
-                          ? 'Wahrscheinliche Dublette'
-                          : 'Mögliche Dublette'}
+                          ? m.dataQuality.duplicates.likely
+                          : m.dataQuality.duplicates.possible}
                       </span>
                       <span>{m.entryTypes[candidate.type]}</span>
                     </div>
-                    <small>{String(candidate.reasons.length)} nachvollziehbare Gründe</small>
+                    <small>{m.dataQuality.duplicates.reasonCount(candidate.reasons.length)}</small>
                   </header>
                   <div className="duplicate-card__entries">
                     <DuplicateSide
-                      label="Eintrag links"
+                      label={m.dataQuality.duplicates.left}
                       candidate={candidate.left}
                       busy={busy}
                       onTrash={onTrashCandidate}
@@ -805,19 +666,19 @@ function DuplicatePanel({
                       ⇄
                     </span>
                     <DuplicateSide
-                      label="Eintrag rechts"
+                      label={m.dataQuality.duplicates.right}
                       candidate={candidate.right}
                       busy={busy}
                       onTrash={onTrashCandidate}
                     />
                   </div>
                   <div className="duplicate-card__reasons">
-                    <strong>Warum dieses Paar angezeigt wird</strong>
+                    <strong>{m.dataQuality.duplicates.why}</strong>
                     <ul>
                       {candidate.reasons.map((reason) => (
                         <li key={reason}>
                           <Check aria-hidden="true" />
-                          <span>{DUPLICATE_REASON_LABELS[reason]}</span>
+                          <span>{m.dataQuality.reasons[reason]}</span>
                         </li>
                       ))}
                     </ul>
@@ -828,18 +689,18 @@ function DuplicatePanel({
                       disabled={busy}
                       onClick={() => onKeepSeparate(candidate)}
                     >
-                      Getrennt behalten
+                      {m.dataQuality.duplicates.keepSeparate}
                     </Button>
                     <div>
                       <Button disabled={busy} onClick={() => onOpenMerge(candidate, 'left')}>
-                        Links als Haupteintrag
+                        {m.dataQuality.duplicates.leftAsMain}
                       </Button>
                       <Button
                         variant="primary"
                         disabled={busy}
                         onClick={() => onOpenMerge(candidate, 'right')}
                       >
-                        Rechts als Haupteintrag
+                        {m.dataQuality.duplicates.rightAsMain}
                       </Button>
                     </div>
                   </footer>
@@ -864,20 +725,23 @@ function DuplicateSide({
   busy: boolean;
   onTrash: (candidate: DuplicateCandidateDto['left']) => void;
 }) {
+  const m = useMessages();
   return (
     <div className="duplicate-side">
       <small>{label}</small>
-      <strong>{candidate.title || 'Eintrag ohne Titel'}</strong>
-      {candidate.vaultName && <span>Tresor: {candidate.vaultName}</span>}
-      <span>{candidate.subtitle || 'Keine zusätzliche Beschreibung'}</span>
-      <time dateTime={candidate.updatedAt}>Geändert: {formatDate(candidate.updatedAt)}</time>
+      <strong>{candidate.title || m.dataQuality.duplicates.untitled}</strong>
+      {candidate.vaultName && <span>{m.dataQuality.duplicates.vault(candidate.vaultName)}</span>}
+      <span>{candidate.subtitle || m.dataQuality.duplicates.noDescription}</span>
+      <time dateTime={candidate.updatedAt}>
+        {m.dataQuality.duplicates.changed(formatDate(candidate.updatedAt))}
+      </time>
       <Button
         variant="danger-ghost"
         icon={<Trash2 aria-hidden="true" />}
         disabled={busy}
         onClick={() => onTrash(candidate)}
       >
-        In Papierkorb verschieben
+        {m.dataQuality.duplicates.moveToTrash}
       </Button>
     </div>
   );
@@ -900,76 +764,70 @@ function QualityPanel({
   onPreviewFix: (finding: DataQualityFindingDto) => void;
   onOpenFinding?: (reference: DataQualityReferenceDto) => void;
 }) {
+  const m = useMessages();
   return (
     <div className="quality-panel">
       <header className="quality-panel__header">
         <div>
-          <h2>Lokale Datenqualitätsprüfung</h2>
-          <p>
-            Fachliche Korrekturen werden nie automatisch ausgeführt. Jede unterstützte Änderung
-            erhält zuerst eine Vorschau.
-          </p>
+          <h2>{m.dataQuality.quality.title}</h2>
+          <p>{m.dataQuality.quality.description}</p>
         </div>
         <Button
           icon={<RefreshCw aria-hidden="true" />}
           busy={busy}
           onClick={() => onScan(report !== null)}
         >
-          {report === null ? 'Jetzt prüfen' : 'Aktualisieren'}
+          {report === null ? m.dataQuality.checkNow : m.dataQuality.refresh}
         </Button>
       </header>
 
       {fixResult !== null && (
-        <InlineNotice kind="success" title="Korrektur angewendet">
-          {fixResult.affectedEntryIds.length === 1
-            ? 'Ein Eintrag wurde angepasst.'
-            : `${String(fixResult.affectedEntryIds.length)} Einträge wurden angepasst.`}{' '}
-          {fixResult.savedViewsChanged === 1
-            ? 'Eine gespeicherte Ansicht wurde bereinigt.'
-            : `${String(fixResult.savedViewsChanged)} gespeicherte Ansichten wurden bereinigt.`}{' '}
-          Starte die Prüfung erneut, um den aktuellen Stand zu sehen.
+        <InlineNotice kind="success" title={m.dataQuality.quality.fixedTitle}>
+          {m.dataQuality.quality.entriesAdjusted(fixResult.affectedEntryIds.length)}{' '}
+          {m.dataQuality.quality.savedViewsCleaned(fixResult.savedViewsChanged)}{' '}
+          {m.dataQuality.quality.checkAgain}
         </InlineNotice>
       )}
 
       {report === null ? (
         busy ? (
-          <LoadingState label="Datenqualität wird lokal geprüft …" />
+          <LoadingState label={m.dataQuality.quality.checking} />
         ) : (
           <EmptyState
-            title="Noch keine Datenqualitätsprüfung"
-            description="Die Prüfung untersucht Einträge, Anhänge und fachliche Referenzen ausschließlich lokal."
+            title={m.dataQuality.quality.emptyTitle}
+            description={m.dataQuality.quality.emptyDescription}
             action={
               <Button icon={<ShieldCheck aria-hidden="true" />} onClick={() => onScan(false)}>
-                Datenqualität prüfen
+                {m.dataQuality.quality.check}
               </Button>
             }
           />
         )
       ) : (
         <>
-          <div className="quality-summary" aria-label="Zusammenfassung der Datenqualitätsprüfung">
+          <div className="quality-summary" aria-label={m.dataQuality.quality.summary.label}>
             <span>
               <strong>{String(report.scannedEntries)}</strong>
-              <small>Einträge geprüft</small>
+              <small>{m.dataQuality.quality.summary.checked}</small>
             </span>
             <span>
               <strong>{String(report.findings.length)}</strong>
-              <small>Befunde</small>
+              <small>{m.dataQuality.quality.summary.findings}</small>
             </span>
             <span>
               <strong>{formatDate(report.generatedAt)}</strong>
-              <small>Stand der Prüfung</small>
+              <small>{m.dataQuality.quality.summary.date}</small>
             </span>
           </div>
           {report.findings.length === 0 ? (
             <EmptyState
-              title="Keine Datenqualitätsbefunde"
-              description="Für den geprüften Stand wurden keine unterstützten Pflegeprobleme gefunden."
+              title={m.dataQuality.quality.noneTitle}
+              description={m.dataQuality.quality.none}
             />
           ) : (
-            <div className="quality-finding-list" aria-label="Datenqualitätsbefunde">
+            <div className="quality-finding-list" aria-label={m.dataQuality.quality.listLabel}>
               {report.findings.map((finding) => {
-                const copy = DATA_QUALITY_COPY[finding.code];
+                const copy = m.dataQuality.findings[finding.code];
                 return (
                   <article className="quality-finding" key={finding.id}>
                     <span
@@ -982,9 +840,9 @@ function QualityPanel({
                       <header>
                         <div>
                           <span className="status-pill">
-                            {finding.severity === 'warning' ? 'Prüfen' : 'Hinweis'}
+                            {m.dataQuality.quality.severity[finding.severity]}
                           </span>
-                          <small>{findingReferenceLabel(finding)}</small>
+                          <small>{m.dataQuality.references[finding.reference.kind]}</small>
                         </div>
                         <h3>{copy.title}</h3>
                       </header>
@@ -996,11 +854,11 @@ function QualityPanel({
                           (finding.reference.kind === 'attachment' &&
                             finding.reference.entryId !== null)) && (
                           <Button variant="ghost" onClick={() => onOpenFinding(finding.reference)}>
-                            Eintrag öffnen
+                            {m.dataQuality.quality.openEntry}
                           </Button>
                         )}
                       {finding.fixCode === null ? (
-                        <span>Manuell prüfen</span>
+                        <span>{m.dataQuality.quality.manual}</span>
                       ) : (
                         <Button
                           icon={<Wrench aria-hidden="true" />}
@@ -1010,7 +868,7 @@ function QualityPanel({
                           }
                           onClick={() => onPreviewFix(finding)}
                         >
-                          Korrektur prüfen
+                          {m.dataQuality.quality.reviewFix}
                         </Button>
                       )}
                     </div>
@@ -1051,21 +909,22 @@ function MergeDialog({
   onClose: () => void;
   onMerge: () => void;
 }) {
+  const m = useMessages();
   return (
     <Modal
       open={description !== null}
-      title="Dubletten zusammenführen"
-      description="Wähle für jedes Feld nachvollziehbar die Quelle. Der Haupteintrag bleibt bestehen."
+      title={m.dataQuality.merge.title}
+      description={m.dataQuality.merge.description}
       size="wide"
       onClose={onClose}
-      closeLabel="Merge-Vorschau schließen"
+      closeLabel={m.dataQuality.merge.close}
       footer={
         <div className="merge-dialog__footer">
           <Button variant="ghost" disabled={busy} onClick={onClose}>
-            Abbrechen
+            {m.common.cancel}
           </Button>
           <Button variant="primary" busy={busy} disabled={!confirmed} onClick={onMerge}>
-            Auswahl zusammenführen
+            {m.dataQuality.merge.submit}
           </Button>
         </div>
       }
@@ -1074,15 +933,17 @@ function MergeDialog({
         <div className="merge-dialog">
           <div className="merge-overview">
             <div>
-              <small>Haupteintrag bleibt erhalten</small>
-              <strong>{description.survivor.title || 'Eintrag ohne Titel'}</strong>
-              <span>{description.survivor.subtitle || 'Keine zusätzliche Beschreibung'}</span>
+              <small>{m.dataQuality.merge.survivorKept}</small>
+              <strong>{description.survivor.title || m.dataQuality.duplicates.untitled}</strong>
+              <span>{description.survivor.subtitle || m.dataQuality.duplicates.noDescription}</span>
             </div>
             <span aria-hidden="true">←</span>
             <div>
-              <small>Doppelter Eintrag kommt in den Papierkorb</small>
-              <strong>{description.duplicate.title || 'Eintrag ohne Titel'}</strong>
-              <span>{description.duplicate.subtitle || 'Keine zusätzliche Beschreibung'}</span>
+              <small>{m.dataQuality.merge.duplicateTrashed}</small>
+              <strong>{description.duplicate.title || m.dataQuality.duplicates.untitled}</strong>
+              <span>
+                {description.duplicate.subtitle || m.dataQuality.duplicates.noDescription}
+              </span>
             </div>
           </div>
 
@@ -1090,8 +951,8 @@ function MergeDialog({
             <section aria-labelledby="merge-fields-title">
               <div className="subsection-heading">
                 <div>
-                  <h3 id="merge-fields-title">Werte pro Feld wählen</h3>
-                  <p>Geheime Vorschauen bleiben so redigiert, wie der Main-Prozess sie liefert.</p>
+                  <h3 id="merge-fields-title">{m.dataQuality.merge.fieldsTitle}</h3>
+                  <p>{m.dataQuality.merge.fieldsDescription}</p>
                 </div>
               </div>
               <div className="merge-field-list">
@@ -1099,7 +960,7 @@ function MergeDialog({
                   <fieldset className="merge-field" key={field.field}>
                     <legend>
                       {field.label}
-                      {field.secret && <span>Geheimes Feld</span>}
+                      {field.secret && <span>{m.dataQuality.merge.secretField}</span>}
                     </legend>
                     <div className="merge-field__options">
                       <label
@@ -1117,8 +978,10 @@ function MergeDialog({
                           onChange={() => onFieldChoice(field.field, 'survivor')}
                         />
                         <span>
-                          <strong>Aus Haupteintrag</strong>
-                          <span className="merge-value">{field.survivorPreview || 'Leer'}</span>
+                          <strong>{m.dataQuality.merge.fromSurvivor}</strong>
+                          <span className="merge-value">
+                            {field.survivorPreview || m.dataQuality.merge.empty}
+                          </span>
                         </span>
                       </label>
                       <label
@@ -1132,8 +995,10 @@ function MergeDialog({
                           onChange={() => onFieldChoice(field.field, 'duplicate')}
                         />
                         <span>
-                          <strong>Aus doppeltem Eintrag</strong>
-                          <span className="merge-value">{field.duplicatePreview || 'Leer'}</span>
+                          <strong>{m.dataQuality.merge.fromDuplicate}</strong>
+                          <span className="merge-value">
+                            {field.duplicatePreview || m.dataQuality.merge.empty}
+                          </span>
                         </span>
                       </label>
                     </div>
@@ -1147,8 +1012,8 @@ function MergeDialog({
             <section aria-labelledby="merge-collections-title">
               <div className="subsection-heading">
                 <div>
-                  <h3 id="merge-collections-title">Sammlungen zusammenführen</h3>
-                  <p>Wähle Haupteintrag, doppelten Eintrag oder die Vereinigungsmenge.</p>
+                  <h3 id="merge-collections-title">{m.dataQuality.merge.collectionsTitle}</h3>
+                  <p>{m.dataQuality.merge.collectionsDescription}</p>
                 </div>
               </div>
               <div className="merge-collection-list">
@@ -1163,8 +1028,8 @@ function MergeDialog({
                         onChange={() => onCollectionChoice(field.field, 'survivor')}
                       />
                       <span>
-                        Nur Haupteintrag
-                        <small>{String(field.survivorCount)} vorhanden</small>
+                        {m.dataQuality.merge.survivorOnly}
+                        <small>{m.dataQuality.merge.present(field.survivorCount)}</small>
                       </span>
                     </label>
                     <label>
@@ -1175,8 +1040,8 @@ function MergeDialog({
                         onChange={() => onCollectionChoice(field.field, 'duplicate')}
                       />
                       <span>
-                        Nur doppelter Eintrag
-                        <small>{String(field.duplicateCount)} vorhanden</small>
+                        {m.dataQuality.merge.duplicateOnly}
+                        <small>{m.dataQuality.merge.present(field.duplicateCount)}</small>
                       </span>
                     </label>
                     <label>
@@ -1187,8 +1052,8 @@ function MergeDialog({
                         onChange={() => onCollectionChoice(field.field, 'union')}
                       />
                       <span>
-                        Zusammenführen
-                        <small>Einmalige Werte aus beiden Einträgen</small>
+                        {m.dataQuality.merge.union}
+                        <small>{m.dataQuality.merge.unionHint}</small>
                       </span>
                     </label>
                   </fieldset>
@@ -1198,10 +1063,8 @@ function MergeDialog({
           )}
 
           {description.potentialAttachmentDuplicates > 0 && (
-            <InlineNotice kind="info" title="Anhangsprüfung">
-              {description.potentialAttachmentDuplicates === 1
-                ? 'Ein möglicherweise gleicher Anhang wird vor dem Merge über den authentifizierten Inhaltspfad verifiziert.'
-                : `${String(description.potentialAttachmentDuplicates)} möglicherweise gleiche Anhänge werden vor dem Merge über den authentifizierten Inhaltspfad verifiziert.`}
+            <InlineNotice kind="info" title={m.dataQuality.merge.attachmentsTitle}>
+              {m.dataQuality.merge.attachments(description.potentialAttachmentDuplicates)}
             </InlineNotice>
           )}
 
@@ -1212,9 +1075,8 @@ function MergeDialog({
               onChange={(event) => onConfirmedChange(event.currentTarget.checked)}
             />
             <span>
-              <strong>Merge verbindlich bestätigen</strong>
-              Ich habe die Feldquellen geprüft. Der doppelte Eintrag wird nach erfolgreichem,
-              atomarem Merge in den Papierkorb verschoben.
+              <strong>{m.dataQuality.merge.confirmTitle}</strong>
+              {m.dataQuality.merge.confirm}
             </span>
           </label>
         </div>
@@ -1236,18 +1098,19 @@ function TrashCandidateDialog({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const m = useMessages();
   return (
     <Modal
       open={candidate !== null}
-      title="Eintrag in den Papierkorb verschieben"
-      description="Der andere Eintrag bleibt unverändert. Es werden keine Werte zusammengeführt."
+      title={m.dataQuality.trash.title}
+      description={m.dataQuality.trash.description}
       size="small"
       onClose={onClose}
-      closeLabel="Papierkorb-Bestätigung schließen"
+      closeLabel={m.dataQuality.trash.close}
       footer={
         <div className="merge-dialog__footer">
           <Button variant="ghost" disabled={busy} onClick={onClose}>
-            Abbrechen
+            {m.common.cancel}
           </Button>
           <Button
             variant="danger"
@@ -1255,23 +1118,20 @@ function TrashCandidateDialog({
             busy={busy}
             onClick={onConfirm}
           >
-            In Papierkorb verschieben
+            {m.dataQuality.duplicates.moveToTrash}
           </Button>
         </div>
       }
     >
       {candidate !== null && (
         <div className="trash-candidate-confirmation">
-          <InlineNotice kind="warning" title="Ausgewählten Eintrag verschieben">
-            <strong>{candidate.title || 'Eintrag ohne Titel'}</strong>
+          <InlineNotice kind="warning" title={m.dataQuality.trash.noticeTitle}>
+            <strong>{candidate.title || m.dataQuality.duplicates.untitled}</strong>
             {candidate.subtitle && <span>{candidate.subtitle}</span>}
           </InlineNotice>
-          <p>
-            Der Eintrag kann über den Papierkorb wiederhergestellt werden. Dieses Dublettenpaar
-            verschwindet anschließend aus der aktuellen Ergebnisliste.
-          </p>
+          <p>{m.dataQuality.trash.restorable}</p>
           {error !== null && (
-            <InlineNotice kind="error" title="Verschieben fehlgeschlagen" detail={error} />
+            <InlineNotice kind="error" title={m.dataQuality.trash.failed} detail={error} />
           )}
         </div>
       )}
@@ -1290,18 +1150,19 @@ function FixPreviewDialog({
   onClose: () => void;
   onApply: () => void;
 }) {
+  const m = useMessages();
   return (
     <Modal
       open={preview !== null}
-      title={preview?.title ?? 'Korrekturvorschau'}
-      description="Prüfe die fachliche Änderung, bevor Kryptris sie anwendet."
+      title={preview?.title ?? m.dataQuality.fix.title}
+      description={m.dataQuality.fix.description}
       size="medium"
       onClose={onClose}
-      closeLabel="Korrekturvorschau schließen"
+      closeLabel={m.dataQuality.fix.close}
       footer={
         <div className="merge-dialog__footer">
           <Button variant="ghost" disabled={busy} onClick={onClose}>
-            Abbrechen
+            {m.common.cancel}
           </Button>
           <Button
             variant="primary"
@@ -1309,7 +1170,7 @@ function FixPreviewDialog({
             busy={busy}
             onClick={onApply}
           >
-            Vorschau bestätigen
+            {m.dataQuality.fix.confirm}
           </Button>
         </div>
       }
@@ -1320,9 +1181,9 @@ function FixPreviewDialog({
             <Wrench />
           </span>
           <div>
-            <strong>Vorgeschlagene Änderung</strong>
+            <strong>{m.dataQuality.fix.proposed}</strong>
             <p>{preview.description}</p>
-            <small>Vorschau gültig bis {formatDate(preview.expiresAt)}</small>
+            <small>{m.dataQuality.fix.validUntil(formatDate(preview.expiresAt))}</small>
           </div>
         </div>
       )}

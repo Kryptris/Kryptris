@@ -11,6 +11,10 @@ import { App } from '../../src/renderer/App';
 import { AboutDialog, AboutView } from '../../src/renderer/components/AboutView';
 import { BackupRestoreModal } from '../../src/renderer/components/BackupRestoreModal';
 import { BackupSkipQuestion } from '../../src/renderer/components/BackupSkipQuestion';
+import {
+  DataQualityViews,
+  type DataQualityViewsProps,
+} from '../../src/renderer/components/DataQualityViews';
 import { EntryDetailPanel } from '../../src/renderer/components/EntryDetailPanel';
 import { EntryEditor } from '../../src/renderer/components/EntryEditor';
 import { ErrorBoundary } from '../../src/renderer/components/ErrorBoundary';
@@ -40,7 +44,9 @@ import {
   ENTRY_TYPES,
   type AppState,
   type BreachListStatusDto,
+  type DataQualityReportDto,
   type DisplayField,
+  type DuplicateScanDto,
   type EntryDetail,
   type EntrySummary,
   type IntegrityReportDto,
@@ -1437,6 +1443,162 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
     expect(screen.getByRole('dialog', { name: 'Remove local breach list?' })).toBeInTheDocument();
     expect(germanTexts()).toEqual([]);
     expect(vi.mocked(props.notify).mock.calls.flat().filter(looksGermanInEnglish)).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+  it('Dubletten und Datenqualität: Prüfungen, Zusammenführen, Papierkorb und Korrekturen', async () => {
+    applyLanguage('en');
+    vi.stubGlobal('crypto', { randomUUID: () => 'request-1' });
+    const at = '2026-07-14T02:00:00.000Z';
+    // Titles, subtitles and vault names are user data; field labels and the fix preview come from
+    // main (ADR 0013, commit 18): English here.
+    const side = (entryId: string, title: string, vaultName?: string) => ({
+      vaultId: 'vault-1',
+      entryId,
+      updatedAt: at,
+      title,
+      subtitle: '',
+      ...(vaultName === undefined ? {} : { vaultName }),
+    });
+    const scan: DuplicateScanDto = {
+      activeEntryCount: 8,
+      truncated: true,
+      candidates: [
+        {
+          left: side('entry-1', 'Mail', 'Work'),
+          right: side('entry-2', ''),
+          type: 'credential',
+          confidence: 'likely',
+          reasons: ['title', 'credential-username', 'credential-password'],
+        },
+      ],
+    };
+    const report: DataQualityReportDto = {
+      generatedAt: at,
+      vaultId: 'vault-1',
+      scannedEntries: 8,
+      findings: [
+        {
+          id: 'finding-1',
+          code: 'url-needs-normalization',
+          severity: 'warning',
+          reference: { kind: 'entry', vaultId: 'vault-1', entryId: 'entry-1', updatedAt: at },
+          fixCode: 'normalize-url-https-whitespace',
+        },
+        {
+          id: 'finding-2',
+          code: 'saved-view-orphan-reference',
+          severity: 'info',
+          reference: {
+            kind: 'saved-view',
+            vaultId: 'vault-1',
+            savedViewId: 'view-1',
+            updatedAt: at,
+          },
+          fixCode: null,
+        },
+      ],
+      networkUsed: false,
+    };
+    const scanDuplicates = deferred<DuplicateScanDto>();
+    const props: DataQualityViewsProps = {
+      tab: 'duplicates',
+      progress: null,
+      onScanDuplicates: vi.fn(() => scanDuplicates.promise),
+      onDescribeMerge: vi.fn(async () => ({
+        survivor: side('entry-1', 'Mail'),
+        duplicate: side('entry-2', ''),
+        type: 'credential' as const,
+        scalarFields: [
+          {
+            field: 'credential.password',
+            label: 'Password',
+            secret: true,
+            survivorPreview: '••••',
+            duplicatePreview: '',
+          },
+        ],
+        collectionFields: [
+          {
+            field: 'credential.websites',
+            label: 'Websites',
+            survivorCount: 1,
+            duplicateCount: 2,
+            supportsUnion: true as const,
+          },
+        ],
+        potentialAttachmentDuplicates: 2,
+        duplicateDisposition: 'trash' as const,
+      })),
+      onMerge: vi.fn(async () => ({
+        survivor: side('entry-1', 'Mail'),
+        duplicate: side('entry-2', ''),
+        copiedAttachments: 1,
+        deduplicatedAttachments: 2,
+      })),
+      onTrashCandidate: vi.fn().mockRejectedValue(mainError('The entry was changed meanwhile.')),
+      onScanDataQuality: vi.fn(async () => report),
+      onPreviewFix: vi.fn(async () => ({
+        token: 'token-1',
+        findingId: 'finding-1',
+        title: 'Standardise web address',
+        description: 'Spaces are removed and HTTPS is added.',
+        expiresAt: at,
+      })),
+      onApplyFix: vi.fn(async () => ({ affectedEntryIds: ['entry-1'], savedViewsChanged: 2 })),
+      onCancel: vi.fn(async () => true),
+      onOpenFinding: vi.fn(),
+    };
+    const view = render(<DataQualityViews {...props} />);
+    expect(screen.getByText('No duplicate check yet')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+
+    // The duplicate check runs, with its progress; then its pair, the trash dialog refused by main.
+    fireEvent.click(screen.getByRole('button', { name: 'Check for duplicates' }));
+    view.rerender(
+      <DataQualityViews
+        {...props}
+        progress={{
+          requestId: 'request-1',
+          job: 'duplicates',
+          phase: 'matching',
+          completed: 3,
+          total: 10,
+        }}
+      />,
+    );
+    expect(screen.getByText('Checking for duplicates')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    await act(async () => scanDuplicates.resolve(scan));
+    expect(await screen.findByText('3 reasons given')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Move to trash' })[1]!);
+    const trash = screen.getByRole('dialog', { name: 'Move entry to the trash' });
+    fireEvent.click(within(trash).getByRole('button', { name: 'Move to trash' }));
+    expect(await within(trash).findByText('Move failed')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    fireEvent.click(within(trash).getByRole('button', { name: 'Cancel' }));
+
+    // The merge preview with a secret field, a collection and attachments to verify; the result.
+    fireEvent.click(screen.getByRole('button', { name: 'Left as main entry' }));
+    const merge = await screen.findByRole('dialog', { name: 'Merge duplicates' });
+    expect(within(merge).getByText('2 items')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    fireEvent.click(within(merge).getByRole('checkbox'));
+    fireEvent.click(within(merge).getByRole('button', { name: 'Merge selection' }));
+    expect(await screen.findByText('Entries merged')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+
+    // The data quality check with its findings, the fix preview and the applied fix.
+    view.rerender(<DataQualityViews {...props} tab="data-quality" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Check data quality' }));
+    expect(await screen.findByText('Web address can be standardised')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Review fix' }));
+    const fix = await screen.findByRole('dialog', { name: 'Standardise web address' });
+    expect(germanTexts()).toEqual([]);
+    fireEvent.click(within(fix).getByRole('button', { name: 'Confirm preview' }));
+    expect(await screen.findByText('Fix applied')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
     vi.unstubAllGlobals();
   });
 });

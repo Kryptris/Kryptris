@@ -1810,6 +1810,306 @@ export const en: Messages = {
       },
     },
   },
+  dataQuality: {
+    reasons: {
+      title: 'Same or very similar title',
+      'credential-username': 'Matching username',
+      'credential-website-host': 'Same website',
+      'credential-app-name': 'Same application',
+      'credential-password': 'Matching password',
+      'credential-totp-secret': 'Same two-factor configuration',
+      'secure-note-content': 'Matching note content',
+      'credit-card-number': 'Same card number',
+      'credit-card-cardholder': 'Same cardholder',
+      'credit-card-issuer': 'Same card issuer',
+      'credit-card-expiry': 'Same expiry date',
+      'credit-card-website-host': 'Same card website',
+      'identity-name': 'Matching name',
+      'identity-email': 'Matching email address',
+      'identity-phone': 'Matching phone number',
+      'identity-address': 'Matching address',
+      'identity-government-id': 'Matching identity document',
+      'wifi-ssid': 'Same Wi-Fi name',
+      'wifi-router-host': 'Same router address',
+      'wifi-router-username': 'Same router username',
+      'wifi-password': 'Matching Wi-Fi password',
+      'software-product': 'Same software product',
+      'software-order-number': 'Same order number',
+      'software-download-host': 'Same download website',
+      'software-license-key': 'Matching licence key',
+      'ssh-host': 'Same SSH host',
+      'ssh-username': 'Same SSH username',
+      'ssh-fingerprint': 'Matching fingerprint',
+      'ssh-public-key': 'Matching public key',
+      'ssh-private-key': 'Matching private key',
+      'file-description': 'Matching file description',
+      'file-attachment': 'Same authenticated attachment',
+      'custom-description': 'Matching description',
+      'custom-field': 'Matching custom field',
+      'custom-secret-field': 'Matching secret field',
+    },
+    findings: {
+      'invalid-url': {
+        title: 'Invalid web address',
+        description: 'A stored web address cannot be processed reliably as a URL.',
+      },
+      'url-needs-normalization': {
+        title: 'Web address can be standardised',
+        description: 'Spaces or a missing HTTPS scheme prevent a consistent display.',
+      },
+      'duplicate-website': {
+        title: 'Website entered twice',
+        description: 'The same website is stored more than once in this entry.',
+      },
+      'similar-website': {
+        title: 'Very similar websites',
+        description:
+          'Several websites of this entry are very similar and should be reviewed with care.',
+      },
+      'empty-title': {
+        title: 'Title missing',
+        description: 'An entry has no meaningful title.',
+      },
+      'import-placeholder-title': {
+        title: 'Placeholder title from an import',
+        description: 'An imported entry still uses a generic placeholder title.',
+      },
+      'expired-credit-card': {
+        title: 'Credit card expired',
+        description: 'The stored expiry date of this credit card is in the past.',
+      },
+      'expired-license': {
+        title: 'Licence expired',
+        description: 'The stored expiry date of this software licence is in the past.',
+      },
+      'unusual-totp-parameters': {
+        title: 'Unusual two-factor settings',
+        description: 'Period, number of digits or algorithm differ from commonly used settings.',
+      },
+      'attachment-metadata-mismatch': {
+        title: 'Attachment metadata does not match',
+        description: 'Stored metadata and the authenticated attachment do not match.',
+      },
+      'attachment-file-missing': {
+        title: 'Attachment file missing',
+        description: 'No matching local file was found for a stored attachment.',
+      },
+      'attachment-file-corrupt': {
+        title: 'Attachment could not be verified',
+        description: 'The local attachment file failed the authenticated check.',
+      },
+      'attachment-file-orphan': {
+        title: 'Orphaned attachment file',
+        description: 'A local attachment file no longer belongs to any existing entry.',
+      },
+      'orphan-folder-reference': {
+        title: 'Folder assignment is orphaned',
+        description: 'An entry refers to a folder that no longer exists.',
+      },
+      'saved-view-orphan-reference': {
+        title: 'Saved view contains orphaned references',
+        description: 'A saved view refers to a folder or tag that no longer exists.',
+      },
+    },
+    references: { entry: 'Entry', 'saved-view': 'Saved view', attachment: 'Attachment' },
+    phases: {
+      indexing: 'Preparing entries',
+      matching: 'Comparing possible duplicates',
+      entries: 'Checking entries',
+      attachments: 'Verifying attachments with authentication',
+      'saved-views': 'Checking saved views',
+    },
+    jobs: {
+      duplicates: 'Checking for duplicates',
+      'data-quality': 'Checking data quality',
+    },
+    preparing: 'Preparing the check',
+    running: 'Local check running',
+    actionFailed: 'Action failed',
+    duplicatesLabel: 'Duplicates',
+    dataQualityLabel: 'Data quality',
+    checkNow: 'Check now',
+    refresh: 'Refresh',
+    live: {
+      duplicatesRefreshing: 'Refreshing the duplicate check.',
+      duplicatesStarted: 'The duplicate check has started.',
+      duplicatesFound: (count: number) =>
+        plural(count, {
+          one: 'One possible pair of duplicates was found.',
+          other: `${number(count)} possible pairs of duplicates were found.`,
+        }),
+      duplicatesFailed: 'The duplicate check could not be completed.',
+      qualityRefreshing: 'Refreshing the data quality check.',
+      qualityStarted: 'The data quality check has started.',
+      findingsFound: (count: number) =>
+        plural(count, {
+          one: 'One data quality finding was found.',
+          other: `${number(count)} data quality findings were found.`,
+        }),
+      qualityFailed: 'The data quality check could not be completed.',
+      cancelRequested: 'Cancellation requested.',
+      alreadyEnded: 'The check had already finished or had already been stopped.',
+      cancelFailed: 'The check could not be cancelled.',
+      mergeOpened: 'Merge preview opened.',
+      mergeLoadFailed: 'The merge preview could not be loaded.',
+      // Sicherheitsaussage
+      merged: 'The entries were merged. The duplicate entry is in the trash.',
+      mergeFailed: 'The entries could not be merged.',
+      // Sicherheitsaussage
+      keptSeparate: 'Both entries stay unchanged and were hidden from this list of results.',
+      trashed: 'The selected entry was moved to the trash.',
+      trashFailed: 'The entry could not be moved to the trash.',
+      previewOpened: 'The fix preview was opened.',
+      previewFailed: 'The fix preview could not be loaded.',
+      fixApplied: 'The confirmed fix was applied.',
+      fixFailed: 'The fix could not be applied.',
+    },
+    duplicates: {
+      title: 'Possible duplicates',
+      // Sicherheitsaussage
+      description:
+        'Reasons are derived from normalised characteristics. Values stay in the memory of the unlocked app.',
+      mergedTitle: 'Entries merged',
+      copiedAttachments: (count: number) =>
+        plural(count, {
+          one: 'One attachment was carried over.',
+          other: `${number(count)} attachments were carried over.`,
+        }),
+      deduplicatedAttachments: (count: number) =>
+        plural(count, {
+          one: 'One attachment that already existed was not stored twice.',
+          other: `${number(count)} attachments that already existed were not stored twice.`,
+        }),
+      searching: 'Searching for duplicates locally …',
+      emptyTitle: 'No duplicate check yet',
+      // Sicherheitsaussage
+      emptyDescription: 'Start the local check. Nothing is indexed permanently.',
+      check: 'Check for duplicates',
+      summary: {
+        label: 'Summary of the duplicate check',
+        checked: 'active entries checked',
+        pairs: 'possible pairs',
+        limited: 'Limited',
+        complete: 'Complete',
+        scope: 'Scope of results',
+      },
+      truncatedTitle: 'The list of results was limited',
+      truncated: 'There are more possible pairs. Work through the matches, then refresh the check.',
+      noneTitle: 'No possible duplicates',
+      none: 'No sufficiently similar entries were found in the current data.',
+      likely: 'Likely duplicate',
+      possible: 'Possible duplicate',
+      reasonCount: (count: number) =>
+        plural(count, {
+          one: `${number(count)} reason given`,
+          other: `${number(count)} reasons given`,
+        }),
+      left: 'Left entry',
+      right: 'Right entry',
+      why: 'Why this pair is shown',
+      keepSeparate: 'Keep separate',
+      leftAsMain: 'Left as main entry',
+      rightAsMain: 'Right as main entry',
+      untitled: 'Untitled entry',
+      noDescription: 'No additional description',
+      vault: (name: string) => `Vault: ${name}`,
+      changed: (date: string) => `Changed: ${date}`,
+      moveToTrash: 'Move to trash',
+    },
+    quality: {
+      title: 'Local data quality check',
+      // Sicherheitsaussage
+      description:
+        'Fixes to your data are never applied automatically. Each supported change is shown as a preview first.',
+      fixedTitle: 'Fix applied',
+      entriesAdjusted: (count: number) =>
+        plural(count, {
+          one: 'One entry was adjusted.',
+          other: `${number(count)} entries were adjusted.`,
+        }),
+      savedViewsCleaned: (count: number) =>
+        plural(count, {
+          one: 'One saved view was cleaned up.',
+          other: `${number(count)} saved views were cleaned up.`,
+        }),
+      checkAgain: 'Run the check again to see the current state.',
+      checking: 'Checking data quality locally …',
+      emptyTitle: 'No data quality check yet',
+      // Sicherheitsaussage
+      emptyDescription:
+        'The check examines entries, attachments and the references between your data only locally.',
+      check: 'Check data quality',
+      summary: {
+        label: 'Summary of the data quality check',
+        checked: 'entries checked',
+        findings: 'findings',
+        date: 'Date of the check',
+      },
+      noneTitle: 'No data quality findings',
+      none: 'No supported maintenance issues were found in the checked data.',
+      listLabel: 'Data quality findings',
+      severity: { warning: 'Review', info: 'Note' },
+      openEntry: 'Open entry',
+      manual: 'Check manually',
+      reviewFix: 'Review fix',
+    },
+    merge: {
+      title: 'Merge duplicates',
+      // Sicherheitsaussage
+      description: 'Choose the source of each field one by one. The main entry is kept.',
+      close: 'Close merge preview',
+      submit: 'Merge selection',
+      // Sicherheitsaussage
+      survivorKept: 'Main entry is kept',
+      // Sicherheitsaussage
+      duplicateTrashed: 'Duplicate entry goes to the trash',
+      fieldsTitle: 'Choose values per field',
+      // Sicherheitsaussage
+      fieldsDescription: 'Secret previews stay redacted exactly as the main process supplies them.',
+      secretField: 'Secret field',
+      fromSurvivor: 'From main entry',
+      fromDuplicate: 'From duplicate entry',
+      empty: 'Empty',
+      collectionsTitle: 'Merge collections',
+      collectionsDescription: 'Choose the main entry, the duplicate entry or the union of both.',
+      survivorOnly: 'Main entry only',
+      duplicateOnly: 'Duplicate entry only',
+      union: 'Merge',
+      unionHint: 'Unique values from both entries',
+      present: (count: number) =>
+        plural(count, { one: `${number(count)} item`, other: `${number(count)} items` }),
+      attachmentsTitle: 'Attachment check',
+      // Sicherheitsaussage
+      attachments: (count: number) =>
+        plural(count, {
+          one: 'One attachment that may be the same is verified through the authenticated content path before the merge.',
+          other: `${number(count)} attachments that may be the same are verified through the authenticated content path before the merge.`,
+        }),
+      confirmTitle: 'Confirm the merge',
+      // Sicherheitsaussage
+      confirm:
+        'I have checked the field sources. After a successful, atomic merge, the duplicate entry is moved to the trash.',
+    },
+    trash: {
+      title: 'Move entry to the trash',
+      // Sicherheitsaussage
+      description: 'The other entry stays unchanged. No values are merged.',
+      close: 'Close trash confirmation',
+      noticeTitle: 'Move the selected entry',
+      // Sicherheitsaussage
+      restorable:
+        'The entry can be restored from the trash. This pair of duplicates then disappears from the current list of results.',
+      failed: 'Move failed',
+    },
+    fix: {
+      title: 'Fix preview',
+      description: 'Review the change to your data before Kryptris applies it.',
+      close: 'Close fix preview',
+      confirm: 'Confirm preview',
+      proposed: 'Proposed change',
+      validUntil: (date: string) => `Preview valid until ${date}`,
+    },
+  },
   errors: {
     generic: 'The action could not be completed.',
     securityKey: {

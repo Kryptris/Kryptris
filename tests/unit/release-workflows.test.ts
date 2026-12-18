@@ -86,6 +86,11 @@ describe('release workflows', () => {
     }
     expect(metadata).toContain("foreach ($arch in @('x64', 'arm64'))");
     expect(metadata).toContain("'^(BCJ|Copy|LZMA2(:\\S+)?)$'");
+    // Both installers carry the checked module, also arm64, which no job installs.
+    expect(metadata).toContain("$entry = 'resources\\native\\kryptris_native.node'");
+    expect(metadata).toContain('& $sevenZip x $payload[0].FullName "-o$moduleDir" $entry -y');
+    expect(metadata).toContain('"native/dist/$arch/kryptris_native.node"');
+    expect(metadata).toContain('if ($packed -ne $built) { throw');
   });
 
   it('fails a pwsh step when a native check fails', () => {
@@ -110,6 +115,30 @@ describe('release workflows', () => {
     expect(release.indexOf('Veröffentlichungsdatum im CHANGELOG prüfen')).toBeLessThan(
       release.indexOf('- run: pnpm verify'),
     );
+  });
+
+  it('refuses a wrong tag, input or CHANGELOG in preflight, before the arm64 module is built', () => {
+    const preflight = job(release, 'preflight');
+    expect(preflight).toContain('runs-on: ubuntu-24.04\n');
+    expect(preflight).not.toContain('needs:');
+    expect(preflight).toContain('release_tag: ${{ steps.release-tag.outputs.release_tag }}');
+    for (const name of [
+      'Testbuild weder aus einem Tag noch zur Veröffentlichung',
+      'Release-Tag und Paketversion abgleichen',
+      'Veröffentlichungsdatum im CHANGELOG prüfen',
+    ]) {
+      expect(release.match(new RegExp(`- name: ${name}\n`, 'gu')), name).toHaveLength(1);
+      step(preflight, name);
+    }
+    expect(step(preflight, 'Release-Tag und Paketversion abgleichen')).toContain(
+      "if: inputs.variant != 'experimental'\n",
+    );
+    expect(job(release, 'native-arm64')).toContain('needs: preflight\n');
+    const build = job(release, 'build');
+    expect(build).toContain('release_tag: ${{ needs.preflight.outputs.release_tag }}');
+    expect(build).toContain('name: kryptris-windows-${{ needs.preflight.outputs.release_tag }}');
+    // Only preflight reads the step's output; every later job takes it from there.
+    expect(release.match(/steps\.release-tag\./gu)).toHaveLength(1);
   });
 
   it('uploads kryptris-windows-<tag> and publishes only a draft with curated notes', () => {
@@ -181,11 +210,15 @@ describe('release workflows', () => {
     expect(experimental).toContain(
       "if: github.event_name == 'workflow_dispatch' && inputs.variant == 'experimental'",
     );
-    const guard = step(experimental, 'Testbuild weder aus einem Tag noch zur Veröffentlichung');
+    // The refusal runs in preflight, before native-arm64 builds anything.
+    const preflight = job(release, 'preflight');
+    const guard = step(preflight, 'Testbuild weder aus einem Tag noch zur Veröffentlichung');
+    expect(guard).toContain("if: inputs.variant == 'experimental'\n");
     expect(guard).toContain("if ('${{ github.ref }}' -like 'refs/tags/*') {");
     expect(guard).toContain('RELEASE_PUBLISH: ${{ inputs.publish }}');
     expect(guard).toContain("if ($env:RELEASE_PUBLISH -eq 'true') {");
-    expect(experimental.indexOf(guard)).toBeLessThan(experimental.indexOf('actions/checkout@'));
+    expect(preflight.indexOf(guard)).toBeLessThan(preflight.indexOf('actions/checkout@'));
+    expect(experimental).toContain('needs: [preflight, native-arm64]\n');
 
     const make = step(experimental, 'Experimentellen Testbuild bauen');
     expect(make).toContain('KRYPTRIS_BUILD_VARIANT: experimental');
@@ -223,9 +256,10 @@ describe('release workflows', () => {
     );
     expect(experimental).toContain('name: kryptris-windows-experimentell-${{ github.sha }}');
     expect(experimental).toContain('retention-days: 3');
-    // The other one keeps the arm64 module of native-arm64 for a day.
+    // The other one keeps the arm64 module of native-arm64 as long, so that "Re-run failed jobs"
+    // of a packaging job still finds it on the next days.
     expect(release.match(/retention-days:/gu)).toHaveLength(2);
-    expect(job(release, 'native-arm64')).toContain('retention-days: 1');
+    expect(job(release, 'native-arm64')).toContain('retention-days: 3');
     expect(experimental).not.toMatch(/gh release|contents: write|pnpm make/u);
   });
 
@@ -349,7 +383,7 @@ describe('release workflows', () => {
       ['experimental', 'Experimentellen Testbuild bauen'],
     ] as const) {
       const packaging = job(release, name);
-      expect(packaging).toContain('needs: native-arm64\n');
+      expect(packaging).toContain('needs: [preflight, native-arm64]\n');
       expect(packaging).toContain("RUSTUP_AUTO_INSTALL: '0'");
       const toolchain = step(
         packaging,

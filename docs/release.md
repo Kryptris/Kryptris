@@ -29,19 +29,29 @@ Auslöser: ein Push eines Tags `v*` oder ein manueller Start („Run workflow“
 `packaged-smoke-arm64` und `publish` nur der Job `experimental` (siehe „Experimentelle
 Testbuilds“).
 
-Job `native-arm64` (`windows-11-arm`, nur Leserechte, läuft für beide Varianten): baut das native
-Modul für arm64 auf der eigenen Architektur, prüft es, lädt es in Node 24 arm64
+Job `preflight` (`ubuntu-24.04`, nur Leserechte, in wenigen Sekunden): alles, was keinen Build
+braucht, damit ein falscher Tag, eine falsche Eingabe oder ein fehlendes Datum nicht erst nach dem
+arm64-Modul auffällt.
+
+- Variante `experimental`: „Testbuild weder aus einem Tag noch zur Veröffentlichung“ (siehe
+  „Experimentelle Testbuilds“).
+- Variante `release`: „Release-Tag und Paketversion abgleichen“: Tag beziehungsweise `release_tag`
+  muss `v<package.json-Version>` sein. „Veröffentlichungsdatum im CHANGELOG prüfen“: Bei einem
+  Tag-Push oder mit `publish` bricht der Lauf ab, solange der Abschnitt der Version noch
+  `JJJJ-MM-TT` trägt; im Probebau ist das nur eine Warnung.
+
+Job `native-arm64` (`windows-11-arm`, nur Leserechte, nach `preflight`, läuft für beide Varianten):
+baut das native Modul für arm64 auf der eigenen Architektur, prüft es, lädt es in Node 24 arm64
 (`scripts/native-smoke.mjs`) und übergibt `kryptris_native.node` mit `SHA256SUMS` als
-Workflow-Artefakt (einen Tag aufbewahrt) an den Job, der verpackt.
+Workflow-Artefakt an den Job, der verpackt. GitHub bewahrt es drei Tage auf, damit „Re-run failed
+jobs“ eines Paketjobs es auch am Folgetag noch findet; danach braucht ein neuer Versuch „Re-run all
+jobs“.
 
-Job `build` (Windows, nur Leserechte, nach `native-arm64`):
+Job `build` (Windows, nur Leserechte, nach `preflight` und `native-arm64`; den Release-Tag übernimmt
+er aus `preflight`):
 
-1. „Release-Tag und Paketversion abgleichen“: Tag beziehungsweise `release_tag` muss
-   `v<package.json-Version>` sein.
-2. pnpm, Node 24 und die Abhängigkeiten mit `--frozen-lockfile`. „Veröffentlichungsdatum im
-   CHANGELOG prüfen“: Bei einem Tag-Push oder mit `publish` bricht der Lauf ab, solange der
-   Abschnitt der Version noch `JJJJ-MM-TT` trägt; im Probebau ist das nur eine Warnung.
-   Danach die gepinnte Rust-Toolchain, das native Modul für x64 (`build-native.mjs --arch=x64`)
+1. pnpm, Node 24 und die Abhängigkeiten mit `--frozen-lockfile`.
+2. Die gepinnte Rust-Toolchain, das native Modul für x64 (`build-native.mjs --arch=x64`)
    und das arm64-Modul aus `native-arm64`. „Native Module vor dem Verpacken prüfen“: für beide
    Architekturen SHA-256 gegen `SHA256SUMS`, Maschinentyp und Importe (`--check`) und die
    VERSIONINFO gegen `package.json`. Dann `pnpm verify`, `pnpm audit:prod`,
@@ -62,7 +72,9 @@ Job `build` (Windows, nur Leserechte, nach `native-arm64`):
 5. „Windows-Metadaten, WER-Hilfsdatei und NSIS-Nutzlast prüfen“: Produktname, Firmenname,
    Dateibeschreibung, Copyright und Version von `Kryptris.exe` (x64 und ARM64) und beiden
    Installern; `Kryptris_wer.dll` statt `electron_wer.dll`; das App-Paket im Installer ist nur mit
-   Filtern gepackt, die der Installer entpacken kann (geprüft mit 7-Zip).
+   Filtern gepackt, die der Installer entpacken kann (geprüft mit 7-Zip). Beide Installer enthalten
+   `resources\native\kryptris_native.node` mit demselben SHA-256 wie `native/dist/<arch>`; den
+   arm64-Installer installiert kein Job, hier ist die einzige Prüfung seiner Nutzlast.
 6. „NSIS installieren, installierte App prüfen und E2E-Kopie vorbereiten“: stille Installation des
    x64-Installers „nur für mich“ in ein temporäres Verzeichnis. Der Installer darf den Datenordner
    nicht anfassen. Fuses, Artefakt-Scan sowie Lizenz- und Drittanbieter-Hinweise im
@@ -255,7 +267,8 @@ So entsteht ein Testbuild:
 
 1. GitHub › Actions › „Windows Release“ › „Run workflow“: einen Branch wählen (nie einen Tag),
    `publish` aus, `variant` = `experimental`.
-2. Der Job `experimental` bricht bei einem Tag oder mit `publish` sofort ab. Sonst: die nativen
+2. Der Job `preflight` bricht bei einem Tag oder mit `publish` sofort ab, bevor `native-arm64`
+   etwas baut. Sonst baut der Job `experimental` die nativen
    Module wie im Job `build` (x64 selbst gebaut, arm64 aus `native-arm64`), `pnpm verify`,
    Build mit `KRYPTRIS_BUILD_VARIANT=experimental` und `electron-builder.experimental.cjs`, Prüfung
    von Variante, Fuses, `app.asar`, nativem Modul und Hinweisen. Dann startet er die `Kryptris Experimentell.exe`

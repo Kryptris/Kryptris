@@ -25,9 +25,68 @@ permissions:
   contents: read
 
 jobs:
+  preflight:
+    # The refusals that need no build, so that a wrong tag, input or CHANGELOG fails within seconds
+    # and not after native-arm64 has built the arm64 module (up to 45 minutes).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      release_tag: ${{ steps.release-tag.outputs.release_tag }}
+    steps:
+      - name: Testbuild weder aus einem Tag noch zur Veröffentlichung
+        if: inputs.variant == 'experimental'
+        shell: pwsh
+        env:
+          RELEASE_PUBLISH: ${{ inputs.publish }}
+        run: |
+          if ('${{ github.ref }}' -like 'refs/tags/*') {
+            throw 'Aus einem Tag entsteht nur die Release-Variante. Den Testbuild von einem Branch starten.'
+          }
+          if ($env:RELEASE_PUBLISH -eq 'true') {
+            throw 'Ein experimenteller Testbuild wird nie veröffentlicht. publish ausschalten.'
+          }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Release-Tag und Paketversion abgleichen
+        if: inputs.variant != 'experimental'
+        id: release-tag
+        shell: pwsh
+        env:
+          MANUAL_RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $expectedTag = "v$version"
+          $tag = if ('${{ github.ref }}' -like 'refs/tags/v*') {
+            '${{ github.ref_name }}'
+          } elseif ([string]::IsNullOrWhiteSpace($env:MANUAL_RELEASE_TAG)) {
+            $expectedTag
+          } else {
+            $env:MANUAL_RELEASE_TAG
+          }
+          if ($tag -ne $expectedTag) {
+            throw "Release-Tag $tag passt nicht zu package.json ($expectedTag)."
+          }
+          "release_tag=$tag" | Out-File $env:GITHUB_OUTPUT -Encoding utf8 -Append
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: inputs.variant != 'experimental'
+        with:
+          node-version: 24
+      - name: Veröffentlichungsdatum im CHANGELOG prüfen
+        if: inputs.variant != 'experimental'
+        shell: pwsh
+        env:
+          RELEASE_PUBLISH: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.publish }}
+        run: |
+          # A tag push or a draft needs the date; a trial build only warns about the placeholder.
+          $mode = if ($env:RELEASE_PUBLISH -eq 'true') { '--strict' } else { '--warn' }
+          node scripts/check-release-changelog.mjs $mode
+          if ($LASTEXITCODE -ne 0) { throw 'CHANGELOG.md ist nicht bereit für die Veröffentlichung.' }
+
   native-arm64:
     # Stage 7-4: the arm64 module that both variants package (ADR-0010), built and loaded natively
     # on GitHub's Windows 11 ARM64 runner; the packaging job checks it again before packing it.
+    needs: preflight
     runs-on: windows-11-arm
     timeout-minutes: 45
     env:
@@ -86,12 +145,12 @@ jobs:
             native/dist/arm64/kryptris_native.node
             native/dist/arm64/SHA256SUMS
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 3
 
   build:
     # A tag push has no inputs and always builds the release variant.
     if: inputs.variant != 'experimental'
-    needs: native-arm64
+    needs: [preflight, native-arm64]
     runs-on: windows-2025
     timeout-minutes: 75
     env:
@@ -99,30 +158,11 @@ jobs:
       RUSTUP_AUTO_INSTALL: '0'
       CARGO_TERM_COLOR: never
     outputs:
-      release_tag: ${{ steps.release-tag.outputs.release_tag }}
+      release_tag: ${{ needs.preflight.outputs.release_tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Release-Tag und Paketversion abgleichen
-        id: release-tag
-        shell: pwsh
-        env:
-          MANUAL_RELEASE_TAG: ${{ inputs.release_tag }}
-        run: |
-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $expectedTag = "v$version"
-          $tag = if ('${{ github.ref }}' -like 'refs/tags/v*') {
-            '${{ github.ref_name }}'
-          } elseif ([string]::IsNullOrWhiteSpace($env:MANUAL_RELEASE_TAG)) {
-            $expectedTag
-          } else {
-            $env:MANUAL_RELEASE_TAG
-          }
-          if ($tag -ne $expectedTag) {
-            throw "Release-Tag $tag passt nicht zu package.json ($expectedTag)."
-          }
-          "release_tag=$tag" | Out-File $env:GITHUB_OUTPUT -Encoding utf8 -Append
       - name: pnpm 11.29.1 installieren
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -133,15 +173,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Veröffentlichungsdatum im CHANGELOG prüfen
-        shell: pwsh
-        env:
-          RELEASE_PUBLISH: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.publish }}
-        run: |
-          # A tag push or a draft needs the date; a trial build only warns about the placeholder.
-          $mode = if ($env:RELEASE_PUBLISH -eq 'true') { '--strict' } else { '--warn' }
-          node scripts/check-release-changelog.mjs $mode
-          if ($LASTEXITCODE -ne 0) { throw 'CHANGELOG.md ist nicht bereit für die Veröffentlichung.' }
       - name: Rust-Toolchain aus native/rust-toolchain.toml installieren
         working-directory: native
         shell: pwsh
@@ -279,6 +310,17 @@ jobs:
             if ($methods.Count -eq 0 -or $unsupported.Count -ne 0) {
               throw "$setup packt die App mit Filtern, die der Installer nicht entpacken kann: $($filters -join ', ')"
             }
+            # Both installers carry the checked native module; only x64 is installed further down.
+            $entry = 'resources\native\kryptris_native.node'
+            if (@($listing | Where-Object { ($_ -replace '/', '\') -ceq "Path = $entry" }).Count -ne 1) {
+              throw "$setup enthält $entry nicht."
+            }
+            $moduleDir = Join-Path $env:RUNNER_TEMP "kryptris-nsis-module-$arch"
+            & $sevenZip x $payload[0].FullName "-o$moduleDir" $entry -y | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "7-Zip konnte $entry nicht aus $($payload[0].Name) entpacken." }
+            $packed = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $moduleDir $entry)).Hash
+            $built = (Get-FileHash -Algorithm SHA256 -LiteralPath "native/dist/$arch/kryptris_native.node").Hash
+            if ($packed -ne $built) { throw "$setup enthält ein anderes natives Modul als native/dist/$arch." }
             "$setup`: $($filters -join ', ')"
           }
       - name: NSIS installieren, installierte App prüfen und E2E-Kopie vorbereiten
@@ -455,7 +497,7 @@ jobs:
           $checksums | Set-Content -Encoding ascii release/SHA256SUMS.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: kryptris-windows-${{ steps.release-tag.outputs.release_tag }}
+          name: kryptris-windows-${{ needs.preflight.outputs.release_tag }}
           path: |
             release/*.exe
             release/*.zip
@@ -467,24 +509,13 @@ jobs:
     # "Experimentelle Testbuilds"). Own identity and data folder, ZIP only, kept for three days,
     # never attached to a release: the publish job needs the build job, which this run skips.
     if: github.event_name == 'workflow_dispatch' && inputs.variant == 'experimental'
-    needs: native-arm64
+    needs: [preflight, native-arm64]
     runs-on: windows-2025
     timeout-minutes: 60
     env:
       RUSTUP_AUTO_INSTALL: '0'
       CARGO_TERM_COLOR: never
     steps:
-      - name: Testbuild weder aus einem Tag noch zur Veröffentlichung
-        shell: pwsh
-        env:
-          RELEASE_PUBLISH: ${{ inputs.publish }}
-        run: |
-          if ('${{ github.ref }}' -like 'refs/tags/*') {
-            throw 'Aus einem Tag entsteht nur die Release-Variante. Den Testbuild von einem Branch starten.'
-          }
-          if ($env:RELEASE_PUBLISH -eq 'true') {
-            throw 'Ein experimenteller Testbuild wird nie veröffentlicht. publish ausschalten.'
-          }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

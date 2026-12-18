@@ -40,6 +40,8 @@ export const de = {
     folder: 'Ordner',
     noFolder: 'Ohne Ordner',
     copyFailed: 'Kopieren fehlgeschlagen',
+    /** A bare count outside a sentence, such as a badge; German shows it unformatted, as it always has. */
+    figure: (value: number) => String(value),
     entryCount: (count: number) =>
       plural(count, { one: `${number(count)} Eintrag`, other: `${number(count)} Einträge` }),
   },
@@ -2058,11 +2060,15 @@ export const de = {
       // Sicherheitsaussage
       emptyDescription: 'Starte die lokale Prüfung. Es wird nichts dauerhaft indiziert.',
       check: 'Dubletten prüfen',
-      /** The figures above the list; each label stands under its number. */
+      /**
+       * The figures above the list; each label stands under its number. German keeps the same
+       * words for every count, as it always has.
+       */
       summary: {
         label: 'Zusammenfassung der Dublettenprüfung',
-        checked: 'aktive Einträge geprüft',
-        pairs: 'mögliche Paare',
+        checked: (count: number) =>
+          plural(count, { one: 'aktive Einträge geprüft', other: 'aktive Einträge geprüft' }),
+        pairs: (count: number) => plural(count, { one: 'mögliche Paare', other: 'mögliche Paare' }),
         limited: 'Begrenzt',
         complete: 'Vollständig',
         scope: 'Ergebnisumfang',
@@ -2111,11 +2117,15 @@ export const de = {
       emptyDescription:
         'Die Prüfung untersucht Einträge, Anhänge und fachliche Referenzen ausschließlich lokal.',
       check: 'Datenqualität prüfen',
-      /** The figures above the list; each label stands under its number or date. */
+      /**
+       * The figures above the list; each label stands under its number or date. German keeps the
+       * same words for every count, as it always has.
+       */
       summary: {
         label: 'Zusammenfassung der Datenqualitätsprüfung',
-        checked: 'Einträge geprüft',
-        findings: 'Befunde',
+        checked: (count: number) =>
+          plural(count, { one: 'Einträge geprüft', other: 'Einträge geprüft' }),
+        findings: (count: number) => plural(count, { one: 'Befunde', other: 'Befunde' }),
         date: 'Stand der Prüfung',
       },
       noneTitle: 'Keine Datenqualitätsbefunde',

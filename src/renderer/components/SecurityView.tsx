@@ -877,7 +877,7 @@ const FindingGroup = memo(function FindingGroup({
           <ChevronRight className="finding-group__chevron" aria-hidden="true" />
           <FindingIcon severity={group.severity} />
           <span>{label}</span>
-          <span className="finding-group__count">{String(total)}</span>
+          <span className="finding-group__count">{m.common.figure(total)}</span>
         </button>
       </h3>
       {expanded && (
@@ -930,7 +930,7 @@ const SecurityAreaRow = memo(function SecurityAreaRow({
       </span>
       <span className="security-area__state">
         {m.securityStates[card.severity]}
-        {card.count > 0 ? ` · ${String(card.count)}` : ''}
+        {card.count > 0 ? ` · ${m.common.figure(card.count)}` : ''}
       </span>
       {card.action === 'none' ? (
         <span className="security-area__complete">{m.security.actions.none}</span>

@@ -74,6 +74,7 @@ export const en: Messages = {
     folder: 'Folder',
     noFolder: 'No folder',
     copyFailed: 'Copy failed',
+    figure: number,
     entryCount,
   },
   keys: { ctrl: 'Ctrl', shift: 'Shift', click: 'Click' },
@@ -1983,8 +1984,9 @@ export const en: Messages = {
       check: 'Check for duplicates',
       summary: {
         label: 'Summary of the duplicate check',
-        checked: 'active entries checked',
-        pairs: 'possible pairs',
+        checked: (count: number) =>
+          plural(count, { one: 'active entry checked', other: 'active entries checked' }),
+        pairs: (count: number) => plural(count, { one: 'possible pair', other: 'possible pairs' }),
         limited: 'Limited',
         complete: 'Complete',
         scope: 'Scope of results',
@@ -2037,8 +2039,9 @@ export const en: Messages = {
       check: 'Check data quality',
       summary: {
         label: 'Summary of the data quality check',
-        checked: 'entries checked',
-        findings: 'findings',
+        checked: (count: number) =>
+          plural(count, { one: 'entry checked', other: 'entries checked' }),
+        findings: (count: number) => plural(count, { one: 'finding', other: 'findings' }),
         date: 'Date of the check',
       },
       noneTitle: 'No data quality findings',

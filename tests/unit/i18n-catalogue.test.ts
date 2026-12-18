@@ -122,6 +122,47 @@ describe('Sprachkataloge', () => {
     ]);
   });
 
+  it('beschriften eine einzelne Zahl nach ihrer Mehrzahl, deutsch wie bisher', () => {
+    const tiles = (language: 'de' | 'en', count: number) => {
+      const { common, dataQuality } = catalogue(language);
+      return [
+        common.figure(count),
+        dataQuality.duplicates.summary.checked(count),
+        dataQuality.duplicates.summary.pairs(count),
+        dataQuality.quality.summary.checked(count),
+        dataQuality.quality.summary.findings(count),
+      ];
+    };
+    expect(tiles('de', 1)).toEqual([
+      '1',
+      'aktive Einträge geprüft',
+      'mögliche Paare',
+      'Einträge geprüft',
+      'Befunde',
+    ]);
+    expect(tiles('de', 2345)).toEqual([
+      '2345',
+      'aktive Einträge geprüft',
+      'mögliche Paare',
+      'Einträge geprüft',
+      'Befunde',
+    ]);
+    expect(tiles('en', 1)).toEqual([
+      '1',
+      'active entry checked',
+      'possible pair',
+      'entry checked',
+      'finding',
+    ]);
+    expect(tiles('en', 2345)).toEqual([
+      '2,345',
+      'active entries checked',
+      'possible pairs',
+      'entries checked',
+      'findings',
+    ]);
+  });
+
   it('nennen in einem ganzen Satz, was die Seitenleiste nicht laden konnte', () => {
     const cases = [['tags'], ['folders', 'savedViews'], ['folders', 'tags', 'savedViews']] as const;
     expect(cases.map((failures) => catalogue('de').loadFailures(failures))).toEqual([

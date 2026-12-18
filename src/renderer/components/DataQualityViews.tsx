@@ -607,12 +607,12 @@ function DuplicatePanel({
         <>
           <div className="quality-summary" aria-label={m.dataQuality.duplicates.summary.label}>
             <span>
-              <strong>{String(scan.activeEntryCount)}</strong>
-              <small>{m.dataQuality.duplicates.summary.checked}</small>
+              <strong>{m.common.figure(scan.activeEntryCount)}</strong>
+              <small>{m.dataQuality.duplicates.summary.checked(scan.activeEntryCount)}</small>
             </span>
             <span>
-              <strong>{String(scan.candidates.length)}</strong>
-              <small>{m.dataQuality.duplicates.summary.pairs}</small>
+              <strong>{m.common.figure(scan.candidates.length)}</strong>
+              <small>{m.dataQuality.duplicates.summary.pairs(scan.candidates.length)}</small>
             </span>
             <span>
               <strong>
@@ -807,12 +807,12 @@ function QualityPanel({
         <>
           <div className="quality-summary" aria-label={m.dataQuality.quality.summary.label}>
             <span>
-              <strong>{String(report.scannedEntries)}</strong>
-              <small>{m.dataQuality.quality.summary.checked}</small>
+              <strong>{m.common.figure(report.scannedEntries)}</strong>
+              <small>{m.dataQuality.quality.summary.checked(report.scannedEntries)}</small>
             </span>
             <span>
-              <strong>{String(report.findings.length)}</strong>
-              <small>{m.dataQuality.quality.summary.findings}</small>
+              <strong>{m.common.figure(report.findings.length)}</strong>
+              <small>{m.dataQuality.quality.summary.findings(report.findings.length)}</small>
             </span>
             <span>
               <strong>{formatDate(report.generatedAt)}</strong>

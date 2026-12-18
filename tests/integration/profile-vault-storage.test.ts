@@ -507,7 +507,7 @@ describe('Profil- und Tresorpersistenz', () => {
       vaultId: null,
       entryId: 'entry-technical-id',
       pairingId: 'pairing-technical-id',
-      summary: 'Anmeldedaten an Browser übergeben',
+      summary: 'Anmeldedaten für Browser freigegeben',
     });
     expect(Object.keys(handover ?? {}).sort()).toEqual(
       ['entryId', 'id', 'occurredAt', 'pairingId', 'summary', 'type', 'vaultId'].sort(),

@@ -92,7 +92,7 @@ const AUDIT_SUMMARIES: Record<AuditEventType, string> = {
   'integrity-check-completed': 'Vollständige Integritätsprüfung abgeschlossen',
   'breach-list-imported': 'Lokale Datenleckliste importiert',
   'breach-list-removed': 'Lokale Datenleckliste entfernt',
-  'browser-credentials-handed-over': 'Anmeldedaten an Browser übergeben',
+  'browser-credentials-handed-over': 'Anmeldedaten für Browser freigegeben',
 };
 
 export function readAuditDocumentFormatVersion(value: unknown): number {

@@ -404,11 +404,13 @@ describe('Browser-Protokoll: Nachrichten', () => {
       () => parseAppMessage({ v: 1, t: 'find', n: 0, ct: b64u(randomBytes(20)) }),
       'MESSAGE_INVALID',
     );
-    expect(parseAppMessage({ v: 1, t: 'error', code: 'LOCKED' })).toEqual({
+    expect(parseAppMessage({ v: 1, t: 'error', code: 'PAUSED' })).toEqual({
       v: 1,
       t: 'error',
-      code: 'LOCKED',
+      code: 'PAUSED',
     });
+    // A locked Kryptris does not listen and closes connections without an answer.
+    expectThrows(() => parseAppMessage({ v: 1, t: 'error', code: 'LOCKED' }), 'MESSAGE_INVALID');
     expectThrows(() => parseAppMessage({ v: 1, t: 'error', code: 'SECRET' }), 'MESSAGE_INVALID');
     // pair-shown answers pair-reveal, so that the relay can work in turns; it carries nothing.
     expect(parseAppMessage(pairShownMessage())).toEqual({ v: 1, t: 'pair-shown' });

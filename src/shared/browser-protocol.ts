@@ -214,7 +214,6 @@ function parseJson(payload: Bytes): unknown {
 // Messages
 
 export const BROWSER_ERROR_CODES = [
-  'LOCKED',
   'UNKNOWN_PAIRING',
   'PAUSED',
   'BUSY',

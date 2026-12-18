@@ -280,8 +280,10 @@ der Name besetzt ist), setzt Kryptris die Einstellung wieder auf aus.
 Je Verbindung (je Benutzeraktion) handeln beide Seiten neue Sitzungsschlüssel aus:
 
 1. Erweiterung → Kryptris: `hello { pairingId, nE }` mit neuem `nE`.
-2. Kryptris → Erweiterung: `hello-ok { nA }` mit neuem `nA`, oder `error { code }` (`LOCKED`,
-   `UNKNOWN_PAIRING`, `PAUSED`).
+2. Kryptris → Erweiterung: `hello-ok { nA }` mit neuem `nA`, oder `error { code }`
+   (`UNKNOWN_PAIRING`, `PAUSED`). Ein gesperrtes Kryptris lauscht nicht; sperrt es während einer
+   Verbindung, schließt es sie ohne Antwort. Die Erweiterung zeigt in beiden Fällen „Kryptris ist
+   gesperrt oder läuft nicht …“.
 3. Beide Seiten berechnen:
 
    ```text
@@ -361,6 +363,11 @@ ist, nicht vor einer bösartigen Erweiterung (dafür Abschnitt „Grenzen, Pause
   erste Anfrage über einer Grenze wird abgelehnt und **pausiert die Kopplung**, bis der Benutzer sie
   unter „Verbundene Browser“ mit „Wieder aktivieren“ freigibt. Mit zählt auch eine Anfrage, die wegen
   fremder Origin oder abgelaufenem `find`-Fenster abgelehnt wird.
+- Die Zeitpunkte der Übergaben der letzten Stunde speichert Kryptris mit der Kopplung, jeweils bevor
+  es die Antwort sendet. Die Grenzen für `get` gelten so auch über einen Neustart von Kryptris
+  hinweg. Alle übrigen Zähler (`find`, abgelehnte `get`, Kopplungsversuche) stehen nur im
+  Arbeitsspeicher und beginnen nach einem Neustart von vorn. Sperren setzt keinen Zähler zurück,
+  „Wieder aktivieren“ alle.
 - Jede Übergabe (jedes beantwortete `get`) meldet Kryptris als Windows-Hinweis „Kryptris hat
   Anmeldedaten an <Browsername> übergeben.“, ohne Host, damit keine Adresse im
   Benachrichtigungsverlauf von Windows landet. Windows zeigt den Hinweis nur, wenn es
@@ -371,9 +378,11 @@ ist, nicht vor einer bösartigen Erweiterung (dafür Abschnitt „Grenzen, Pause
 - `find` erzeugt weder Hinweis noch Listeneintrag noch Protokolleintrag. Die Antwort enthält Titel
   und Benutzernamen der passenden Einträge, aber nie ein Passwort; begrenzt sind diese Anfragen
   nur durch die 30 `find` pro Minute.
-- Das Aktivitätsprotokoll erhält „Anmeldedaten an Browser übergeben“ mit Eintrags-ID und
-  Kopplungs-ID, ohne Adresse und ohne Browsernamen (Invariante 7 aus ADR 0001). Das
-  Fehlerprotokoll enthält nur Fehlercodes.
+- Das Aktivitätsprotokoll erhält „Anmeldedaten für Browser freigegeben“ mit Eintrags-ID und
+  Kopplungs-ID, ohne Adresse und ohne Browsernamen (Invariante 7 aus ADR 0001). Kryptris schreibt
+  den Eintrag, bevor es die Antwort sendet, damit es keine Übergabe ohne Eintrag gibt. Endet die
+  Verbindung dazwischen (Sperren, Trennen), steht der Eintrag im Protokoll, obwohl die Erweiterung
+  nichts erhalten hat; Hinweis und Liste fehlen dann. Das Fehlerprotokoll enthält nur Fehlercodes.
 
 ## Kompromittiertes Store-Konto
 
@@ -390,10 +399,11 @@ Namen. Das nimmt diese Stufe bewusst in Kauf. Dagegen:
 - im Chrome Web Store „Verified Uploads“: Jedes Update muss mit einem privaten Schlüssel signiert
   sein, den nur der Projektinhaber offline verwahrt;
 - als Schadensgrenze für Passwörter die Grenzen oben: höchstens 30 übergebene Passwörter pro
-  Stunde, nur solange Kryptris entsperrt ist; Kryptris meldet jede Übergabe als Windows-Hinweis
-  (sofern Windows Benachrichtigungen zulässt) und in „Verbundene Browser“. Die Grenzen verhindern
-  den Abfluss nicht, sie begrenzen und zeigen ihn; für Titel und Benutzernamen aus `find` gilt
-  nur die Grenze, angezeigt wird nichts. „Trennen“ beendet die Kopplung sofort.
+  Stunde, auch über einen Neustart hinweg, nur solange Kryptris entsperrt ist; Kryptris meldet
+  jede Übergabe als Windows-Hinweis (sofern Windows Benachrichtigungen zulässt) und in „Verbundene
+  Browser“. Die Grenzen verhindern den Abfluss nicht, sie begrenzen und zeigen ihn; für Titel und
+  Benutzernamen aus `find` gilt nur die Grenze, angezeigt wird nichts. „Trennen“ beendet die
+  Kopplung sofort.
 
 Eine Bestätigung jeder einzelnen Übergabe in Kryptris ist bewusst nicht Teil dieser Stufe
 (Einfachheit); sie bleibt eine mögliche Verschärfung.

@@ -47,6 +47,9 @@ describe('BrowserBridgeService', () => {
   let clock: number;
   let stored: Map<string, unknown>;
   let writes: number;
+  /** Holds a write of protected metadata open while set. */
+  let writeHook: (() => Promise<void>) | null;
+  let onUnavailable: ReturnType<typeof vi.fn<(code: string) => void>>;
   let logins: Login[];
   let shownCodes: string[];
   let confirm: ConfirmPairing;
@@ -80,8 +83,10 @@ describe('BrowserBridgeService', () => {
           // The same rule as ProfileService.validateNamespace.
           expect(namespace).toMatch(/^[a-z][a-z0-9-]{0,63}$/u);
           writes += 1;
-          stored.set(namespace, JSON.parse(JSON.stringify(value)) as unknown);
-          return Promise.resolve();
+          const copy = JSON.parse(JSON.stringify(value)) as unknown;
+          return (writeHook?.() ?? Promise.resolve()).then(() => {
+            stored.set(namespace, copy);
+          });
         },
       },
       logins: {
@@ -110,6 +115,7 @@ describe('BrowserBridgeService', () => {
       confirmPairing: (request) => confirm(request),
       notify,
       recordHandover,
+      onUnavailable,
       now: () => clock,
       ...(pairingTimeoutMs === undefined ? {} : { pairingTimeoutMs }),
     });
@@ -123,6 +129,8 @@ describe('BrowserBridgeService', () => {
     clock = START;
     stored = new Map();
     writes = 0;
+    writeHook = null;
+    onUnavailable = vi.fn<(code: string) => void>();
     logins = [];
     shownCodes = [];
     confirm = ({ code }) => {
@@ -201,7 +209,12 @@ describe('BrowserBridgeService', () => {
 
   function storedBridge(): {
     enabled: boolean;
-    pairings: Array<{ pairingId: string; paused: boolean; lastUsedAt: string | null }>;
+    pairings: Array<{
+      pairingId: string;
+      paused: boolean;
+      lastUsedAt: string | null;
+      handedOverAt: string[];
+    }>;
   } {
     return stored.get(BROWSER_PAIRINGS_NAMESPACE) as ReturnType<typeof storedBridge>;
   }
@@ -251,6 +264,37 @@ describe('BrowserBridgeService', () => {
         );
         expect(storedBridge().enabled).toBe(false);
         expect(service.isListening).toBe(false);
+      } finally {
+        await squatter.stop();
+      }
+    });
+
+    it('meldet einen beim Entsperren besetzten Namen und lässt den Schalter an', async () => {
+      await enable();
+      await pair();
+      await service.stop();
+      const squatter = new FakeBrowserPipe();
+      await squatter.start(socketPath, {
+        onOpen: () => undefined,
+        onFrame: () => undefined,
+        onClose: () => undefined,
+        onError: () => undefined,
+      });
+      try {
+        await service.sync();
+        expect(onUnavailable).toHaveBeenCalledWith('squatted');
+        expect(service.isListening).toBe(false);
+        expect(storedBridge().enabled).toBe(true);
+
+        // Switching on again while the name is held leaves switch and pairings as they were.
+        const before = JSON.stringify(storedBridge());
+        const writesBefore = writes;
+        await expect(service.setEnabled(true, 'richtig')).rejects.toEqual(
+          new BrowserBridgeError('squatted'),
+        );
+        expect(JSON.stringify(storedBridge())).toBe(before);
+        expect(storedBridge().pairings).toHaveLength(1);
+        expect(writes).toBe(writesBefore);
       } finally {
         await squatter.stop();
       }
@@ -324,6 +368,30 @@ describe('BrowserBridgeService', () => {
       expect(reply).toEqual({ v: 1, t: 'error', code: 'REJECTED' });
       await client.closed;
       expect(await service.pairings()).toEqual([]);
+    });
+
+    it('verwirft eine Kopplung, deren Bestätigung wegen Sperrens nicht mehr ankommt', async () => {
+      await enable();
+      const client = await connect();
+      const extension = await ExtensionPairing.start();
+      const app = parseAppMessage(await exchange(client, extension.commitMessage()));
+      await exchange(client, await extension.receiveApp(app as PairAppMessage));
+      let release: () => void = () => undefined;
+      writeHook = () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      const writesBefore = writes;
+      client.send(Buffer.from(JSON.stringify(await extension.confirm(shownCodes[0] ?? ''))));
+      await vi.waitFor(() => expect(writes).toBe(writesBefore + 1));
+      // Auto-lock while the pairing is being written.
+      unlocked = false;
+      const stopping = service.stop();
+      writeHook = null;
+      release();
+      await stopping;
+      await expect(client.next()).rejects.toThrow('closed');
+      expect(storedBridge().pairings).toEqual([]);
     });
 
     it('lässt einen Angreifer in der Mitte nicht koppeln', async () => {
@@ -595,6 +663,51 @@ describe('BrowserBridgeService', () => {
         await ask(connection, 'get', { origin: 'https://example.com', entryId: example.entryId }),
       ).toEqual({ t: 'refused', body: { code: 'RATE_LIMITED' } });
       expect(storedBridge().pairings[0]?.paused).toBe(true);
+    });
+  });
+
+  describe('Grenzen über einen Neustart', () => {
+    it('hält die Stundengrenze für get auch nach einem Neustart', async () => {
+      const example = login('https://example.com/login', 'Beispiel');
+      logins = [example];
+      await enable();
+      const paired = await pair();
+      const connection = await open(paired);
+      for (let round = 0; round < 10; round += 1) {
+        await ask(connection, 'find', { origin: 'https://example.com' });
+        for (let index = 0; index < 3; index += 1) {
+          const reply = await ask(connection, 'get', {
+            origin: 'https://example.com',
+            entryId: example.entryId,
+          });
+          expect(reply.t).toBe('get-result');
+        }
+        clock += 61_000;
+      }
+      expect(storedBridge().pairings[0]?.handedOverAt).toHaveLength(30);
+      // Quit and start again (a new service on the same profile), then unlock.
+      await service.stop();
+      service = createService();
+      await service.sync();
+      const restarted = await open(paired);
+      await ask(restarted, 'find', { origin: 'https://example.com' });
+      expect(
+        await ask(restarted, 'get', { origin: 'https://example.com', entryId: example.entryId }),
+      ).toEqual({ t: 'refused', body: { code: 'RATE_LIMITED' } });
+      expect(storedBridge().pairings[0]?.paused).toBe(true);
+      expect(notify).toHaveBeenCalledTimes(30);
+
+      // "Wieder aktivieren" starts the limits afresh, the stored handovers included.
+      await service.resume(paired.pairingId);
+      expect(storedBridge().pairings[0]?.handedOverAt).toEqual([]);
+      await service.stop();
+      service = createService();
+      await service.sync();
+      const resumed = await open(paired);
+      await ask(resumed, 'find', { origin: 'https://example.com' });
+      expect(
+        (await ask(resumed, 'get', { origin: 'https://example.com', entryId: example.entryId })).t,
+      ).toBe('get-result');
     });
   });
 

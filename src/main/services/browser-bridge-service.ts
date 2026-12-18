@@ -63,6 +63,8 @@ const storedPairingSchema = z
     createdAt: z.string().datetime(),
     paused: z.boolean(),
     lastUsedAt: z.string().datetime().nullable(),
+    /** The handovers of the last hour, so that the get limits hold across a restart. */
+    handedOverAt: z.array(z.string().datetime()).max(GET_PER_HOUR).default([]),
   })
   .strict();
 const storedBridgeSchema = z
@@ -138,7 +140,11 @@ export interface BrowserBridgeOptions {
   notify: (text: string) => void;
   /** The audit event of a handover: entry ID and pairing ID, nothing else. */
   recordHandover: (event: { entryId: string; pairingId: string }) => Promise<void>;
-  /** The server stopped accepting connections (`squatted` or a Windows error code). */
+  /**
+   * The bridge is switched on but does not listen: listening failed after unlocking
+   * (`squatted`, `start-failed`, `unavailable`) or the server stopped accepting connections
+   * (`squatted` or a Windows error code).
+   */
   onUnavailable?: (code: string) => void;
   now?: () => number;
   pairingTimeoutMs?: number;
@@ -261,12 +267,24 @@ export class BrowserBridgeService {
       }
       this.bridge = null;
       const bridge = await this.load();
-      if (bridge.enabled) await this.startListening().catch(() => undefined);
-      else await this.stopListening();
+      if (!bridge.enabled) {
+        await this.stopListening();
+        return;
+      }
+      try {
+        await this.startListening();
+      } catch (error) {
+        // The switch stays on; the user learns why the bridge does not work (ADR 0012).
+        if (!(error instanceof BrowserBridgeError)) throw error;
+        this.options.onUnavailable?.(error.code);
+      }
     });
   }
 
-  /** Lock, auto-lock, suspend and quit: closes everything and forgets the session state. */
+  /**
+   * Lock, auto-lock, suspend and quit: closes everything and forgets the session state. Call it
+   * while the profile can still be written: a pairing being saved finishes or is undone first.
+   */
   public stop(): Promise<void> {
     return this.serialized(async () => {
       await this.stopListening();
@@ -277,8 +295,8 @@ export class BrowserBridgeService {
 
   /**
    * Switches the bridge on after the master password was checked again, or off. On is written
-   * first and listening starts after it; if listening fails, the switch goes back to off. Off
-   * stops listening and writes the switch and an empty pairing list in one write.
+   * first and listening starts after it; if listening fails, the switch goes back to what it
+   * was. Off stops listening and writes the switch and an empty pairing list in one write.
    */
   public setEnabled(enabled: boolean, masterPassword = ''): Promise<void> {
     return this.serialized(async () => {
@@ -297,11 +315,11 @@ export class BrowserBridgeService {
       if (this.options.loadTransport() === null) throw new BrowserBridgeError('unavailable');
       const current = await this.load();
       if (current.enabled && this.listening) return;
-      await this.save({ ...current, enabled: true });
+      if (!current.enabled) await this.save({ ...current, enabled: true });
       try {
         await this.startListening();
       } catch (error) {
-        await this.save({ ...current, enabled: false });
+        if (!current.enabled) await this.save(current);
         throw error;
       }
     });
@@ -336,7 +354,9 @@ export class BrowserBridgeService {
       await this.save({
         ...current,
         pairings: current.pairings.map((pairing) =>
-          pairing.pairingId === pairingId ? { ...pairing, paused: false } : pairing,
+          pairing.pairingId === pairingId
+            ? { ...pairing, paused: false, handedOverAt: [] }
+            : pairing,
         ),
       });
       this.limits.delete(pairingId);
@@ -586,12 +606,14 @@ export class BrowserBridgeService {
     const browserName = decision.browserName.trim().slice(0, MAX_BROWSER_NAME_LENGTH);
     const { message: confirm, result } = await pending.pairing.complete();
     this.endPending();
+    const stillOpen = () =>
+      !connection.closed && generation === this.generation && this.options.isUnlocked();
     try {
-      if (connection.closed || generation !== this.generation || !this.options.isUnlocked()) {
-        this.closeConnection(connection);
-        return;
-      }
       await this.serialized(async () => {
+        if (!stillOpen()) {
+          this.closeConnection(connection);
+          return;
+        }
         const current = await this.load();
         if (!current.enabled) throw new BrowserProtocolError('STATE');
         await this.save({
@@ -605,14 +627,23 @@ export class BrowserBridgeService {
               createdAt: new Date(this.now()).toISOString(),
               paused: false,
               lastUsedAt: null,
+              handedOverAt: [],
             },
           ],
+        });
+        // Still in the same step as the write: locking (stop) waits for it. Without app-confirm
+        // the extension stores nothing, so a pairing that cannot be confirmed is removed again.
+        if (stillOpen() && this.deliver(connection, confirm)) return;
+        this.closeConnection(connection);
+        const stored = await this.load();
+        await this.save({
+          ...stored,
+          pairings: stored.pairings.filter((pairing) => pairing.pairingId !== result.pairingId),
         });
       });
     } finally {
       result.secret.fill(0);
     }
-    this.answer(connection, generation, confirm);
   }
 
   private pendingOf(connection: Connection, stage: PendingPairing['stage']): PendingPairing {
@@ -697,8 +728,8 @@ export class BrowserBridgeService {
     const opened = await session.open(message);
     const pairing = await this.validPairing(connection, pairingId);
     if (pairing === null) return;
-    const limits = this.limitsOf(pairingId);
     const now = this.now();
+    const limits = this.limitsOf(pairing, now);
     if (opened.t === 'find') {
       if (!admit(limits.finds, now, MINUTE_MS, FIND_PER_MINUTE)) {
         await this.pauseFor(connection, pairingId, generation);
@@ -723,11 +754,19 @@ export class BrowserBridgeService {
     return true;
   }
 
-  private limitsOf(pairingId: string): Limits {
-    let limits = this.limits.get(pairingId);
+  /**
+   * The counters of a pairing. They live in memory and survive locking; after a restart the
+   * gets start from the stored handovers of the last hour.
+   */
+  private limitsOf(pairing: StoredPairing, now: number): Limits {
+    let limits = this.limits.get(pairing.pairingId);
     if (limits === undefined) {
-      limits = { finds: [], gets: [] };
-      this.limits.set(pairingId, limits);
+      const gets = pairing.handedOverAt
+        .map((time) => Date.parse(time))
+        .filter((time) => time > now - HOUR_MS && time <= now)
+        .sort((a, b) => a - b);
+      limits = { finds: [], gets };
+      this.limits.set(pairing.pairingId, limits);
     }
     return limits;
   }
@@ -843,8 +882,29 @@ export class BrowserBridgeService {
     if (generation !== this.generation) return;
     const current = await this.validPairing(connection, pairing.pairingId);
     if (current === null) return;
-    // No handover without its audit event.
+    // No handover without its audit event, and none that a restart could forget: the stored
+    // handovers of the last hour keep the get limits across a restart (ADR 0012). Both are
+    // written before the answer; if one fails, the connection ends without it.
     await this.options.recordHandover({ entryId: body.entryId, pairingId: pairing.pairingId });
+    await this.serialized(async () => {
+      const stored = await this.load();
+      const now = this.now();
+      await this.save({
+        ...stored,
+        pairings: stored.pairings.map((candidate) =>
+          candidate.pairingId === pairing.pairingId
+            ? {
+                ...candidate,
+                lastUsedAt: new Date(now).toISOString(),
+                handedOverAt: [
+                  ...candidate.handedOverAt.filter((time) => Date.parse(time) > now - HOUR_MS),
+                  new Date(now).toISOString(),
+                ].slice(-GET_PER_HOUR),
+              }
+            : candidate,
+        ),
+      });
+    });
     if ((await this.validPairing(connection, pairing.pairingId)) === null) return;
     const sent = await this.sealed(connection, 'get-result', {
       username: login.username,
@@ -865,19 +925,6 @@ export class BrowserBridgeService {
     } catch {
       // A missing notification must not undo the handover; the list and the audit log keep it.
     }
-    await this.serialized(async () => {
-      const stored = await this.load();
-      await this.save({
-        ...stored,
-        pairings: stored.pairings.map((candidate) =>
-          candidate.pairingId === pairing.pairingId
-            ? { ...candidate, lastUsedAt: new Date(this.now()).toISOString() }
-            : candidate,
-        ),
-      });
-    }).catch((error: unknown) => {
-      this.reportFailure(error);
-    });
   }
 
   /** Seals and sends one answer; false if the session or the connection ended meanwhile. */

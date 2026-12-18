@@ -525,7 +525,7 @@ const AUDIT_LABELS: Record<AuditEvent['type'], string> = {
   'integrity-check-completed': 'Integritätsprüfung abgeschlossen',
   'breach-list-imported': 'Datenleckliste importiert',
   'breach-list-removed': 'Datenleckliste entfernt',
-  'browser-credentials-handed-over': 'Anmeldedaten an Browser übergeben',
+  'browser-credentials-handed-over': 'Anmeldedaten für Browser freigegeben',
 };
 
 export function AuditView({ notify }: { notify: Notify }) {

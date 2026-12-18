@@ -652,7 +652,6 @@ export const en: Messages = {
     usernameCopied: 'Username copied',
     // Sicherheitsaussage
     clipboardClears: 'The clipboard is cleared automatically.',
-    copyFailed: 'Copy failed',
     noRecent: 'No recently used entries yet.',
     searchFailed: 'Entries could not be searched.',
     noMatches: 'No results.',

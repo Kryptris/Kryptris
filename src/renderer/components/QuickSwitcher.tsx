@@ -260,7 +260,7 @@ function QuickSwitcherDialog({
       );
       if (mounted.current) onClose();
     } catch (error: unknown) {
-      notify('error', m.switcher.copyFailed, describeError(error));
+      notify('error', m.common.copyFailed, describeError(error));
     } finally {
       if (mounted.current) setCopying(false);
     }

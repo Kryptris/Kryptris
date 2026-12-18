@@ -923,6 +923,11 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
     fireEvent.change(search, { target: { value: 'Git' } });
     expect(await within(switcher).findByText('Copy password')).toBeInTheDocument();
     expect(german()).toEqual([]);
+    // A failed copy names the failure with the same words as the entry details.
+    vi.mocked(api.entries.copy).mockRejectedValueOnce(mainError('The clipboard is busy.'));
+    fireEvent.keyDown(search, { key: 'c', ctrlKey: true });
+    expect(await screen.findByText('Copy failed')).toBeInTheDocument();
+    expect(german()).toEqual([]);
     fireEvent.change(search, { target: { value: '>' } });
     expect(within(switcher).getByText('Ctrl+N')).toBeInTheDocument();
     expect(german()).toEqual([]);

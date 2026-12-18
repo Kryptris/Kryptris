@@ -659,7 +659,6 @@ export const de = {
     usernameCopied: 'Benutzername kopiert',
     // Sicherheitsaussage
     clipboardClears: 'Die Zwischenablage wird automatisch geleert.',
-    copyFailed: 'Kopieren fehlgeschlagen',
     noRecent: 'Noch keine zuletzt verwendeten Einträge.',
     searchFailed: 'Einträge konnten nicht durchsucht werden.',
     noMatches: 'Keine Treffer.',

@@ -69,4 +69,17 @@ describe('native workspace', () => {
     );
     expect(references).toEqual([]);
   });
+
+  it('lässt cargo-deny vorgebaute Dateien in Crates der Bauzeit ablehnen', () => {
+    // cargo-deny skips .lib/.a archives unless include-archives is set, and those are the
+    // prebuilt files a build script can link into the module.
+    const build = /^\[bans\.build\]\n([\s\S]*?)(?=^\[)/mu.exec(read('native/deny.toml'))?.[1];
+    const settings = (build ?? '').split('\n').filter((line) => /^[a-z]/u.test(line));
+    expect(settings).toEqual([
+      'executables = "deny"',
+      'interpreted = "deny"',
+      'include-dependencies = true',
+      'include-archives = true',
+    ]);
+  });
 });

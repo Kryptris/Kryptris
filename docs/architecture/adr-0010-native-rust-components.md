@@ -66,10 +66,10 @@ Neu geprüft wird ein Umschreiben erst, wenn einer dieser Auslöser eintritt:
 - **Keine fremden Binärdateien.** Keine vorgebauten `.node`-Dateien Dritter (etwa
   `@node-rs/argon2`) und kein `cargo-xwin`; gebaut wird nur aus eigenem Quellcode auf
   GitHub-gehosteten Windows-Runnern mit dem MSVC-Linker. `cargo-deny` lehnt Crates ab, die zur
-  Bauzeit laufen (Build-Skripte, Proc-Makros) oder von solchen abhängen und dabei ausführbare
-  Dateien oder Skripte mitbringen. Ausnahmen stehen einzeln mit Version und SHA-256 in
-  `native/deny.toml`; zurzeit ist das nur ein CI-Testskript von `winresource`, das beim Bauen nicht
-  läuft.
+  Bauzeit laufen (Build-Skripte, Proc-Makros), und deren Abhängigkeiten, wenn sie ausführbare
+  Dateien, statische oder Import-Bibliotheken (`.lib`, `.a`) oder Skripte mitbringen. Ausnahmen
+  stehen einzeln mit Version und SHA-256 in `native/deny.toml`; zurzeit ist das nur ein
+  CI-Testskript von `winresource`, das beim Bauen nicht läuft.
 - **Gleiche Datei für Node und Electron.** napi-rs löst die Node-API-Symbole zur Laufzeit im
   laufenden Prozess auf; das Modul importiert weder `node.exe` noch `node.dll`. Die CI lädt es in
   Node 24; Electron lädt dieselbe Datei.
@@ -85,7 +85,8 @@ Neu geprüft wird ein Umschreiben erst, wenn einer dieser Auslöser eintritt:
   (notfalls mit `cargo update --precise` auf eine ältere Version). Mit jedem Wechsel der
   Rust-Version wird die Lizenzergänzung für die Standardbibliothek neu erzeugt und geprüft.
 - `cargo-deny` 0.22.3 prüft in der CI Sicherheitsmeldungen (RustSec), zurückgezogene Versionen,
-  Lizenzen, ausführbare Dateien in Crates der Bauzeit und Quellen (nur crates.io).
+  Lizenzen, ausführbare Dateien und Bibliotheken in Crates der Bauzeit und Quellen (nur
+  crates.io).
 - Die CI baut und lädt das Modul auf `windows-2025` (x64) und `windows-11-arm` (arm64), jeweils
   nativ auf der eigenen Architektur.
 

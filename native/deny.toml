@@ -1,6 +1,6 @@
-# cargo-deny 0.22.3 (CI: native-x64 and native-arm64): advisories, licences, bans and sources of
-# the Rust workspace, for both Windows targets. Build-time crates (proc macros, build scripts) are
-# checked too, although they are not linked into the module.
+# cargo-deny 0.22.3 (CI: native-x64, for both Windows targets via [graph] targets): advisories,
+# licences, bans and sources of the Rust workspace. Build-time crates (proc macros, build scripts)
+# are checked too, although they are not linked into the module.
 
 [graph]
 targets = ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"]
@@ -26,10 +26,12 @@ wildcards = "deny"
 
 [bans.build]
 # No third-party prebuilt binaries: a crate that runs at build time (build script, proc macro), or
-# one of its dependencies, fails if it ships a native executable or a shebang script.
+# one of its dependencies, fails if it ships a native executable, a static or import library
+# (.lib/.a archive, which a build script could link into the module) or a shebang script.
 executables = "deny"
 interpreted = "deny"
 include-dependencies = true
+include-archives = true
 
 # Reviewed: a test script for winresource's own CI (checks an example's VERSIONINFO with exiftool).
 # The build script never runs it. Pinned by version and SHA-256, so any change fails again.

@@ -619,8 +619,7 @@ export class VaultService {
     assertSafeIdentifier(document.id, 'Tresor-ID');
     parseVaultDocumentV2(document, document.id);
     const target = this.vaultPath(document.id);
-    await this.atomicWriter.recoverPreviousIfTargetMissing(target);
-    const sourceBytes = await readFile(target).catch((error) => {
+    const sourceBytes = await this.readVaultBytes(target).catch((error) => {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
         throw new VaultaError('NOT_FOUND', 'Der Tresor wurde nicht gefunden.');
       }
@@ -724,6 +723,11 @@ export class VaultService {
     for (const document of documents) this.publishCommitted(document, 'content');
   }
 
+  /** One complete generation of a vault file, never the moment a write replaces it. */
+  private async readVaultBytes(target: string): Promise<Buffer> {
+    return this.atomicWriter.readCommitted(target, async () => readFile(target));
+  }
+
   private async readVaultFromStorage(
     vaultId: string,
     assertAuthorized: () => void = () => undefined,
@@ -732,9 +736,7 @@ export class VaultService {
     const key = await this.getVaultKey(vaultId);
     try {
       assertAuthorized();
-      await this.atomicWriter.recoverPreviousIfTargetMissing(this.vaultPath(vaultId));
-      assertAuthorized();
-      const bytes = await readFile(this.vaultPath(vaultId)).catch((error) => {
+      const bytes = await this.readVaultBytes(this.vaultPath(vaultId)).catch((error) => {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
           throw new VaultaError(
             'NOT_FOUND',
@@ -771,8 +773,7 @@ export class VaultService {
 
   public async inspectStoredDocumentFormatVersion(vaultId: string): Promise<number> {
     assertSafeIdentifier(vaultId, 'Tresor-ID');
-    await this.atomicWriter.recoverPreviousIfTargetMissing(this.vaultPath(vaultId));
-    return this.inspectDocumentBytes(vaultId, await readFile(this.vaultPath(vaultId)));
+    return this.inspectDocumentBytes(vaultId, await this.readVaultBytes(this.vaultPath(vaultId)));
   }
 
   /** Reads and strictly validates a V1 or V2 document inside encrypted vault bytes. */

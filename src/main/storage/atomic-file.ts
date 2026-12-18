@@ -3,6 +3,7 @@ import { access, mkdir, open, readdir, rename, rm, type FileHandle } from 'node:
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
+import { withExclusiveFileAccess, withSharedFileAccess } from './file-replace-lock';
 import { retryTransient } from './fs-retry';
 
 export interface AtomicWriteHooks {
@@ -39,6 +40,16 @@ const ATOMIC_TEMPORARY_NAME =
 /** A previous generation that could not be deleted and was moved aside (see removePrevious). */
 const STALE_PREVIOUS_NAME =
   /^(.+)\.previous\.[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.stale$/iu;
+
+async function pathExists(filePath: string): Promise<boolean> {
+  return access(filePath).then(
+    () => true,
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return false;
+      throw error;
+    },
+  );
+}
 
 function managedTarget(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate).split(path.sep).join('/');
@@ -88,7 +99,6 @@ export class AtomicFileWriter {
       open(temporaryPath, constants.O_CREAT | constants.O_EXCL | constants.O_RDWR, 0o600),
     );
     let committed = false;
-    let previousCreated = false;
 
     try {
       await producer(handle, temporaryPath);
@@ -99,39 +109,44 @@ export class AtomicFileWriter {
       await verifier?.(temporaryPath);
       await this.hooks.beforeReplace?.(temporaryPath, targetPath);
       await sourceGuard?.(targetPath);
-      this.guard?.assertWritable();
-      const targetExists = await access(targetPath).then(
-        () => true,
-        (error: NodeJS.ErrnoException) => {
-          if (error.code === 'ENOENT') return false;
+      // Readers in this process wait while the live file is moved aside (file-replace-lock.ts).
+      const previousCreated = await withExclusiveFileAccess(targetPath, async () => {
+        this.guard?.assertWritable();
+        const targetExists = await pathExists(targetPath);
+        let movedAside = false;
+        try {
+          if (targetExists) {
+            await this.removePrevious(previousPath);
+            await retryTransient(async () => rename(targetPath, previousPath));
+            movedAside = true;
+            await this.syncDirectory(directory);
+          }
+          await retryTransient(async () => rename(temporaryPath, targetPath));
+        } catch (error) {
+          if (movedAside) {
+            await retryTransient(async () => rename(previousPath, targetPath)).catch(
+              () => undefined,
+            );
+            await this.syncDirectory(directory).catch(() => undefined);
+          }
           throw error;
-        },
-      );
-      if (targetExists) {
-        await this.removePrevious(previousPath);
-        await retryTransient(async () => rename(targetPath, previousPath));
-        previousCreated = true;
-        await this.syncDirectory(directory);
-      }
-      await retryTransient(async () => rename(temporaryPath, targetPath));
+        }
+        // The new generation is installed and readable. Failing cleanup no longer makes the
+        // write fail: a previous generation left behind is removed before the next write of this
+        // file or by the recovery at the next start.
+        await this.syncDirectory(directory).catch(() => undefined);
+        return movedAside;
+      });
       committed = true;
-      // The new generation is installed and readable. Failing cleanup no longer makes the write
-      // fail: a previous generation left behind is removed before the next write of this file
-      // or by the recovery at the next start.
-      await this.syncDirectory(directory).catch(() => undefined);
       await this.hooks.afterReplace?.(targetPath);
       if (previousCreated) {
-        previousCreated = false;
-        await retryTransient(async () => rm(previousPath, { force: true })).catch(() => undefined);
-        await this.syncDirectory(directory).catch(() => undefined);
+        await withExclusiveFileAccess(targetPath, async () => {
+          await retryTransient(async () => rm(previousPath, { force: true })).catch(
+            () => undefined,
+          );
+          await this.syncDirectory(directory).catch(() => undefined);
+        });
       }
-    } catch (error) {
-      if (!committed && previousCreated) {
-        await retryTransient(async () => rename(previousPath, targetPath)).catch(() => undefined);
-        previousCreated = false;
-        await this.syncDirectory(directory).catch(() => undefined);
-      }
-      throw error;
     } finally {
       await handle?.close().catch(() => undefined);
       if (!committed) {
@@ -140,28 +155,43 @@ export class AtomicFileWriter {
     }
   }
 
+  /**
+   * Takes back the previous generation when a write was interrupted between its two renames
+   * (crash, power loss). Runs under the replace lock: while a write of this process is between
+   * its renames the target is missing too, and moving the previous generation back then would
+   * be undone by, or would undo, that write.
+   */
   public async recoverPreviousIfTargetMissing(targetPath: string): Promise<boolean> {
     if (this.guard?.isPendingRecovery(targetPath) === true) return false;
     const previousPath = `${targetPath}.previous`;
-    const targetExists = await access(targetPath).then(
-      () => true,
-      (error: NodeJS.ErrnoException) => {
-        if (error.code === 'ENOENT') return false;
-        throw error;
-      },
-    );
-    if (targetExists) return false;
-    const previousExists = await access(previousPath).then(
-      () => true,
-      (error: NodeJS.ErrnoException) => {
-        if (error.code === 'ENOENT') return false;
-        throw error;
-      },
-    );
-    if (!previousExists) return false;
-    await retryTransient(async () => rename(previousPath, targetPath));
-    await this.syncDirectory(path.dirname(targetPath));
-    return true;
+    return withExclusiveFileAccess(targetPath, async () => {
+      if (await pathExists(targetPath)) return false;
+      if (!(await pathExists(previousPath))) return false;
+      await retryTransient(async () => rename(previousPath, targetPath));
+      await this.syncDirectory(path.dirname(targetPath));
+      return true;
+    });
+  }
+
+  /**
+   * Runs `read` (which reads `targetPath`) while no write of this process is replacing the file,
+   * so it sees one complete generation, never the moment between the writer's two renames. A
+   * target left missing by an interrupted write is first taken back from its previous generation
+   * unless `recover` is false. `read` must not write or read-lock `targetPath` itself.
+   */
+  public async readCommitted<T>(
+    targetPath: string,
+    read: () => Promise<T>,
+    recover = true,
+  ): Promise<T> {
+    if (recover) {
+      const present = await withSharedFileAccess(targetPath, async () =>
+        (await pathExists(targetPath)) ? { value: await read() } : null,
+      );
+      if (present !== null) return present.value;
+      await this.recoverPreviousIfTargetMissing(targetPath);
+    }
+    return withSharedFileAccess(targetPath, read);
   }
 
   public async cleanupOrphanedTemps(directory: string): Promise<number> {
@@ -231,20 +261,15 @@ export class AtomicFileWriter {
         const targetPath = entryPath.slice(0, -'.previous'.length);
         if (!managedTarget(root, targetPath)) continue;
         if (this.guard?.isPendingRecovery(targetPath) === true) continue;
-        const targetExists = await access(targetPath).then(
-          () => true,
-          (error: NodeJS.ErrnoException) => {
-            if (error.code === 'ENOENT') return false;
-            throw error;
-          },
-        );
-        if (targetExists) {
-          await retryTransient(async () => rm(entryPath, { force: true }));
-          removedStalePrevious += 1;
-        } else {
-          await retryTransient(async () => rename(entryPath, targetPath));
-          restoredPrevious += 1;
-        }
+        await withExclusiveFileAccess(targetPath, async () => {
+          if (await pathExists(targetPath)) {
+            await retryTransient(async () => rm(entryPath, { force: true }));
+            removedStalePrevious += 1;
+          } else {
+            await retryTransient(async () => rename(entryPath, targetPath));
+            restoredPrevious += 1;
+          }
+        });
         touchedDirectories.add(directory);
       }
     };

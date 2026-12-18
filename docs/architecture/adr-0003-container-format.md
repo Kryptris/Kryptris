@@ -38,6 +38,8 @@ Index, erwartete Reihenfolge, Dateigröße, letztes-Chunk-Markierung und Attachm
 5. neuen Stand atomar auf den Zielnamen umbenennen
 6. `.previous` erst nach erfolgreichem Austausch entfernen
 
+Zwischen Schritt 4 und 5 fehlt der Zielname kurz; unter Windows kann das wegen der Wiederholungen bei einer von Virenscanner oder Indexer gehaltenen Datei bis zu zwei Sekunden dauern. Leser im selben Prozess warten deshalb, bis der Austausch abgeschlossen ist (Lese-/Schreibsperre je Datei, `file-replace-lock.ts`), und sehen immer einen vollständigen Stand. Nur unter dieser Sperre darf ein fehlender Zielstand aus `.previous` zurückgeholt werden: Ohne sie hielte ein Leser den laufenden Austausch für einen abgebrochenen und setzte den alten Stand über den gerade geschriebenen.
+
 Beim Start gilt ausschließlich ein vollständig prüfbarer Zielstand. Fehlt er nach einem Absturz, darf ein prüfbarer `.previous`-Stand wiederhergestellt werden; ein ungeprüfter `.tmp`-Stand wird nie automatisch übernommen. Tempdateien enthalten nur Ciphertext.
 
 ## Löschung

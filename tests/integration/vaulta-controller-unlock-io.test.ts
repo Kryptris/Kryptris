@@ -76,6 +76,7 @@ vi.mock('../../src/main/services/profile-service', async (importOriginal) => {
 
 import type { BackgroundWarningEvent, EntryInput } from '../../src/shared/models';
 import { AttachmentService } from '../../src/main/services/attachment-service';
+import { BackupHealthService } from '../../src/main/services/backup-health-service';
 import type { ProfileService } from '../../src/main/services/profile-service';
 import { VaultaController } from '../../src/main/vaulta-controller';
 
@@ -88,11 +89,12 @@ const backgroundWarning = vi.fn<(warning: BackgroundWarningEvent) => void>();
 
 afterEach(async () => {
   for (const controller of controllers.splice(0)) controller.dispose();
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  // Reset first: a failing removal must not leave this test's calls to the next test.
   vi.restoreAllMocks();
   backgroundWarning.mockReset();
   dialogMock.showOpenDialog.mockReset();
   dialogMock.showSaveDialog.mockReset();
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
 describe('VaultaController: Anhänge beim Entsperren', () => {
@@ -192,11 +194,12 @@ describe('VaultaController: Anhänge beim Entsperren', () => {
     const backupFolder = path.join(harness.root, 'sicherungen');
     await mkdir(backupFolder);
 
-    startAutomaticBackups(harness.controller, backupFolder);
+    const failureStored = startAutomaticBackups(harness.controller, backupFolder);
 
     await vi.waitFor(() => {
       expect(backgroundWarning).toHaveBeenCalled();
     });
+    await failureStored();
     expect(backgroundWarning.mock.calls).toEqual([
       [
         {
@@ -217,11 +220,12 @@ describe('VaultaController: Anhänge beim Entsperren', () => {
     const notAFolder = path.join(harness.root, 'kein-ordner');
     await writeFile(notAFolder, 'synthetisch');
 
-    startAutomaticBackups(harness.controller, notAFolder);
+    const failureStored = startAutomaticBackups(harness.controller, notAFolder);
 
     await vi.waitFor(() => {
       expect(backgroundWarning).toHaveBeenCalled();
     });
+    await failureStored();
     expect(backgroundWarning.mock.calls).toEqual([
       [
         {
@@ -462,8 +466,16 @@ function createController(root: string): VaultaController {
 /**
  * Turns automatic backups on in memory and starts the scheduler the way every unlock starts it.
  * The settings API is not used: it accepts only a Windows path as backup folder.
+ *
+ * A failed run reports its warning and then stores the failure in profile.json in the
+ * background; nothing awaits that write. The returned function waits for exactly that write, so
+ * the test neither reads nor removes the data folder while it is still being replaced.
  */
-function startAutomaticBackups(controller: VaultaController, backupFolder: string): void {
+function startAutomaticBackups(
+  controller: VaultaController,
+  backupFolder: string,
+): () => Promise<void> {
+  const recordFailure = vi.spyOn(BackupHealthService.prototype, 'recordBackupFailure');
   const settings = Reflect.get(controller, 'settings') as {
     automaticBackups: boolean;
     backupFolder: string | null;
@@ -471,6 +483,11 @@ function startAutomaticBackups(controller: VaultaController, backupFolder: strin
   settings.automaticBackups = true;
   settings.backupFolder = backupFolder;
   (Reflect.get(controller, 'configureAutomaticBackups') as () => void).call(controller);
+  return async () => {
+    // Called in the same synchronous step that delivers the warning.
+    expect(recordFailure).toHaveBeenCalledTimes(1);
+    await recordFailure.mock.results[0]?.value;
+  };
 }
 
 function unlock(controller: VaultaController, masterPassword = MASTER_PASSWORD) {

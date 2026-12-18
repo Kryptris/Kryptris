@@ -17,6 +17,14 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   verwirft Kryptris die Codeabfrage, auch wenn Kryptris dabei laut Einstellungen nicht sperren soll.
   Ein Code nach einer abgelaufenen oder verworfenen Abfrage zählt nicht als Fehlversuch.
 
+### Behoben
+
+- Während Kryptris im Hintergrund speicherte, etwa nach einem fehlgeschlagenen automatischen
+  Backup, konnte unter Windows kurz die Meldung „Es wurde noch kein Kryptris-Profil eingerichtet.“
+  oder die Einrichtung erscheinen, obwohl das Profil entsperrt war. In seltenen Fällen ging dabei
+  eine gerade gespeicherte Änderung am Profil, am Tresor oder am Aktivitätsprotokoll wieder
+  verloren. Kryptris liest diese Dateien jetzt erst, wenn das Speichern sie vollständig ersetzt hat.
+
 ### Intern
 
 - Schalter für Funktionen in Arbeit und experimentelle Testbuilds: Ein Testbuild heißt „Kryptris

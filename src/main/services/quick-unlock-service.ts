@@ -491,8 +491,7 @@ export class QuickUnlockService {
     const file = this.devicePath(profileId);
     let raw: string;
     try {
-      await this.writer.recoverPreviousIfTargetMissing(file);
-      raw = await readFile(file, 'utf8');
+      raw = await this.writer.readCommitted(file, async () => readFile(file, 'utf8'));
     } catch (error) {
       return (error as NodeJS.ErrnoException).code === 'ENOENT' ? null : UNREADABLE;
     }

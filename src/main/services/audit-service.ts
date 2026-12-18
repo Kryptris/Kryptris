@@ -203,8 +203,7 @@ export class AuditService {
     if (inputs.length === 0) {
       throw new VaultaError('INVALID_INPUT', 'Mindestens ein Auditereignis ist erforderlich.');
     }
-    await this.atomicWriter.recoverPreviousIfTargetMissing(this.auditPath);
-    const sourceBytes = await readFile(this.auditPath).catch((error) => {
+    const sourceBytes = await this.readAuditBytes().catch((error) => {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
       throw error;
     });
@@ -286,7 +285,6 @@ export class AuditService {
   }
 
   public async inspectStoredDocumentFormatVersion(): Promise<number> {
-    await this.atomicWriter.recoverPreviousIfTargetMissing(this.auditPath);
     const header = await this.profileService.readPublicHeader();
     return this.profileService.withProfileKey(async (profileKey) => {
       const auditKey = this.crypto.deriveKey(
@@ -295,7 +293,7 @@ export class AuditService {
         Buffer.from(header.profileId, 'utf8'),
       );
       try {
-        const bytes = await readFile(this.auditPath).catch((error) => {
+        const bytes = await this.readAuditBytes().catch((error) => {
           if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
           throw error;
         });
@@ -335,8 +333,12 @@ export class AuditService {
       .slice(-this.maxEvents);
   }
 
+  /** One complete generation of audit.vaulta, never the moment a write replaces it. */
+  private async readAuditBytes(): Promise<Buffer> {
+    return this.atomicWriter.readCommitted(this.auditPath, async () => readFile(this.auditPath));
+  }
+
   private async readDocument(): Promise<AuditDocument> {
-    await this.atomicWriter.recoverPreviousIfTargetMissing(this.auditPath);
     const header = await this.profileService.readPublicHeader();
     return this.profileService.withProfileKey(async (profileKey) => {
       const auditKey = this.crypto.deriveKey(
@@ -345,7 +347,7 @@ export class AuditService {
         Buffer.from(header.profileId, 'utf8'),
       );
       try {
-        const bytes = await readFile(this.auditPath).catch((error) => {
+        const bytes = await this.readAuditBytes().catch((error) => {
           if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
           throw error;
         });

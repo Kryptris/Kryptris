@@ -337,9 +337,8 @@ export class ProfileService {
   }
 
   public async hasProfile(): Promise<boolean> {
-    await this.recoverPreviousIfWritable();
     try {
-      await readFile(this.profilePath);
+      await this.readProfileBytes();
       return true;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
@@ -1311,8 +1310,7 @@ export class ProfileService {
       throw new VaultaError('INVALID_INPUT', 'Mindestens ein Metadatenwert ist erforderlich.');
     }
     namespaces.forEach((namespace) => this.validateNamespace(namespace));
-    await this.recoverPreviousIfWritable();
-    const sourceBytes = await readFile(this.profilePath);
+    const sourceBytes = await this.readProfileBytes();
     const profileKey = this.copyActiveKey(this.activeProfileKey);
     try {
       const header = parseStoredProfileHeader(JSON.parse(sourceBytes.toString('utf8')) as unknown);
@@ -1361,10 +1359,9 @@ export class ProfileService {
   }
 
   public async readPublicHeader(): Promise<StoredProfileHeader> {
-    await this.recoverPreviousIfWritable();
     let bytes: Buffer;
     try {
-      bytes = await readFile(this.profilePath);
+      bytes = await this.readProfileBytes();
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
         throw new VaultaError('NOT_FOUND', 'Es wurde noch kein Kryptris-Profil eingerichtet.');
@@ -1685,10 +1682,16 @@ export class ProfileService {
     this.activeMasterGateKey = null;
   }
 
-  private async recoverPreviousIfWritable(): Promise<void> {
-    if (!this.readOnly) {
-      await this.atomicWriter.recoverPreviousIfTargetMissing(this.profilePath);
-    }
+  /**
+   * The bytes of one complete generation of profile.json. A background write moves the file
+   * aside for a moment; read without the writer's lock, the profile would seem to be missing.
+   */
+  private async readProfileBytes(): Promise<Buffer> {
+    return this.atomicWriter.readCommitted(
+      this.profilePath,
+      async () => readFile(this.profilePath),
+      !this.readOnly,
+    );
   }
 
   private copyActiveKey(key: Buffer | null): Buffer {

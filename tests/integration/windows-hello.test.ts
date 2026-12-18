@@ -577,6 +577,28 @@ describe('Schnellentsperrung mit Windows Hello (ADR 0011)', () => {
     expect(harness.hello.calls).toContain('cancelAll');
   });
 
+  it('öffnet nach dem Beenden keine weitere Hello-Abfrage', async () => {
+    const harness = await createProfile();
+    await harness.controller.enableWindowsHello({ masterPassword: MASTER_PASSWORD });
+    await harness.controller.lock();
+    // Quitting lands between two Windows calls, while no prompt is open to cancel.
+    const open = harness.hello.open.bind(harness.hello);
+    harness.hello.open = async (name) => {
+      const spki = await open(name);
+      harness.controller.dispose();
+      return spki;
+    };
+    harness.hello.calls.length = 0;
+    const unlocking = harness.controller.quickUnlockHello().then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(await unlocking).toMatchObject({ code: 'CANCELLED' });
+    expect(harness.hello.calls.some((call) => call.startsWith('sign:'))).toBe(false);
+    expect(harness.hello.hasKey(harness.credentialName)).toBe(true);
+    expect(await readDevice(harness)).not.toBeNull();
+  });
+
   it('übernimmt keine Einrichtung, deren Sitzung während der Abfrage endete', async () => {
     const harness = await createProfile();
     // A prompt that does not end on cancel: the enrolment returns only after the re-unlock.

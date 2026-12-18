@@ -486,10 +486,11 @@ Rückgabe nur Rohdaten (SPKI, Signatur) oder ein Fehlercode, keine Kryptografie.
 Zeitgrenze im Modul (Abfragen mit Hello-Geste zwei Minuten, der Nachweis des Sicherheitschips
 30 Sekunden, alle anderen zehn Sekunden) und bricht die WinRT-Operation danach ab. Electron beendet
 den Prozess erst, wenn jede laufende napi-Aufgabe zurückgekehrt ist. Damit Beenden und Sperren nicht
-auf eine offene Hello-Abfrage warten, bricht `helloCancelAll` jeden wartenden Aufruf binnen 100 ms
-ab; der Main-Prozess ruft es beim Beenden und beim Sperren, solange eine Abfrage läuft. Der
-Main-Prozess lädt das Modul erst beim ersten Gebrauch und nur,
-wenn `WINDOWS_HELLO_AVAILABLE` gilt und Kryptris unter Windows läuft
+auf eine offene Hello-Abfrage warten, bricht `helloCancelAll` jeden vorher begonnenen Aufruf binnen
+100 ms ab, auch einen, der noch auf einen freien Thread wartet; der Main-Prozess ruft es beim Beenden
+und beim Sperren, solange eine Abfrage läuft, und eine Einrichtung oder Entsperrung, die davor
+begann, öffnet danach keine weitere Abfrage. Der Main-Prozess lädt das Modul erst beim ersten
+Gebrauch und nur, wenn `WINDOWS_HELLO_AVAILABLE` gilt und Kryptris unter Windows läuft
 ([ADR 0004](adr-0004-electron-boundary.md)); scheitert das Laden, fehlt nur Windows Hello.
 
 Die Hello-Abfrage muss vor dem Kryptris-Fenster erscheinen. `KeyCredentialManager` bietet in den

@@ -69,8 +69,8 @@ export interface WindowsHelloAdapter {
   sign(name: string, challenge: Buffer, window: Buffer | null): Promise<Buffer>;
   delete(name: string): Promise<void>;
   /**
-   * Cancels every call that is waiting for Windows (an open prompt included); each rejects with
-   * 'user-canceled'. Quitting and locking use it, so that they never wait for a prompt.
+   * Cancels every call made before it (an open prompt included, also one not yet started); each
+   * rejects with 'user-canceled'. Quitting and locking use it, so that they never wait for a prompt.
    */
   cancelAll(): void;
 }

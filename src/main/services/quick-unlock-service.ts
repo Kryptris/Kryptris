@@ -113,6 +113,8 @@ export class QuickUnlockService {
   private readonly crypto = new CryptoService();
   private readonly writer = new AtomicFileWriter();
   private supportedCache: { at: number; value: boolean } | null = null;
+  /** Raised by cancelPrompts: an enrolment or unlock that began before asks for no new prompt. */
+  private cancelGeneration = 0;
 
   public constructor(options: QuickUnlockServiceOptions) {
     this.factors = options.factors;
@@ -143,6 +145,7 @@ export class QuickUnlockService {
     if (adapter.isRemoteSession()) throw new VaultaError('CONFLICT', REMOTE_SESSION);
     if (!(await adapter.isSupported())) throw new VaultaError('NOT_FOUND', NOT_IN_ACCOUNT);
 
+    const assertNotCancelled = this.cancelCheck();
     const previous = await this.factors.getWindowsHelloPointer();
     const { profileId } = await this.factors.readUnverifiedWindowsHello();
     const name = this.credentialName(profileId);
@@ -152,6 +155,7 @@ export class QuickUnlockService {
     let signature: Buffer | null = null;
     let created = false;
     try {
+      assertNotCancelled();
       const { spki, attestation } = await adapter.create(name, window()).catch((error: unknown) => {
         throw helloFailure(error, 'create');
       });
@@ -163,6 +167,7 @@ export class QuickUnlockService {
         });
         throw new VaultaError('CONFLICT', NO_TPM);
       }
+      assertNotCancelled();
       signature = await adapter.sign(name, challenge, window()).catch((error: unknown) => {
         throw helloFailure(error, 'sign');
       });
@@ -233,6 +238,7 @@ export class QuickUnlockService {
     const adapter = this.loadAdapter();
     if (adapter === null || this.deviceDir === null) throw new VaultaError('NOT_FOUND', NOT_SET_UP);
     if (adapter.isRemoteSession()) throw new VaultaError('CONFLICT', REMOTE_SESSION);
+    const assertNotCancelled = this.cancelCheck();
 
     const { profileId, pointer } = await this.factors.readUnverifiedWindowsHello();
     const device = await this.readDeviceFile(profileId);
@@ -259,6 +265,7 @@ export class QuickUnlockService {
     let signature: Buffer | null = null;
     let kek: Buffer | null = null;
     try {
+      assertNotCancelled();
       const spki = await adapter.open(name).catch((error: unknown) => {
         throw helloFailure(error, 'open');
       });
@@ -267,6 +274,7 @@ export class QuickUnlockService {
         throw new VaultaError('AUTH_FAILED', REMOVED);
       }
       const challenge = Buffer.from(device.challenge, 'base64url');
+      assertNotCancelled();
       signature = await adapter.sign(name, challenge, window()).catch((error: unknown) => {
         throw helloFailure(error, 'sign');
       });
@@ -420,9 +428,23 @@ export class QuickUnlockService {
     }
   }
 
-  /** Ends an open Windows Hello prompt; only when a call runs, so the module is loaded already. */
+  /**
+   * Ends an open Windows Hello prompt, and keeps a running enrolment or unlock from opening the
+   * next one; only when a call runs, so the module is loaded already.
+   */
   public cancelPrompts(): void {
+    this.cancelGeneration += 1;
     this.loadAdapter()?.cancelAll();
+  }
+
+  /** Throws CANCELLED once cancelPrompts ran after this call; checked before every prompt. */
+  private cancelCheck(): () => void {
+    const generation = this.cancelGeneration;
+    return () => {
+      if (this.cancelGeneration !== generation) {
+        throw new VaultaError('CANCELLED', 'Windows Hello wurde abgebrochen.');
+      }
+    };
   }
 
   /** Device file first, then the key; a key that is already gone is fine. */

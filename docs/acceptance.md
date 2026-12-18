@@ -443,7 +443,7 @@ nach der Handabnahme unten; ausgeliefert wird das Modul dann unsigniert (F4,
   und `pnpm licenses:prod` (mit den Rust-Crates) bestanden; ebenso `cargo fmt --check`,
   `cargo check` und `cargo clippy -D warnings` für `x86_64-pc-windows-msvc` und
   `aarch64-pc-windows-msvc` sowie `cargo deny check`.
-- `pnpm test`: 177 Testdateien bestanden, 1 übersprungen; 1.915 Tests bestanden, 4 übersprungen.
+- `pnpm test`: 177 Testdateien bestanden, 1 übersprungen; 1.925 Tests bestanden, 4 übersprungen.
   Darunter die Integration `windows-hello` mit nachgebildetem Hello-Adapter und Unit
   `windows-hello-release-main`: Der Release-Main lädt das Modul weder bei Ersteinrichtung,
   Faktorstatus, Passwortwechsel, Sperren, Entsperren und Beenden noch bei den abgelehnten

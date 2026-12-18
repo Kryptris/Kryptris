@@ -6,9 +6,10 @@
 //! `already-exists`, `security-device-locked`, `unknown-error`, `timeout`, `invalid-argument` or
 //! `windows-error:0x<HRESULT>`. No cryptography happens here; main verifies and derives.
 //!
-//! `helloCancelAll` cancels every call that is waiting for Windows, so that quitting or locking
-//! Kryptris never waits for an open prompt: Electron ends the process only once every napi async
-//! task has returned.
+//! `helloCancelAll` cancels every call made before it, so that quitting or locking Kryptris never
+//! waits for an open prompt: Electron ends the process only once every napi async task has
+//! returned. Each call takes the cancel generation when JavaScript makes it, so a call still
+//! queued for a libuv worker is cancelled as well and never shows its prompt.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -110,31 +111,49 @@ impl From<Failure> for Error {
 
 type Outcome<T> = Result<T, Failure>;
 
-/// Runs `call` in the multithreaded apartment and turns a failure into the JavaScript error.
-fn in_apartment<T>(call: impl FnOnce() -> Outcome<T>) -> napi::Result<T> {
+/// Runs `call` in the multithreaded apartment and turns a failure into the JavaScript error. A
+/// call cancelled while it was still queued fails without asking Windows anything.
+fn in_apartment<T>(call: impl FnOnce() -> Outcome<T>, generation: Generation) -> napi::Result<T> {
+    generation.check()?;
     let _apartment = Apartment::enter().map_err(Failure::from_hresult)?;
     Ok(call()?)
 }
 
-/// Raised by `helloCancelAll`; a waiting call that sees it change gives up.
+/// Raised by `helloCancelAll`; a call made before the raise gives up.
 static CANCEL_GENERATION: AtomicU64 = AtomicU64::new(0);
 
+/// The cancel generation at the time JavaScript made a call.
+#[derive(Debug, Clone, Copy)]
+struct Generation(u64);
+
+impl Generation {
+    /// Taken on the JavaScript thread, when the call is made.
+    fn now() -> Self {
+        Self(CANCEL_GENERATION.load(Ordering::Acquire))
+    }
+
+    /// `user-canceled` once `helloCancelAll` ran after the call was made.
+    fn check(self) -> Outcome<()> {
+        if CANCEL_GENERATION.load(Ordering::Acquire) == self.0 {
+            Ok(())
+        } else {
+            Err(Failure::UserCanceled)
+        }
+    }
+}
+
 /// Receives the completion at most `limit`, or until `helloCancelAll` (`user-canceled`).
-fn receive<R>(receiver: &mpsc::Receiver<R>, limit: Duration) -> Outcome<R> {
-    let generation = CANCEL_GENERATION.load(Ordering::Acquire);
+fn receive<R>(receiver: &mpsc::Receiver<R>, limit: Duration, generation: Generation) -> Outcome<R> {
     let deadline = Instant::now() + limit;
     loop {
+        generation.check()?;
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
             return Err(Failure::Timeout);
         }
         match receiver.recv_timeout(left.min(CANCEL_CHECK)) {
             Ok(result) => return Ok(result),
-            Err(RecvTimeoutError::Timeout) => {
-                if CANCEL_GENERATION.load(Ordering::Acquire) != generation {
-                    return Err(Failure::UserCanceled);
-                }
-            }
+            Err(RecvTimeoutError::Timeout) => {}
             // The completion handler was released without a result.
             Err(RecvTimeoutError::Disconnected) => return Err(Failure::UnknownError),
         }
@@ -142,7 +161,7 @@ fn receive<R>(receiver: &mpsc::Receiver<R>, limit: Duration) -> Outcome<R> {
 }
 
 /// Waits for `operation` (see `receive`); when it does not complete, it is cancelled.
-fn wait<T>(operation: &IAsyncOperation<T>, limit: Duration) -> Outcome<T>
+fn wait<T>(operation: &IAsyncOperation<T>, limit: Duration, generation: Generation) -> Outcome<T>
 where
     T: RuntimeType + Send + 'static,
 {
@@ -151,7 +170,7 @@ where
         // The receiver is gone after a timeout or a cancel; the late result is dropped.
         let _ = sender.send(result);
     })?;
-    match receive(&receiver, limit) {
+    match receive(&receiver, limit, generation) {
         Ok(result) => Ok(result?),
         Err(failure) => {
             let _ = operation.Cancel();
@@ -160,12 +179,12 @@ where
     }
 }
 
-fn wait_action(action: &IAsyncAction, limit: Duration) -> Outcome<()> {
+fn wait_action(action: &IAsyncAction, limit: Duration, generation: Generation) -> Outcome<()> {
     let (sender, receiver) = mpsc::sync_channel(1);
     action.when(move |result| {
         let _ = sender.send(result);
     })?;
-    match receive(&receiver, limit) {
+    match receive(&receiver, limit, generation) {
         Ok(result) => Ok(result?),
         Err(failure) => {
             let _ = action.Cancel();
@@ -236,25 +255,35 @@ fn public_key_of(credential: &KeyCredential) -> Outcome<Vec<u8>> {
     bytes_of(&key)
 }
 
-fn hello_supported() -> Outcome<bool> {
-    wait(&KeyCredentialManager::IsSupportedAsync()?, QUICK_LIMIT)
+fn hello_supported(generation: Generation) -> Outcome<bool> {
+    wait(
+        &KeyCredentialManager::IsSupportedAsync()?,
+        QUICK_LIMIT,
+        generation,
+    )
 }
 
 /// The existing credential `name`. Without Windows Hello in this account, `IsSupportedAsync` is
 /// false and the call fails with `not-supported`, never `not-found`; a failing or hanging
-/// `IsSupportedAsync` counts as false, as in `helloIsSupported`.
-fn open_credential(name: &HSTRING) -> Outcome<KeyCredential> {
-    if !hello_supported().unwrap_or(false) {
-        return Err(Failure::NotSupported);
+/// `IsSupportedAsync` counts as false, as in `helloIsSupported`. A cancel stays a cancel.
+fn open_credential(name: &HSTRING, generation: Generation) -> Outcome<KeyCredential> {
+    match hello_supported(generation) {
+        Ok(true) => {}
+        Err(Failure::UserCanceled) => return Err(Failure::UserCanceled),
+        Ok(false) | Err(_) => return Err(Failure::NotSupported),
     }
-    credential_of(&wait(&KeyCredentialManager::OpenAsync(name)?, QUICK_LIMIT)?)
+    credential_of(&wait(
+        &KeyCredentialManager::OpenAsync(name)?,
+        QUICK_LIMIT,
+        generation,
+    )?)
 }
 
-fn attestation_code(credential: &KeyCredential) -> &'static str {
+fn attestation_code(credential: &KeyCredential, generation: Generation) -> &'static str {
     let status = credential
         .GetAttestationAsync()
         .map_err(Failure::from)
-        .and_then(|operation| wait(&operation, ATTESTATION_LIMIT))
+        .and_then(|operation| wait(&operation, ATTESTATION_LIMIT, generation))
         .and_then(|result| Ok(result.Status()?));
     match status {
         Ok(KeyCredentialAttestationStatus::Success) => "success",
@@ -265,7 +294,9 @@ fn attestation_code(credential: &KeyCredential) -> &'static str {
     }
 }
 
-pub struct HelloIsSupported;
+pub struct HelloIsSupported {
+    generation: Generation,
+}
 
 impl Task for HelloIsSupported {
     type Output = bool;
@@ -273,7 +304,8 @@ impl Task for HelloIsSupported {
 
     /// Any failure, including a timeout or a missing WinRT class, means "not supported".
     fn compute(&mut self) -> napi::Result<bool> {
-        Ok(in_apartment(hello_supported).unwrap_or(false))
+        let generation = self.generation;
+        Ok(in_apartment(|| hello_supported(generation), generation).unwrap_or(false))
     }
 
     fn resolve(&mut self, _env: Env, output: bool) -> napi::Result<bool> {
@@ -284,7 +316,9 @@ impl Task for HelloIsSupported {
 /// `KeyCredentialManager.IsSupportedAsync()`: Windows Hello is set up for this Windows account.
 #[napi]
 pub fn hello_is_supported() -> AsyncTask<HelloIsSupported> {
-    AsyncTask::new(HelloIsSupported)
+    AsyncTask::new(HelloIsSupported {
+        generation: Generation::now(),
+    })
 }
 
 /// `GetSystemMetrics(SM_REMOTESESSION)`: true in a Remote Desktop session. Synchronous, no WinRT.
@@ -304,6 +338,7 @@ pub struct HelloCreated {
 pub struct HelloCreate {
     name: String,
     window: Vec<u8>,
+    generation: Generation,
 }
 
 impl Task for HelloCreate {
@@ -311,21 +346,25 @@ impl Task for HelloCreate {
     type JsValue = HelloCreated;
 
     fn compute(&mut self) -> napi::Result<Self::Output> {
-        in_apartment(|| {
-            let name = checked_name(&self.name)?;
-            let window = checked_window(&self.window)?;
-            let operation = KeyCredentialManager::RequestCreateAsync(
-                &name,
-                KeyCredentialCreationOption::ReplaceExisting,
-            )?;
-            let result = {
-                let _focus = PromptFocus::start(window);
-                wait(&operation, PROMPT_LIMIT)?
-            };
-            let credential = credential_of(&result)?;
-            let spki = public_key_of(&credential)?;
-            Ok((spki, attestation_code(&credential)))
-        })
+        let generation = self.generation;
+        in_apartment(
+            || {
+                let name = checked_name(&self.name)?;
+                let window = checked_window(&self.window)?;
+                let operation = KeyCredentialManager::RequestCreateAsync(
+                    &name,
+                    KeyCredentialCreationOption::ReplaceExisting,
+                )?;
+                let result = {
+                    let _focus = PromptFocus::start(window);
+                    wait(&operation, PROMPT_LIMIT, generation)?
+                };
+                let credential = credential_of(&result)?;
+                let spki = public_key_of(&credential)?;
+                Ok((spki, attestation_code(&credential, generation)))
+            },
+            generation,
+        )
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> napi::Result<HelloCreated> {
@@ -343,11 +382,13 @@ pub fn hello_create(name: String, window: Option<Buffer>) -> AsyncTask<HelloCrea
     AsyncTask::new(HelloCreate {
         name,
         window: window.map(|buffer| buffer.to_vec()).unwrap_or_default(),
+        generation: Generation::now(),
     })
 }
 
 pub struct HelloOpen {
     name: String,
+    generation: Generation,
 }
 
 impl Task for HelloOpen {
@@ -355,10 +396,14 @@ impl Task for HelloOpen {
     type JsValue = Buffer;
 
     fn compute(&mut self) -> napi::Result<Vec<u8>> {
-        in_apartment(|| {
-            let name = checked_name(&self.name)?;
-            public_key_of(&open_credential(&name)?)
-        })
+        let generation = self.generation;
+        in_apartment(
+            || {
+                let name = checked_name(&self.name)?;
+                public_key_of(&open_credential(&name, generation)?)
+            },
+            generation,
+        )
     }
 
     fn resolve(&mut self, _env: Env, output: Vec<u8>) -> napi::Result<Buffer> {
@@ -371,13 +416,17 @@ impl Task for HelloOpen {
 /// `not-supported` without Windows Hello, `not-found` without the credential.
 #[napi]
 pub fn hello_open(name: String) -> AsyncTask<HelloOpen> {
-    AsyncTask::new(HelloOpen { name })
+    AsyncTask::new(HelloOpen {
+        name,
+        generation: Generation::now(),
+    })
 }
 
 pub struct HelloSign {
     name: String,
     challenge: Vec<u8>,
     window: Vec<u8>,
+    generation: Generation,
 }
 
 impl Task for HelloSign {
@@ -385,25 +434,31 @@ impl Task for HelloSign {
     type JsValue = Buffer;
 
     fn compute(&mut self) -> napi::Result<Vec<u8>> {
-        in_apartment(|| {
-            let name = checked_name(&self.name)?;
-            let window = checked_window(&self.window)?;
-            if self.challenge.is_empty() || self.challenge.len() > MAX_CHALLENGE_LENGTH {
-                return Err(Failure::InvalidArgument);
-            }
-            let credential = open_credential(&name)?;
-            let data = CryptographicBuffer::CreateFromByteArray(&self.challenge)?;
-            let operation = credential.RequestSignAsync(&data)?;
-            let result = {
-                let _focus = PromptFocus::start(window);
-                wait(&operation, PROMPT_LIMIT)?
-            };
-            let status = result.Status()?;
-            if status != KeyCredentialStatus::Success {
-                return Err(Failure::from_status(status));
-            }
-            bytes_of(&result.Result()?)
-        })
+        let generation = self.generation;
+        in_apartment(
+            || {
+                let name = checked_name(&self.name)?;
+                let window = checked_window(&self.window)?;
+                if self.challenge.is_empty() || self.challenge.len() > MAX_CHALLENGE_LENGTH {
+                    return Err(Failure::InvalidArgument);
+                }
+                let credential = open_credential(&name, generation)?;
+                let data = CryptographicBuffer::CreateFromByteArray(&self.challenge)?;
+                // A cancel during the open: no prompt at all.
+                generation.check()?;
+                let operation = credential.RequestSignAsync(&data)?;
+                let result = {
+                    let _focus = PromptFocus::start(window);
+                    wait(&operation, PROMPT_LIMIT, generation)?
+                };
+                let status = result.Status()?;
+                if status != KeyCredentialStatus::Success {
+                    return Err(Failure::from_status(status));
+                }
+                bytes_of(&result.Result()?)
+            },
+            generation,
+        )
     }
 
     fn resolve(&mut self, env: Env, output: Vec<u8>) -> napi::Result<Buffer> {
@@ -419,11 +474,13 @@ pub fn hello_sign(name: String, challenge: Buffer, window: Buffer) -> AsyncTask<
         name,
         challenge: challenge.to_vec(),
         window: window.to_vec(),
+        generation: Generation::now(),
     })
 }
 
 pub struct HelloDelete {
     name: String,
+    generation: Generation,
 }
 
 impl Task for HelloDelete {
@@ -431,10 +488,16 @@ impl Task for HelloDelete {
     type JsValue = ();
 
     fn compute(&mut self) -> napi::Result<()> {
-        in_apartment(|| {
-            let name = checked_name(&self.name)?;
-            wait_action(&KeyCredentialManager::DeleteAsync(&name)?, QUICK_LIMIT).map_err(
-                |failure| match failure {
+        let generation = self.generation;
+        in_apartment(
+            || {
+                let name = checked_name(&self.name)?;
+                wait_action(
+                    &KeyCredentialManager::DeleteAsync(&name)?,
+                    QUICK_LIMIT,
+                    generation,
+                )
+                .map_err(|failure| match failure {
                     // NTE_NOT_FOUND, NTE_NO_KEY, ERROR_NOT_FOUND, ERROR_FILE_NOT_FOUND
                     Failure::Windows(code)
                         if matches!(
@@ -445,9 +508,10 @@ impl Task for HelloDelete {
                         Failure::NotFound
                     }
                     other => other,
-                },
-            )
-        })
+                })
+            },
+            generation,
+        )
     }
 
     fn resolve(&mut self, _env: Env, _output: ()) -> napi::Result<()> {
@@ -458,11 +522,14 @@ impl Task for HelloDelete {
 /// `DeleteAsync(name)`: removes the credential; `not-found` if there is none.
 #[napi]
 pub fn hello_delete(name: String) -> AsyncTask<HelloDelete> {
-    AsyncTask::new(HelloDelete { name })
+    AsyncTask::new(HelloDelete {
+        name,
+        generation: Generation::now(),
+    })
 }
 
-/// Cancels every call that is waiting for Windows now; each fails with `user-canceled` within
-/// 100 ms. Synchronous; calls started afterwards are not affected.
+/// Cancels every call made before it, also one still queued for a worker thread; each fails with
+/// `user-canceled` within 100 ms. Synchronous; calls made afterwards are not affected.
 #[napi]
 pub fn hello_cancel_all() {
     CANCEL_GENERATION.fetch_add(1, Ordering::AcqRel);

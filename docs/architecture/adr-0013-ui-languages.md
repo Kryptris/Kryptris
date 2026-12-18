@@ -93,7 +93,8 @@ Die getippten Bestätigungen („EXPORTIEREN“, „PRIVATEN SCHLÜSSEL EXPORTIE
 „EXPORT PRIVATE KEY“) kommen aus dem Katalog. Main akzeptiert das Wort **jedes** Katalogs. Es ist
 eine Prüfung der Absicht, die in Main bleibt; ein Umschalten zwischen Tippen und Absenden darf sie
 nicht scheitern lassen. Das zod-Limit von 64 Zeichen bleibt. Renderer und Main ändern sich im
-selben Commit.
+selben Commit. Main prüft mit `isPhraseOfAnyLanguage()` aus `src/shared/i18n/index.ts`; die
+Oberfläche gibt das Absenden frei, sobald das Wort der angezeigten Sprache getippt ist.
 
 ### Speicherort der Sprache
 

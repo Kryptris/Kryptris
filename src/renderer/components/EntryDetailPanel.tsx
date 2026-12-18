@@ -56,6 +56,9 @@ import {
   PasswordInput,
 } from './ui';
 
+/** How long a revealed secret stays visible before it is masked again. */
+const REVEAL_SECONDS = 30;
+
 /** The state icon beside the label; a critical entry never shows a check. */
 const SECURITY_ICONS = {
   good: Check,
@@ -181,7 +184,7 @@ export function EntryDetailPanel({
     if (Object.keys(revealed.values).length === 0) return;
     const timer = window.setTimeout(
       () => setRevealed((current) => ({ ...current, values: {} })),
-      30_000,
+      REVEAL_SECONDS * 1000,
     );
     return () => window.clearTimeout(timer);
   }, [revealed]);
@@ -243,17 +246,17 @@ export function EntryDetailPanel({
   }, [refreshTotp]);
 
   const failure = error !== null && (
-    <InlineNotice kind="error" title="Eintrag konnte nicht geöffnet werden" detail={error}>
+    <InlineNotice kind="error" title={m.workspace.openEntryFailed} detail={error}>
       {' '}
       <Button variant="ghost" onClick={onRefresh}>
-        Erneut versuchen
+        {m.common.retry}
       </Button>
     </InlineNotice>
   );
   if (loading)
     return (
       <section className="detail-panel">
-        {failure || <LoadingState label="Eintrag wird entschlüsselt …" />}
+        {failure || <LoadingState label={m.entryDetail.decrypting} />}
       </section>
     );
   if (!detail) {
@@ -261,8 +264,8 @@ export function EntryDetailPanel({
       <section className="detail-panel detail-panel--empty">
         {canChoose && (
           <EmptyState
-            title="Eintrag auswählen"
-            description="Wähle links einen Eintrag aus, um seine sicheren Details anzuzeigen."
+            title={m.entryDetail.choose.title}
+            description={m.entryDetail.choose.description}
           />
         )}
       </section>
@@ -283,7 +286,7 @@ export function EntryDetailPanel({
       );
       setRevealPath(null);
     } catch (error: unknown) {
-      notify('error', 'Wert konnte nicht angezeigt werden', describeError(error));
+      notify('error', m.entryDetail.revealFailed, describeError(error));
     }
   };
 
@@ -294,9 +297,9 @@ export function EntryDetailPanel({
         entryId: detail.id,
         fieldPath: path,
       });
-      notify('success', `${label} kopiert`, 'Die Zwischenablage wird automatisch geleert.');
+      notify('success', m.entryDetail.copied(label), m.switcher.clipboardClears);
     } catch (error: unknown) {
-      notify('error', 'Kopieren fehlgeschlagen', describeError(error));
+      notify('error', m.common.copyFailed, describeError(error));
     }
   };
 
@@ -307,9 +310,9 @@ export function EntryDetailPanel({
         vaultId: detail.vaultId,
         entryId: detail.id,
       });
-      if (added) notify('success', 'Anhang verschlüsselt hinzugefügt', added.name);
+      if (added) notify('success', m.entryDetail.attachments.added, added.name);
     } catch (error: unknown) {
-      notify('error', 'Anhang konnte nicht hinzugefügt werden', describeError(error));
+      notify('error', m.entryDetail.attachments.addFailed, describeError(error));
     } finally {
       setBusyAttachment(null);
     }
@@ -323,9 +326,9 @@ export function EntryDetailPanel({
         entryId: detail.id,
         attachmentId: attachment.id,
       });
-      notify('success', 'Anhang entfernt', attachment.name);
+      notify('success', m.entryDetail.attachments.removed, attachment.name);
     } catch (error: unknown) {
-      notify('error', 'Anhang konnte nicht entfernt werden', describeError(error));
+      notify('error', m.entryDetail.attachments.removeFailed, describeError(error));
     } finally {
       setBusyAttachment(null);
     }
@@ -340,9 +343,13 @@ export function EntryDetailPanel({
         attachmentId: attachment.id,
       });
       if (exported)
-        notify('success', 'Anhang exportiert', 'Die Zielkopie liegt unverschlüsselt vor.');
+        notify(
+          'success',
+          m.entryDetail.attachments.exported.title,
+          m.entryDetail.attachments.exported.message,
+        );
     } catch (error: unknown) {
-      notify('error', 'Export fehlgeschlagen', describeError(error));
+      notify('error', m.entryDetail.exportFailed, describeError(error));
     } finally {
       setBusyAttachment(null);
     }
@@ -358,7 +365,7 @@ export function EntryDetailPanel({
       });
       setPreview({ attachment, content });
     } catch (error: unknown) {
-      notify('error', 'Vorschau nicht verfügbar', describeError(error));
+      notify('error', m.entryDetail.attachments.previewUnavailable, describeError(error));
     } finally {
       setBusyAttachment(null);
     }
@@ -380,9 +387,9 @@ export function EntryDetailPanel({
   const SecurityIcon = SECURITY_ICONS[securityState];
 
   return (
-    <section className="detail-panel" aria-label={`Details für ${detail.title}`}>
+    <section className="detail-panel" aria-label={m.entryDetail.label(detail.title)}>
       <header className="detail-header">
-        <IconButton label="Zurück zur Liste" className="detail-back" onClick={onBack}>
+        <IconButton label={m.entryDetail.backToList} className="detail-back" onClick={onBack}>
           <X />
         </IconButton>
         <EntryAvatar title={detail.title} large />
@@ -390,14 +397,14 @@ export function EntryDetailPanel({
           <div>
             <h1>{detail.title}</h1>
             <IconButton
-              label={shownFavorite ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'}
+              label={shownFavorite ? m.entryList.removeFavorite : m.entryList.addFavorite}
               className={shownFavorite ? 'favorite-toggle is-on' : 'favorite-toggle'}
               onClick={onToggleFavorite}
             >
               <Star fill={shownFavorite ? 'currentColor' : 'none'} />
             </IconButton>
           </div>
-          <small>Geändert {formatDate(detail.updatedAt)}</small>
+          <small>{m.entryDetail.changed(formatDate(detail.updatedAt))}</small>
         </div>
         <div className="detail-header__actions">
           {detail.deletedAt ? (
@@ -407,7 +414,7 @@ export function EntryDetailPanel({
                 onClick={onRestore}
                 data-testid="restore-entry-button"
               >
-                Wiederherstellen
+                {m.entryDetail.restore}
               </Button>
               <Button
                 variant="danger-ghost"
@@ -415,7 +422,7 @@ export function EntryDetailPanel({
                 onClick={() => setPurgeOpen(true)}
                 data-testid="purge-entry-button"
               >
-                Endgültig löschen
+                {m.entryDetail.purge}
               </Button>
             </>
           ) : (
@@ -426,15 +433,15 @@ export function EntryDetailPanel({
                 onClick={onEdit}
                 data-testid="edit-entry-button"
               >
-                Bearbeiten
+                {m.entryDetail.edit}
               </Button>
               {/* Below 1280 px only the icon shows; the name and the tooltip stay. */}
               <Button
                 variant="primary"
                 icon={<Copy />}
                 className="detail-header__copy"
-                aria-label="Kopieren"
-                title="Kopieren"
+                aria-label={m.entryDetail.copy}
+                title={m.entryDetail.copy}
                 disabled={!detail.fields.some((field) => field.copyable)}
                 onClick={() => {
                   const primary =
@@ -443,44 +450,44 @@ export function EntryDetailPanel({
                   if (primary) void copy(primary.path, primary.label);
                 }}
               >
-                Kopieren
+                {m.entryDetail.copy}
               </Button>
             </>
           )}
           <MenuButton
             iconOnly
-            label="Weitere Aktionen"
+            label={m.entryDetail.moreActions}
             className="icon-button"
             trigger={<EllipsisVertical aria-hidden="true" />}
           >
             {!detail.deletedAt && (
               <>
                 <MenuItem icon={<FolderInput />} onSelect={() => setFolderOpen(true)}>
-                  In Ordner verschieben …
+                  {m.entryDetail.moveToFolder}
                 </MenuItem>
                 {state.vaults.length > 1 && (
                   <>
                     <MenuItem icon={<Copy />} onSelect={() => setTransferMode('copy-to-vault')}>
-                      In anderen Tresor kopieren …
+                      {m.entryDetail.copyToVault}
                     </MenuItem>
                     <MenuItem
                       icon={<MoveRight />}
                       onSelect={() => setTransferMode('move-to-vault')}
                     >
-                      In anderen Tresor verschieben …
+                      {m.entryDetail.moveToVault}
                     </MenuItem>
                   </>
                 )}
               </>
             )}
             <MenuItem icon={<RefreshCw />} onSelect={onRefresh}>
-              Aktualisieren
+              {m.entryDetail.refresh}
             </MenuItem>
             {!detail.deletedAt && (
               <>
                 <MenuSeparator />
                 <MenuItem danger icon={<Trash2 />} onSelect={onMoveToTrash}>
-                  In Papierkorb verschieben
+                  {m.entryDetail.moveToTrash}
                 </MenuItem>
               </>
             )}
@@ -501,18 +508,18 @@ export function EntryDetailPanel({
                     className={`display-field__value ${field.kind === 'multiline' || field.kind === 'markdown' ? 'is-multiline' : ''}`}
                   >
                     {field.kind === 'boolean' ? (
-                      <span>{visibleValue === 'true' ? 'Ja' : 'Nein'}</span>
+                      <span>{visibleValue === 'true' ? m.entryDetail.yes : m.entryDetail.no}</span>
                     ) : field.kind === 'markdown' ? (
                       <div className="markdown-content">
                         <SafeMarkdown value={visibleValue ?? ''} />
                       </div>
                     ) : field.secret && field.empty ? (
-                      <span title="Nicht gespeichert">
+                      <span title={m.entryDetail.notStored}>
                         <span aria-hidden="true">—</span>
-                        <span className="sr-only">Nicht gespeichert</span>
+                        <span className="sr-only">{m.entryDetail.notStored}</span>
                       </span>
                     ) : field.secret && !visibleValue ? (
-                      <span className="secret-dots" aria-label="Maskierter Wert">
+                      <span className="secret-dots" aria-label={m.entryDetail.maskedValue}>
                         ••••••••••••••••
                       </span>
                     ) : field.secret ? (
@@ -524,7 +531,9 @@ export function EntryDetailPanel({
                       {field.secret && !field.empty && (
                         <IconButton
                           label={
-                            visibleValue ? `${field.label} ausblenden` : `${field.label} anzeigen`
+                            visibleValue
+                              ? m.entryDetail.hideField(field.label)
+                              : m.entryDetail.showField(field.label)
                           }
                           onClick={() => {
                             if (visibleValue) {
@@ -545,7 +554,7 @@ export function EntryDetailPanel({
                       )}
                       {field.copyable && (
                         <IconButton
-                          label={`${field.label} kopieren`}
+                          label={m.entryDetail.copyField(field.label)}
                           onClick={() => void copy(field.path, field.label)}
                         >
                           <Copy />
@@ -558,23 +567,23 @@ export function EntryDetailPanel({
             })}
             {totp && (
               <div className="display-field">
-                <span className="display-field__label">TOTP-Code</span>
+                <span className="display-field__label">{m.entryDetail.totp.label}</span>
                 <div className="display-field__value totp-field">
                   <strong className="secret-value">{totp.code.replace(/(.{3})/u, '$1 ')}</strong>
                   <span
                     className="totp-ring"
-                    aria-label={`${String(totp.remainingSeconds)} Sekunden verbleibend`}
+                    aria-label={m.entryDetail.totp.remaining(totp.remainingSeconds)}
                   >
                     {totp.remainingSeconds}
                   </span>
                   <IconButton
-                    label="TOTP-Code kopieren"
+                    label={m.entryDetail.totp.copy}
                     onClick={() => {
                       void window.vaulta.totp
                         .copy({ vaultId: detail.vaultId, entryId: detail.id })
-                        .then(() => notify('success', 'TOTP-Code kopiert'))
+                        .then(() => notify('success', m.entryDetail.totp.copied))
                         .catch((error: unknown) =>
-                          notify('error', 'Kopieren fehlgeschlagen', describeError(error)),
+                          notify('error', m.common.copyFailed, describeError(error)),
                         );
                     }}
                   >
@@ -584,20 +593,16 @@ export function EntryDetailPanel({
               </div>
             )}
             {totpError !== null && (
-              <InlineNotice
-                kind="error"
-                title="TOTP-Code konnte nicht erzeugt werden"
-                detail={totpError}
-              >
+              <InlineNotice kind="error" title={m.entryDetail.totp.failed} detail={totpError}>
                 {' '}
                 <Button variant="ghost" onClick={() => void refreshTotp()}>
-                  Erneut versuchen
+                  {m.common.retry}
                 </Button>
               </InlineNotice>
             )}
             {!focusMode && detail.tags.length > 0 && (
               <div className="display-field display-field--tags">
-                <span className="display-field__label">Tags</span>
+                <span className="display-field__label">{m.entryDetail.tags}</span>
                 <div className="tag-list">
                   {detail.tags.map((tag) => (
                     <span className="tag" key={tag}>
@@ -613,7 +618,7 @@ export function EntryDetailPanel({
             <section className="info-card">
               <header>
                 <FileText />
-                <h2>Notizen</h2>
+                <h2>{m.entryDetail.notes}</h2>
               </header>
               <div className="markdown-content">
                 <SafeMarkdown value={detail.note} />
@@ -625,39 +630,38 @@ export function EntryDetailPanel({
             <section className="info-card">
               <header>
                 <RefreshCw />
-                <h2>Lebenszyklus</h2>
+                <h2>{m.entryDetail.lifecycle.title}</h2>
               </header>
               {detail.type === 'credential' && (
                 <div className="display-field">
-                  <span className="display-field__label">Rotation</span>
+                  <span className="display-field__label">{m.entryDetail.lifecycle.rotation}</span>
                   <div className="display-field__value">
                     <span>
                       {detail.lifecycle.rotationExcluded
-                        ? 'Bewusst ausgenommen'
+                        ? m.entryDetail.lifecycle.excluded
                         : detail.lifecycle.rotationIntervalDays === null
-                          ? 'Keine Erinnerung'
-                          : `Alle ${String(detail.lifecycle.rotationIntervalDays)} Tage${detail.lifecycle.nextRotationDate ? ` · nächste am ${formatDateOnly(detail.lifecycle.nextRotationDate)}` : ''}`}
+                          ? m.entryDetail.lifecycle.noReminder
+                          : m.entryDetail.lifecycle.interval(
+                              detail.lifecycle.rotationIntervalDays,
+                              detail.lifecycle.nextRotationDate
+                                ? formatDateOnly(detail.lifecycle.nextRotationDate)
+                                : null,
+                            )}
                     </span>
                   </div>
                 </div>
               )}
               {detail.type === 'credential' && (
                 <div className="display-field">
-                  <span className="display-field__label">Lokal markierter Zwei-Faktor-Status</span>
+                  <span className="display-field__label">{m.entryDetail.lifecycle.twoFactor}</span>
                   <div className="display-field__value">
-                    <span>
-                      {
-                        { unknown: 'Unbekannt', active: 'Aktiv', inactive: 'Nicht aktiv' }[
-                          detail.lifecycle.twoFactorStatus
-                        ]
-                      }
-                    </span>
+                    <span>{m.twoFactorStatus[detail.lifecycle.twoFactorStatus]}</span>
                   </div>
                 </div>
               )}
               {detail.lifecycle.expiryReminderDate !== null && (
                 <div className="display-field">
-                  <span className="display-field__label">Ablauf-Erinnerung</span>
+                  <span className="display-field__label">{m.entryDetail.lifecycle.expiry}</span>
                   <div className="display-field__value">
                     <span>{formatDateOnly(detail.lifecycle.expiryReminderDate)}</span>
                   </div>
@@ -671,11 +675,8 @@ export function EntryDetailPanel({
               <div>
                 <LockKeyhole />
                 <span>
-                  <strong>Privaten Schlüssel exportieren</strong>
-                  <small>
-                    Der Export wird unverschlüsselt geschrieben und benötigt Master-Passwort plus
-                    bewusste Bestätigung.
-                  </small>
+                  <strong>{m.entryDetail.privateKey.title}</strong>
+                  <small>{m.entryDetail.privateKey.hint}</small>
                 </span>
               </div>
               <Button
@@ -683,7 +684,7 @@ export function EntryDetailPanel({
                 icon={<Download />}
                 onClick={() => setPrivateKeyExportOpen(true)}
               >
-                Export vorbereiten
+                {m.entryDetail.privateKey.prepare}
               </Button>
             </section>
           )}
@@ -693,10 +694,8 @@ export function EntryDetailPanel({
               <div>
                 <Wifi />
                 <span>
-                  <strong>WLAN-QR-Code anzeigen</strong>
-                  <small>
-                    Der QR-Code enthält SSID und Passwort und wird ausschließlich lokal erzeugt.
-                  </small>
+                  <strong>{m.entryDetail.wifiQr.cardTitle}</strong>
+                  <small>{m.entryDetail.wifiQr.cardHint}</small>
                 </span>
               </div>
               <Button
@@ -706,11 +705,11 @@ export function EntryDetailPanel({
                     .wifiQr({ vaultId: detail.vaultId, entryId: detail.id })
                     .then(setWifiQrData)
                     .catch((error: unknown) =>
-                      notify('error', 'QR-Code konnte nicht erzeugt werden', describeError(error)),
+                      notify('error', m.entryDetail.wifiQr.failed, describeError(error)),
                     );
                 }}
               >
-                QR-Code anzeigen
+                {m.entryDetail.wifiQr.show}
               </Button>
             </section>
           )}
@@ -720,7 +719,7 @@ export function EntryDetailPanel({
               <header>
                 <div>
                   <FileText />
-                  <h2>Anhänge</h2>
+                  <h2>{m.entryDetail.attachments.title}</h2>
                 </div>
                 <span>{String(detail.attachments.length)}</span>
               </header>
@@ -736,7 +735,7 @@ export function EntryDetailPanel({
                     </div>
                     {!focusMode && attachment.previewable && (
                       <IconButton
-                        label={`${attachment.name} sicher ansehen`}
+                        label={m.entryDetail.attachments.view(attachment.name)}
                         disabled={busyAttachment === attachment.id}
                         onClick={() => void previewAttachment(attachment)}
                       >
@@ -744,14 +743,14 @@ export function EntryDetailPanel({
                       </IconButton>
                     )}
                     <IconButton
-                      label={`${attachment.name} exportieren`}
+                      label={m.entryDetail.attachments.export(attachment.name)}
                       disabled={busyAttachment === attachment.id}
                       onClick={() => void exportAttachment(attachment)}
                     >
                       <Download />
                     </IconButton>
                     <IconButton
-                      label={`${attachment.name} entfernen`}
+                      label={m.common.removeItem(attachment.name)}
                       disabled={busyAttachment === attachment.id}
                       onClick={() => void removeAttachment(attachment)}
                     >
@@ -759,7 +758,7 @@ export function EntryDetailPanel({
                     </IconButton>
                   </article>
                 ))}
-                {detail.attachments.length === 0 && <p>Noch keine Anhänge.</p>}
+                {detail.attachments.length === 0 && <p>{m.entryDetail.attachments.none}</p>}
               </div>
               {!detail.deletedAt && (
                 <Button
@@ -767,7 +766,7 @@ export function EntryDetailPanel({
                   busy={busyAttachment === 'add'}
                   onClick={() => void addAttachment()}
                 >
-                  Anhang hinzufügen
+                  {m.entryDetail.attachments.add}
                 </Button>
               )}
             </section>
@@ -776,7 +775,7 @@ export function EntryDetailPanel({
               <header>
                 <div>
                   <ShieldCheck />
-                  <h2>Sicherheit</h2>
+                  <h2>{m.nav.security}</h2>
                 </div>
                 <span className="security-chip">
                   <SecurityIcon aria-hidden="true" /> {securityLabel}
@@ -785,7 +784,7 @@ export function EntryDetailPanel({
               <div
                 className="security-bars"
                 role="img"
-                aria-label={`Sicherheitszustand: ${securityLabel}`}
+                aria-label={m.entryList.securityState(securityLabel)}
               >
                 {[1, 2, 3, 4, 5].map((value) => (
                   <span key={value} />
@@ -793,26 +792,26 @@ export function EntryDetailPanel({
               </div>
               <p>
                 {summary?.securityState === 'good'
-                  ? 'Keine unmittelbaren lokalen Risiken für diesen Eintrag erkannt.'
-                  : 'Unter „Sicherheit“ findest du konkrete lokale Empfehlungen.'}
+                  ? m.entryDetail.security.good
+                  : m.entryDetail.security.hint(m.nav.security)}
               </p>
               <Button variant="ghost" icon={<Gauge />} onClick={onOpenSecurity}>
-                Details anzeigen
+                {m.entryDetail.security.details}
               </Button>
             </section>
           </div>
 
           <footer className="detail-metadata">
-            <span>Erstellt {formatDate(detail.createdAt)}</span>
-            <span>Zuletzt geändert {formatDate(detail.updatedAt)}</span>
+            <span>{m.entryDetail.created(formatDate(detail.createdAt))}</span>
+            <span>{m.entryDetail.lastChanged(formatDate(detail.updatedAt))}</span>
           </footer>
         </div>
       </div>
 
       <PasswordConfirm
         open={Boolean(revealPath)}
-        title="Geheimnis anzeigen"
-        description="Bestätige dein Master-Passwort. Der Wert wird nach 30 Sekunden wieder maskiert."
+        title={m.entryDetail.reveal.title}
+        description={m.entryDetail.reveal.description(REVEAL_SECONDS)}
         onClose={() => setRevealPath(null)}
         onConfirm={async (password) => {
           if (revealPath) await reveal(revealPath, password);
@@ -820,9 +819,9 @@ export function EntryDetailPanel({
       />
       <PasswordConfirm
         open={purgeOpen}
-        title="Eintrag endgültig löschen?"
-        description="Diese Aktion kann nicht rückgängig gemacht werden. Bestätige mit deinem Master-Passwort."
-        confirmationLabel="Endgültig löschen"
+        title={m.entryDetail.purgeQuestion.title}
+        description={m.entryDetail.purgeQuestion.description}
+        confirmationLabel={m.entryDetail.purgeQuestion.confirm}
         danger
         onClose={() => setPurgeOpen(false)}
         onConfirm={async (password) => {
@@ -832,8 +831,8 @@ export function EntryDetailPanel({
       />
       <Modal
         open={Boolean(preview) && !focusMode}
-        title={preview?.attachment.name ?? 'Sichere Vorschau'}
-        description="Die Vorschau existiert nur im entsperrten Arbeitsspeicher."
+        title={preview?.attachment.name ?? m.entryDetail.preview.title}
+        description={m.entryDetail.preview.description}
         size="large"
         dismissOnBackdrop
         onClose={() => setPreview(null)}
@@ -852,16 +851,12 @@ export function EntryDetailPanel({
             <iframe title={preview.attachment.name} src={preview.content.data} sandbox="" />
           </div>
         )}
-        {preview && (
-          <InlineNotice kind="info">
-            Vorschauen können Dateiinhalte darstellen. Öffne nur Anhänge, deren Ursprung du kennst.
-          </InlineNotice>
-        )}
+        {preview && <InlineNotice kind="info">{m.entryDetail.preview.notice}</InlineNotice>}
       </Modal>
       <Modal
         open={privateKeyExportOpen}
-        title="Privaten Schlüssel exportieren"
-        description="Die Zieldatei ist nicht mehr durch Kryptris verschlüsselt. Verwahre sie nur so lange wie zwingend nötig."
+        title={m.entryDetail.privateKey.title}
+        description={m.entryDetail.privateKey.description}
         onClose={() => {
           setPrivateKeyExportOpen(false);
           setPrivateKeyPassword('');
@@ -869,11 +864,10 @@ export function EntryDetailPanel({
         }}
       >
         <div className="stack">
-          <InlineNotice kind="error" title="Hochsensibler Klartextexport">
-            Jede Person und jedes Programm mit Zugriff auf die exportierte Datei kann den privaten
-            Schlüssel verwenden.
+          <InlineNotice kind="error" title={m.entryDetail.privateKey.warningTitle}>
+            {m.entryDetail.privateKey.warning}
           </InlineNotice>
-          <Field label="Zur Bestätigung PRIVATEN SCHLÜSSEL EXPORTIEREN eingeben">
+          <Field label={m.entryDetail.privateKey.confirmLabel(m.confirmations.exportPrivateKey)}>
             <input
               value={privateKeyConfirmation}
               autoComplete="off"
@@ -882,7 +876,7 @@ export function EntryDetailPanel({
               }
             />
           </Field>
-          <Field label="Master-Passwort">
+          <Field label={m.common.masterPassword}>
             <PasswordInput
               value={privateKeyPassword}
               autoComplete="current-password"
@@ -891,12 +885,12 @@ export function EntryDetailPanel({
           </Field>
           <div className="modal__inline-actions">
             <Button variant="ghost" onClick={() => setPrivateKeyExportOpen(false)}>
-              Abbrechen
+              {m.common.cancel}
             </Button>
             <Button
               variant="danger"
               disabled={
-                privateKeyConfirmation !== 'PRIVATEN SCHLÜSSEL EXPORTIEREN' || !privateKeyPassword
+                privateKeyConfirmation !== m.confirmations.exportPrivateKey || !privateKeyPassword
               }
               onClick={() => {
                 void window.vaulta.entries
@@ -910,46 +904,46 @@ export function EntryDetailPanel({
                     if (exported)
                       notify(
                         'warning',
-                        'Privater Schlüssel exportiert',
-                        'Die Zieldatei liegt unverschlüsselt vor.',
+                        m.entryDetail.privateKey.exported.title,
+                        m.entryDetail.privateKey.exported.message,
                       );
                     setPrivateKeyExportOpen(false);
                     setPrivateKeyPassword('');
                     setPrivateKeyConfirmation('');
                   })
                   .catch((error: unknown) =>
-                    notify('error', 'Export fehlgeschlagen', describeError(error)),
+                    notify('error', m.entryDetail.exportFailed, describeError(error)),
                   );
               }}
             >
-              Unverschlüsselt exportieren
+              {m.entryDetail.privateKey.submit}
             </Button>
           </div>
         </div>
       </Modal>
       <Modal
         open={folderOpen}
-        title="In Ordner verschieben"
-        description={`„${detail.title}“ kommt in den gewählten Ordner.`}
+        title={m.entryDetail.moveDialog.title}
+        description={m.entryDetail.moveDialog.description(detail.title)}
         size="small"
         onClose={closeFolder}
         footer={
           <>
             <Button variant="ghost" onClick={closeFolder}>
-              Abbrechen
+              {m.common.cancel}
             </Button>
             <Button variant="primary" busy={actionBusy} onClick={() => void moveToFolder()}>
-              Verschieben
+              {m.entryDetail.moveDialog.submit}
             </Button>
           </>
         }
       >
-        <Field label="Ordner">
+        <Field label={m.common.folder}>
           <select
             value={shownFolderId}
             onChange={(event) => setTargetFolderId(event.currentTarget.value)}
           >
-            <option value="">Ohne Ordner</option>
+            <option value="">{m.common.noFolder}</option>
             {folders.map((folder) => (
               <option value={folder.id} key={folder.id}>
                 {folder.name}
@@ -962,26 +956,23 @@ export function EntryDetailPanel({
         mode={transferMode}
         vaults={state.vaults}
         activeVaultId={detail.vaultId}
-        description={`Die Aktion gilt für „${detail.title}“.`}
+        description={m.entryDetail.transferDescription(detail.title)}
         busy={actionBusy}
         onClose={() => setTransferMode(null)}
         onRun={onRunAction}
       />
       <Modal
         open={Boolean(wifiQrData)}
-        title="WLAN-QR-Code"
-        description="Der QR-Code enthält das WLAN-Passwort. Zeige ihn nur Personen, die Zugang erhalten sollen."
+        title={m.entryDetail.wifiQr.title}
+        description={m.entryDetail.wifiQr.description}
         size="small"
         dismissOnBackdrop
         onClose={() => setWifiQrData(null)}
       >
         {wifiQrData && (
           <div className="wifi-qr">
-            <img src={wifiQrData} alt={`QR-Code für ${detail.title}`} />
-            <InlineNotice kind="warning">
-              Schließe diese Ansicht nach dem Scannen. Screenshots können von Kryptris nicht
-              vollständig verhindert werden.
-            </InlineNotice>
+            <img src={wifiQrData} alt={m.entryDetail.wifiQr.alt(detail.title)} />
+            <InlineNotice kind="warning">{m.entryDetail.wifiQr.warning}</InlineNotice>
           </div>
         )}
       </Modal>
@@ -992,8 +983,14 @@ export function EntryDetailPanel({
 // Links are shown, never followed; images are never loaded.
 const MARKDOWN_COMPONENTS: Components = {
   a: ({ children }) => <span className="markdown-link">{children}</span>,
-  img: ({ alt }) => <span>[Bild entfernt: {alt ?? 'ohne Beschreibung'}]</span>,
+  img: ({ alt }) => <RemovedImage description={alt} />,
 };
+
+/** An image of a note, named instead of loaded; a component, so that it follows the language. */
+function RemovedImage({ description }: { description: string | undefined }) {
+  const m = useMessages();
+  return <span>{m.entryDetail.imageRemoved(description)}</span>;
+}
 
 /** Parsing a long note costs tens of milliseconds: only a changed note is parsed again (RS-7). */
 const SafeMarkdown = memo(function SafeMarkdown({ value }: { value: string }) {

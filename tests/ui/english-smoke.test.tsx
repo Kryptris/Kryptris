@@ -11,6 +11,8 @@ import { App } from '../../src/renderer/App';
 import { AboutDialog, AboutView } from '../../src/renderer/components/AboutView';
 import { BackupRestoreModal } from '../../src/renderer/components/BackupRestoreModal';
 import { BackupSkipQuestion } from '../../src/renderer/components/BackupSkipQuestion';
+import { EntryDetailPanel } from '../../src/renderer/components/EntryDetailPanel';
+import { EntryEditor } from '../../src/renderer/components/EntryEditor';
 import { ErrorBoundary } from '../../src/renderer/components/ErrorBoundary';
 import { OnboardingModal } from '../../src/renderer/components/OnboardingModal';
 import {
@@ -32,9 +34,23 @@ import {
 } from '../../src/renderer/utils';
 import type * as FeaturesModule from '../../src/shared/features.generated';
 import { UNAVAILABLE_VAULT_ACTION } from '../../src/shared/errors';
-import type { AppState, EntrySummary } from '../../src/shared/models';
+import {
+  ENTRY_TYPES,
+  type AppState,
+  type DisplayField,
+  type EntryDetail,
+  type EntrySummary,
+} from '../../src/shared/models';
 import { looksGermanInEnglish } from '../unit/german-text';
-import { createApi, deferred, entrySummary, main, mainError, unlockedState } from './helpers/api';
+import {
+  createApi,
+  deferred,
+  entryDetail,
+  entrySummary,
+  main,
+  mainError,
+  unlockedState,
+} from './helpers/api';
 
 vi.mock('../../src/shared/features.generated', async (importOriginal) => {
   const actual = await importOriginal<typeof FeaturesModule>();
@@ -83,6 +99,70 @@ function germanTexts(root?: Node, skip?: readonly string[]): string[] {
 function Thrower(): never {
   throw new Error('render failed');
 }
+
+/** Field labels come from main (ADR 0013, commit 18), tags and notes from the user. */
+const ENGLISH_FIELDS: DisplayField[] = [
+  {
+    path: 'data.username',
+    label: 'Username',
+    kind: 'text',
+    secret: false,
+    value: 'lauri',
+    copyable: true,
+    openable: false,
+  },
+  {
+    path: 'data.password',
+    label: 'Password',
+    kind: 'secret',
+    secret: true,
+    copyable: true,
+    openable: false,
+  },
+  {
+    path: 'data.pin',
+    label: 'PIN',
+    kind: 'secret',
+    secret: true,
+    empty: true,
+    copyable: false,
+    openable: false,
+  },
+  {
+    path: 'custom.backup',
+    label: 'Backed up',
+    kind: 'boolean',
+    secret: false,
+    value: 'true',
+    copyable: false,
+    openable: false,
+  },
+];
+const ENGLISH_DETAIL: EntryDetail = {
+  ...entryDetail,
+  tags: ['development'],
+  note: 'Hello ![Logo](logo.png)',
+  fields: ENGLISH_FIELDS,
+  attachments: [
+    {
+      id: 'attachment-1',
+      name: 'scan.txt',
+      mediaType: 'text/plain',
+      size: 2048,
+      sha256: 'synthetic',
+      createdAt: '2026-07-14T02:00:00.000Z',
+      previewable: true,
+    },
+  ],
+  lifecycle: {
+    rotationIntervalDays: 1,
+    nextRotationDate: '2026-08-01',
+    rotationExcluded: false,
+    twoFactorStatus: 'active',
+    expiryReminderDate: '2027-01-31',
+  },
+  totpConfigured: true,
+};
 
 afterEach(() => {
   cleanup();
@@ -526,10 +606,194 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
     expect(germanTexts()).toEqual([]);
   });
 
+  it('Einträge: Details, Bearbeiten und Generator', async () => {
+    applyLanguage('en');
+    const api = createApi(unlockedState);
+    vi.mocked(api.totp.getCode).mockResolvedValue({
+      code: '123456',
+      period: 30,
+      remainingSeconds: 1,
+    });
+    // The strength label and the crack time come from main (ADR 0013, commit 19).
+    vi.mocked(api.generator.generate).mockResolvedValue({
+      value: 'generated',
+      score: 4,
+      label: 'Strong',
+      crackTime: 'centuries',
+    });
+    window.vaulta = api;
+    const notify = vi.fn();
+    const detailProps = {
+      favorite: undefined,
+      summary: { ...entrySummary, tags: ['development'], securityState: 'warning' as const },
+      state: {
+        ...unlockedState,
+        vaults: [
+          unlockedState.vaults[0]!,
+          { ...unlockedState.vaults[0]!, id: 'vault-2', name: 'Work' },
+        ],
+        settings: { ...unlockedState.settings!, requireMasterForReveal: true },
+      },
+      loading: false,
+      error: null,
+      canChoose: true,
+      focusMode: false,
+      notify,
+      onEdit: vi.fn(),
+      onToggleFavorite: vi.fn(),
+      onMoveToTrash: vi.fn(),
+      onRestore: vi.fn(),
+      onPurge: vi.fn(async () => undefined),
+      folders: [
+        { id: 'folder-1', name: 'Bank', color: '#25d2c8', createdAt: '2026-07-14T02:00:00.000Z' },
+      ],
+      actionBusy: false,
+      onRunAction: vi.fn(async () => true),
+      onRefresh: vi.fn(),
+      onBack: vi.fn(),
+      onOpenSecurity: vi.fn(),
+    };
+
+    // Nothing chosen, loading, and a failed load.
+    const { rerender } = render(<EntryDetailPanel {...detailProps} detail={null} />);
+    expect(screen.getByText('Choose an entry')).toBeInTheDocument();
+    rerender(<EntryDetailPanel {...detailProps} detail={null} loading />);
+    expect(screen.getByText('Decrypting entry …')).toBeInTheDocument();
+    rerender(
+      <EntryDetailPanel
+        {...detailProps}
+        detail={null}
+        loading
+        error={{ message: 'The vault file is locked.', action: null, code: null }}
+      />,
+    );
+    expect(screen.getByText('Entry could not be opened')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    cleanup();
+
+    // A login with every kind of field, a TOTP code, a note, the lifecycle and an attachment.
+    render(<EntryDetailPanel {...detailProps} detail={ENGLISH_DETAIL} />);
+    expect(await screen.findByLabelText('1 second left')).toBeInTheDocument();
+    expect(screen.getByText('Every day · next on 1 Aug 2026')).toBeInTheDocument();
+    expect(screen.getByText('[Image removed: Logo]')).toBeInTheDocument();
+    expect(screen.getByTitle('Not stored')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    expect(await screen.findByRole('menuitem', { name: 'Move to trash' })).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Move to folder …' }));
+    expect(await screen.findByRole('dialog', { name: 'Move to folder' })).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    cleanup();
+
+    render(<EntryDetailPanel {...detailProps} detail={ENGLISH_DETAIL} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show Password' }));
+    expect(
+      await screen.findByText(
+        'Confirm your master password. The value is masked again after 30 seconds.',
+      ),
+    ).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    cleanup();
+
+    render(<EntryDetailPanel {...detailProps} detail={ENGLISH_DETAIL} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy Password' }));
+    fireEvent.click(screen.getByRole('button', { name: 'View scan.txt securely' }));
+    expect(await screen.findByRole('dialog', { name: 'scan.txt' })).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    expect(notify).toHaveBeenCalledWith(
+      'success',
+      'Password copied',
+      'The clipboard is cleared automatically.',
+    );
+    cleanup();
+
+    // The SSH key export with its typed phrase, the Wi-Fi QR code and an entry in the trash.
+    render(<EntryDetailPanel {...detailProps} detail={{ ...ENGLISH_DETAIL, type: 'ssh-key' }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Prepare export' }));
+    const exportDialog = await screen.findByRole('dialog', { name: 'Export private key' });
+    fireEvent.change(within(exportDialog).getByLabelText('Type EXPORT PRIVATE KEY to confirm'), {
+      target: { value: 'export private key' },
+    });
+    fireEvent.change(within(exportDialog).getByLabelText('Master password'), {
+      target: { value: 'a long master password' },
+    });
+    expect(germanTexts()).toEqual([]);
+    fireEvent.click(within(exportDialog).getByRole('button', { name: 'Export unencrypted' }));
+    await vi.waitFor(() =>
+      expect(api.entries.exportPrivateKey).toHaveBeenCalledWith(
+        expect.objectContaining({ confirmation: 'EXPORT PRIVATE KEY' }),
+      ),
+    );
+    cleanup();
+    render(<EntryDetailPanel {...detailProps} detail={{ ...ENGLISH_DETAIL, type: 'wifi' }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show QR code' }));
+    expect(await screen.findByRole('dialog', { name: 'Wi-Fi QR code' })).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    cleanup();
+    render(
+      <EntryDetailPanel
+        {...detailProps}
+        detail={{ ...ENGLISH_DETAIL, deletedAt: '2026-07-14T02:00:00.000Z' }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Delete permanently' }));
+    expect(
+      await screen.findByRole('dialog', { name: 'Delete entry permanently?' }),
+    ).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    cleanup();
+
+    // The editor of every type with every section open, then the generator in both modes.
+    for (const type of ENTRY_TYPES) {
+      render(
+        <EntryEditor
+          vaultId="vault-1"
+          initialType={type}
+          knownFolders={[]}
+          notify={notify}
+          holdRefresh={() => () => undefined}
+          onClose={vi.fn()}
+          onSaved={vi.fn()}
+        />,
+      );
+      for (const section of screen.queryAllByRole('button', { expanded: false })) {
+        fireEvent.click(section);
+      }
+      if (type === 'identity') fireEvent.click(screen.getByRole('button', { name: 'Add address' }));
+      if (type === 'credential') {
+        fireEvent.click(screen.getByRole('checkbox', { name: /^Generate TOTP codes/u }));
+        fireEvent.click(screen.getByRole('button', { name: 'Add field' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Another website' }));
+      }
+      expect(germanTexts(), type).toEqual([]);
+      if (type === 'credential') {
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        expect(await screen.findByText('Give the entry a title.')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+        expect(await screen.findByRole('dialog', { name: 'Discard changes?' })).toBeVisible();
+        expect(germanTexts()).toEqual([]);
+        fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
+        const generator = await screen.findByRole('dialog', {
+          name: 'Password and passphrase generator',
+        });
+        expect(await within(generator).findByText('generated')).toBeInTheDocument();
+        fireEvent.click(within(generator).getByRole('button', { name: 'Advanced' }));
+        expect(germanTexts()).toEqual([]);
+        fireEvent.click(within(generator).getByRole('button', { name: 'Passphrase' }));
+        // Passphrases take German words in every language (ADR 0013).
+        expect(within(generator).getByLabelText('German words: 5')).toBeInTheDocument();
+        expect(germanTexts()).toEqual([]);
+      }
+      cleanup();
+    }
+  });
+
   it('Arbeitsbereich: Titelleiste, Navigation, Liste, Schnellzugriff und Verwaltung', async () => {
-    // The entry detail and the content of the Security and Back up & export pages move into
-    // the catalogues with their own commits; the unavailable-vault action is main's text.
-    const later = ['.detail-panel', '.page-tabs__panel'];
+    // The content of the Security and Back up & export pages moves into the catalogues with
+    // its own commits; the unavailable-vault action is main's text.
+    const later = ['.page-tabs__panel'];
     const german = () =>
       germanTexts(document.body, later).filter((text) => text !== UNAVAILABLE_VAULT_ACTION);
     const entry = { ...entrySummary, subtitle: 'lauri@example.com', tags: ['development'] };
@@ -552,6 +816,8 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
     vi.mocked(api.entries.list).mockImplementation(async (query) =>
       query.search === 'nothing' ? [] : entries,
     );
+    // Field labels and tags come from main and the user: English here.
+    vi.mocked(api.entries.getDetail).mockResolvedValue(ENGLISH_DETAIL);
     vi.mocked(api.vaults.listFolders).mockResolvedValue([
       { id: 'folder-1', name: 'Bank', color: '#25d2c8', createdAt: '2026-07-14T02:00:00.000Z' },
     ]);

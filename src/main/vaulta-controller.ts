@@ -20,6 +20,7 @@ import {
   KEY_UNLOCK_AVAILABLE,
   WINDOWS_HELLO_AVAILABLE,
 } from '../shared/features.generated';
+import { isPhraseOfAnyLanguage } from '../shared/i18n';
 import { IPC_CHANNELS, type VaultaApi } from '../shared/ipc';
 import {
   createDefaultEntryLifecycleMetadata,
@@ -2078,7 +2079,7 @@ export class VaultaController {
 
   public async exportPrivateKey(input: PrivateKeyExportInput): Promise<boolean> {
     const epoch = this.requireUnlocked();
-    if (input.confirmation !== 'PRIVATEN SCHLÜSSEL EXPORTIEREN') {
+    if (!isPhraseOfAnyLanguage((m) => m.confirmations.exportPrivateKey, input.confirmation)) {
       throw new VaultaError('INVALID_INPUT', 'Die Exportbestätigung stimmt nicht.');
     }
     if (!(await this.profile.verifyMasterPassword(input.masterPassword)))

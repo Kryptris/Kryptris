@@ -56,14 +56,6 @@ type EntryMutator = (entry: EntryInput) => void;
 
 type SectionId = 'totp' | 'tags' | 'note' | 'more' | 'custom-fields' | 'lifecycle';
 
-const SECTION_TITLES: Record<Exclude<SectionId, 'custom-fields'>, string> = {
-  totp: 'Zwei-Faktor (TOTP)',
-  tags: 'Tags & Favorit',
-  note: 'Notiz',
-  more: 'Weitere Angaben',
-  lifecycle: 'Lebenszyklus & Rotation',
-};
-
 /** More own fields than this stay closed on opening; their editors render on expand (RS-7). */
 const OPEN_CUSTOM_FIELDS_LIMIT = 10;
 
@@ -165,7 +157,7 @@ export function EntryEditor({
     event.preventDefault();
     setError(null);
     if (!entry.title.trim()) {
-      setError('Gib dem Eintrag einen Titel.');
+      setError(m.entryEditor.titleMissing);
       return;
     }
     setBusy(true);
@@ -174,11 +166,7 @@ export function EntryEditor({
       const saved = entryId
         ? await window.vaulta.entries.update({ vaultId, entryId, entry })
         : await window.vaulta.entries.create({ vaultId, entry });
-      notify(
-        'success',
-        entryId ? 'Eintrag aktualisiert' : 'Eintrag sicher gespeichert',
-        saved.title,
-      );
+      notify('success', entryId ? m.entryEditor.updated : m.entryEditor.created, saved.title);
       onSaved(saved);
     } catch (caught: unknown) {
       setError(describeError(caught));
@@ -219,10 +207,8 @@ export function EntryEditor({
 
   const folderField = (
     <Field
-      label="Ordner"
-      {...(knownFolders.length === 0
-        ? { hint: 'In diesem Tresor wurde noch kein Ordner angelegt.' }
-        : {})}
+      label={m.common.folder}
+      {...(knownFolders.length === 0 ? { hint: m.entryEditor.noFolders } : {})}
     >
       <select
         value={entry.folderId ?? ''}
@@ -231,7 +217,7 @@ export function EntryEditor({
           mutate((draft) => void (draft.folderId = next));
         }}
       >
-        <option value="">Ohne Ordner</option>
+        <option value="">{m.common.noFolder}</option>
         {knownFolders.map((folder) => (
           <option value={folder.id} key={folder.id}>
             {folder.name}
@@ -248,10 +234,10 @@ export function EntryEditor({
       case 'tags':
         return (
           <>
-            <Field label="Tags" hint="Mehrere Tags mit Komma trennen.">
+            <Field label={m.entryDetail.tags} hint={m.entryEditor.tagsHint}>
               <input
                 value={entry.tags.join(', ')}
-                placeholder="z. B. Arbeit, Wichtig"
+                placeholder={m.entryEditor.tagsPlaceholder}
                 onChange={(event) => {
                   const next = event.currentTarget.value
                     .split(',')
@@ -272,7 +258,7 @@ export function EntryEditor({
                   mutate((draft) => void (draft.favorite = next));
                 }}
               />
-              <span>Als Favorit markieren</span>
+              <span>{m.entryEditor.markFavorite}</span>
             </label>
           </>
         );
@@ -281,15 +267,15 @@ export function EntryEditor({
           <>
             <textarea
               rows={6}
-              aria-label="Notiz"
+              aria-label={m.entryEditor.sections.note}
               value={entry.note}
-              placeholder="Zusätzliche sichere Informationen …"
+              placeholder={m.entryEditor.notePlaceholder}
               onChange={(event) => {
                 const next = event.currentTarget.value;
                 mutate((draft) => void (draft.note = next));
               }}
             />
-            <p className="field__hint">Sichere Markdown-Teilmenge, kein ausführbares HTML</p>
+            <p className="field__hint">{m.entryEditor.markdownHint}</p>
           </>
         );
       case 'more':
@@ -330,9 +316,7 @@ export function EntryEditor({
                 />
               ))}
               {entry.customFields.length === 0 && (
-                <p className="muted-copy">
-                  Noch keine eigenen Felder: Text, Geheimnis, URL, Zahl, Datum oder Ein/Aus.
-                </p>
+                <p className="muted-copy">{m.entryEditor.noCustomFields}</p>
               )}
             </div>
             <div>
@@ -345,7 +329,7 @@ export function EntryEditor({
                   })
                 }
               >
-                Feld hinzufügen
+                {m.entryEditor.addField}
               </Button>
             </div>
           </>
@@ -359,8 +343,8 @@ export function EntryEditor({
     <>
       <Modal
         open
-        title={entryId ? 'Eintrag bearbeiten' : 'Neuen Eintrag anlegen'}
-        description="Geheimnisse bleiben standardmäßig maskiert und werden verschlüsselt gespeichert."
+        title={entryId ? m.entryEditor.editTitle : m.entryEditor.createTitle}
+        description={m.entryEditor.description}
         size="wide"
         onClose={onClose}
         onRequestClose={requestClose}
@@ -373,10 +357,10 @@ export function EntryEditor({
             )}
             <div className="entry-editor__actions">
               <Button type="button" variant="ghost" onClick={requestClose}>
-                Abbrechen
+                {m.common.cancel}
               </Button>
               <Button type="submit" form={formId} variant="primary" icon={<Save />} busy={busy}>
-                Speichern
+                {m.common.save}
               </Button>
             </div>
           </div>
@@ -385,9 +369,9 @@ export function EntryEditor({
         <form id={formId} className="entry-editor" onSubmit={(event) => void submit(event)}>
           <div className="form-grid form-grid--two">
             {!entryId && (
-              <Field label="Typ">
+              <Field label={m.entryEditor.type}>
                 <select
-                  aria-label="Typ"
+                  aria-label={m.entryEditor.type}
                   value={entry.data.type}
                   onChange={(event) => replaceType(event.currentTarget.value as EntryType)}
                 >
@@ -399,7 +383,7 @@ export function EntryEditor({
                 </select>
               </Field>
             )}
-            <Field label="Titel" className={entryId ? 'entry-editor__wide' : ''}>
+            <Field label={m.entryEditor.title} className={entryId ? 'entry-editor__wide' : ''}>
               <input
                 value={entry.title}
                 maxLength={160}
@@ -425,8 +409,8 @@ export function EntryEditor({
                 key={section}
                 title={
                   section === 'custom-fields'
-                    ? `Eigene Felder (${String(entry.customFields.length)})`
-                    : SECTION_TITLES[section]
+                    ? m.entryEditor.customFieldsSection(entry.customFields.length)
+                    : m.entryEditor.sections[section]
                 }
                 expanded={expanded.has(section)}
                 onToggle={() => toggleSection(section)}
@@ -439,17 +423,17 @@ export function EntryEditor({
       </Modal>
       <Modal
         open={discardOpen}
-        title="Änderungen verwerfen?"
-        description="Deine Eingaben werden nicht gespeichert."
+        title={m.entryEditor.discard.title}
+        description={m.entryEditor.discard.description}
         size="small"
         onClose={() => setDiscardOpen(false)}
         footer={
           <>
             <Button type="button" data-autofocus onClick={() => setDiscardOpen(false)}>
-              Weiter bearbeiten
+              {m.entryEditor.discard.keepEditing}
             </Button>
             <Button type="button" variant="danger" onClick={discard}>
-              Verwerfen
+              {m.entryEditor.discard.confirm}
             </Button>
           </>
         }
@@ -478,6 +462,7 @@ function LifecycleFields({
   entry: EntryInput;
   mutate: (mutator: EntryMutator) => void;
 }) {
+  const m = useMessages();
   const lifecycle = entry.lifecycle ?? createDefaultEntryLifecycleMetadata();
   const supportsExpiry = EXPIRY_TYPES.includes(entry.data.type);
 
@@ -486,7 +471,7 @@ function LifecycleFields({
 
   return (
     <>
-      <p className="field__hint">Lokale Erinnerungen ohne Passwort- oder Geheimnishistorie</p>
+      <p className="field__hint">{m.entryEditor.lifecycle.hint}</p>
       {entry.data.type === 'credential' && (
         <>
           <label className="check-row">
@@ -506,13 +491,16 @@ function LifecycleFields({
               }}
             />
             <span>
-              <strong>Bewusst von Rotation ausnehmen</strong>
-              <small>Der Eintrag erscheint dann nicht als „Rotation fällig“.</small>
+              <strong>{m.entryEditor.lifecycle.exclude}</strong>
+              <small>{m.entryEditor.lifecycle.excludeHint(m.smartViews['rotation-due'])}</small>
             </span>
           </label>
           {!lifecycle.rotationExcluded && (
             <div className="form-grid form-grid--two">
-              <Field label="Rotationsintervall (Tage)" hint="Leer bedeutet: keine Erinnerung.">
+              <Field
+                label={m.entryEditor.lifecycle.interval}
+                hint={m.entryEditor.lifecycle.intervalHint}
+              >
                 <input
                   type="number"
                   min={1}
@@ -528,7 +516,7 @@ function LifecycleFields({
                   }}
                 />
               </Field>
-              <Field label="Nächste Rotation">
+              <Field label={m.entryEditor.lifecycle.nextRotation}>
                 <input
                   type="date"
                   disabled={lifecycle.rotationIntervalDays === null}
@@ -542,8 +530,8 @@ function LifecycleFields({
             </div>
           )}
           <Field
-            label="Lokal bestätigter Zwei-Faktor-Status"
-            hint="Diese Markierung prüft keinen Anbieter und speichert kein neues Geheimnis."
+            label={m.entryEditor.lifecycle.twoFactor}
+            hint={m.entryEditor.lifecycle.twoFactorHint}
           >
             <select
               value={lifecycle.twoFactorStatus}
@@ -552,18 +540,15 @@ function LifecycleFields({
                 mutate((draft) => void (ensureLifecycle(draft).twoFactorStatus = value));
               }}
             >
-              <option value="unknown">Unbekannt</option>
-              <option value="active">Aktiv</option>
-              <option value="inactive">Nicht aktiv</option>
+              <option value="unknown">{m.twoFactorStatus.unknown}</option>
+              <option value="active">{m.twoFactorStatus.active}</option>
+              <option value="inactive">{m.twoFactorStatus.inactive}</option>
             </select>
           </Field>
         </>
       )}
       {supportsExpiry && (
-        <Field
-          label="Ablauf-Erinnerung"
-          hint="Kryptris speichert nur das Datum und meldet es in der lokalen Übersicht."
-        >
+        <Field label={m.entryDetail.lifecycle.expiry} hint={m.entryEditor.lifecycle.expiryHint}>
           <input
             type="date"
             value={lifecycle.expiryReminderDate ?? ''}
@@ -653,7 +638,7 @@ function PrimaryFields({
       return (
         <>
           <TextField
-            label="Benutzername oder E-Mail"
+            label={m.entryEditor.fields.username}
             name="username"
             value={value.username}
             onChange={(next) =>
@@ -662,12 +647,12 @@ function PrimaryFields({
               })
             }
           />
-          <Field label="Passwort">
+          <Field label={m.entryEditor.fields.password}>
             <div className="field-with-button">
               <PasswordInput
                 value={value.password}
                 name="password"
-                ariaLabel="Passwort"
+                ariaLabel={m.entryEditor.fields.password}
                 inputRef={passwordRef}
                 onChange={(next) =>
                   mutate((draft) => {
@@ -676,7 +661,7 @@ function PrimaryFields({
                 }
               />
               <Button type="button" icon={<Sparkles />} onClick={onOpenGenerator}>
-                Generieren
+                {m.entryEditor.fields.generate}
               </Button>
             </div>
             {value.password !== '' && <PasswordMeter password={value.password} />}
@@ -696,7 +681,7 @@ function PrimaryFields({
     case 'secure-note':
       return (
         <>
-          <Field label="Inhalt" className="entry-editor__wide">
+          <Field label={m.entryEditor.fields.content} className="entry-editor__wide">
             <textarea
               rows={12}
               value={entry.data.value.markdown}
@@ -716,7 +701,7 @@ function PrimaryFields({
       return (
         <>
           <TextField
-            label="Karteninhaber"
+            label={m.entryEditor.fields.cardholder}
             value={value.cardholder}
             onChange={(next) =>
               mutate((draft) => {
@@ -725,7 +710,7 @@ function PrimaryFields({
             }
           />
           <SecretField
-            label="Kartennummer"
+            label={m.entryEditor.fields.cardNumber}
             value={value.number}
             onChange={(next) =>
               mutate((draft) => {
@@ -734,7 +719,7 @@ function PrimaryFields({
             }
           />
           <NumberInput
-            label="Ablaufmonat"
+            label={m.entryEditor.fields.expiryMonth}
             min={1}
             max={12}
             value={value.expiryMonth}
@@ -745,7 +730,7 @@ function PrimaryFields({
             }
           />
           <NumberInput
-            label="Ablaufjahr"
+            label={m.entryEditor.fields.expiryYear}
             min={new Date().getFullYear()}
             max={2200}
             value={value.expiryYear}
@@ -756,7 +741,7 @@ function PrimaryFields({
             }
           />
           <SecretField
-            label="CVC/CVV"
+            label={m.entryEditor.fields.cvc}
             value={value.cvc}
             onChange={(next) =>
               mutate((draft) => {
@@ -773,7 +758,7 @@ function PrimaryFields({
       return (
         <>
           <TextField
-            label="Vorname"
+            label={m.entryEditor.fields.firstName}
             value={value.firstName}
             onChange={(next) =>
               mutate((draft) => {
@@ -782,7 +767,7 @@ function PrimaryFields({
             }
           />
           <TextField
-            label="Nachname"
+            label={m.entryEditor.fields.lastName}
             value={value.lastName}
             onChange={(next) =>
               mutate((draft) => {
@@ -791,9 +776,9 @@ function PrimaryFields({
             }
           />
           <ListField
-            label="E-Mail-Adressen"
+            label={m.entryEditor.fields.emails}
             values={value.emails}
-            placeholder="name@example.de"
+            placeholder={m.entryEditor.placeholders.email}
             onChange={(values) =>
               mutate((draft) => {
                 if (draft.data.type === 'identity') draft.data.value.emails = values;
@@ -801,9 +786,9 @@ function PrimaryFields({
             }
           />
           <ListField
-            label="Telefonnummern"
+            label={m.entryEditor.fields.phones}
             values={value.phones}
-            placeholder="+49 …"
+            placeholder={m.entryEditor.placeholders.phone}
             onChange={(values) =>
               mutate((draft) => {
                 if (draft.data.type === 'identity') draft.data.value.phones = values;
@@ -818,7 +803,7 @@ function PrimaryFields({
       return (
         <>
           <TextField
-            label="SSID"
+            label={m.entryEditor.fields.ssid}
             value={value.ssid}
             onChange={(next) =>
               mutate((draft) => {
@@ -827,7 +812,7 @@ function PrimaryFields({
             }
           />
           <SecretField
-            label="WLAN-Passwort"
+            label={m.entryEditor.fields.wifiPassword}
             value={value.password}
             onChange={(next) =>
               mutate((draft) => {
@@ -835,7 +820,7 @@ function PrimaryFields({
               })
             }
           />
-          <Field label="Sicherheitsart">
+          <Field label={m.entryEditor.fields.wifiSecurity}>
             <select
               value={value.security}
               onChange={(event) => {
@@ -860,7 +845,7 @@ function PrimaryFields({
       return (
         <>
           <TextField
-            label="Produkt"
+            label={m.entryEditor.fields.product}
             value={value.product}
             onChange={(next) =>
               mutate((draft) => {
@@ -869,7 +854,7 @@ function PrimaryFields({
             }
           />
           <SecretField
-            label="Lizenzschlüssel"
+            label={m.entryEditor.fields.licenseKey}
             value={value.licenseKey}
             onChange={(next) =>
               mutate((draft) => {
@@ -878,7 +863,7 @@ function PrimaryFields({
             }
           />
           <TextField
-            label="Lizenziert für"
+            label={m.entryEditor.fields.licensedTo}
             value={value.licensedTo}
             onChange={(next) =>
               mutate((draft) => {
@@ -894,7 +879,7 @@ function PrimaryFields({
       return (
         <>
           <TextField
-            label="Host"
+            label={m.entryEditor.fields.host}
             value={value.host}
             onChange={(next) =>
               mutate((draft) => {
@@ -903,7 +888,7 @@ function PrimaryFields({
             }
           />
           <TextField
-            label="Benutzername"
+            label={m.entryEditor.fields.sshUsername}
             value={value.username}
             onChange={(next) =>
               mutate((draft) => {
@@ -911,7 +896,7 @@ function PrimaryFields({
               })
             }
           />
-          <Field label="Privater Schlüssel" className="entry-editor__wide">
+          <Field label={m.entryEditor.fields.privateKey} className="entry-editor__wide">
             <PasswordTextarea
               value={value.privateKey}
               onChange={(next) =>
@@ -922,7 +907,7 @@ function PrimaryFields({
             />
           </Field>
           <SecretField
-            label="Passphrase"
+            label={m.entryEditor.fields.passphrase}
             value={value.passphrase}
             onChange={(next) =>
               mutate((draft) => {
@@ -931,10 +916,7 @@ function PrimaryFields({
             }
           />
           <div className="entry-editor__wide">
-            <InlineNotice kind="warning">
-              Der private Schlüssel bleibt maskiert und erfordert für einen Export eine bewusste
-              Bestätigung.
-            </InlineNotice>
+            <InlineNotice kind="warning">{m.entryEditor.sshKeyNotice}</InlineNotice>
           </div>
         </>
       );
@@ -942,7 +924,7 @@ function PrimaryFields({
     case 'file':
     case 'custom':
       return (
-        <Field label="Beschreibung" className="entry-editor__wide">
+        <Field label={m.entryEditor.fields.description} className="entry-editor__wide">
           <textarea
             rows={5}
             value={entry.data.value.description}
@@ -969,15 +951,16 @@ function MoreFields({
   mutate: (mutator: EntryMutator) => void;
   folder: ReactNode;
 }) {
+  const m = useMessages();
   const folderHere = !FOLDER_UP_FRONT.includes(entry.data.type) && folder;
   switch (entry.data.type) {
     case 'credential': {
       const value = entry.data.value;
       return (
         <ListField
-          label="App-Bezeichnungen"
+          label={m.entryEditor.fields.appNames}
           values={value.appNames}
-          placeholder="z. B. Desktop-App"
+          placeholder={m.entryEditor.placeholders.appNames}
           onChange={(values) =>
             mutate((draft) => {
               if (draft.data.type === 'credential') draft.data.value.appNames = values;
@@ -994,7 +977,7 @@ function MoreFields({
         <>
           <div className="form-grid form-grid--two">
             <TextField
-              label="Kartenname"
+              label={m.entryEditor.fields.cardName}
               value={value.cardName}
               onChange={(next) =>
                 mutate((draft) => {
@@ -1003,7 +986,7 @@ function MoreFields({
               }
             />
             <TextField
-              label="Herausgeber"
+              label={m.entryEditor.fields.issuer}
               value={value.issuer}
               onChange={(next) =>
                 mutate((draft) => {
@@ -1012,7 +995,7 @@ function MoreFields({
               }
             />
             <SecretField
-              label="PIN"
+              label={m.entryEditor.fields.pin}
               value={value.pin}
               onChange={(next) =>
                 mutate((draft) => {
@@ -1021,7 +1004,7 @@ function MoreFields({
               }
             />
             <TextField
-              label="Kartentyp"
+              label={m.entryEditor.fields.cardType}
               value={value.cardType}
               onChange={(next) =>
                 mutate((draft) => {
@@ -1030,7 +1013,7 @@ function MoreFields({
               }
             />
             <TextField
-              label="Service-Telefon"
+              label={m.entryEditor.fields.servicePhone}
               value={value.servicePhone}
               onChange={(next) =>
                 mutate((draft) => {
@@ -1039,7 +1022,7 @@ function MoreFields({
               }
             />
             <TextField
-              label="Webseite"
+              label={m.entryEditor.website(1)}
               value={value.website}
               onChange={(next) =>
                 mutate((draft) => {
@@ -1048,7 +1031,7 @@ function MoreFields({
               }
             />
           </div>
-          <Field label="Rechnungsadresse">
+          <Field label={m.entryEditor.fields.billingAddress}>
             <textarea
               rows={3}
               value={value.billingAddress}
@@ -1070,7 +1053,7 @@ function MoreFields({
           {folderHere}
           <div className="form-grid form-grid--three">
             <TextField
-              label="Anrede"
+              label={m.entryEditor.fields.salutation}
               value={value.salutation}
               onChange={(next) =>
                 mutate((draft) => {
@@ -1079,7 +1062,7 @@ function MoreFields({
               }
             />
             <TextField
-              label="Weitere Vornamen"
+              label={m.entryEditor.fields.middleName}
               value={value.middleName}
               onChange={(next) =>
                 mutate((draft) => {
@@ -1088,7 +1071,7 @@ function MoreFields({
               }
             />
             <TextField
-              label="Geburtsdatum"
+              label={m.entryEditor.fields.birthDate}
               type="date"
               value={value.birthDate}
               onChange={(next) =>
@@ -1098,7 +1081,7 @@ function MoreFields({
               }
             />
             <SecretField
-              label="Ausweisnummer"
+              label={m.entryEditor.fields.idNumber}
               value={value.idNumber}
               onChange={(next) =>
                 mutate((draft) => {
@@ -1107,7 +1090,7 @@ function MoreFields({
               }
             />
             <SecretField
-              label="Reisepassnummer"
+              label={m.entryEditor.fields.passportNumber}
               value={value.passportNumber}
               onChange={(next) =>
                 mutate((draft) => {
@@ -1116,7 +1099,7 @@ function MoreFields({
               }
             />
             <SecretField
-              label="Steuernummer"
+              label={m.entryEditor.fields.taxNumber}
               value={value.taxNumber}
               onChange={(next) =>
                 mutate((draft) => {
@@ -1143,7 +1126,7 @@ function MoreFields({
           {folderHere}
           <div className="form-grid form-grid--two">
             <TextField
-              label="Router-Adresse"
+              label={m.entryEditor.fields.routerAddress}
               value={value.routerAddress}
               onChange={(next) =>
                 mutate((draft) => {
@@ -1152,7 +1135,7 @@ function MoreFields({
               }
             />
             <TextField
-              label="Router-Benutzername"
+              label={m.entryEditor.fields.routerUsername}
               value={value.routerUsername}
               onChange={(next) =>
                 mutate((draft) => {
@@ -1172,7 +1155,7 @@ function MoreFields({
                 });
               }}
             />
-            <span>Verstecktes Netzwerk</span>
+            <span>{m.entryEditor.fields.hiddenNetwork}</span>
           </label>
         </>
       );
@@ -1184,7 +1167,7 @@ function MoreFields({
           {folderHere}
           <div className="form-grid form-grid--three">
             <TextField
-              label="Hersteller"
+              label={m.entryEditor.fields.manufacturer}
               value={value.manufacturer}
               onChange={(next) =>
                 mutate((draft) => {
@@ -1193,7 +1176,7 @@ function MoreFields({
               }
             />
             <TextField
-              label="Version"
+              label={m.entryEditor.fields.version}
               value={value.version}
               onChange={(next) =>
                 mutate((draft) => {
@@ -1202,7 +1185,7 @@ function MoreFields({
               }
             />
             <TextField
-              label="Bestellnummer"
+              label={m.entryEditor.fields.orderNumber}
               value={value.orderNumber}
               onChange={(next) =>
                 mutate((draft) => {
@@ -1211,7 +1194,7 @@ function MoreFields({
               }
             />
             <TextField
-              label="Kaufdatum"
+              label={m.entryEditor.fields.purchaseDate}
               type="date"
               value={value.purchaseDate}
               onChange={(next) =>
@@ -1221,7 +1204,7 @@ function MoreFields({
               }
             />
             <TextField
-              label="Aktivierungsdatum"
+              label={m.entryEditor.fields.activationDate}
               type="date"
               value={value.activationDate}
               onChange={(next) =>
@@ -1232,7 +1215,7 @@ function MoreFields({
               }
             />
             <TextField
-              label="Ablaufdatum"
+              label={m.entryEditor.fields.expiryDate}
               type="date"
               value={value.expiryDate}
               onChange={(next) =>
@@ -1242,7 +1225,7 @@ function MoreFields({
               }
             />
             <TextField
-              label="Download-Adresse"
+              label={m.entryEditor.fields.downloadUrl}
               value={value.downloadUrl}
               onChange={(next) =>
                 mutate((draft) => {
@@ -1251,7 +1234,7 @@ function MoreFields({
               }
             />
             <TextField
-              label="Kaufpreis"
+              label={m.entryEditor.fields.purchasePrice}
               value={value.purchasePrice}
               onChange={(next) =>
                 mutate((draft) => {
@@ -1270,7 +1253,7 @@ function MoreFields({
           {folderHere}
           <div className="form-grid form-grid--three">
             <NumberInput
-              label="Port"
+              label={m.entryEditor.fields.port}
               min={1}
               max={65535}
               value={value.port}
@@ -1281,7 +1264,7 @@ function MoreFields({
               }
             />
             <TextField
-              label="Schlüsseltyp"
+              label={m.entryEditor.fields.keyType}
               value={value.keyType}
               onChange={(next) =>
                 mutate((draft) => {
@@ -1290,7 +1273,7 @@ function MoreFields({
               }
             />
             <TextField
-              label="Fingerabdruck"
+              label={m.entryEditor.fields.fingerprint}
               value={value.fingerprint}
               onChange={(next) =>
                 mutate((draft) => {
@@ -1299,7 +1282,7 @@ function MoreFields({
               }
             />
           </div>
-          <Field label="Öffentlicher Schlüssel">
+          <Field label={m.entryEditor.fields.publicKey}>
             <textarea
               rows={5}
               spellCheck={false}
@@ -1319,11 +1302,7 @@ function MoreFields({
       return (
         <>
           {folderHere}
-          <InlineNotice kind="info">
-            Anhänge können nach dem ersten Speichern hinzugefügt werden. Dateien werden in
-            gestreamten, authentifizierten Chunks verschlüsselt. Das Größenlimit wird vor dem
-            Hinzufügen geprüft.
-          </InlineNotice>
+          <InlineNotice kind="info">{m.entryEditor.fileNotice}</InlineNotice>
         </>
       );
     case 'custom':
@@ -1339,6 +1318,7 @@ function WebsiteFields({
   websites: string[];
   onChange: (websites: string[]) => void;
 }) {
+  const m = useMessages();
   // The fields as typed, empty ones included; the entry keeps the filled ones.
   const [rows, setRows] = useState(() => (websites.length > 0 ? websites : ['']));
   const change = (next: string[]) => {
@@ -1348,14 +1328,14 @@ function WebsiteFields({
   return (
     <div className="website-fields">
       {rows.map((row, index) => {
-        const label = index === 0 ? 'Webseite' : `Webseite ${String(index + 1)}`;
+        const label = m.entryEditor.website(index + 1);
         return (
           <Field label={label} key={index}>
             <div className="field-with-button">
               <input
                 value={row}
                 aria-label={label}
-                placeholder="https://example.de"
+                placeholder={m.entryEditor.placeholders.website}
                 onChange={(event) => {
                   const value = event.currentTarget.value;
                   change(rows.map((current, at) => (at === index ? value : current)));
@@ -1364,7 +1344,7 @@ function WebsiteFields({
               {index === 0 ? (
                 <IconButton
                   type="button"
-                  label="Weitere Webseite"
+                  label={m.entryEditor.addWebsite}
                   onClick={() => setRows([...rows, ''])}
                 >
                   <Plus />
@@ -1372,7 +1352,7 @@ function WebsiteFields({
               ) : (
                 <IconButton
                   type="button"
-                  label={`${label} entfernen`}
+                  label={m.common.removeItem(label)}
                   onClick={() => change(rows.filter((_, at) => at !== index))}
                 >
                   <Trash2 />
@@ -1395,6 +1375,7 @@ function TotpFields({
   mutate: (mutator: EntryMutator) => void;
   notify: Notify;
 }) {
+  const m = useMessages();
   if (entry.data.type !== 'credential') return null;
   const value = entry.data.value;
   const importTotp = async (source: 'file' | 'screen') => {
@@ -1404,9 +1385,9 @@ function TotpFields({
       mutate((draft) => {
         if (draft.data.type === 'credential') draft.data.value.totp = configuration;
       });
-      notify('success', 'TOTP-Konfiguration lokal importiert');
+      notify('success', m.entryEditor.totp.imported);
     } catch (error: unknown) {
-      notify('error', 'QR-Code konnte nicht importiert werden', describeError(error));
+      notify('error', m.entryEditor.totp.importFailed, describeError(error));
     }
   };
   return (
@@ -1435,28 +1416,28 @@ function TotpFields({
           }}
         />
         <span>
-          <strong>TOTP-Code erzeugen</strong>
-          <small>Seed bleibt verschlüsselt im Eintrag.</small>
+          <strong>{m.entryEditor.totp.enable}</strong>
+          <small>{m.entryEditor.totp.enableHint}</small>
         </span>
       </label>
       {value.totp && (
         <div className="inset-form">
           <div className="subsection-heading">
             <div>
-              <h4>TOTP-Konfiguration</h4>
-              <p>QR-Codes werden ausschließlich lokal ausgewertet.</p>
+              <h4>{m.entryEditor.totp.title}</h4>
+              <p>{m.entryEditor.totp.localOnly}</p>
             </div>
             <div className="button-row">
               <Button type="button" icon={<ImagePlus />} onClick={() => void importTotp('file')}>
-                Aus Bilddatei
+                {m.entryEditor.totp.fromFile}
               </Button>
               <Button type="button" icon={<ScanLine />} onClick={() => void importTotp('screen')}>
-                Bildschirmbereich
+                {m.entryEditor.totp.fromScreen}
               </Button>
             </div>
           </div>
           <div className="form-grid form-grid--two">
-            <Field label="TOTP-Seed">
+            <Field label={m.entryEditor.totp.seed}>
               <PasswordInput
                 value={value.totp.secret}
                 onChange={(next) =>
@@ -1468,7 +1449,7 @@ function TotpFields({
               />
             </Field>
             <TextField
-              label="Aussteller"
+              label={m.entryEditor.totp.issuer}
               value={value.totp.issuer}
               onChange={(next) =>
                 mutate((draft) => {
@@ -1478,7 +1459,7 @@ function TotpFields({
               }
             />
             <TextField
-              label="Konto"
+              label={m.entryEditor.totp.account}
               value={value.totp.account}
               onChange={(next) =>
                 mutate((draft) => {
@@ -1487,7 +1468,7 @@ function TotpFields({
                 })
               }
             />
-            <Field label="Algorithmus">
+            <Field label={m.entryEditor.totp.algorithm}>
               <select
                 value={value.totp.algorithm}
                 onChange={(event) => {
@@ -1504,7 +1485,7 @@ function TotpFields({
               </select>
             </Field>
             <NumberInput
-              label="Stellen"
+              label={m.entryEditor.totp.digits}
               min={6}
               max={8}
               value={value.totp.digits}
@@ -1516,7 +1497,7 @@ function TotpFields({
               }
             />
             <NumberInput
-              label="Zeitraum (Sekunden)"
+              label={m.entryEditor.totp.period}
               min={15}
               max={120}
               value={value.totp.period}
@@ -1613,8 +1594,9 @@ function ListField({
   placeholder: string;
   onChange: (values: string[]) => void;
 }) {
+  const m = useMessages();
   return (
-    <Field label={label} hint="Ein Wert pro Zeile">
+    <Field label={label} hint={m.entryEditor.listHint}>
       <textarea
         rows={3}
         value={values.join('\n')}
@@ -1639,6 +1621,7 @@ function PasswordTextarea({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const m = useMessages();
   const [visible, setVisible] = useState(false);
   return (
     <div className="password-textarea">
@@ -1650,7 +1633,7 @@ function PasswordTextarea({
         onChange={(event) => onChange(event.currentTarget.value)}
       />
       <Button type="button" variant="ghost" onClick={() => setVisible((current) => !current)}>
-        {visible ? 'Ausblenden' : 'Bewusst anzeigen'}
+        {visible ? m.entryEditor.hide : m.entryEditor.reveal}
       </Button>
     </div>
   );
@@ -1679,11 +1662,13 @@ function CustomFieldEditor({
     <div className="custom-field-editor">
       <div
         className="field-order-controls"
-        aria-label={`Reihenfolge für ${field.label || 'eigenes Feld'}`}
+        aria-label={m.entryEditor.customField.order(
+          field.label || m.entryEditor.customField.unnamed,
+        )}
       >
         <IconButton
           type="button"
-          label="Eigenes Feld nach oben verschieben"
+          label={m.entryEditor.customField.moveUp}
           disabled={!canMoveUp}
           onClick={() => onMove(-1)}
         >
@@ -1691,17 +1676,17 @@ function CustomFieldEditor({
         </IconButton>
         <IconButton
           type="button"
-          label="Eigenes Feld nach unten verschieben"
+          label={m.entryEditor.customField.moveDown}
           disabled={!canMoveDown}
           onClick={() => onMove(1)}
         >
           <ArrowDown />
         </IconButton>
       </div>
-      <Field label="Bezeichnung">
+      <Field label={m.entryEditor.customField.label}>
         <input value={field.label} onChange={(event) => set('label', event.currentTarget.value)} />
       </Field>
-      <Field label="Typ">
+      <Field label={m.entryEditor.customField.type}>
         <select
           value={field.type}
           onChange={(event) => {
@@ -1721,7 +1706,7 @@ function CustomFieldEditor({
           ))}
         </select>
       </Field>
-      <Field label="Wert">
+      <Field label={m.entryEditor.customField.value}>
         {field.type === 'boolean' ? (
           <label className="switch">
             <input
@@ -1765,7 +1750,7 @@ function CustomFieldEditor({
               })
             }
           />
-          <span>Maskieren</span>
+          <span>{m.entryEditor.customField.mask}</span>
         </label>
         <label className="check-row check-row--tiny">
           <input
@@ -1774,10 +1759,10 @@ function CustomFieldEditor({
             disabled={field.secret}
             onChange={(event) => set('searchable', event.currentTarget.checked)}
           />
-          <span>Durchsuchbar</span>
+          <span>{m.entryEditor.customField.searchable}</span>
         </label>
       </div>
-      <IconButton type="button" label="Eigenes Feld entfernen" onClick={onRemove}>
+      <IconButton type="button" label={m.entryEditor.customField.remove} onClick={onRemove}>
         <Trash2 />
       </IconButton>
     </div>
@@ -1791,12 +1776,13 @@ function AddressEditor({
   addresses: IdentityAddress[];
   onChange: (addresses: IdentityAddress[]) => void;
 }) {
+  const m = useMessages();
   const add = () =>
     onChange([
       ...addresses,
       {
         id: crypto.randomUUID(),
-        label: 'Privat',
+        label: m.entryEditor.address.defaultLabel,
         street: '',
         postalCode: '',
         city: '',
@@ -1813,41 +1799,41 @@ function AddressEditor({
   return (
     <div className="address-editor">
       <div className="subsection-heading">
-        <h4>Adressen</h4>
+        <h4>{m.entryEditor.address.title}</h4>
         <Button type="button" icon={<Plus />} onClick={add}>
-          Adresse hinzufügen
+          {m.entryEditor.address.add}
         </Button>
       </div>
       {addresses.map((address, index) => (
         <div className="inset-form" key={address.id}>
           <div className="form-grid form-grid--three">
             <TextField
-              label="Bezeichnung"
+              label={m.entryEditor.address.label}
               value={address.label}
               onChange={(value) => update(index, 'label', value)}
             />
             <TextField
-              label="Straße und Hausnummer"
+              label={m.entryEditor.address.street}
               value={address.street}
               onChange={(value) => update(index, 'street', value)}
             />
             <TextField
-              label="PLZ"
+              label={m.entryEditor.address.postalCode}
               value={address.postalCode}
               onChange={(value) => update(index, 'postalCode', value)}
             />
             <TextField
-              label="Ort"
+              label={m.entryEditor.address.city}
               value={address.city}
               onChange={(value) => update(index, 'city', value)}
             />
             <TextField
-              label="Region"
+              label={m.entryEditor.address.region}
               value={address.region}
               onChange={(value) => update(index, 'region', value)}
             />
             <TextField
-              label="Land"
+              label={m.entryEditor.address.country}
               value={address.country}
               onChange={(value) => update(index, 'country', value)}
             />
@@ -1858,7 +1844,7 @@ function AddressEditor({
             icon={<Trash2 />}
             onClick={() => onChange(addresses.filter((_, current) => current !== index))}
           >
-            Adresse entfernen
+            {m.entryEditor.address.remove}
           </Button>
         </div>
       ))}

@@ -41,3 +41,14 @@ export function messages(): Messages {
 export function catalogue(language: Language): Messages {
   return CATALOGUES[language];
 }
+
+/**
+ * Whether a typed confirmation phrase is the phrase of any language (ADR 0013): main accepts
+ * every catalogue's phrase, so a language switch between typing and confirming does not refuse it.
+ */
+export function isPhraseOfAnyLanguage(
+  pick: (messages: Messages) => string,
+  typed: string,
+): boolean {
+  return LANGUAGES.some((language) => pick(CATALOGUES[language]) === typed);
+}

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type * as ProfileServiceModule from '../../src/main/services/profile-service';
-import { clipboard } from 'electron';
+import { clipboard, dialog } from 'electron';
 
 vi.mock('electron', () => ({
   clipboard: { writeText: vi.fn(), readText: vi.fn(() => ''), clear: vi.fn() },
@@ -42,6 +42,7 @@ vi.mock('../../src/main/services/profile-service', async (importOriginal) => {
 
 import type { AppState, BackgroundWarningEvent, EntryInput } from '../../src/shared/models';
 import { VaultaError } from '../../src/shared/errors';
+import { setLanguage } from '../../src/shared/i18n';
 import type { KeyDerivationService } from '../../src/main/security/key-derivation';
 import type { BackupService } from '../../src/main/services/backup-service';
 import type { EntryLifecycleService } from '../../src/main/services/entry-lifecycle-service';
@@ -467,6 +468,64 @@ describe('VaultaController: Plattform und Infobereich im Zustand', () => {
     const other = createController(root, { platform: 'freebsd' }).controller;
     await other.initialize();
     await expect(other.getState()).resolves.toMatchObject({ platform: 'linux' });
+  });
+});
+
+describe('VaultaController: Bestätigung des Schlüsselexports in jeder Sprache', () => {
+  it('nimmt die Bestätigung jeder Sprache an und lehnt jede andere ab', async () => {
+    const harness = await createUnlockedProfile();
+    const entry = await harness.controller.createEntry({
+      vaultId: harness.vaultId,
+      entry: {
+        ...credentialInput('Synthetischer Schlüssel'),
+        data: {
+          type: 'ssh-key',
+          value: {
+            host: 'host.example.invalid',
+            port: 22,
+            username: 'synthetik',
+            keyType: 'ed25519',
+            fingerprint: '',
+            publicKey: '',
+            privateKey: 'synthetischer-privater-schluessel',
+            passphrase: '',
+          },
+        },
+      },
+    });
+    // The save dialog is cancelled: an accepted phrase gets that far and writes nothing.
+    const save = vi
+      .spyOn(dialog, 'showSaveDialog')
+      .mockResolvedValue({ canceled: true, filePath: '' });
+    const exportWith = (confirmation: string) =>
+      harness.controller.exportPrivateKey({
+        vaultId: harness.vaultId,
+        entryId: entry.id,
+        masterPassword: MASTER_PASSWORD,
+        confirmation,
+      });
+
+    for (const confirmation of [
+      'EXPORT',
+      'EXPORTIEREN',
+      'privaten schlüssel exportieren',
+      'EXPORT PRIVATE KEY ',
+      '',
+    ]) {
+      await expect(exportWith(confirmation)).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        message: 'Die Exportbestätigung stimmt nicht.',
+      });
+    }
+    expect(save).not.toHaveBeenCalled();
+
+    // Either phrase, whichever language is shown.
+    for (const language of ['de', 'en'] as const) {
+      setLanguage(language);
+      await expect(exportWith('PRIVATEN SCHLÜSSEL EXPORTIEREN')).resolves.toBe(false);
+      await expect(exportWith('EXPORT PRIVATE KEY')).resolves.toBe(false);
+    }
+    expect(save).toHaveBeenCalledTimes(4);
   });
 });
 

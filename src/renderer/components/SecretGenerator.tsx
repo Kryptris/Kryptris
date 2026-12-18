@@ -2,6 +2,7 @@ import { Check, RefreshCw, WandSparkles } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import type { GeneratedSecret, PasswordGeneratorOptions } from '../../shared/models';
+import { useMessages } from '../i18n';
 import type { Notify } from '../types';
 import { describeError } from '../utils';
 import { Button, Disclosure, Field, Modal } from './ui';
@@ -37,6 +38,8 @@ interface SecretGeneratorProps {
 }
 
 export function SecretGenerator({ open, notify, onClose, onUse }: SecretGeneratorProps) {
+  const m = useMessages();
+  const g = m.generator;
   const [options, setOptionsState] = useState<PasswordGeneratorOptions>(DEFAULT_GENERATOR_OPTIONS);
   const [result, setResult] = useState<GeneratedSecret | null>(null);
   const [busy, setBusy] = useState(false);
@@ -67,7 +70,7 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
       if (request === requestRef.current) setResult(generated);
     } catch (error: unknown) {
       if (request === requestRef.current) {
-        notify('error', 'Generierung fehlgeschlagen', describeError(error));
+        notify('error', g.failed, describeError(error));
       }
     } finally {
       if (request === requestRef.current) {
@@ -105,14 +108,14 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
   return (
     <Modal
       open={open}
-      title="Passwort- und Passphrasengenerator"
-      description="Die Zufallswerte werden lokal über den kryptografisch sicheren Systemgenerator erzeugt und erst mit dem Eintrag gespeichert."
+      title={g.title}
+      description={g.description}
       size="large"
       onClose={onClose}
       footer={
         <div className="modal__inline-actions">
           <Button variant="ghost" onClick={onClose}>
-            Abbrechen
+            {m.common.cancel}
           </Button>
           <Button
             variant="primary"
@@ -120,7 +123,7 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
             disabled={!result || busy || regenerationPending}
             onClick={use}
           >
-            Übernehmen
+            {g.use}
           </Button>
         </div>
       }
@@ -128,25 +131,25 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
       <div className="generator-layout">
         <div className="generator-result">
           <WandSparkles />
-          <code>{result?.value ?? 'Wird sicher erzeugt …'}</code>
+          <code>{result?.value ?? g.generating}</code>
           {result && (
             <div className="generator-score">
               <span style={{ width: `${String(Math.max(8, result.score * 20))}%` }} />
               <strong>{result.label}</strong>
-              <small>Geschätzte Knackzeit: {result.crackTime}</small>
+              <small>{g.crackTime(result.crackTime)}</small>
             </div>
           )}
         </div>
 
         <div className="generator-controls">
-          <div className="segmented-control" role="group" aria-label="Generatorart">
+          <div className="segmented-control" role="group" aria-label={g.mode}>
             <button
               type="button"
               className={options.mode === 'password' ? 'is-active' : ''}
               aria-pressed={options.mode === 'password'}
               onClick={() => setOptions((current) => ({ ...current, mode: 'password' }))}
             >
-              Passwort
+              {g.password}
             </button>
             <button
               type="button"
@@ -154,17 +157,17 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
               aria-pressed={options.mode === 'passphrase'}
               onClick={() => setOptions((current) => ({ ...current, mode: 'passphrase' }))}
             >
-              Passphrase
+              {g.passphrase}
             </button>
           </div>
           <Button icon={<RefreshCw />} busy={busy} onClick={() => void generate(options)}>
-            Neu erzeugen
+            {g.regenerate}
           </Button>
         </div>
 
         {options.mode === 'password' ? (
           <div className="stack">
-            <Field label={`Länge: ${String(options.length)}`}>
+            <Field label={g.length(options.length)}>
               <input
                 type="range"
                 min={8}
@@ -182,10 +185,10 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
             <div className="generator-checks">
               {(
                 [
-                  ['uppercase', 'A–Z', 'Großbuchstaben'],
-                  ['lowercase', 'a–z', 'Kleinbuchstaben'],
-                  ['numbers', '0–9', 'Zahlen'],
-                  ['symbols', 'Sonderzeichen', 'Sonderzeichen'],
+                  ['uppercase', 'A–Z', g.characters.uppercase],
+                  ['lowercase', 'a–z', g.characters.lowercase],
+                  ['numbers', '0–9', g.characters.numbers],
+                  ['symbols', g.characters.symbols, g.characters.symbols],
                 ] as const
               ).map(([key, label, name]) => (
                 <label className="check-row check-row--compact" key={key}>
@@ -203,7 +206,7 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
               ))}
             </div>
             <Disclosure
-              title="Erweitert"
+              title={g.advanced}
               expanded={advancedOpen}
               onToggle={() => setAdvancedOpen((current) => !current)}
             >
@@ -216,10 +219,10 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
                     setOptions((current) => ({ ...current, excludeSimilar: checked }));
                   }}
                 />
-                <span>Ähnliche Zeichen vermeiden</span>
+                <span>{g.avoidSimilar}</span>
               </label>
               <div className="form-grid form-grid--two">
-                <Field label="Zeichen ausschließen">
+                <Field label={g.exclude}>
                   <input
                     value={options.excludedCharacters}
                     onChange={(event) => {
@@ -231,7 +234,7 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
                     }}
                   />
                 </Field>
-                <Field label="Zwingend enthalten">
+                <Field label={g.require}>
                   <input
                     value={options.requiredCharacters}
                     onChange={(event) => {
@@ -246,28 +249,28 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
               </div>
               <div className="form-grid form-grid--four">
                 <NumberField
-                  label="Min. A–Z"
+                  label={g.minimum.uppercase}
                   value={options.minimumUppercase}
                   onChange={(value) =>
                     setOptions((current) => ({ ...current, minimumUppercase: value }))
                   }
                 />
                 <NumberField
-                  label="Min. a–z"
+                  label={g.minimum.lowercase}
                   value={options.minimumLowercase}
                   onChange={(value) =>
                     setOptions((current) => ({ ...current, minimumLowercase: value }))
                   }
                 />
                 <NumberField
-                  label="Min. Zahlen"
+                  label={g.minimum.numbers}
                   value={options.minimumNumbers}
                   onChange={(value) =>
                     setOptions((current) => ({ ...current, minimumNumbers: value }))
                   }
                 />
                 <NumberField
-                  label="Min. Symbole"
+                  label={g.minimum.symbols}
                   value={options.minimumSymbols}
                   onChange={(value) =>
                     setOptions((current) => ({ ...current, minimumSymbols: value }))
@@ -278,7 +281,7 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
           </div>
         ) : (
           <div className="stack">
-            <Field label={`Wortanzahl: ${String(options.wordCount)}`}>
+            <Field label={g.wordCount(options.wordCount)}>
               <input
                 type="range"
                 min={3}
@@ -293,7 +296,7 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
                 }}
               />
             </Field>
-            <Field label="Trennzeichen">
+            <Field label={g.separator}>
               <input
                 value={options.separator}
                 maxLength={4}
@@ -315,7 +318,7 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
                   }));
                 }}
               />
-              <span>Wörter großschreiben</span>
+              <span>{g.capitalise}</span>
             </label>
             <label className="check-row check-row--compact">
               <input
@@ -329,7 +332,7 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
                   }));
                 }}
               />
-              <span>Zahl ergänzen</span>
+              <span>{g.addNumber}</span>
             </label>
           </div>
         )}

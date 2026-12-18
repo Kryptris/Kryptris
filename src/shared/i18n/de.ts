@@ -36,6 +36,10 @@ export const de = {
     renameItem: (name: string) => `${name} umbenennen`,
     editItem: (name: string) => `${name} bearbeiten`,
     deleteItem: (name: string) => `${name} löschen`,
+    removeItem: (name: string) => `${name} entfernen`,
+    folder: 'Ordner',
+    noFolder: 'Ohne Ordner',
+    copyFailed: 'Kopieren fehlgeschlagen',
     entryCount: (count: number) =>
       plural(count, { one: `${number(count)} Eintrag`, other: `${number(count)} Einträge` }),
   },
@@ -776,6 +780,376 @@ export const de = {
     },
     deleteFailed: 'Tresor konnte nicht gelöscht werden',
     deleted: 'Tresor gelöscht',
+  },
+  /** The 2FA status the user marks on a login; it checks no provider. */
+  twoFactorStatus: { unknown: 'Unbekannt', active: 'Aktiv', inactive: 'Nicht aktiv' },
+  /**
+   * Phrases the user types to confirm a dangerous action. Main accepts the phrase of every
+   * language (ADR 0013), so a switch between typing and confirming does not refuse it.
+   */
+  confirmations: {
+    // Sicherheitsaussage
+    exportPrivateKey: 'PRIVATEN SCHLÜSSEL EXPORTIEREN',
+  },
+  /** The detail panel of one entry. */
+  entryDetail: {
+    label: (title: string) => `Details für ${title}`,
+    decrypting: 'Eintrag wird entschlüsselt …',
+    choose: {
+      title: 'Eintrag auswählen',
+      description: 'Wähle links einen Eintrag aus, um seine sicheren Details anzuzeigen.',
+    },
+    backToList: 'Zurück zur Liste',
+    changed: (date: string) => `Geändert ${date}`,
+    restore: 'Wiederherstellen',
+    purge: 'Endgültig löschen',
+    edit: 'Bearbeiten',
+    copy: 'Kopieren',
+    moreActions: 'Weitere Aktionen',
+    moveToFolder: 'In Ordner verschieben …',
+    copyToVault: 'In anderen Tresor kopieren …',
+    moveToVault: 'In anderen Tresor verschieben …',
+    refresh: 'Aktualisieren',
+    moveToTrash: 'In Papierkorb verschieben',
+    yes: 'Ja',
+    no: 'Nein',
+    /** A secret field without a value: shown as a dash, read out as this. */
+    notStored: 'Nicht gespeichert',
+    maskedValue: 'Maskierter Wert',
+    hideField: (label: string) => `${label} ausblenden`,
+    showField: (label: string) => `${label} anzeigen`,
+    copyField: (label: string) => `${label} kopieren`,
+    copied: (label: string) => `${label} kopiert`,
+    revealFailed: 'Wert konnte nicht angezeigt werden',
+    totp: {
+      label: 'TOTP-Code',
+      // German shows the plural for every count, as it always has.
+      remaining: (seconds: number) => `${String(seconds)} Sekunden verbleibend`,
+      copy: 'TOTP-Code kopieren',
+      copied: 'TOTP-Code kopiert',
+      failed: 'TOTP-Code konnte nicht erzeugt werden',
+    },
+    tags: 'Tags',
+    notes: 'Notizen',
+    lifecycle: {
+      title: 'Lebenszyklus',
+      rotation: 'Rotation',
+      excluded: 'Bewusst ausgenommen',
+      noReminder: 'Keine Erinnerung',
+      /** {next} is the date of the next rotation, or null. German says "Tage" for every count. */
+      interval: (days: number, next: string | null) =>
+        `Alle ${String(days)} Tage${next ? ` · nächste am ${next}` : ''}`,
+      twoFactor: 'Lokal markierter Zwei-Faktor-Status',
+      expiry: 'Ablauf-Erinnerung',
+    },
+    privateKey: {
+      title: 'Privaten Schlüssel exportieren',
+      // Sicherheitsaussage
+      hint: 'Der Export wird unverschlüsselt geschrieben und benötigt Master-Passwort plus bewusste Bestätigung.',
+      prepare: 'Export vorbereiten',
+      // Sicherheitsaussage
+      description:
+        'Die Zieldatei ist nicht mehr durch Kryptris verschlüsselt. Verwahre sie nur so lange wie zwingend nötig.',
+      // Sicherheitsaussage
+      warningTitle: 'Hochsensibler Klartextexport',
+      // Sicherheitsaussage
+      warning:
+        'Jede Person und jedes Programm mit Zugriff auf die exportierte Datei kann den privaten Schlüssel verwenden.',
+      /** {phrase} is confirmations.exportPrivateKey. */
+      confirmLabel: (phrase: string) => `Zur Bestätigung ${phrase} eingeben`,
+      submit: 'Unverschlüsselt exportieren',
+      exported: {
+        title: 'Privater Schlüssel exportiert',
+        // Sicherheitsaussage
+        message: 'Die Zieldatei liegt unverschlüsselt vor.',
+      },
+    },
+    exportFailed: 'Export fehlgeschlagen',
+    wifiQr: {
+      cardTitle: 'WLAN-QR-Code anzeigen',
+      // Sicherheitsaussage
+      cardHint: 'Der QR-Code enthält SSID und Passwort und wird ausschließlich lokal erzeugt.',
+      show: 'QR-Code anzeigen',
+      failed: 'QR-Code konnte nicht erzeugt werden',
+      title: 'WLAN-QR-Code',
+      // Sicherheitsaussage
+      description:
+        'Der QR-Code enthält das WLAN-Passwort. Zeige ihn nur Personen, die Zugang erhalten sollen.',
+      alt: (title: string) => `QR-Code für ${title}`,
+      // Sicherheitsaussage
+      warning:
+        'Schließe diese Ansicht nach dem Scannen. Screenshots können von Kryptris nicht vollständig verhindert werden.',
+    },
+    attachments: {
+      title: 'Anhänge',
+      view: (name: string) => `${name} sicher ansehen`,
+      export: (name: string) => `${name} exportieren`,
+      none: 'Noch keine Anhänge.',
+      add: 'Anhang hinzufügen',
+      // Sicherheitsaussage
+      added: 'Anhang verschlüsselt hinzugefügt',
+      addFailed: 'Anhang konnte nicht hinzugefügt werden',
+      removed: 'Anhang entfernt',
+      removeFailed: 'Anhang konnte nicht entfernt werden',
+      exported: {
+        title: 'Anhang exportiert',
+        // Sicherheitsaussage
+        message: 'Die Zielkopie liegt unverschlüsselt vor.',
+      },
+      previewUnavailable: 'Vorschau nicht verfügbar',
+    },
+    security: {
+      good: 'Keine unmittelbaren lokalen Risiken für diesen Eintrag erkannt.',
+      /** {page} is the name of the Sicherheit page (nav.security). */
+      hint: (page: string) => `Unter „${page}“ findest du konkrete lokale Empfehlungen.`,
+      details: 'Details anzeigen',
+    },
+    created: (date: string) => `Erstellt ${date}`,
+    lastChanged: (date: string) => `Zuletzt geändert ${date}`,
+    reveal: {
+      title: 'Geheimnis anzeigen',
+      // Sicherheitsaussage
+      description: (seconds: number) =>
+        plural(seconds, {
+          one: `Bestätige dein Master-Passwort. Der Wert wird nach ${number(seconds)} Sekunde wieder maskiert.`,
+          other: `Bestätige dein Master-Passwort. Der Wert wird nach ${number(seconds)} Sekunden wieder maskiert.`,
+        }),
+    },
+    purgeQuestion: {
+      title: 'Eintrag endgültig löschen?',
+      // Sicherheitsaussage
+      description:
+        'Diese Aktion kann nicht rückgängig gemacht werden. Bestätige mit deinem Master-Passwort.',
+      confirm: 'Endgültig löschen',
+    },
+    preview: {
+      title: 'Sichere Vorschau',
+      // Sicherheitsaussage
+      description: 'Die Vorschau existiert nur im entsperrten Arbeitsspeicher.',
+      // Sicherheitsaussage
+      notice:
+        'Vorschauen können Dateiinhalte darstellen. Öffne nur Anhänge, deren Ursprung du kennst.',
+    },
+    moveDialog: {
+      title: 'In Ordner verschieben',
+      description: (title: string) => `„${title}“ kommt in den gewählten Ordner.`,
+      submit: 'Verschieben',
+    },
+    transferDescription: (title: string) => `Die Aktion gilt für „${title}“.`,
+    /** An image in a note: never loaded, only named by its description. */
+    imageRemoved: (description: string | undefined) =>
+      `[Bild entfernt: ${description ?? 'ohne Beschreibung'}]`,
+  },
+  /** The editor of one entry. */
+  entryEditor: {
+    createTitle: 'Neuen Eintrag anlegen',
+    editTitle: 'Eintrag bearbeiten',
+    // Sicherheitsaussage
+    description: 'Geheimnisse bleiben standardmäßig maskiert und werden verschlüsselt gespeichert.',
+    type: 'Typ',
+    title: 'Titel',
+    titleMissing: 'Gib dem Eintrag einen Titel.',
+    updated: 'Eintrag aktualisiert',
+    // Sicherheitsaussage
+    created: 'Eintrag sicher gespeichert',
+    /** The collapsible sections, besides the custom fields. */
+    sections: {
+      totp: 'Zwei-Faktor (TOTP)',
+      tags: 'Tags & Favorit',
+      note: 'Notiz',
+      more: 'Weitere Angaben',
+      lifecycle: 'Lebenszyklus & Rotation',
+    },
+    customFieldsSection: (count: number) => `Eigene Felder (${String(count)})`,
+    noFolders: 'In diesem Tresor wurde noch kein Ordner angelegt.',
+    tagsHint: 'Mehrere Tags mit Komma trennen.',
+    tagsPlaceholder: 'z. B. Arbeit, Wichtig',
+    markFavorite: 'Als Favorit markieren',
+    notePlaceholder: 'Zusätzliche sichere Informationen …',
+    // Sicherheitsaussage
+    markdownHint: 'Sichere Markdown-Teilmenge, kein ausführbares HTML',
+    noCustomFields: 'Noch keine eigenen Felder: Text, Geheimnis, URL, Zahl, Datum oder Ein/Aus.',
+    addField: 'Feld hinzufügen',
+    discard: {
+      title: 'Änderungen verwerfen?',
+      description: 'Deine Eingaben werden nicht gespeichert.',
+      keepEditing: 'Weiter bearbeiten',
+      confirm: 'Verwerfen',
+    },
+    lifecycle: {
+      // Sicherheitsaussage
+      hint: 'Lokale Erinnerungen ohne Passwort- oder Geheimnishistorie',
+      exclude: 'Bewusst von Rotation ausnehmen',
+      /** {rotationDue} is the name of the smart view (smartViews['rotation-due']). */
+      excludeHint: (rotationDue: string) =>
+        `Der Eintrag erscheint dann nicht als „${rotationDue}“.`,
+      interval: 'Rotationsintervall (Tage)',
+      intervalHint: 'Leer bedeutet: keine Erinnerung.',
+      nextRotation: 'Nächste Rotation',
+      twoFactor: 'Lokal bestätigter Zwei-Faktor-Status',
+      // Sicherheitsaussage
+      twoFactorHint: 'Diese Markierung prüft keinen Anbieter und speichert kein neues Geheimnis.',
+      // Sicherheitsaussage
+      expiryHint: 'Kryptris speichert nur das Datum und meldet es in der lokalen Übersicht.',
+    },
+    /** The labels of the values of each entry type. */
+    fields: {
+      username: 'Benutzername oder E-Mail',
+      password: 'Passwort',
+      generate: 'Generieren',
+      content: 'Inhalt',
+      cardholder: 'Karteninhaber',
+      cardNumber: 'Kartennummer',
+      expiryMonth: 'Ablaufmonat',
+      expiryYear: 'Ablaufjahr',
+      cvc: 'CVC/CVV',
+      firstName: 'Vorname',
+      lastName: 'Nachname',
+      emails: 'E-Mail-Adressen',
+      phones: 'Telefonnummern',
+      ssid: 'SSID',
+      wifiPassword: 'WLAN-Passwort',
+      wifiSecurity: 'Sicherheitsart',
+      product: 'Produkt',
+      licenseKey: 'Lizenzschlüssel',
+      licensedTo: 'Lizenziert für',
+      host: 'Host',
+      sshUsername: 'Benutzername',
+      privateKey: 'Privater Schlüssel',
+      passphrase: 'Passphrase',
+      description: 'Beschreibung',
+      appNames: 'App-Bezeichnungen',
+      cardName: 'Kartenname',
+      issuer: 'Herausgeber',
+      pin: 'PIN',
+      cardType: 'Kartentyp',
+      servicePhone: 'Service-Telefon',
+      billingAddress: 'Rechnungsadresse',
+      salutation: 'Anrede',
+      middleName: 'Weitere Vornamen',
+      birthDate: 'Geburtsdatum',
+      idNumber: 'Ausweisnummer',
+      passportNumber: 'Reisepassnummer',
+      taxNumber: 'Steuernummer',
+      routerAddress: 'Router-Adresse',
+      routerUsername: 'Router-Benutzername',
+      hiddenNetwork: 'Verstecktes Netzwerk',
+      manufacturer: 'Hersteller',
+      version: 'Version',
+      orderNumber: 'Bestellnummer',
+      purchaseDate: 'Kaufdatum',
+      activationDate: 'Aktivierungsdatum',
+      expiryDate: 'Ablaufdatum',
+      downloadUrl: 'Download-Adresse',
+      purchasePrice: 'Kaufpreis',
+      port: 'Port',
+      keyType: 'Schlüsseltyp',
+      fingerprint: 'Fingerabdruck',
+      publicKey: 'Öffentlicher Schlüssel',
+    },
+    placeholders: {
+      email: 'name@example.de',
+      phone: '+49 …',
+      appNames: 'z. B. Desktop-App',
+      website: 'https://example.de',
+    },
+    listHint: 'Ein Wert pro Zeile',
+    // Sicherheitsaussage
+    sshKeyNotice:
+      'Der private Schlüssel bleibt maskiert und erfordert für einen Export eine bewusste Bestätigung.',
+    // Sicherheitsaussage
+    fileNotice:
+      'Anhänge können nach dem ersten Speichern hinzugefügt werden. Dateien werden in gestreamten, authentifizierten Chunks verschlüsselt. Das Größenlimit wird vor dem Hinzufügen geprüft.',
+    /** The web address fields; the first is position 1. */
+    website: (position: number) => (position === 1 ? 'Webseite' : `Webseite ${String(position)}`),
+    addWebsite: 'Weitere Webseite',
+    /** Hiding and showing a masked text area such as the private key. */
+    hide: 'Ausblenden',
+    reveal: 'Bewusst anzeigen',
+    totp: {
+      enable: 'TOTP-Code erzeugen',
+      // Sicherheitsaussage
+      enableHint: 'Seed bleibt verschlüsselt im Eintrag.',
+      title: 'TOTP-Konfiguration',
+      // Sicherheitsaussage
+      localOnly: 'QR-Codes werden ausschließlich lokal ausgewertet.',
+      fromFile: 'Aus Bilddatei',
+      fromScreen: 'Bildschirmbereich',
+      // Sicherheitsaussage
+      imported: 'TOTP-Konfiguration lokal importiert',
+      importFailed: 'QR-Code konnte nicht importiert werden',
+      seed: 'TOTP-Seed',
+      issuer: 'Aussteller',
+      account: 'Konto',
+      algorithm: 'Algorithmus',
+      digits: 'Stellen',
+      period: 'Zeitraum (Sekunden)',
+    },
+    customField: {
+      /** {label} is the field's label, or `unnamed`. */
+      order: (label: string) => `Reihenfolge für ${label}`,
+      unnamed: 'eigenes Feld',
+      moveUp: 'Eigenes Feld nach oben verschieben',
+      moveDown: 'Eigenes Feld nach unten verschieben',
+      label: 'Bezeichnung',
+      type: 'Typ',
+      value: 'Wert',
+      mask: 'Maskieren',
+      searchable: 'Durchsuchbar',
+      remove: 'Eigenes Feld entfernen',
+    },
+    address: {
+      /** The label a new address starts with; it is the user's data once added. */
+      defaultLabel: 'Privat',
+      title: 'Adressen',
+      add: 'Adresse hinzufügen',
+      label: 'Bezeichnung',
+      street: 'Straße und Hausnummer',
+      postalCode: 'PLZ',
+      city: 'Ort',
+      region: 'Region',
+      country: 'Land',
+      remove: 'Adresse entfernen',
+    },
+  },
+  /** The password and passphrase generator of the entry editor. */
+  generator: {
+    title: 'Passwort- und Passphrasengenerator',
+    // Sicherheitsaussage
+    description:
+      'Die Zufallswerte werden lokal über den kryptografisch sicheren Systemgenerator erzeugt und erst mit dem Eintrag gespeichert.',
+    use: 'Übernehmen',
+    generating: 'Wird sicher erzeugt …',
+    /** {time} is main's estimate, such as "Jahrhunderte". */
+    crackTime: (time: string) => `Geschätzte Knackzeit: ${time}`,
+    failed: 'Generierung fehlgeschlagen',
+    mode: 'Generatorart',
+    password: 'Passwort',
+    passphrase: 'Passphrase',
+    regenerate: 'Neu erzeugen',
+    length: (length: number) => `Länge: ${String(length)}`,
+    /** The character sets; the first three show as "A–Z", "a–z" and "0–9". */
+    characters: {
+      uppercase: 'Großbuchstaben',
+      lowercase: 'Kleinbuchstaben',
+      numbers: 'Zahlen',
+      symbols: 'Sonderzeichen',
+    },
+    advanced: 'Erweitert',
+    avoidSimilar: 'Ähnliche Zeichen vermeiden',
+    exclude: 'Zeichen ausschließen',
+    require: 'Zwingend enthalten',
+    minimum: {
+      uppercase: 'Min. A–Z',
+      lowercase: 'Min. a–z',
+      numbers: 'Min. Zahlen',
+      symbols: 'Min. Symbole',
+    },
+    /** Passphrases take German words in every language (ADR 0013); English says so here. */
+    wordCount: (count: number) => `Wortanzahl: ${String(count)}`,
+    separator: 'Trennzeichen',
+    capitalise: 'Wörter großschreiben',
+    addNumber: 'Zahl ergänzen',
   },
   errors: {
     generic: 'Die Aktion konnte nicht abgeschlossen werden.',

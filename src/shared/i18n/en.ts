@@ -1189,7 +1189,6 @@ export const en: Messages = {
           other: `Clear clipboard after ${number(seconds)} seconds`,
         }),
       clearNow: 'Clear now',
-      clearFailed: 'Clipboard could not be cleared',
     },
     privacy: {
       title: 'Privacy screen',
@@ -1486,9 +1485,6 @@ export const en: Messages = {
       description:
         'Technical errors without content (no entries, titles, paths or passwords). The file stays on this device and is never sent.',
       open: 'Open log',
-      opened: 'Folder opened',
-      empty: 'The log is empty.',
-      openFailed: 'Log could not be opened',
     },
   },
   security: {

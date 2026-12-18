@@ -563,6 +563,7 @@ export const de = {
     tagRemoved: (count: number) => `Tag aus ${String(count)} Einträgen entfernt`,
     tagDeleteFailed: 'Tag konnte nicht gelöscht werden',
     clipboardCleared: 'Zwischenablage geleert',
+    /** The clipboard and error-log texts below serve the command palette and the settings. */
     clipboardClearFailed: 'Zwischenablage konnte nicht geleert werden',
     errorLogEmpty: 'Das Protokoll ist leer.',
     errorLogOpened: 'Ordner geöffnet',
@@ -1233,7 +1234,6 @@ export const de = {
           other: `Zwischenablage nach ${number(seconds)} Sekunden leeren`,
         }),
       clearNow: 'Jetzt leeren',
-      clearFailed: 'Zwischenablage konnte nicht geleert werden',
     },
     privacy: {
       title: 'Sichtschutz',
@@ -1549,9 +1549,6 @@ export const de = {
       description:
         'Technische Fehler ohne Inhalte (keine Einträge, Titel, Pfade oder Passwörter). Die Datei bleibt auf diesem Gerät und wird nie gesendet.',
       open: 'Protokoll öffnen',
-      opened: 'Ordner geöffnet',
-      empty: 'Das Protokoll ist leer.',
-      openFailed: 'Protokoll konnte nicht geöffnet werden',
     },
   },
   /** The overview of the Security page (SecurityView). */

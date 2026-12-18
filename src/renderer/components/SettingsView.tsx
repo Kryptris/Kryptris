@@ -651,7 +651,7 @@ function PrivacySettings({
             runDetached(
               () => window.vaulta.system.clearClipboard(),
               notify,
-              m.settings.clipboard.clearFailed,
+              m.workspace.clipboardClearFailed,
             )
           }
         >
@@ -1296,7 +1296,8 @@ function AdvancedSettings({
 }
 
 function ErrorLogSettings() {
-  const text = useMessages().settings.errorLog;
+  const m = useMessages();
+  const text = m.settings.errorLog;
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<'opened' | 'empty' | ErrorDetail | null>(null);
   const openLog = async () => {
@@ -1324,10 +1325,12 @@ function ErrorLogSettings() {
           {text.open}
         </Button>
       </div>
-      {result === 'opened' && <InlineNotice kind="success">{text.opened}</InlineNotice>}
-      {result === 'empty' && <InlineNotice kind="info">{text.empty}</InlineNotice>}
+      {result === 'opened' && (
+        <InlineNotice kind="success">{m.workspace.errorLogOpened}</InlineNotice>
+      )}
+      {result === 'empty' && <InlineNotice kind="info">{m.workspace.errorLogEmpty}</InlineNotice>}
       {typeof result === 'object' && result !== null && (
-        <InlineNotice kind="error" title={text.openFailed} detail={result} />
+        <InlineNotice kind="error" title={m.workspace.errorLogFailed} detail={result} />
       )}
     </section>
   );

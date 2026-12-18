@@ -173,6 +173,24 @@ function isIdentifierToken(text: string): boolean {
   return /^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(text);
 }
 
+/** A quoted or computed property name, such as main's action id 'change-master-password': a key. */
+function isPropertyName(literal: Literal): boolean {
+  const parent = literal.node.parent as ts.Node | undefined;
+  if (parent === undefined) return false;
+  if (ts.isComputedPropertyName(parent)) return true;
+  return ts.isPropertyAssignment(parent) && parent.name === literal.node;
+}
+
+/** Literals of the English catalogue that use a term the glossary replaces; keys are exempt. */
+function englishGlossaryHits(found: readonly Literal[]): string[] {
+  return BANNED_ENGLISH_TERMS.flatMap(({ pattern, use }) =>
+    found
+      .filter((literal) => !isPropertyName(literal))
+      .filter((literal) => pattern.test(literal.text))
+      .map((literal) => `${describeHit(literal)} (verwende „${use}“)`),
+  );
+}
+
 /** ADR-0009: the name of the data folder before 2.0, defined once for the move. */
 function isLegacyDataFolderName(literal: Literal): boolean {
   const declaration = literal.node.parent as ts.Node | undefined;
@@ -326,15 +344,20 @@ describe('Texte in der Oberfläche und in Meldungen', () => {
   });
 
   it('verwenden im englischen Katalog je Begriff nur das Wort aus dem Glossar', () => {
-    // Identifier tokens are keys, such as main's action 'change-master-password', not text.
-    const offending = BANNED_ENGLISH_TERMS.flatMap(({ pattern, use }) =>
-      english
-        .filter((literal) => !isIdentifierToken(literal.text))
-        .filter((literal) => pattern.test(literal.text))
-        .map((literal) => `${describeHit(literal)} (verwende „${use}“)`),
+    expect(englishGlossaryHits(english)).toEqual([]);
+  });
+
+  it('prüfen im englischen Katalog auch einzelne Wörter, nur Schlüssel nicht', () => {
+    const hits = englishGlossaryHits(
+      literals(
+        path.resolve(ENGLISH_CATALOGUE),
+        "const a = { 'change-master-password': 'Change master password', ['tray']: 'notification area', findings: 'doublets', badge: 'tray' };",
+      ),
     );
 
-    expect(offending).toEqual([]);
+    expect(hits).toHaveLength(2);
+    expect(hits.join('\n')).toContain('duplicates');
+    expect(hits.join('\n')).toContain('notification area');
   });
 
   it('enthalten im englischen Katalog kein Deutsch', () => {

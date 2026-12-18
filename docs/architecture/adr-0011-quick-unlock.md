@@ -312,6 +312,10 @@ eingerichtet (`helloIsSupported()`), und die Sitzung ist keine Remotedesktop-Sit
    danach den Zeiger im Profilheader. Scheitert der Header, entfernt Kryptris Gerätedatei und
    Hello-Schlüssel wieder.
 
+Endet die Sitzung, in der die Einrichtung begann, während einer Abfrage (Sperren, auch mit
+erneutem Entsperren danach), übernimmt Kryptris sie nicht und löscht den neuen Hello-Schlüssel;
+das prüft es nach jeder Abfrage und vor jedem Schreiben.
+
 ### Gerätedatei
 
 `%LOCALAPPDATA%\<Datenordnername>\device\windows-hello-<profileId>.json`, geschrieben mit

@@ -513,6 +513,43 @@ describe('Schnellentsperrung mit Windows Hello (ADR 0011)', () => {
     expect(harness.hello.calls).toContain('cancelAll');
   });
 
+  it('übernimmt keine Einrichtung, deren Sitzung während der Abfrage endete', async () => {
+    const harness = await createProfile();
+    // A prompt that does not end on cancel: the enrolment returns only after the re-unlock.
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const sign = harness.hello.sign.bind(harness.hello);
+    let prompted = false;
+    harness.hello.sign = async (name, challenge, window) => {
+      prompted = true;
+      await answered;
+      return sign(name, challenge, window);
+    };
+    const enabling = harness.controller
+      .enableWindowsHello({ masterPassword: MASTER_PASSWORD })
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
+    await vi.waitFor(() => {
+      expect(prompted).toBe(true);
+    });
+    await harness.controller.lock();
+    const unlocking = harness.controller.unlock({ masterPassword: MASTER_PASSWORD });
+    // The new session holds the keys; its bookkeeping waits for the enrolment to return.
+    await vi.waitFor(() => {
+      expect(controllerProfile(harness.controller).isUnlocked()).toBe(true);
+    });
+    answer();
+    await unlocking;
+
+    expect(await enabling).toMatchObject({ code: 'LOCKED' });
+    await expectNothingEnrolled(harness);
+    expect(await auditTypes(harness)).not.toContain('windows-hello-enabled');
+  });
+
   it('löscht nichts, wenn erst die Signatur den Schlüssel nicht findet', async () => {
     const harness = await createProfile();
     await harness.controller.enableWindowsHello({ masterPassword: MASTER_PASSWORD });

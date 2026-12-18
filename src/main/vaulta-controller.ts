@@ -1628,7 +1628,11 @@ export class VaultaController {
     const epoch = this.requireUnlocked();
     await this.whileWindowsHelloIdle(() =>
       this.factorOperations.run(() =>
-        this.quickUnlock.enable(input.masterPassword, () => this.windowForPrompt()),
+        this.quickUnlock.enable(
+          input.masterPassword,
+          () => this.windowForPrompt(),
+          () => this.assertAuthenticated(epoch),
+        ),
       ),
     );
     this.assertAuthenticated(epoch);

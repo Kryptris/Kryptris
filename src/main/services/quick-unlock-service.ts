@@ -124,9 +124,15 @@ export class QuickUnlockService {
    * Enrolment from an unlocked session with the master password entered again: a new Hello key,
    * the TPM attestation (allowlist: success only), one signature checked as RSASSA-PKCS1-v1_5,
    * the gate key wrapped under a kek from that signature. Device file first, header pointer
-   * second; if the header fails, file and key are removed again.
+   * second; if the header fails, file and key are removed again. `assertAuthorized` throws once
+   * the session that started the enrolment has ended; it is checked after every prompt and before
+   * each write, so a later session never commits it.
    */
-  public async enable(masterPassword: string, window: () => Buffer | null): Promise<void> {
+  public async enable(
+    masterPassword: string,
+    window: () => Buffer | null,
+    assertAuthorized: () => void,
+  ): Promise<void> {
     if (!(await this.profile.verifyMasterPassword(masterPassword))) {
       throw new VaultaError('AUTH_FAILED', 'Das Master-Passwort ist ungültig.');
     }
@@ -147,6 +153,7 @@ export class QuickUnlockService {
         throw helloFailure(error, 'create');
       });
       created = true;
+      assertAuthorized();
       if (attestation !== 'success') {
         reportDiagnostic('windows-hello.failed', undefined, {
           reason: `attestation:${attestation}`,
@@ -156,6 +163,7 @@ export class QuickUnlockService {
       signature = await adapter.sign(name, challenge, window()).catch((error: unknown) => {
         throw helloFailure(error, 'sign');
       });
+      assertAuthorized();
       if (!verifyHelloSignature(spki, challenge, signature)) {
         reportDiagnostic('windows-hello.failed', undefined, { reason: 'signature-scheme' });
         throw new VaultaError('CONFLICT', UNSUPPORTED_WINDOWS);
@@ -164,6 +172,7 @@ export class QuickUnlockService {
       const binding: WindowsHelloBinding = { profileId, slotId, epoch, passwordAccessDigest };
       const releasedSignature = signature;
       const wrapped = await this.profile.withMasterGateKey((gateKey, currentProfileId) => {
+        assertAuthorized();
         if (currentProfileId !== profileId) {
           throw new VaultaError('CONFLICT', 'Das Profil wurde während der Einrichtung ersetzt.');
         }
@@ -174,6 +183,7 @@ export class QuickUnlockService {
           this.crypto.erase(kek);
         }
       });
+      assertAuthorized();
       await this.writeDeviceFile({
         version: 1,
         profileId,
@@ -188,6 +198,7 @@ export class QuickUnlockService {
         createdAt: new Date(this.now()).toISOString(),
       });
       try {
+        assertAuthorized();
         await this.factors.setWindowsHelloPointer({
           slotId,
           epoch,

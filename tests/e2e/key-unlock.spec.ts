@@ -28,7 +28,8 @@ test.skip(
 );
 
 const KEY_UNLOCK_BUTTON = 'Mit Sicherheitsschlüssel entsperren';
-const KEY_UNLOCK_TOGGLE = 'Mit diesem Schlüssel direkt entsperren';
+// registerKey names the key 'Blauer Schlüssel'; the switch's accessible name carries it.
+const KEY_UNLOCK_TOGGLE = 'Mit „Blauer Schlüssel“ direkt entsperren';
 
 test('zeigt im Release-Build keine Direktentsperrung und lehnt jeden Kanal ab', async () => {
   test.skip(E2E_FLAGS_BUILD, 'Nur im Release-Build (Schalter aus).');

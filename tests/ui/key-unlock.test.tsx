@@ -33,6 +33,8 @@ const KEY_ID = '0b9e2f43-6a51-4c2e-8f6d-3c1d2e4f5a60';
 const PRESENCE_KEY_ID = '5d4c3b2a-1f0e-4a9b-8c7d-6e5f4a3b2c1d';
 const PLAN_TEXT =
   'Dieser Sicherheitsschlüssel entsperrt Kryptris zusammen mit seiner eigenen PIN (oder seinem Fingerabdruck) ohne Master-Passwort – auf jedem PC, auf dem dieses Profil oder ein Backup davon liegt. Bewahre den Schlüssel sicher auf. Das Master-Passwort funktioniert weiterhin.';
+// The accessible name carries the key's name, so that several switches stay apart.
+const TOGGLE = 'Mit „Blauer Schlüssel“ direkt entsperren';
 const REACH_TEXT =
   'Wer die Direktentsperrung einmal erfolgreich nutzt, kann alle Daten dieses Profils lesen – auch Backups. Ein späterer Passwortwechsel macht das nicht rückgängig.';
 
@@ -158,6 +160,12 @@ describe('Direktentsperrung auf dem Sperrbildschirm', () => {
     ).toBeVisible();
     expect(api.auth.cancelSecurityKey).toHaveBeenCalledWith({ challengeId: CHALLENGE_ID });
     expect(api.auth.completeKeyUnlock).not.toHaveBeenCalled();
+    // Windows asks for the PIN (or a fingerprint) first and for the touch after it.
+    expect(
+      screen.getByText(
+        'Verbinde deinen Sicherheitsschlüssel und bestätige mit seiner PIN (oder seinem Fingerabdruck) und einer Berührung. Das Master-Passwort brauchst du dafür nicht.',
+      ),
+    ).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Mit Master-Passwort entsperren' }));
     expect(await screen.findByLabelText('Master-Passwort')).toHaveValue('');
   });
@@ -259,7 +267,7 @@ describe('Direktentsperrung in den Einstellungen', () => {
 
     // Only the PRF key has the switch.
     const toggles = screen.getAllByRole('checkbox', {
-      name: 'Mit diesem Schlüssel direkt entsperren',
+      name: TOGGLE,
     });
     expect(toggles).toHaveLength(1);
     expect(screen.getAllByText(PLAN_TEXT).length).toBeGreaterThan(0);
@@ -305,9 +313,7 @@ describe('Direktentsperrung in den Einstellungen', () => {
     browser.startAuthentication.mockRejectedValue(
       Object.assign(new Error('User verification is required.'), { name: 'ConstraintError' }),
     );
-    fireEvent.click(
-      screen.getByRole('checkbox', { name: 'Mit diesem Schlüssel direkt entsperren' }),
-    );
+    fireEvent.click(screen.getByRole('checkbox', { name: TOGGLE }));
     const dialog = await screen.findByRole('dialog', { name: 'Direktentsperrung einrichten' });
     fireEvent.change(within(dialog).getByLabelText('Master-Passwort'), {
       target: { value: 'sehr-langes-master-passwort' },
@@ -330,7 +336,7 @@ describe('Direktentsperrung in den Einstellungen', () => {
         key.id === KEY_ID ? { ...key, directUnlock: true as const } : key,
       ),
     });
-    const toggle = screen.getByRole('checkbox', { name: 'Mit diesem Schlüssel direkt entsperren' });
+    const toggle = screen.getByRole('checkbox', { name: TOGGLE });
     expect(toggle).toBeChecked();
     fireEvent.click(toggle);
 
@@ -342,12 +348,58 @@ describe('Direktentsperrung in den Einstellungen', () => {
     expect(screen.queryByLabelText('Master-Passwort')).toBeNull();
   });
 
+  it('nennt in jedem Schalter den Namen seines Schlüssels', () => {
+    renderSettings({
+      ...factors,
+      securityKeys: [
+        ...factors.securityKeys,
+        {
+          id: CHALLENGE_ID,
+          name: 'Roter Schlüssel',
+          mode: 'prf',
+          createdAt: '2026-12-02T10:00:00.000Z',
+        },
+      ],
+    });
+    expect(screen.getAllByRole('checkbox', { name: /direkt entsperren$/u })).toHaveLength(2);
+    expect(screen.getByRole('checkbox', { name: TOGGLE })).toBeVisible();
+    expect(
+      screen.getByRole('checkbox', { name: 'Mit „Roter Schlüssel“ direkt entsperren' }),
+    ).toBeVisible();
+  });
+
+  it('sendet das Ausschalten bei einem zweiten Klick nicht noch einmal', async () => {
+    const { api, notify } = renderSettings({
+      ...factors,
+      keyUnlock: true,
+      securityKeys: factors.securityKeys.map((key) =>
+        key.id === KEY_ID ? { ...key, directUnlock: true as const } : key,
+      ),
+    });
+    let finish: () => void = () => undefined;
+    vi.mocked(api.factors.disableKeyUnlock).mockReturnValue(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const toggle = screen.getByRole('checkbox', { name: TOGGLE });
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle).toBeDisabled());
+    expect(screen.getByText('Die Direktentsperrung wird ausgeschaltet …')).toBeVisible();
+    fireEvent.click(toggle);
+    expect(api.factors.disableKeyUnlock).toHaveBeenCalledTimes(1);
+
+    finish();
+    await waitFor(() => expect(toggle).toBeEnabled());
+    expect(api.factors.disableKeyUnlock).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith('success', 'Direktentsperrung ausgeschaltet');
+    expect(notify).not.toHaveBeenCalledWith('error', expect.anything(), expect.anything());
+  });
+
   it('zeigt bei ausgeschaltetem Schalter weder Schalter noch Hinweis', () => {
     features.keyUnlock = false;
     renderSettings(factors);
-    expect(
-      screen.queryByRole('checkbox', { name: 'Mit diesem Schlüssel direkt entsperren' }),
-    ).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: TOGGLE })).toBeNull();
     expect(screen.queryByText(new RegExp(REACH_TEXT, 'u'))).toBeNull();
   });
 });

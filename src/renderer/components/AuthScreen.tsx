@@ -626,7 +626,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
         {stage === 'security-key' &&
           'Verbinde deinen registrierten Schlüssel und bestätige die Windows-Abfrage.'}
         {stage === 'key-unlock' &&
-          'Verbinde deinen Sicherheitsschlüssel, berühre ihn und gib seine PIN ein. Das Master-Passwort brauchst du dafür nicht.'}
+          'Verbinde deinen Sicherheitsschlüssel und bestätige mit seiner PIN (oder seinem Fingerabdruck) und einer Berührung. Das Master-Passwort brauchst du dafür nicht.'}
         {stage === 'recovery' &&
           'Der Wiederherstellungsschlüssel ersetzt das bisherige Master-Passwort und entfernt zusätzliche Faktoren.'}
       </p>

@@ -97,6 +97,9 @@ export function SettingsView({
   const [keySetupOpen, setKeySetupOpen] = useState(false);
   const [keyRemoveId, setKeyRemoveId] = useState<string | null>(null);
   const [keyUnlockKeyId, setKeyUnlockKeyId] = useState<string | null>(null);
+  const [disablingKeyUnlock, setDisablingKeyUnlock] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const [recoveryPasswordOpen, setRecoveryPasswordOpen] = useState(false);
   const [recovery, setRecovery] = useState<RecoveryRotationStarted | null>(null);
   const tabRefs = useRef(new Map<SettingsTab, HTMLButtonElement>());
@@ -231,17 +234,28 @@ export function SettingsView({
                 onAddKey={() => setKeySetupOpen(true)}
                 onRemoveKey={setKeyRemoveId}
                 onEnableKeyUnlock={setKeyUnlockKeyId}
-                onDisableKeyUnlock={(keyId) =>
+                onDisableKeyUnlock={(keyId) => {
+                  if (disablingKeyUnlock.has(keyId)) return;
+                  setDisablingKeyUnlock((current) => new Set(current).add(keyId));
                   runDetached(
                     async () => {
-                      await window.vaulta.factors.disableKeyUnlock({ keyId });
-                      notify('success', 'Direktentsperrung ausgeschaltet');
-                      await refreshFactors();
+                      try {
+                        await window.vaulta.factors.disableKeyUnlock({ keyId });
+                        notify('success', 'Direktentsperrung ausgeschaltet');
+                        await refreshFactors();
+                      } finally {
+                        setDisablingKeyUnlock((current) => {
+                          const next = new Set(current);
+                          next.delete(keyId);
+                          return next;
+                        });
+                      }
                     },
                     notify,
                     'Direktentsperrung konnte nicht ausgeschaltet werden',
-                  )
-                }
+                  );
+                }}
+                disablingKeyUnlock={disablingKeyUnlock}
                 onRotateRecovery={() => setRecoveryPasswordOpen(true)}
               />
             </>
@@ -840,6 +854,7 @@ function FactorsSettings({
   onRemoveKey,
   onEnableKeyUnlock,
   onDisableKeyUnlock,
+  disablingKeyUnlock,
   onRotateRecovery,
 }: {
   factors: FactorStatus;
@@ -849,6 +864,8 @@ function FactorsSettings({
   onRemoveKey: (id: string) => void;
   onEnableKeyUnlock: (keyId: string) => void;
   onDisableKeyUnlock: (keyId: string) => void;
+  /** Keys whose switch-off is running; their switch waits so that a second click sends nothing. */
+  disablingKeyUnlock: ReadonlySet<string>;
   onRotateRecovery: () => void;
 }) {
   const keyUnlock = KEY_UNLOCK_AVAILABLE && factors.securityKeys.some((key) => key.mode === 'prf');
@@ -931,7 +948,13 @@ function FactorsSettings({
                 <div className="security-key-direct">
                   <Toggle
                     label="Mit diesem Schlüssel direkt entsperren"
+                    accessibleLabel={`Mit „${key.name}“ direkt entsperren`}
                     description={KEY_UNLOCK_DESCRIPTION}
+                    disabledReason={
+                      disablingKeyUnlock.has(key.id)
+                        ? 'Die Direktentsperrung wird ausgeschaltet …'
+                        : undefined
+                    }
                     checked={key.directUnlock === true}
                     onChange={(enabled) =>
                       enabled ? onEnableKeyUnlock(key.id) : onDisableKeyUnlock(key.id)
@@ -1173,6 +1196,7 @@ function ControlError({ id, error }: { id: string; error: ErrorDetail }) {
 
 function Toggle({
   label,
+  accessibleLabel,
   description,
   checked,
   disabledReason,
@@ -1180,6 +1204,8 @@ function Toggle({
   onChange,
 }: {
   label: string;
+  /** Replaces the visible label as the accessible name, e.g. to name the key of a row. */
+  accessibleLabel?: string | undefined;
   description: string;
   checked: boolean;
   /** Shown instead of the description while the option cannot be used. */
@@ -1202,7 +1228,8 @@ function Toggle({
               type="checkbox"
               checked={checked}
               disabled={disabledReason !== undefined}
-              aria-labelledby={`${id}-label`}
+              aria-label={accessibleLabel}
+              aria-labelledby={accessibleLabel === undefined ? `${id}-label` : undefined}
               aria-describedby={[`${id}-description`, describedBy(id, status)]
                 .filter(Boolean)
                 .join(' ')}

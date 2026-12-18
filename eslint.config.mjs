@@ -52,11 +52,18 @@ export default tseslint.config(
             'Read event.currentTarget into a constant before the call; a state updater can run after the event.',
         },
         {
-          // ADR 0013: a text read at module load keeps the language of that moment.
+          // ADR 0013: a text read at module load keeps the language of that moment. Module load
+          // runs top-level declarations and statements and the static parts of classes; instance
+          // fields run per instance and are fine. A top-level IIFE is not caught.
           selector:
-            ':matches(Program > VariableDeclaration, Program > ExportNamedDeclaration, Program > ExportDefaultDeclaration) CallExpression[callee.name="messages"]:not(:function CallExpression)',
+            ':matches(Program > VariableDeclaration, Program > ExportNamedDeclaration, Program > ExportDefaultDeclaration, Program > ExpressionStatement, PropertyDefinition[static=true], StaticBlock) CallExpression:matches([callee.name="messages"], [callee.property.name="messages"]):not(:function CallExpression, PropertyDefinition[static=false] CallExpression)',
           message:
-            'Call messages() where the text is used, not in a module-level declaration; wrap it in a function.',
+            'Call messages() where the text is used, not at module load; wrap it in a function.',
+        },
+        {
+          // Keeps the rule above able to see every call.
+          selector: 'ImportSpecifier[imported.name="messages"]:not([local.name="messages"])',
+          message: 'Import messages under its own name.',
         },
       ],
     },

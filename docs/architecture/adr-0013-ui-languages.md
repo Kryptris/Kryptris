@@ -231,7 +231,8 @@ Direktentsperrung, den Klartextexport, die Offline-Zusagen und die Backup-Texte.
 ### Schutz vor Rückfällen
 
 - `tests/unit/user-copy.test.ts` zählt je Quelldatei die deutsch wirkenden Literale (Umlaute, ß,
-  „, deutsche Wörter und Wortformen wie „-ung“ oder „ent-“) und vergleicht mit
+  „, deutsche Wörter, Wortformen wie „-ung“ oder „ent-“ und Zusammensetzungen mit deutschen
+  Wortstämmen wie „-name“ oder „Tresor-“) und vergleicht mit
   `tests/fixtures/i18n-pending.json`. Mehr als dort steht scheitert („neuer Text: in den
   Katalog“), weniger auch („Grundlinie senken“). Die Datei schrumpft also nur. Vor dem Einschalten
   muss sie `{}` sein. Ausgenommen sind die Kataloge, erzeugte Dateien, Literaltypen, Argumente
@@ -243,8 +244,17 @@ Direktentsperrung, den Klartextexport, die Offline-Zusagen und die Backup-Texte.
 - Ein Test vergleicht die Kataloge: gleiche Schlüsselpfade, keine leeren Texte, gleiche Zahl der
   Parameter, gleiche Platzhalter, Mehrzahl für 0, 1, 2 und 1000 und vollständiges `meta`.
   `user-copy.test.ts` prüft `en.ts` mit dem englischen Glossar und darauf, dass nichts darin
-  deutsch wirkt.
-- Ein UI-Test rendert die Ansichten auf Englisch und sucht deutsche Wörter.
+  deutsch wirkt. Englische Wörter, die die Erkennung für deutsch hält (etwa „Forgotten“), stehen
+  dort in einer kurzen Ausnahmeliste, jedes mit Grund.
+- Ein UI-Test rendert die Ansichten auf Englisch und sucht deutsche Wörter. Ein Test in Main
+  prüft ebenso die Texte, die Main erzeugt: Menü im Infobereich, Stufen der Passwortstärke,
+  Feldbezeichnungen der Eintragsansicht, Benachrichtigungen und Dialoge.
+- Die Erkennung deutscher Texte ist eine Heuristik. Sie übersieht einzelne deutsche Wörter, eine
+  leere Grundlinie beweist also nicht, dass kein Deutsch mehr im Quelltext steht. Vor dem
+  Einschalten gelten deshalb drei Bedingungen: Die Grundlinie ist `{}`, die englischen Tests von
+  Renderer und Main bestehen, und die Liste aller übrigen Literale mit Buchstaben außerhalb der
+  Kataloge (ohne Kennungen, aus demselben Durchlauf über den Quelltext) ist einmal von Hand
+  durchgesehen.
 - Unit-Tests laufen deutsch: Der Standard ist `de`, `tests/setup.ts` setzt nach jedem Test auf
   `de` zurück, Testattrappen von `getLanguage` antworten `de`, und der E2E-Aufbau legt
   `preferences.json` mit `de` an. Das Produkt enthält dafür keinen Testhaken.

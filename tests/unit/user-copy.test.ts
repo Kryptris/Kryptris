@@ -37,9 +37,11 @@ const BANNED_TERMS: ReadonlyArray<{ readonly pattern: RegExp; readonly use: stri
 ];
 /** The English glossary of ADR 0013, for the English catalogue. */
 const BANNED_ENGLISH_TERMS: ReadonlyArray<{ readonly pattern: RegExp; readonly use: string }> = [
-  // "safe" as an adjective is fine; only the noun names the vault.
+  // "safe" as an adjective is fine ("a safe place"); only the noun names the vault: at the end
+  // of the phrase or before a verb.
   {
-    pattern: /\b(?:a|the|this|that|your|each|every|new|another) safes?\b|\bsafes\b/iu,
+    pattern:
+      /\b(?:a|the|this|that|your|each|every|new|another) safe(?=\s*(?:$|[.,;:!?)]|(?:is|was|has|holds|contains|stays|will|can)\b))|\bsafes\b/iu,
     use: 'vault',
   },
   {
@@ -67,6 +69,7 @@ const GERMAN_WORDS = `
   keinen keinem wird werden wurde wurden mit von vom auf bitte noch du dich dir dein deine deinen
   deinem deiner zu zum zur im beim bei nach aus kann konnte wenn auch nur jetzt schon alle alles
   diese dieser dieses hier neu neue neuer neues haben sich wie als bereits erneut gibt bis
+  ohne mehr erinnern loslegen
 `
   .trim()
   .split(/\s+/u);
@@ -80,7 +83,11 @@ const GERMAN_TERMS = `
   Lokal Lokale Lokaler Lokales Sehr Strg Weitere Leer Leere Gut Gute Aktiv Aktive Sicher Anzahl
   Auswahl Lizenz Farbe Adresse Favoriten Treffer Quelle Gruppe Befunde Befehle Werkzeuge
   Papierkorb Dubletten Vorname Nachname Anrede Hersteller Herausgeber Telefon Produkt Zeichen
-  Sonderzeichen fehlt gilt
+  Sonderzeichen fehlt gilt Beenden Inhalt Fingerabdruck Kreditkarte Notizen Kommentar Kommentare
+  Schwach Ausreichend Stark Zahlen Sekunden Tage Tagen Dateien Elemente Bilder Sonstige Manuell
+  Inaktiv Zeitpunkt Ereignisse Aussteller Algorithmus Stellen Typen Tastatur Anwenden Bereich
+  Bereiche Befund Verweis Bereit Zeile Hinweise Anderes Daten Firma Etage Favorit Adressen Sperre
+  Sperrt Vorrang Durchsuchbar Aktuell Aktuelle Profil Zugeordnet Quellversion Kategorie
 `
   .trim()
   .split(/\s+/u);
@@ -91,22 +98,50 @@ const GERMAN_VOCABULARY = [
 ].join('|');
 /**
  * A heuristic for German text: umlauts, ß, „, German words, and word shapes English rarely has
- * (suffixes such as -ung or -keit, verb prefixes such as ent- or ver-, participles with ge-).
+ * (suffixes such as -ung or -keit, verb prefixes such as ent- or ver-, participles with ge-,
+ * compounds of German stems). It misses some German words and flags a few English ones, so an
+ * empty ratchet is not proof that no German is left (ADR 0013).
  */
 const GERMAN_LOOKING = new RegExp(
   [
     '[äöüÄÖÜß„]',
     `${WORD_START}(?:${GERMAN_VOCABULARY})${WORD_END}`,
     `\\p{Ll}(?:ung|ungen|keit|heit|lich|liche[nmrs]?|ieren|iert|ierte[nmrs]?)${WORD_END}`,
-    `sch(?:[aiulnrtw]|${WORD_END})`,
+    `[Ss]ch(?:[aiulnrtw]|${WORD_END})`,
     '\\p{L}tz',
     `${WORD_START}\\p{Lu}\\p{Ll}{5,}[^e]en${WORD_END}`,
-    `${WORD_START}(?:ent|ver(?!sion)|zer|auf|aus|ein|vor|wieder|hinzu|durch|er(?!r)|be(?!tween)|ge)\\p{Ll}{3,}(?:en|t)${WORD_END}`,
+    `${WORD_START}(?:[Ee]nt|[Vv]er(?!sion)|[Zz]er|auf|aus|ein|vor|[Ww]ieder|[Hh]inzu|[Dd]urch|[Ee]r(?!r)|[Bb]e(?!tween)|[Gg]e)\\p{Ll}{3,}(?:en|t)${WORD_END}`,
     `${WORD_START}(?:an(?:zeig|ge|wend|leg|meld|pass)|sperr)\\p{Ll}*`,
-    `\\p{Ll}(?:nummer|datum|adresse|daten|preis|typ|inhaber|liste|schlüssel)${WORD_END}`,
+    `\\p{Ll}(?:nummer|nummern|datum|adresse|daten|preis|typ|inhaber|liste|schlüssel|monat|jahr|tresor|ordner|bereich|bereiche|zustand|wert|anzahl|fehler|protokoll|umfang|inhalt|feld|lizenz|passwort|datei|telefon|assistent|modus|lauf|karte|zyklus|gibt|(?<=en|ge|or)name)${WORD_END}`,
+    '\\p{Ll}(?:heits|keits|ungs)\\p{Ll}{3,}',
+    `${WORD_START}(?:[Tt]resor|[Pp]asswort|[Oo]rdner|[Kk]lartext|[Zz]wischen|[Hh]aupt|[Hh]och|[Ll]izenz|[Zz]iel)\\p{Ll}+`,
   ].join('|'),
   'u',
 );
+
+/**
+ * English words that the heuristic takes for German, removed before the English catalogue is
+ * checked; each group with its reason.
+ */
+const ENGLISH_ALLOWLIST: ReadonlyArray<{
+  readonly words: readonly string[];
+  readonly reason: string;
+}> = [
+  {
+    words: ['Forgotten', 'Overwritten', 'Rewritten', 'Strengthen'],
+    reason: 'English -en forms with the shape of a German infinitive',
+  },
+  { words: ['benefit', 'verdict'], reason: 'English words that start like be- or ver- verbs' },
+];
+const ENGLISH_ALLOWED = new RegExp(
+  `${WORD_START}(?:${ENGLISH_ALLOWLIST.flatMap(({ words }) => words).join('|')})${WORD_END}`,
+  'gu',
+);
+
+/** Whether a text of the English catalogue looks German. */
+function looksGermanInEnglish(text: string): boolean {
+  return GERMAN_LOOKING.test(text.replace(ENGLISH_ALLOWED, ' '));
+}
 
 /**
  * Literal ratchet (ADR 0013): German-looking literals per file that still wait for the
@@ -235,7 +270,10 @@ const LEGACY_FOLDER_HINT =
 function isLegacyFolderHint(literal: Literal): boolean {
   return (
     (literal.file === 'src/main/data-folder-note.ts' && literal.text === LEGACY_FOLDER_HINT) ||
-    (CATALOGUES.includes(literal.file) && isInsideProperty(literal.node, 'legacyFolderHint'))
+    (CATALOGUES.includes(literal.file) &&
+      isInsideProperty(literal.node, 'legacyFolderHint') &&
+      // The catalogue hint may name the old folder, never the product.
+      !OLD_PRODUCT_NAME.test(literal.text.replaceAll('%APPDATA%\\Vaulta', '')))
   );
 }
 
@@ -378,7 +416,7 @@ describe('Texte in der Oberfläche und in Meldungen', () => {
   it('enthalten im englischen Katalog kein Deutsch', () => {
     const offending = english
       .filter((literal) => !isIdentifierToken(literal.text))
-      .filter((literal) => GERMAN_LOOKING.test(literal.text))
+      .filter((literal) => looksGermanInEnglish(literal.text))
       .map(describeHit);
 
     expect(offending).toEqual([]);
@@ -392,6 +430,24 @@ describe('Texte in der Oberfläche und in Meldungen', () => {
       'Die Aktion konnte nicht abgeschlossen werden.',
       'Lizenztext anzeigen',
       'Zugangsdaten',
+      // Single words and short phrases of main and the renderer.
+      'Beenden',
+      'Schwach',
+      'Inhalt',
+      'Fingerabdruck',
+      'Kartenname',
+      'Sicherheitsart',
+      'Sichere Notizen',
+      'Erweitert',
+      'Zwischenablage',
+      'Was Windows Hello freigibt',
+      'Sperre hat Vorrang',
+      'Verwaiste Anhangsdatei',
+      'Tresorname',
+      'Wiederherstellungsassistent',
+      'Kategorie',
+      'Testlauf',
+      'Schluessel',
     ]) {
       expect(GERMAN_LOOKING.test(text), text).toBe(true);
     }
@@ -402,9 +458,56 @@ describe('Texte in der Oberfläche und in Meldungen', () => {
       'Show the licence text',
       'Unlock the vault with your security key between two sessions.',
       'Version 2.0',
+      'Quit',
+      'Weak',
+      'Fingerprint',
+      'Card name',
+      'Clipboard',
+      'Restart Kryptris to change the date picker.',
+      'Show the user name',
     ]) {
       expect(GERMAN_LOOKING.test(text), text).toBe(false);
     }
+  });
+
+  it('lassen im englischen Katalog nur die Wörter der Ausnahmeliste zu', () => {
+    for (const text of [
+      'Forgotten your master password?',
+      'Strengthen the master password',
+      'Overwritten entries',
+      'Show the benefit',
+    ]) {
+      expect(looksGermanInEnglish(text), text).toBe(false);
+    }
+    for (const text of ['Notizen', 'Forgotten Notizen', 'Die Einträge']) {
+      expect(looksGermanInEnglish(text), text).toBe(true);
+    }
+  });
+
+  it('erkennen „safe“ nur als Substantiv', () => {
+    const safe = BANNED_ENGLISH_TERMS.find(({ use }) => use === 'vault')?.pattern;
+    for (const text of ['Open the safe.', 'Your safe is locked.', 'Two safes']) {
+      expect(safe?.test(text), text).toBe(true);
+    }
+    for (const text of [
+      'Keep the recovery key in a safe place.',
+      'Choose a safe password.',
+      'the safe option',
+    ]) {
+      expect(safe?.test(text), text).toBe(false);
+    }
+  });
+
+  it('erlauben den alten Namen im Katalog nur als Pfad des alten Datenordners', () => {
+    const hints = (source: string) =>
+      literals(path.resolve('src/shared/i18n/en.ts'), source).filter(isLegacyFolderHint);
+
+    expect(
+      hints("const a = { legacyFolderHint: 'An older folder is at %APPDATA%\\\\Vaulta.' };"),
+    ).toHaveLength(1);
+    expect(hints("const a = { legacyFolderHint: { other: 'Vaulta is the new name' } };")).toEqual(
+      [],
+    );
   });
 });
 

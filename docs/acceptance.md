@@ -509,8 +509,9 @@ der deutschen ([ADR 0013](architecture/adr-0013-ui-languages.md)). Der Schalter
 Release-Variante ist Kryptris immer deutsch, liest und schreibt keine `preferences.json` und zeigt
 keine Sprachauswahl; `system.setLanguage` antwortet mit `FEATURE_DISABLED`. Die Texte ziehen
 Bereich für Bereich in die Kataloge um. Der zweisprachige Installer und das Einschalten folgen im
-selben Release, erst nach der Handabnahme unten und nachdem `tests/fixtures/i18n-pending.json`
-leer ist.
+selben Release, erst nach der Handabnahme unten und den drei Bedingungen aus ADR 0013:
+`tests/fixtures/i18n-pending.json` ist leer, die englischen Tests von Renderer und Main bestehen,
+und die übrigen Literale außerhalb der Kataloge sind einmal von Hand durchgesehen.
 
 ### Lokale Prüfungen
 

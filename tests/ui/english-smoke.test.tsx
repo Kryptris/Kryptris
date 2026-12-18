@@ -15,6 +15,7 @@ import { EntryDetailPanel } from '../../src/renderer/components/EntryDetailPanel
 import { EntryEditor } from '../../src/renderer/components/EntryEditor';
 import { ErrorBoundary } from '../../src/renderer/components/ErrorBoundary';
 import { OnboardingModal } from '../../src/renderer/components/OnboardingModal';
+import { SettingsView } from '../../src/renderer/components/SettingsView';
 import {
   ActionHint,
   BackButton,
@@ -64,6 +65,15 @@ vi.mock('../../src/shared/features.generated', async (importOriginal) => {
     WINDOWS_HELLO_AVAILABLE: true,
   };
 });
+
+// The security-key prompts of Windows: a key without a PIN refuses key unlock, a registration
+// answers without the hardware-bound mode.
+vi.mock('@simplewebauthn/browser', () => ({
+  startAuthentication: vi.fn(async () => {
+    throw new DOMException('engine text', 'ConstraintError');
+  }),
+  startRegistration: vi.fn(async () => ({ clientExtensionResults: {} })),
+}));
 
 const SHOWN_ATTRIBUTES = ['aria-label', 'title', 'placeholder', 'alt', 'aria-valuetext'];
 
@@ -799,6 +809,251 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
       }
       cleanup();
     }
+  });
+
+  it('Einstellungen: alle Bereiche, die Faktoren und ihre Dialoge', async () => {
+    applyLanguage('en');
+    const hello = {
+      supported: true,
+      enrolled: true,
+      validUntil: '2099-01-08T10:00:00.000Z',
+      paused: 'none',
+    } as const;
+    const state: AppState = {
+      ...unlockedState,
+      platform: 'win32',
+      trayAvailable: false,
+      settings: {
+        ...unlockedState.settings!,
+        autoLockSeconds: 0,
+        trashRetentionDays: 30,
+        automaticBackups: false,
+      },
+      factorStatus: {
+        totpEnabled: true,
+        recoveryEnabled: true,
+        securityKeys: [
+          {
+            id: 'key-1',
+            name: 'Office key',
+            createdAt: '2026-07-14T02:00:00.000Z',
+            mode: 'prf',
+            directUnlock: true,
+          },
+          {
+            id: 'key-2',
+            name: 'Spare key',
+            createdAt: '2026-07-15T02:00:00.000Z',
+            mode: 'prf',
+          },
+          {
+            id: 'key-3',
+            name: 'Old key',
+            createdAt: '2026-07-16T02:00:00.000Z',
+            mode: 'presence',
+          },
+        ],
+        windowsHello: hello,
+      },
+    };
+    const api = createApi(state);
+    vi.mocked(api.system.openErrorLog)
+      .mockResolvedValueOnce({ empty: false })
+      .mockResolvedValueOnce({ empty: true });
+    vi.mocked(api.factors.beginTotp).mockResolvedValue({
+      setupId: 'totp-1',
+      secret: 'SECRET',
+      uri: 'otpauth://totp/Kryptris',
+      qrDataUrl: 'data:image/png;base64,AA==',
+      // Main's explanation (ADR 0013, commit 18): English here.
+      explanation: 'An additional local lock.',
+    });
+    window.vaulta = api;
+    const notify = vi.fn();
+    const props = {
+      notify,
+      onRefreshState: vi.fn(async () => undefined),
+      onSettingsSaved: vi.fn(),
+    };
+    const { rerender } = render(<SettingsView state={state} {...props} />);
+    const dialogClosed = async () => {
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+      await act(async () => undefined);
+    };
+
+    // Security: the lock, the factors with their keys, key unlock and Windows Hello.
+    expect(screen.getByRole('heading', { name: 'Access & factors' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '5 minutes (recommended)' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('checkbox', { name: 'Unlock directly with “Office key”' }),
+    ).toBeChecked();
+    expect(
+      screen.getByText(
+        'Windows Hello is valid until 8 Jan 2099, 10:00. Each unlock with the master password starts the 7 days again.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/^After 7 days without the master password and after 5 /u),
+    ).toBeVisible();
+    expect(germanTexts()).toEqual([]);
+
+    // The master password change with both refusals.
+    fireEvent.click(screen.getByRole('button', { name: 'Change password' }));
+    const change = await screen.findByRole('dialog', { name: 'Change master password' });
+    fireEvent.change(within(change).getByLabelText('Current master password'), {
+      target: { value: 'current' },
+    });
+    fireEvent.change(within(change).getByLabelText('New master password'), {
+      target: { value: 'short' },
+    });
+    fireEvent.change(within(change).getByLabelText('Repeat new password'), {
+      target: { value: 'other' },
+    });
+    fireEvent.click(within(change).getByRole('button', { name: 'Change password' }));
+    expect(await within(change).findByText('The new passwords do not match.')).toBeVisible();
+    fireEvent.change(within(change).getByLabelText('Repeat new password'), {
+      target: { value: 'short' },
+    });
+    fireEvent.click(within(change).getByRole('button', { name: 'Change password' }));
+    expect(
+      await within(change).findByText('The new password must contain at least 12 characters.'),
+    ).toBeVisible();
+    expect(germanTexts()).toEqual([]);
+    await dialogClosed();
+
+    // Removing TOTP and a key, replacing the recovery key up to its groups.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0] as HTMLElement);
+    expect(await screen.findByRole('dialog', { name: 'Remove TOTP access lock?' })).toBeVisible();
+    expect(germanTexts()).toEqual([]);
+    await dialogClosed();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Old key' }));
+    expect(await screen.findByRole('dialog', { name: 'Remove security key?' })).toBeVisible();
+    expect(germanTexts()).toEqual([]);
+    await dialogClosed();
+    fireEvent.click(screen.getByRole('button', { name: 'Replace' }));
+    const rotate = await screen.findByRole('dialog', { name: 'Replace recovery key' });
+    fireEvent.change(within(rotate).getByLabelText('Type REPLACE to confirm'), {
+      target: { value: 'replace' },
+    });
+    fireEvent.change(within(rotate).getByLabelText('Master password'), {
+      target: { value: 'a long master password' },
+    });
+    fireEvent.click(within(rotate).getByRole('button', { name: 'Show new key' }));
+    const save = await screen.findByRole('dialog', { name: 'Save new recovery key' });
+    expect(within(save).getByLabelText('Group 1')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    fireEvent.click(within(save).getByRole('button', { name: 'Cancel and keep the old key' }));
+
+    // Registering a key: the prefilled name follows the language; Windows answers without PRF.
+    fireEvent.click(screen.getByRole('button', { name: 'Register key' }));
+    const register = await screen.findByRole('dialog', { name: 'Register security key' });
+    expect(within(register).getByLabelText('Display name')).toHaveValue('My security key');
+    fireEvent.change(within(register).getByLabelText('Master password'), {
+      target: { value: 'a long master password' },
+    });
+    vi.mocked(api.factors.completeSecurityKey).mockResolvedValueOnce({
+      verified: true,
+      mode: 'presence',
+      warning: null,
+    });
+    fireEvent.click(within(register).getByRole('button', { name: 'Start registration' }));
+    await vi.waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(
+        'warning',
+        'Key registered as a presence check only',
+        undefined,
+      ),
+    );
+    expect(germanTexts()).toEqual([]);
+
+    // Key unlock for a key without a PIN, then Windows Hello's own setup.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Unlock directly with “Spare key”' }));
+    const keyUnlock = await screen.findByRole('dialog', { name: 'Set up key unlock' });
+    fireEvent.change(within(keyUnlock).getByLabelText('Master password'), {
+      target: { value: 'a long master password' },
+    });
+    fireEvent.click(within(keyUnlock).getByRole('button', { name: 'Set up key unlock' }));
+    expect(
+      await within(keyUnlock).findByText(
+        'The security key has no PIN. Set up a PIN for the key first.',
+      ),
+    ).toBeVisible();
+    expect(germanTexts()).toEqual([]);
+    await dialogClosed();
+    const notEnrolled = { ...hello, enrolled: false, validUntil: null };
+    rerender(
+      <SettingsView
+        state={{ ...state, factorStatus: { ...state.factorStatus, windowsHello: notEnrolled } }}
+        {...props}
+      />,
+    );
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Quick unlock with Windows Hello' }));
+    expect(await screen.findByRole('dialog', { name: 'Set up Windows Hello' })).toBeVisible();
+    expect(germanTexts()).toEqual([]);
+    await dialogClosed();
+    cleanup();
+
+    // Without factors: setting up TOTP up to the QR code, creating a recovery key.
+    const bare: AppState = {
+      ...state,
+      factorStatus: { totpEnabled: false, recoveryEnabled: false, securityKeys: [] },
+    };
+    render(<SettingsView state={bare} {...props} />);
+    expect(screen.getByText('No FIDO2/WebAuthn security key set up yet.')).toBeVisible();
+    expect(germanTexts()).toEqual([]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Set up' })[0] as HTMLElement);
+    const totp = await screen.findByRole('dialog', { name: 'Set up TOTP access lock' });
+    fireEvent.change(within(totp).getByLabelText('Master password'), {
+      target: { value: 'a long master password' },
+    });
+    fireEvent.click(within(totp).getByRole('button', { name: 'Confirm' }));
+    const connect = await screen.findByRole('dialog', { name: 'Connect TOTP app' });
+    expect(within(connect).getByRole('img', { name: 'QR code for the TOTP setup' })).toBeVisible();
+    expect(germanTexts()).toEqual([]);
+    await dialogClosed();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Set up' })[1] as HTMLElement);
+    const create = await screen.findByRole('dialog', { name: 'Create recovery key' });
+    expect(within(create).getByLabelText('Type CREATE to confirm')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    await dialogClosed();
+    cleanup();
+
+    // Clipboard and privacy screen, backups with the trash and its confirmation, advanced.
+    render(<SettingsView state={state} {...props} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Clipboard & privacy screen' }));
+    expect(screen.getByLabelText('Clear clipboard after 30 seconds')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    fireEvent.click(screen.getByRole('tab', { name: 'Backups' }));
+    const daily = screen.getByLabelText('Daily versions');
+    fireEvent.change(daily, { target: { value: '' } });
+    fireEvent.blur(daily);
+    expect(await screen.findByText(/^Enter a number\. Allowed: /u)).toBeVisible();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Empty trash automatically' }), {
+      target: { value: '' },
+    });
+    expect(await screen.findAllByText('Saved')).not.toHaveLength(0);
+    expect(germanTexts()).toEqual([]);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Empty trash automatically' }), {
+      target: { value: '90' },
+    });
+    expect(
+      await screen.findByText(
+        'Entries are permanently deleted 90 days after they are moved to the trash.',
+      ),
+    ).toBeVisible();
+    expect(germanTexts()).toEqual([]);
+    await dialogClosed();
+    fireEvent.click(screen.getByRole('tab', { name: 'Advanced' }));
+    expect(
+      screen.getByText(
+        'Only works together with “Start with Windows” and never opens an unlocked vault.',
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open log' }));
+    expect(await screen.findByText('Folder opened')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Open log' }));
+    expect(await screen.findByText('The log is empty.')).toBeVisible();
+    expect(germanTexts()).toEqual([]);
   });
 
   it('Arbeitsbereich: Titelleiste, Navigation, Liste, Schnellzugriff und Verwaltung', async () => {

@@ -316,7 +316,8 @@ describe('Sprache in den Einstellungen', () => {
     ).toBeInTheDocument();
     const section = heading.closest('section');
     if (section === null) throw new Error('Der Abschnitt „Sprache“ fehlt.');
-    expect(within(section).getByRole('status')).toHaveTextContent('Gespeichert');
+    // The note appears after the switch, so it is already in English.
+    expect(within(section).getByRole('status')).toHaveTextContent('Saved');
     expect(api.system.setLanguage).toHaveBeenCalledExactlyOnceWith({ language: 'en' });
     expect(onStateChange).toHaveBeenCalledExactlyOnceWith(unlockedState);
     expect(document.documentElement.lang).toBe('en');

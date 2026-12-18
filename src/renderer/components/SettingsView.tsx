@@ -8,9 +8,13 @@ import {
   LANGUAGE_CHOICE_AVAILABLE,
   WINDOWS_HELLO_AVAILABLE,
 } from '../../shared/features.generated';
+import { messages } from '../../shared/i18n';
 import { formatNumber } from '../../shared/i18n/format';
 import {
   DEFAULT_SETTINGS,
+  MASTER_PASSWORD_MIN_LENGTH,
+  WINDOWS_HELLO_MAX_ATTEMPTS,
+  WINDOWS_HELLO_VALIDITY_DAYS,
   type AppState,
   type FactorStatus,
   type KeyUnlockEnrolmentStarted,
@@ -161,7 +165,7 @@ export function SettingsView({
         if (active) resetSettings(loaded);
       })
       .catch((error: unknown) =>
-        notify('error', 'Einstellungen konnten nicht geladen werden', describeError(error)),
+        notify('error', messages().settings.loadFailed, describeError(error)),
       )
       .finally(() => {
         if (active) setLoading(false);
@@ -209,7 +213,7 @@ export function SettingsView({
   if (loading)
     return (
       <section className="tool-page settings-view">
-        <LoadingState label="Einstellungen laden …" />
+        <LoadingState label={m.settings.loading} />
       </section>
     );
 
@@ -217,12 +221,12 @@ export function SettingsView({
     <section className="tool-page tool-page--tabbed settings-view" aria-labelledby="settings-title">
       <header className="tool-page__header">
         <div className="tool-page__heading">
-          <h1 id="settings-title">Einstellungen</h1>
-          <p>Jede Änderung gilt sofort und wird lokal auf diesem Gerät gespeichert.</p>
+          <h1 id="settings-title">{m.settings.title}</h1>
+          <p>{m.settings.lead}</p>
         </div>
       </header>
       <div>
-        <nav className="page-tabs" role="tablist" aria-label="Einstellungsbereiche">
+        <nav className="page-tabs" role="tablist" aria-label={m.settings.tabsLabel}>
           {SETTINGS_TAB_ORDER.map((value) => (
             <SettingsTabButton
               key={value}
@@ -262,7 +266,7 @@ export function SettingsView({
                     async () => {
                       try {
                         await window.vaulta.factors.disableKeyUnlock({ keyId });
-                        notify('success', 'Direktentsperrung ausgeschaltet');
+                        notify('success', m.settings.keyUnlock.disabled);
                         await refreshFactors();
                       } finally {
                         setDisablingKeyUnlock((current) => {
@@ -273,7 +277,7 @@ export function SettingsView({
                       }
                     },
                     notify,
-                    'Direktentsperrung konnte nicht ausgeschaltet werden',
+                    m.settings.keyUnlock.disableFailed,
                   );
                 }}
                 disablingKeyUnlock={disablingKeyUnlock}
@@ -292,7 +296,7 @@ export function SettingsView({
                       }
                     },
                     notify,
-                    'Windows Hello konnte nicht ausgeschaltet werden',
+                    m.settings.windowsHello.disableFailed,
                   );
                 }}
                 disablingWindowsHello={disablingWindowsHello}
@@ -321,9 +325,9 @@ export function SettingsView({
 
       <PasswordConfirm
         open={settings.confirmation !== null}
-        title="Sicherheitseinstellungen abschwächen?"
-        description="Bestätige dein Master-Passwort, bevor Schutzfristen verlängert oder Schutzfunktionen deaktiviert werden."
-        confirmationLabel="Änderung übernehmen"
+        title={m.settings.weaken.title}
+        description={m.settings.weaken.description}
+        confirmationLabel={m.settings.weaken.confirm}
         onClose={settings.cancelWeakening}
         onConfirm={settings.confirmWeakening}
       />
@@ -344,15 +348,15 @@ export function SettingsView({
       />
       <PasswordConfirm
         open={totpPasswordOpen}
-        title="TOTP-Zugangssperre einrichten"
-        description="Bestätige dein Master-Passwort. TOTP ist eine lokale Zusatzsperre, kein gleichwertiger kryptografischer Faktor."
+        title={m.settings.totp.setUpTitle}
+        description={m.settings.totp.setUpDescription}
         onClose={() => setTotpPasswordOpen(false)}
         onConfirm={async (masterPassword) => {
           try {
             setTotpSetup(await window.vaulta.factors.beginTotp({ masterPassword }));
             setTotpPasswordOpen(false);
           } catch (error: unknown) {
-            notify('error', 'TOTP-Einrichtung fehlgeschlagen', describeError(error));
+            notify('error', m.settings.totp.setUpFailed, describeError(error));
           }
         }}
       />
@@ -374,33 +378,33 @@ export function SettingsView({
               code: totpCode.replace(/\s/gu, ''),
             });
           } catch (error: unknown) {
-            notify('error', 'Code konnte nicht bestätigt werden', describeError(error));
+            notify('error', m.settings.totp.codeFailed, describeError(error));
             return;
           } finally {
             setBusy(false);
           }
           setTotpSetup(null);
           setTotpCode('');
-          notify('success', 'TOTP-Zugangssperre aktiviert');
+          notify('success', m.settings.totp.enabled);
           await refreshFactors();
         }}
       />
       <PasswordConfirm
         open={totpRemoveOpen}
-        title="TOTP-Zugangssperre entfernen?"
-        description="Danach genügt wieder der verbleibende konfigurierte Zugang. Die Änderung wird protokolliert."
+        title={m.settings.totp.removeTitle}
+        description={m.settings.totp.removeDescription}
         danger
-        confirmationLabel="TOTP entfernen"
+        confirmationLabel={m.settings.totp.removeConfirm}
         onClose={() => setTotpRemoveOpen(false)}
         onConfirm={async (masterPassword) => {
           try {
             await window.vaulta.factors.removeTotp({ masterPassword });
           } catch (error: unknown) {
-            notify('error', 'TOTP konnte nicht entfernt werden', describeError(error));
+            notify('error', m.settings.totp.removeFailed, describeError(error));
             return;
           }
           setTotpRemoveOpen(false);
-          notify('success', 'TOTP entfernt');
+          notify('success', m.settings.totp.removed);
           await refreshFactors();
         }}
       />
@@ -419,7 +423,7 @@ export function SettingsView({
         onClose={() => setKeyUnlockKeyId(null)}
         onComplete={async () => {
           setKeyUnlockKeyId(null);
-          notify('success', 'Direktentsperrung eingerichtet');
+          notify('success', m.settings.keyUnlock.enabled);
           await refreshFactors();
         }}
       />
@@ -429,27 +433,27 @@ export function SettingsView({
         onClose={() => setWindowsHelloSetupOpen(false)}
         onComplete={async () => {
           setWindowsHelloSetupOpen(false);
-          notify('success', 'Windows Hello eingerichtet');
+          notify('success', m.settings.windowsHello.enabled);
           await refreshFactors();
         }}
       />
       <PasswordConfirm
         open={Boolean(keyRemoveId)}
-        title="Sicherheitsschlüssel entfernen?"
-        description="Stelle vorher sicher, dass mindestens ein anderer gültiger Zugang oder Wiederherstellungsschlüssel verfügbar ist."
+        title={m.settings.securityKey.removeTitle}
+        description={m.settings.securityKey.removeDescription}
         danger
-        confirmationLabel="Schlüssel entfernen"
+        confirmationLabel={m.settings.securityKey.removeConfirm}
         onClose={() => setKeyRemoveId(null)}
         onConfirm={async (masterPassword) => {
           if (!keyRemoveId) return;
           try {
             await window.vaulta.factors.removeSecurityKey({ id: keyRemoveId, masterPassword });
           } catch (error: unknown) {
-            notify('error', 'Schlüssel konnte nicht entfernt werden', describeError(error));
+            notify('error', m.settings.securityKey.removeFailed, describeError(error));
             return;
           }
           setKeyRemoveId(null);
-          notify('success', 'Sicherheitsschlüssel entfernt');
+          notify('success', m.settings.securityKey.removed);
           await refreshFactors();
         }}
       />
@@ -462,7 +466,7 @@ export function SettingsView({
             setRecovery(await window.vaulta.factors.rotateRecovery({ masterPassword }));
             setRecoveryPasswordOpen(false);
           } catch (error: unknown) {
-            notify('error', 'Schlüssel konnte nicht vorbereitet werden', describeError(error));
+            notify('error', m.settings.recovery.prepareFailed, describeError(error));
           }
         }}
       />
@@ -478,11 +482,11 @@ export function SettingsView({
               confirmation,
             });
           } catch (error: unknown) {
-            notify('error', 'Gruppenbestätigung fehlgeschlagen', describeError(error));
+            notify('error', m.settings.recovery.confirmFailed, describeError(error));
             return;
           }
           setRecovery(null);
-          notify('success', 'Neuer Wiederherstellungsschlüssel aktiviert');
+          notify('success', m.settings.recovery.activated);
           await refreshFactors();
         }}
       />
@@ -542,19 +546,19 @@ function SecuritySettings({
   windows,
   onChangePassword,
 }: SettingsBinding & { windows: boolean; onChangePassword: () => void }) {
+  const m = useMessages();
+  const text = m.settings.autoLock;
   const autoLockId = useId();
   return (
     <section className="settings-section">
       <header>
         <div>
-          <h2>Automatische Sperre</h2>
-          <p>
-            Aktive Schlüssel werden beim Sperren soweit technisch möglich aus dem Speicher entfernt.
-          </p>
+          <h2>{text.title}</h2>
+          <p>{text.description}</p>
         </div>
       </header>
       <div className="settings-field">
-        <Field label="Sperren nach Inaktivität">
+        <Field label={text.label}>
           <select
             value={settings.autoLockSeconds}
             aria-describedby={describedBy(autoLockId, statusOf('autoLockSeconds'))}
@@ -562,49 +566,46 @@ function SecuritySettings({
               change('autoLockSeconds', { autoLockSeconds: Number(event.currentTarget.value) })
             }
           >
-            <option value={0}>Sofort beim Verlassen der App</option>
-            <option value={60}>1 Minute</option>
-            <option value={300}>5 Minuten (empfohlen)</option>
-            <option value={600}>10 Minuten</option>
-            <option value={900}>15 Minuten</option>
-            <option value={1800}>30 Minuten</option>
+            <option value={0}>{text.immediately}</option>
+            <option value={60}>{text.minutes(1)}</option>
+            <option value={300}>{text.recommended(text.minutes(5))}</option>
+            <option value={600}>{text.minutes(10)}</option>
+            <option value={900}>{text.minutes(15)}</option>
+            <option value={1800}>{text.minutes(30)}</option>
           </select>
         </Field>
         <ControlFeedback id={autoLockId} status={statusOf('autoLockSeconds')} />
       </div>
       {settings.autoLockSeconds === 0 && (
-        <InlineNotice kind="info">
-          „Sofort“ sperrt Kryptris, sobald die App verlassen oder minimiert wird. Während du aktiv
-          in Kryptris arbeitest, bleibt der Tresor geöffnet.
-        </InlineNotice>
+        <InlineNotice kind="info">{text.immediatelyNotice}</InlineNotice>
       )}
       <div className="settings-toggle-list">
         <Toggle
-          label="Beim Minimieren sperren"
-          description="Empfohlen bei gemeinsam genutzten Geräten."
+          label={text.onMinimize.label}
+          description={text.onMinimize.description}
           checked={settings.lockOnMinimize}
           status={statusOf('lockOnMinimize')}
           onChange={(value) => change('lockOnMinimize', { lockOnMinimize: value })}
         />
         {windows && (
           <Toggle
-            label="Bei Windows-Sitzungssperre sperren"
-            description="Reagiert auf Benutzerwechsel und Win + L."
+            label={text.onSystemLock.label}
+            description={text.onSystemLock.description}
             checked={settings.lockOnSystemLock}
             status={statusOf('lockOnSystemLock')}
             onChange={(value) => change('lockOnSystemLock', { lockOnSystemLock: value })}
           />
         )}
         <Toggle
-          label="Bei Standby und Laptopdeckel sperren"
-          description="Schützt Schlüssel bei Suspend-Ereignissen."
+          label={text.onSuspend.label}
+          description={text.onSuspend.description}
           checked={settings.lockOnSuspend}
           status={statusOf('lockOnSuspend')}
           onChange={(value) => change('lockOnSuspend', { lockOnSuspend: value })}
         />
         <Toggle
-          label="Master-Passwort zum Anzeigen verlangen"
-          description="Kopieren bleibt möglich, ohne den Wert anzuzeigen."
+          label={text.revealNeedsMasterPassword.label}
+          description={text.revealNeedsMasterPassword.description}
           checked={settings.requireMasterForReveal}
           status={statusOf('requireMasterForReveal')}
           onChange={(value) => change('requireMasterForReveal', { requireMasterForReveal: value })}
@@ -612,10 +613,10 @@ function SecuritySettings({
       </div>
       <div className="settings-action-row">
         <div>
-          <strong>Master-Passwort ändern</strong>
-          <p>Nur der Profil-Hauptschlüssel wird neu verschlüsselt.</p>
+          <strong>{m.settings.changePassword.title}</strong>
+          <p>{m.settings.changePassword.summary}</p>
         </div>
-        <Button onClick={onChangePassword}>Passwort ändern</Button>
+        <Button onClick={onChangePassword}>{m.settings.changePassword.open}</Button>
       </div>
     </section>
   );
@@ -628,16 +629,15 @@ function PrivacySettings({
   windows,
   notify,
 }: SettingsBinding & { windows: boolean; notify: Notify }) {
+  const m = useMessages();
+  const text = m.settings.privacy;
   return (
     <>
       <section className="settings-section">
         <header>
           <div>
-            <h2>Zwischenablage</h2>
-            <p>
-              Kryptris löscht nur Inhalte, die es selbst gesetzt hat und die noch unverändert
-              vorliegen.
-            </p>
+            <h2>{m.settings.clipboard.title}</h2>
+            <p>{m.settings.clipboard.description}</p>
           </div>
         </header>
         <ClipboardSlider
@@ -651,57 +651,52 @@ function PrivacySettings({
             runDetached(
               () => window.vaulta.system.clearClipboard(),
               notify,
-              'Zwischenablage konnte nicht geleert werden',
+              m.settings.clipboard.clearFailed,
             )
           }
         >
-          Jetzt leeren
+          {m.settings.clipboard.clearNow}
         </Button>
       </section>
       <section className="settings-section">
         <header>
           <div>
-            <h2>Sichtschutz</h2>
-            <p>Lege fest, welche Inhalte und Bewegungen auf dem Bildschirm sichtbar sind.</p>
+            <h2>{text.title}</h2>
+            <p>{text.description}</p>
           </div>
         </header>
         <div className="settings-toggle-list">
           {windows && (
             <Toggle
-              label="Windows-Inhaltsschutz"
-              description="Erschwert viele Bildschirmaufnahmen, kann sie aber nicht vollständig verhindern."
+              label={text.contentProtection.label}
+              description={text.contentProtection.description}
               checked={settings.contentProtection}
               status={statusOf('contentProtection')}
               onChange={(value) => change('contentProtection', { contentProtection: value })}
             />
           )}
           <Toggle
-            label="Fokusmodus"
-            description="Blendet Listensubtitel, Tags und Vorschau-Aktionen aus. Dies ist kein kryptografischer Schutz."
+            label={text.focusMode.label}
+            description={text.focusMode.description}
             checked={settings.focusMode}
             status={statusOf('focusMode')}
             onChange={(value) => change('focusMode', { focusMode: value })}
           />
           <Toggle
-            label="Reduzierte Bewegung"
-            description="Deaktiviert nicht notwendige Übergänge und Animationen auch dann, wenn das System keine Präferenz meldet."
+            label={text.reducedMotion.label}
+            description={text.reducedMotion.description}
             checked={settings.reducedMotion}
             status={statusOf('reducedMotion')}
             onChange={(value) => change('reducedMotion', { reducedMotion: value })}
           />
         </div>
-        <InlineNotice kind="warning" title="Sichtbarkeit ist kein kryptografischer Schutz">
-          Schadsoftware mit Benutzer- oder Administratorrechten, Kameras und ein manipuliertes
-          Betriebssystem können Inhaltsschutz und Fokusmodus umgehen. Sperre Kryptris bei jeder
-          Abwesenheit.
+        <InlineNotice kind="warning" title={text.warningTitle}>
+          {text.warning}
         </InlineNotice>
       </section>
     </>
   );
 }
-
-const NO_TRAY_REASON =
-  'Nicht verfügbar: Kryptris konnte kein Symbol im Infobereich anlegen. Ein verborgenes Fenster ließe sich sonst nicht wieder öffnen.';
 
 function BackupSettings({
   settings,
@@ -714,6 +709,9 @@ function BackupSettings({
   /** Turning the automatic emptying on asks for an acknowledgement first. */
   onEnableTrashRetention: (days: number) => void;
 }) {
+  const m = useMessages();
+  const text = m.settings.backup;
+  const trash = m.settings.trash;
   const folderId = useId();
   const trashId = useId();
   const choose = async () => {
@@ -722,21 +720,21 @@ function BackupSettings({
       const folder = await window.vaulta.backup.chooseFolder();
       if (folder) change('backupFolder', { backupFolder: folder });
     } catch (error: unknown) {
-      notify('error', 'Ordner konnte nicht gewählt werden', describeError(error));
+      notify('error', text.chooseFailed, describeError(error));
     }
   };
   return (
     <section className="settings-section">
       <header>
         <div>
-          <h2>Automatische Backups</h2>
-          <p>Native Backups bleiben vollständig verschlüsselt.</p>
+          <h2>{text.title}</h2>
+          <p>{text.description}</p>
         </div>
       </header>
       <div className="settings-toggle-list">
         <Toggle
-          label="Automatische Backups aktivieren"
-          description="Sichert nach relevanten Änderungen in den gewählten Ordner."
+          label={text.enable.label}
+          description={text.enable.description}
           checked={settings.automaticBackups}
           status={statusOf('automaticBackups')}
           onChange={(value) => change('automaticBackups', { automaticBackups: value })}
@@ -745,28 +743,28 @@ function BackupSettings({
       <div className="settings-field">
         <div className="settings-action-row">
           <div>
-            <strong>Zielordner</strong>
-            <p>{settings.backupFolder ?? 'Noch kein Ordner gewählt'}</p>
+            <strong>{text.folder}</strong>
+            <p>{settings.backupFolder ?? text.noFolder}</p>
           </div>
           <Button
             aria-describedby={describedBy(folderId, statusOf('backupFolder'))}
             onClick={() => void choose()}
           >
-            Ordner wählen
+            {text.chooseFolder}
           </Button>
         </div>
         <ControlFeedback id={folderId} status={statusOf('backupFolder')} />
       </div>
       <div className="form-grid form-grid--three">
         <NumberSetting
-          label="Tägliche Stände"
+          label={text.daily}
           value={settings.backupRotation.daily}
           range={SETTINGS_RANGES.backupRotationDaily}
           status={statusOf('backupRotation.daily')}
           onCommit={(value) => change('backupRotation.daily', { backupRotation: { daily: value } })}
         />
         <NumberSetting
-          label="Wöchentliche Stände"
+          label={text.weekly}
           value={settings.backupRotation.weekly}
           range={SETTINGS_RANGES.backupRotationWeekly}
           status={statusOf('backupRotation.weekly')}
@@ -775,7 +773,7 @@ function BackupSettings({
           }
         />
         <NumberSetting
-          label="Monatliche Stände"
+          label={text.monthly}
           value={settings.backupRotation.monthly}
           range={SETTINGS_RANGES.backupRotationMonthly}
           status={statusOf('backupRotation.monthly')}
@@ -786,21 +784,14 @@ function BackupSettings({
       </div>
       <div className="settings-subsection">
         <div>
-          <h3>Papierkorb-Aufbewahrung</h3>
-          <p>
-            Kryptris leert den Papierkorb standardmäßig nie automatisch. Die Prüfung läuft nur,
-            solange das Profil entsperrt ist.
-          </p>
+          <h3>{trash.title}</h3>
+          <p>{trash.description}</p>
         </div>
         <div className="settings-field">
-          <Field
-            label="Papierkorb automatisch leeren"
-            hint="Die Frist beginnt mit dem Verschieben eines Eintrags in den Papierkorb."
-            hintId="trash-retention-hint"
-          >
+          <Field label={trash.label} hint={trash.hint} hintId="trash-retention-hint">
             <select
               value={settings.trashRetentionDays ?? ''}
-              aria-label="Papierkorb automatisch leeren"
+              aria-label={trash.label}
               aria-describedby={`trash-retention-hint ${describedBy(trashId, statusOf('trashRetentionDays')) ?? ''}`.trim()}
               onChange={(event) => {
                 const value = event.currentTarget.value;
@@ -810,11 +801,11 @@ function BackupSettings({
                 else change('trashRetentionDays', { trashRetentionDays: Number(value) });
               }}
             >
-              <option value="">Nie automatisch löschen (Standard)</option>
-              <option value="30">Nach 30 Tagen</option>
-              <option value="90">Nach 90 Tagen</option>
-              <option value="180">Nach 180 Tagen</option>
-              <option value="365">Nach 365 Tagen</option>
+              <option value="">{trash.never}</option>
+              <option value="30">{trash.afterDays(30)}</option>
+              <option value="90">{trash.afterDays(90)}</option>
+              <option value="180">{trash.afterDays(180)}</option>
+              <option value="365">{trash.afterDays(365)}</option>
             </select>
           </Field>
           <ControlFeedback id={trashId} status={statusOf('trashRetentionDays')} />
@@ -828,17 +819,15 @@ function BackupSettings({
 }
 
 function TrashRetentionWarnings({ automaticBackups }: { automaticBackups: boolean }) {
+  const text = useMessages().settings.trash;
   return (
     <>
-      <InlineNotice kind="warning" title="Endgültige Löschung benötigt ein vorhandenes Backup">
-        Nach Ablauf der Frist werden betroffene Einträge endgültig gelöscht. Eine Wiederherstellung
-        ist danach nur aus einem zuvor erstellten, gültigen verschlüsselten Backup möglich. Prüfe
-        Backup-Ziel und Backup-Stand, bevor du diese Regel aktivierst.
+      <InlineNotice kind="warning" title={text.finalTitle}>
+        {text.final}
       </InlineNotice>
       {!automaticBackups && (
-        <InlineNotice kind="warning" title="Automatische Backups sind nicht aktiv">
-          Kryptris erstellt mit dieser Einstellung kein automatisches Backup vor dem Leeren.
-          Erstelle selbst regelmäßig ein verschlüsseltes Backup oder aktiviere automatische Backups.
+        <InlineNotice kind="warning" title={text.noAutomaticBackupsTitle}>
+          {text.noAutomaticBackups}
         </InlineNotice>
       )}
     </>
@@ -857,6 +846,7 @@ function TrashRetentionConfirm({
   onClose: () => void;
   onConfirm: (days: number) => void;
 }) {
+  const m = useMessages();
   const [acknowledged, setAcknowledged] = useState(false);
   const close = () => {
     setAcknowledged(false);
@@ -865,8 +855,8 @@ function TrashRetentionConfirm({
   return (
     <Modal
       open={days !== null}
-      title="Papierkorb automatisch leeren?"
-      description={`Einträge werden ${String(days)} Tage nach dem Verschieben in den Papierkorb endgültig gelöscht.`}
+      title={m.settings.trash.confirmTitle}
+      description={m.settings.trash.confirmDescription(days ?? 0)}
       onClose={close}
     >
       <div className="stack">
@@ -877,14 +867,11 @@ function TrashRetentionConfirm({
             checked={acknowledged}
             onChange={(event) => setAcknowledged(event.currentTarget.checked)}
           />
-          <span>
-            Ich habe verstanden, dass abgelaufene Papierkorb-Einträge endgültig gelöscht werden und
-            danach nur aus einem vorhandenen Backup wiederhergestellt werden können.
-          </span>
+          <span>{m.settings.trash.acknowledge}</span>
         </label>
         <div className="modal__inline-actions">
           <Button type="button" variant="ghost" onClick={close}>
-            Abbrechen
+            {m.common.cancel}
           </Button>
           <Button
             variant="primary"
@@ -894,7 +881,7 @@ function TrashRetentionConfirm({
               if (days !== null) onConfirm(days);
             }}
           >
-            Automatisch leeren
+            {m.settings.trash.confirm}
           </Button>
         </div>
       </div>
@@ -931,6 +918,9 @@ function FactorsSettings({
   disablingWindowsHello: boolean;
   onRotateRecovery: () => void;
 }) {
+  const m = useMessages();
+  const text = m.settings.factors;
+  const keyUnlockText = m.settings.keyUnlock;
   const keyUnlock = KEY_UNLOCK_AVAILABLE && factors.securityKeys.some((key) => key.mode === 'prf');
   return (
     <section
@@ -940,56 +930,50 @@ function FactorsSettings({
     >
       <header>
         <div>
-          <h2 id="settings-factors-title">Zugang & Faktoren</h2>
-          <p>
-            Ein kompatibler PRF-Sicherheitsschlüssel ist stärker als die rein lokale TOTP-Sperre.
-          </p>
+          <h2 id="settings-factors-title">{text.title}</h2>
+          <p>{text.description}</p>
         </div>
       </header>
       <div className="factor-list">
         <article>
           <div>
-            <strong>TOTP-App</strong>
-            <p>
-              Lokale Zusatzsperre; kein Schutz gegen eine vollständige, kontrollierte Gerätekopie.
-            </p>
+            <strong>{text.totp}</strong>
+            <p>{text.totpDescription}</p>
           </div>
           <em className={`status-pill ${factors.totpEnabled ? 'status-pill--good' : ''}`}>
-            {factors.totpEnabled ? 'Aktiv' : 'Inaktiv'}
+            {factors.totpEnabled ? text.active : text.inactive}
           </em>
           <Button
             variant={factors.totpEnabled ? 'danger-ghost' : 'secondary'}
             onClick={factors.totpEnabled ? onRemoveTotp : onAddTotp}
           >
-            {factors.totpEnabled ? 'Entfernen' : 'Einrichten'}
+            {factors.totpEnabled ? text.remove : text.setUp}
           </Button>
         </article>
         <article>
           <div>
-            <strong>Wiederherstellungsschlüssel</strong>
-            <p>Separater kryptografischer Zugang. Sicher und getrennt aufbewahren.</p>
+            <strong>{m.common.recoveryKey}</strong>
+            <p>{text.recoveryDescription}</p>
           </div>
           <em className={`status-pill ${factors.recoveryEnabled ? 'status-pill--good' : ''}`}>
-            {factors.recoveryEnabled ? 'Aktiv' : 'Nicht eingerichtet'}
+            {factors.recoveryEnabled ? text.active : text.notSetUp}
           </em>
           <Button onClick={onRotateRecovery}>
-            {factors.recoveryEnabled ? 'Ersetzen' : 'Einrichten'}
+            {factors.recoveryEnabled ? text.replace : text.setUp}
           </Button>
         </article>
       </div>
       <div className="subsection-heading">
         <div>
-          <h3>Sicherheitsschlüssel</h3>
-          <p>Registriere idealerweise mindestens zwei Schlüssel.</p>
+          <h3>{text.securityKeys}</h3>
+          <p>{text.securityKeysAdvice}</p>
         </div>
         <Button icon={<Plus />} onClick={onAddKey}>
-          Schlüssel registrieren
+          {text.registerKey}
         </Button>
       </div>
       {factors.securityKeys.length === 0 ? (
-        <InlineNotice kind="info">
-          Noch kein FIDO2-/WebAuthn-Sicherheitsschlüssel eingerichtet.
-        </InlineNotice>
+        <InlineNotice kind="info">{text.noKeys}</InlineNotice>
       ) : (
         <div className="security-key-list">
           {factors.securityKeys.map((key) => (
@@ -997,26 +981,24 @@ function FactorsSettings({
               <Fingerprint />
               <div>
                 <strong>{key.name}</strong>
-                <small>Registriert {formatDate(key.createdAt)}</small>
+                <small>{text.registered(formatDate(key.createdAt))}</small>
               </div>
               <em
                 className={`status-pill ${key.mode === 'prf' ? 'status-pill--good' : 'status-pill--warning'}`}
               >
-                {key.mode === 'prf' ? 'Kryptografischer PRF-Modus' : 'Nur Anwesenheitsprüfung'}
+                {key.mode === 'prf' ? text.prfMode : text.presenceOnly}
               </em>
-              <IconButton label={`${key.name} entfernen`} onClick={() => onRemoveKey(key.id)}>
+              <IconButton label={m.common.removeItem(key.name)} onClick={() => onRemoveKey(key.id)}>
                 <Trash2 />
               </IconButton>
               {KEY_UNLOCK_AVAILABLE && key.mode === 'prf' && (
                 <div className="security-key-direct">
                   <Toggle
-                    label="Mit diesem Schlüssel direkt entsperren"
-                    accessibleLabel={`Mit „${key.name}“ direkt entsperren`}
-                    description={KEY_UNLOCK_DESCRIPTION}
+                    label={keyUnlockText.toggle}
+                    accessibleLabel={keyUnlockText.toggleFor(key.name)}
+                    description={keyUnlockText.description}
                     disabledReason={
-                      disablingKeyUnlock.has(key.id)
-                        ? 'Die Direktentsperrung wird ausgeschaltet …'
-                        : undefined
+                      disablingKeyUnlock.has(key.id) ? keyUnlockText.disabling : undefined
                     }
                     checked={key.directUnlock === true}
                     onChange={(enabled) =>
@@ -1030,14 +1012,11 @@ function FactorsSettings({
         </div>
       )}
       {keyUnlock && (
-        <InlineNotice kind="warning" title="Was die Direktentsperrung freigibt">
-          {KEY_UNLOCK_REACH} {KEY_UNLOCK_COPIES}
+        <InlineNotice kind="warning" title={keyUnlockText.reachTitle}>
+          {keyUnlockText.reach} {keyUnlockText.copies}
         </InlineNotice>
       )}
-      <InlineNotice kind="warning">
-        Ein Schlüssel im Modus „Nur Anwesenheitsprüfung“ ist sichtbar schwächer und bindet keinen
-        hardwarebasierten Geheimwert in die Entschlüsselung ein.
-      </InlineNotice>
+      <InlineNotice kind="warning">{text.presenceWarning(text.presenceOnly)}</InlineNotice>
       {WINDOWS_HELLO_AVAILABLE && factors.windowsHello !== undefined && (
         <WindowsHelloSettings
           status={factors.windowsHello}
@@ -1049,19 +1028,6 @@ function FactorsSettings({
     </section>
   );
 }
-
-// ADR 0011, "Die Windows-PIN", "Ehrliche Einordnung" and "Wann Windows Hello ungültig wird"; each
-// sentence describes what Kryptris does, checked against the main process.
-const WINDOWS_HELLO_DESCRIPTION =
-  'Eine Windows-Hello-Geste (Gesicht, Fingerabdruck oder Windows-PIN) ersetzt beim Entsperren das Master-Passwort. Gilt nur auf diesem PC und in diesem Windows-Konto.';
-const WINDOWS_HELLO_PIN =
-  'Wichtig: Windows Hello erlaubt immer auch deine Windows-PIN – wer sie kennt und an diesem PC in deinem Windows-Konto angemeldet ist, kann Kryptris entsperren, sofern weder Authenticator-Code noch Sicherheitsschlüssel eingerichtet sind. Beide bleiben mit Windows Hello erforderlich; wir empfehlen, mindestens eines davon vor Windows Hello einzurichten.';
-const WINDOWS_HELLO_LIMITS =
-  'Nach 7 Tagen ohne Master-Passwort und nach 5 Versuchen ohne Erfolg pausiert Windows Hello bis zum nächsten Entsperren mit dem Master-Passwort. Über Remotedesktop ist Windows Hello gesperrt. Für Backups, auf anderen PCs und für die Wiederherstellung hilft Windows Hello nicht.';
-const WINDOWS_HELLO_ENDS =
-  'Ein neues Master-Passwort, die Wiederherstellung mit dem Wiederherstellungsschlüssel, ein wiederhergestelltes Backup, ein importiertes Tresor-Paket und das Hinzufügen oder Entfernen von Authenticator-Code oder Sicherheitsschlüssel schalten Windows Hello aus; danach kannst du es neu einrichten.';
-const WINDOWS_HELLO_REACH =
-  'Wer die Schnellentsperrung einmal erfolgreich nutzt, kann alle Daten dieses Profils lesen – auch Backups. Ein späterer Passwortwechsel macht das nicht rückgängig.';
 
 /** The Windows Hello part of "Zugang & Faktoren" (ADR 0011): one switch for this PC. */
 function WindowsHelloSettings({
@@ -1075,22 +1041,23 @@ function WindowsHelloSettings({
   onEnable: () => void;
   onDisable: () => void;
 }) {
+  const text = useMessages().settings.windowsHello;
   const unavailable = windowsHelloUnavailable(status);
   return (
     <>
       <div className="subsection-heading">
         <div>
           <h3>Windows Hello</h3>
-          <p>Schnell entsperren auf diesem PC, ohne das Master-Passwort einzutippen.</p>
+          <p>{text.lead}</p>
         </div>
       </div>
       <div className="settings-toggle-list">
         <Toggle
-          label="Schnell entsperren mit Windows Hello"
-          description={WINDOWS_HELLO_DESCRIPTION}
+          label={text.toggle}
+          description={text.description}
           disabledReason={
             disabling
-              ? 'Windows Hello wird ausgeschaltet …'
+              ? text.disabling
               : !status.enrolled && !status.supported
                 ? (unavailable ?? undefined)
                 : undefined
@@ -1102,14 +1069,14 @@ function WindowsHelloSettings({
       {status.enrolled && (
         <InlineNotice kind={unavailable === null ? 'info' : 'warning'}>
           {unavailable ??
-            `Windows Hello gilt bis ${formatDate(status.validUntil ?? '')}. Jedes Entsperren mit dem Master-Passwort setzt die 7 Tage neu.`}
+            text.validUntil(formatDate(status.validUntil ?? ''), WINDOWS_HELLO_VALIDITY_DAYS)}
         </InlineNotice>
       )}
-      <InlineNotice kind="warning" title="Was Windows Hello freigibt">
-        {WINDOWS_HELLO_PIN} {WINDOWS_HELLO_REACH}
+      <InlineNotice kind="warning" title={text.reachTitle}>
+        {text.pin} {text.reach}
       </InlineNotice>
       <InlineNotice kind="info">
-        {WINDOWS_HELLO_LIMITS} {WINDOWS_HELLO_ENDS}
+        {text.limits(WINDOWS_HELLO_VALIDITY_DAYS, WINDOWS_HELLO_MAX_ATTEMPTS)} {text.ends}
       </InlineNotice>
     </>
   );
@@ -1128,6 +1095,8 @@ function WindowsHelloSetup({
   onClose: () => void;
   onComplete: () => Promise<void>;
 }) {
+  const m = useMessages();
+  const text = m.settings.windowsHello;
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ErrorDetail | null>(null);
@@ -1155,25 +1124,22 @@ function WindowsHelloSetup({
   return (
     <Modal
       open={open}
-      title="Windows Hello einrichten"
-      description={WINDOWS_HELLO_DESCRIPTION}
+      title={text.setUp}
+      description={text.description}
       onClose={busy ? () => undefined : onClose}
     >
       <form className="stack" onSubmit={(event) => void enrol(event)}>
         <InlineNotice kind="warning">
-          {WINDOWS_HELLO_PIN} {WINDOWS_HELLO_REACH}
+          {text.pin} {text.reach}
         </InlineNotice>
-        <Field label="Master-Passwort">
+        <Field label={m.common.masterPassword}>
           <PasswordInput value={password} autoComplete="current-password" onChange={setPassword} />
         </Field>
-        <InlineNotice kind="info">
-          Windows fragt danach ein- oder zweimal nach Windows Hello. Kryptris richtet Windows Hello
-          nur ein, wenn Windows den Schlüssel nachweisbar in einem Sicherheitschip (TPM) ablegt.
-        </InlineNotice>
+        <InlineNotice kind="info">{text.tpm}</InlineNotice>
         {error && <InlineNotice kind="error" detail={error} />}
         <div className="modal__inline-actions">
           <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
-            Abbrechen
+            {m.common.cancel}
           </Button>
           <Button
             type="submit"
@@ -1182,7 +1148,7 @@ function WindowsHelloSetup({
             busy={busy}
             disabled={!password}
           >
-            Windows Hello einrichten
+            {text.setUp}
           </Button>
         </div>
       </form>
@@ -1202,6 +1168,10 @@ function AdvancedSettings({
   trayAvailable: boolean;
   onStateChange: ((state: AppState) => void) | undefined;
 }) {
+  const m = useMessages();
+  const text = m.settings.window;
+  const reminders = m.settings.reminders;
+  const storage = m.settings.storage;
   return (
     <>
       {/* First on the tab: support asks for it, and it should not hide below the fold. */}
@@ -1211,37 +1181,37 @@ function AdvancedSettings({
         <section className="settings-section">
           <header>
             <div>
-              <h2>Fenster & Windows-Start</h2>
-              <p>Lege fest, wie Kryptris im Infobereich bleibt und mit Windows startet.</p>
+              <h2>{text.title}</h2>
+              <p>{text.description}</p>
             </div>
           </header>
           <div className="settings-toggle-list">
             <Toggle
-              label="Beim Minimieren in den Infobereich ausblenden"
-              description="Das Fenster wird verborgen; die Sitzung bleibt nur gemäß deiner Sperrregel geöffnet."
+              label={text.minimizeToTray.label}
+              description={text.minimizeToTray.description}
               checked={settings.minimizeToTray}
-              disabledReason={trayAvailable ? undefined : NO_TRAY_REASON}
+              disabledReason={trayAvailable ? undefined : text.noTray}
               status={statusOf('minimizeToTray')}
               onChange={(value) => change('minimizeToTray', { minimizeToTray: value })}
             />
             <Toggle
-              label="Beim Schließen in den Infobereich ausblenden"
-              description="Beenden bleibt über das Kryptris-Menü im Infobereich möglich."
+              label={text.closeToTray.label}
+              description={text.closeToTray.description}
               checked={settings.closeToTray}
-              disabledReason={trayAvailable ? undefined : NO_TRAY_REASON}
+              disabledReason={trayAvailable ? undefined : text.noTray}
               status={statusOf('closeToTray')}
               onChange={(value) => change('closeToTray', { closeToTray: value })}
             />
             <Toggle
-              label="Mit Windows starten"
-              description="Startet Kryptris lokal mit deiner Windows-Sitzung. Der Tresor bleibt gesperrt."
+              label={text.startWithWindows.label}
+              description={text.startWithWindows.description}
               checked={settings.startWithWindows}
               status={statusOf('startWithWindows')}
               onChange={(value) => change('startWithWindows', { startWithWindows: value })}
             />
             <Toggle
-              label="Beim Windows-Start minimiert öffnen"
-              description="Wirkt nur zusammen mit „Mit Windows starten“ und öffnet nie einen entsperrten Tresor."
+              label={text.startMinimized.label}
+              description={text.startMinimized.description(text.startWithWindows.label)}
               checked={settings.startMinimized}
               status={statusOf('startMinimized')}
               onChange={(value) => change('startMinimized', { startMinimized: value })}
@@ -1252,17 +1222,14 @@ function AdvancedSettings({
       <section className="settings-section">
         <header>
           <div>
-            <h2>Lokale Erinnerungen</h2>
-            <p>
-              Hinweise werden nur auf diesem Gerät nach dem Entsperren erzeugt und enthalten keine
-              Geheimwerte.
-            </p>
+            <h2>{reminders.title}</h2>
+            <p>{reminders.description}</p>
           </div>
         </header>
         <div className="settings-toggle-list">
           <Toggle
-            label="An Passwortrotation erinnern"
-            description="Zeigt einen allgemeinen lokalen Hinweis für fällige Rotationstermine."
+            label={reminders.rotation.label}
+            description={reminders.rotation.description}
             checked={settings.localReminders.rotation}
             status={statusOf('localReminders.rotation')}
             onChange={(value) =>
@@ -1270,8 +1237,8 @@ function AdvancedSettings({
             }
           />
           <Toggle
-            label="An Ablaufdaten erinnern"
-            description="Zeigt einen allgemeinen lokalen Hinweis für hinterlegte Ablaufdaten."
+            label={reminders.expiry.label}
+            description={reminders.expiry.description}
             checked={settings.localReminders.expiry}
             status={statusOf('localReminders.expiry')}
             onChange={(value) =>
@@ -1279,8 +1246,8 @@ function AdvancedSettings({
             }
           />
           <Toggle
-            label="An Backup-Prüfungen erinnern"
-            description="Erinnert lokal an eine fällige Backup-Prüfung ohne Tresor- oder Pfadangaben."
+            label={reminders.backup.label}
+            description={reminders.backup.description}
             checked={settings.localReminders.backup}
             status={statusOf('localReminders.backup')}
             onChange={(value) =>
@@ -1292,13 +1259,13 @@ function AdvancedSettings({
       <section className="settings-section">
         <header>
           <div>
-            <h2>Speicher & Protokoll</h2>
-            <p>Grenzen für lokale Anhänge und das verschlüsselte Aktivitätsprotokoll.</p>
+            <h2>{storage.title}</h2>
+            <p>{storage.description}</p>
           </div>
         </header>
         <div className="form-grid form-grid--three">
           <NumberSetting
-            label="Anhangslimit (MB)"
+            label={storage.attachmentLimit}
             value={Math.round(settings.attachmentMaxBytes / MIB)}
             range={{
               min: SETTINGS_RANGES.attachmentMaxBytes.min / MIB,
@@ -1308,30 +1275,28 @@ function AdvancedSettings({
             onCommit={(value) => change('attachmentMaxBytes', { attachmentMaxBytes: value * MIB })}
           />
           <NumberSetting
-            label="Max. Ereignisse"
+            label={storage.maxEvents}
             value={settings.auditMaxEvents}
             range={SETTINGS_RANGES.auditMaxEvents}
             status={statusOf('auditMaxEvents')}
             onCommit={(value) => change('auditMaxEvents', { auditMaxEvents: value })}
           />
           <NumberSetting
-            label="Aufbewahrung (Tage)"
+            label={storage.retentionDays}
             value={settings.auditRetentionDays}
             range={SETTINGS_RANGES.auditRetentionDays}
             status={statusOf('auditRetentionDays')}
             onCommit={(value) => change('auditRetentionDays', { auditRetentionDays: value })}
           />
         </div>
-        <InlineNotice kind="info">
-          Fachliche Metadaten, Suchindex, Aktivitätsprotokoll und Anhangsnamen bleiben
-          verschlüsselt. Diagnoseprotokolle enthalten keine Tresorinhalte.
-        </InlineNotice>
+        <InlineNotice kind="info">{storage.notice}</InlineNotice>
       </section>
     </>
   );
 }
 
 function ErrorLogSettings() {
+  const text = useMessages().settings.errorLog;
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<'opened' | 'empty' | ErrorDetail | null>(null);
   const openLog = async () => {
@@ -1351,21 +1316,18 @@ function ErrorLogSettings() {
       <div className="subsection-heading">
         <div>
           <div>
-            <h2>Fehlerprotokoll</h2>
-            <p>
-              Technische Fehler ohne Inhalte (keine Einträge, Titel, Pfade oder Passwörter). Die
-              Datei bleibt auf diesem Gerät und wird nie gesendet.
-            </p>
+            <h2>{text.title}</h2>
+            <p>{text.description}</p>
           </div>
         </div>
         <Button icon={<FileText />} busy={busy} onClick={() => void openLog()}>
-          Protokoll öffnen
+          {text.open}
         </Button>
       </div>
-      {result === 'opened' && <InlineNotice kind="success">Ordner geöffnet</InlineNotice>}
-      {result === 'empty' && <InlineNotice kind="info">Das Protokoll ist leer.</InlineNotice>}
+      {result === 'opened' && <InlineNotice kind="success">{text.opened}</InlineNotice>}
+      {result === 'empty' && <InlineNotice kind="info">{text.empty}</InlineNotice>}
       {typeof result === 'object' && result !== null && (
-        <InlineNotice kind="error" title="Protokoll konnte nicht geöffnet werden" detail={result} />
+        <InlineNotice kind="error" title={text.openFailed} detail={result} />
       )}
     </section>
   );
@@ -1421,12 +1383,13 @@ function ControlFeedback({ id, status }: { id: string; status: ControlStatus | u
 }
 
 function SavedNote({ status }: { status: ControlStatus | undefined }) {
+  const m = useMessages();
   return (
     <span className="control-saved" role="status">
       {status?.kind === 'saved' && (
         <>
           <Check aria-hidden="true" />
-          Gespeichert
+          {m.settings.saved}
         </>
       )}
     </span>
@@ -1512,10 +1475,11 @@ function NumberSetting({
   status: ControlStatus | undefined;
   onCommit: (value: number) => void;
 }) {
+  const m = useMessages();
   const id = useId();
   const [text, setText] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
-  const allowed = `Erlaubt: ${formatNumber(range.min)}–${formatNumber(range.max)}`;
+  const allowed = m.settings.allowed(formatNumber(range.min), formatNumber(range.max));
   const empty = text !== null && text.trim() === '';
 
   const commit = () => {
@@ -1534,7 +1498,7 @@ function NumberSetting({
     <div className="settings-field">
       <Field
         label={label}
-        error={invalid ? (empty ? `Gib eine Zahl ein. ${allowed}` : allowed) : undefined}
+        error={invalid ? (empty ? m.settings.enterNumber(allowed) : allowed) : undefined}
         errorId={`${id}-range`}
       >
         <input
@@ -1576,6 +1540,7 @@ function ClipboardSlider({
   status: ControlStatus | undefined;
   onCommit: (value: number) => void;
 }) {
+  const m = useMessages();
   const id = useId();
   const [moving, setMoving] = useState<number | null>(null);
   const shown = moving ?? value;
@@ -1586,7 +1551,7 @@ function ClipboardSlider({
   };
   return (
     <div className="settings-field">
-      <Field label={`Zwischenablage nach ${String(shown)} Sekunden leeren`}>
+      <Field label={m.settings.clipboard.clearAfter(shown)}>
         <input
           type="range"
           min={5}
@@ -1617,6 +1582,8 @@ function ChangeMasterPassword({
   /** The change ends Windows Hello (ADR 0011); the factor status follows. */
   onChanged: () => Promise<void>;
 }) {
+  const m = useMessages();
+  const text = m.settings.changePassword;
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -1626,17 +1593,17 @@ function ChangeMasterPassword({
     event.preventDefault();
     setError(null);
     if (newPassword !== confirmation) {
-      setError('Die neuen Passwörter stimmen nicht überein.');
+      setError(m.unlock.recovery.passwordsDiffer);
       return;
     }
-    if (newPassword.length < 12) {
-      setError('Das neue Passwort muss mindestens 12 Zeichen enthalten.');
+    if (newPassword.length < MASTER_PASSWORD_MIN_LENGTH) {
+      setError(text.tooShort(MASTER_PASSWORD_MIN_LENGTH));
       return;
     }
     setBusy(true);
     try {
       await window.vaulta.auth.changeMasterPassword({ currentPassword, newPassword });
-      notify('success', 'Master-Passwort geändert');
+      notify('success', text.changed);
       onClose();
       setCurrentPassword('');
       setNewPassword('');
@@ -1650,28 +1617,23 @@ function ChangeMasterPassword({
     await onChanged();
   };
   return (
-    <Modal
-      open={open}
-      title="Master-Passwort ändern"
-      description="Der Profil-Hauptschlüssel wird mit dem neuen Passwort neu verschlüsselt; Tresorinhalte müssen nicht komplett neu geschrieben werden."
-      onClose={onClose}
-    >
+    <Modal open={open} title={text.title} description={text.description} onClose={onClose}>
       <form className="stack" onSubmit={(event) => void submit(event)}>
-        <Field label="Aktuelles Master-Passwort">
+        <Field label={text.current}>
           <PasswordInput
             value={currentPassword}
             autoComplete="current-password"
             onChange={setCurrentPassword}
           />
         </Field>
-        <Field label="Neues Master-Passwort">
+        <Field label={m.unlock.recovery.newPassword}>
           <PasswordInput
             value={newPassword}
             autoComplete="new-password"
             onChange={setNewPassword}
           />
         </Field>
-        <Field label="Neues Passwort wiederholen">
+        <Field label={text.repeat}>
           <PasswordInput
             value={confirmation}
             autoComplete="new-password"
@@ -1681,7 +1643,7 @@ function ChangeMasterPassword({
         {error && <InlineNotice kind="error" detail={error} />}
         <div className="modal__inline-actions">
           <Button type="button" variant="ghost" onClick={onClose}>
-            Abbrechen
+            {m.common.cancel}
           </Button>
           <Button
             type="submit"
@@ -1689,7 +1651,7 @@ function ChangeMasterPassword({
             busy={busy}
             disabled={!currentPassword || !newPassword || !confirmation}
           >
-            Passwort ändern
+            {text.open}
           </Button>
         </div>
       </form>
@@ -1712,21 +1674,22 @@ function TotpSetupModal({
   onClose: () => void;
   onComplete: () => Promise<void>;
 }) {
+  const text = useMessages().settings.totp;
   return (
     <Modal
       open={Boolean(setup)}
-      title="TOTP-App verbinden"
-      description="Scanne den QR-Code ausschließlich mit deiner gewünschten Authenticator-App."
+      title={text.connectTitle}
+      description={text.connectDescription}
       onClose={onClose}
     >
       {setup && (
         <div className="stack totp-setup">
-          <img src={setup.qrDataUrl} alt="QR-Code für TOTP-Einrichtung" />
-          <Field label="Alternativer Einrichtungsschlüssel">
+          <img src={setup.qrDataUrl} alt={text.qrAlt} />
+          <Field label={text.setupKey}>
             <code>{setup.secret}</code>
           </Field>
           <InlineNotice kind="warning">{setup.explanation}</InlineNotice>
-          <Field label="Aktuellen Code zur Bestätigung">
+          <Field label={text.currentCode}>
             <input
               className="totp-input"
               inputMode="numeric"
@@ -1741,7 +1704,7 @@ function TotpSetupModal({
             disabled={code.length < 6}
             onClick={() => void onComplete()}
           >
-            TOTP bestätigen
+            {text.confirm}
           </Button>
         </div>
       )}
@@ -1760,7 +1723,11 @@ function SecurityKeySetup({
   onClose: () => void;
   onComplete: () => Promise<void>;
 }) {
-  const [name, setName] = useState('Mein Sicherheitsschlüssel');
+  const m = useMessages();
+  const text = m.settings.securityKey;
+  // null while untouched: the prefilled name then follows the language (ADR 0013).
+  const [typedName, setName] = useState<string | null>(null);
+  const name = typedName ?? text.defaultName;
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const register = async (event: FormEvent) => {
@@ -1789,24 +1756,18 @@ function SecurityKeySetup({
         : { challengeId: begun.challengeId, response };
       const completed = await window.vaulta.factors.completeSecurityKey(input);
       if (!completed.verified) {
-        notify(
-          'error',
-          'Registrierung fehlgeschlagen',
-          'Die WebAuthn-Antwort wurde nicht bestätigt.',
-        );
+        notify('error', text.failed, text.notConfirmed);
         return;
       }
       notify(
         completed.mode === 'prf' ? 'success' : 'warning',
-        completed.mode === 'prf'
-          ? 'Sicherheitsschlüssel kryptografisch registriert'
-          : 'Schlüssel nur als Anwesenheitsprüfung registriert',
+        completed.mode === 'prf' ? text.registeredPrf : text.registeredPresence,
         completed.warning ?? undefined,
       );
       setPassword('');
       await onComplete();
     } catch (error: unknown) {
-      notify('error', 'Registrierung fehlgeschlagen', describeError(error));
+      notify('error', text.failed, describeError(error));
     } finally {
       saltBytes?.fill(0);
       resultBytes?.fill(0);
@@ -1814,26 +1775,18 @@ function SecurityKeySetup({
     }
   };
   return (
-    <Modal
-      open={open}
-      title="Sicherheitsschlüssel registrieren"
-      description="Kryptris versucht den hardwaregebundenen PRF-/hmac-secret-Modus zu verwenden."
-      onClose={onClose}
-    >
+    <Modal open={open} title={text.title} description={text.description} onClose={onClose}>
       <form className="stack" onSubmit={(event) => void register(event)}>
-        <Field label="Anzeigename">
+        <Field label={text.name}>
           <input value={name} onChange={(event) => setName(event.currentTarget.value)} />
         </Field>
-        <Field label="Master-Passwort">
+        <Field label={m.common.masterPassword}>
           <PasswordInput value={password} autoComplete="current-password" onChange={setPassword} />
         </Field>
-        <InlineNotice kind="info">
-          Windows öffnet nach dem Start eine native WebAuthn-Abfrage. Berühre oder entsperre dort
-          deinen Schlüssel.
-        </InlineNotice>
+        <InlineNotice kind="info">{text.prompt}</InlineNotice>
         <div className="modal__inline-actions">
           <Button type="button" variant="ghost" onClick={onClose}>
-            Abbrechen
+            {m.common.cancel}
           </Button>
           <Button
             type="submit"
@@ -1842,23 +1795,13 @@ function SecurityKeySetup({
             busy={busy}
             disabled={!name.trim() || !password}
           >
-            Registrierung starten
+            {text.start}
           </Button>
         </div>
       </form>
     </Modal>
   );
 }
-
-const KEY_UNLOCK_DESCRIPTION =
-  'Dieser Sicherheitsschlüssel entsperrt Kryptris zusammen mit seiner eigenen PIN (oder seinem Fingerabdruck) ohne Master-Passwort – auf jedem PC, auf dem dieses Profil oder ein Backup davon liegt. Bewahre den Schlüssel sicher auf. Das Master-Passwort funktioniert weiterhin.';
-// ADR 0011, "Ehrliche Einordnung" and "Wann ein Slot ungültig wird".
-const KEY_UNLOCK_REACH =
-  'Wer die Direktentsperrung einmal erfolgreich nutzt, kann alle Daten dieses Profils lesen – auch Backups. Ein späterer Passwortwechsel macht das nicht rückgängig.';
-const KEY_UNLOCK_COPIES =
-  'Ausschalten oder Entfernen des Schlüssels wirkt nur auf das aktuelle Profil: Kopien des Datenordners aus der Zeit davor öffnen sich weiter mit Schlüssel und PIN.';
-const KEY_WITHOUT_PIN =
-  'Der Sicherheitsschlüssel hat keine PIN. Bitte richte zuerst eine PIN für den Schlüssel ein.';
 
 /** One assertion of the enrolment, with UV and PRF; the PRF output's bytes land in `outputs`. */
 async function assertKeyWithPrf(
@@ -1888,6 +1831,8 @@ function KeyUnlockSetup({
   onClose: () => void;
   onComplete: () => Promise<void>;
 }) {
+  const m = useMessages();
+  const text = m.settings.keyUnlock;
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ErrorDetail | null>(null);
@@ -1911,7 +1856,7 @@ function KeyUnlockSetup({
       // Windows refuses a request that requires the PIN of a key without one.
       setError(
         isRecord(caught) && caught.name === 'ConstraintError'
-          ? { message: KEY_WITHOUT_PIN, action: null, code: null }
+          ? { message: text.withoutPin, action: null, code: null }
           : describeError(caught),
       );
       return;
@@ -1924,25 +1869,22 @@ function KeyUnlockSetup({
   return (
     <Modal
       open={keyId !== null}
-      title="Direktentsperrung einrichten"
-      description={KEY_UNLOCK_DESCRIPTION}
+      title={text.setUp}
+      description={text.description}
       onClose={onClose}
     >
       <form className="stack" onSubmit={(event) => void enrol(event)}>
         <InlineNotice kind="warning">
-          {KEY_UNLOCK_REACH} {KEY_UNLOCK_COPIES}
+          {text.reach} {text.copies}
         </InlineNotice>
-        <Field label="Master-Passwort">
+        <Field label={m.common.masterPassword}>
           <PasswordInput value={password} autoComplete="current-password" onChange={setPassword} />
         </Field>
-        <InlineNotice kind="info">
-          Windows fragt danach zweimal nach dem Schlüssel: Berühre ihn jedes Mal und gib seine PIN
-          ein. Ein späterer Wechsel des Master-Passworts lässt die Direktentsperrung bestehen.
-        </InlineNotice>
+        <InlineNotice kind="info">{text.prompt}</InlineNotice>
         {error && <InlineNotice kind="error" detail={error} />}
         <div className="modal__inline-actions">
           <Button type="button" variant="ghost" onClick={onClose}>
-            Abbrechen
+            {m.common.cancel}
           </Button>
           <Button
             type="submit"
@@ -1951,7 +1893,7 @@ function KeyUnlockSetup({
             busy={busy}
             disabled={!password}
           >
-            Direktentsperrung einrichten
+            {text.setUp}
           </Button>
         </div>
       </form>
@@ -1970,10 +1912,12 @@ function RecoveryRotateDialog({
   onClose: () => void;
   onConfirm: (password: string) => Promise<void>;
 }) {
+  const m = useMessages();
+  const text = m.settings.recovery;
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
-  const phrase = replacing ? 'ERSETZEN' : 'ERSTELLEN';
+  const phrase = replacing ? text.replacePhrase : text.createPhrase;
   const close = () => {
     setPassword('');
     setConfirmation('');
@@ -1993,32 +1937,29 @@ function RecoveryRotateDialog({
   return (
     <Modal
       open={open}
-      title={
-        replacing ? 'Wiederherstellungsschlüssel ersetzen' : 'Wiederherstellungsschlüssel erstellen'
-      }
-      description="Nach dem Master-Passwort wird der neue Schlüssel einmal angezeigt. Aktiviert wird er erst nach einer zweiten Gruppenbestätigung."
+      title={replacing ? text.replaceTitle : text.createTitle}
+      description={text.description}
       onClose={close}
     >
       <form className="stack" onSubmit={(event) => void submit(event)}>
         {replacing && (
-          <InlineNotice kind="warning" title="Der bisherige Schlüssel bleibt vorerst gültig">
-            Erst die anschließende korrekte Gruppenbestätigung aktiviert den neuen Schlüssel und
-            macht den alten ungültig.
+          <InlineNotice kind="warning" title={text.oldStaysTitle}>
+            {text.oldStays}
           </InlineNotice>
         )}
-        <Field label={`Zur Bestätigung ${phrase} eingeben`}>
+        <Field label={text.typePhrase(phrase)}>
           <input
             value={confirmation}
             autoComplete="off"
             onChange={(event) => setConfirmation(event.currentTarget.value.toUpperCase())}
           />
         </Field>
-        <Field label="Master-Passwort">
+        <Field label={m.common.masterPassword}>
           <PasswordInput value={password} autoComplete="current-password" onChange={setPassword} />
         </Field>
         <div className="modal__inline-actions">
           <Button type="button" variant="ghost" onClick={close}>
-            Abbrechen
+            {m.common.cancel}
           </Button>
           <Button
             type="submit"
@@ -2026,7 +1967,7 @@ function RecoveryRotateDialog({
             busy={busy}
             disabled={confirmation !== phrase || !password}
           >
-            {replacing ? 'Neuen Schlüssel anzeigen' : 'Schlüssel erstellen'}
+            {replacing ? text.showNewKey : text.createKey}
           </Button>
         </div>
       </form>
@@ -2043,6 +1984,8 @@ function RecoveryKeyModal({
   onClose: () => void;
   onComplete: (confirmation: Record<string, string>) => Promise<void>;
 }) {
+  const m = useMessages();
+  const text = m.settings.recovery;
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const recovery = started?.recovery ?? null;
@@ -2060,17 +2003,14 @@ function RecoveryKeyModal({
   return (
     <Modal
       open={Boolean(started)}
-      title="Neuen Wiederherstellungsschlüssel sichern"
-      description="Der alte Schlüssel bleibt gültig, bis du die ausgewählten Gruppen korrekt bestätigst."
+      title={text.saveTitle}
+      description={text.saveDescription}
       size="large"
       onClose={onClose}
     >
       {recovery && (
         <div className="stack">
-          <InlineNotice kind="warning">
-            Drucke den Schlüssel aus oder schreibe ihn vollständig ab und verwahre ihn getrennt vom
-            Gerät. Nach erfolgreicher Bestätigung wird der alte Schlüssel ungültig.
-          </InlineNotice>
+          <InlineNotice kind="warning">{text.keepHint}</InlineNotice>
           <div className="recovery-key">
             {recovery.groups.map((group, index) => (
               <span key={`${group}-${String(index)}`}>
@@ -2080,10 +2020,10 @@ function RecoveryKeyModal({
             ))}
           </div>
           <div className="recovery-confirm">
-            <h3>Ausgewählte Gruppen bestätigen</h3>
+            <h3>{m.setup.recovery.confirmTitle}</h3>
             <div className="form-grid form-grid--three">
               {recovery.confirmationIndexes.map((index) => (
-                <Field label={`Gruppe ${String(index + 1)}`} key={index}>
+                <Field label={m.setup.recovery.group(index + 1)} key={index}>
                   <input
                     value={answers[String(index)] ?? ''}
                     autoComplete="off"
@@ -2102,7 +2042,7 @@ function RecoveryKeyModal({
           </div>
           <div className="modal__inline-actions">
             <Button variant="ghost" onClick={onClose}>
-              Abbrechen und alten Schlüssel behalten
+              {text.keepOld}
             </Button>
             <Button
               variant="primary"
@@ -2111,7 +2051,7 @@ function RecoveryKeyModal({
               disabled={missing}
               onClick={() => void complete()}
             >
-              Gruppen bestätigen und aktivieren
+              {text.activate}
             </Button>
           </div>
         </div>

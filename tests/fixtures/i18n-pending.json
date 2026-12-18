@@ -65,7 +65,6 @@
   "src/renderer/components/ProductivityViews.tsx": 74,
   "src/renderer/components/ReportsTemplatesViews.tsx": 45,
   "src/renderer/components/SecurityView.tsx": 224,
-  "src/renderer/components/SettingsView.tsx": 224,
   "src/renderer/components/ToolsView.tsx": 27,
   "src/renderer/components/TransferViews.tsx": 153,
   "src/shared/errors.ts": 11

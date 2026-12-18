@@ -1114,6 +1114,383 @@ export const en: Messages = {
     capitalise: 'Capitalise words',
     addNumber: 'Add a number',
   },
+  settings: {
+    loading: 'Loading settings …',
+    loadFailed: 'Settings could not be loaded',
+    title: 'Settings',
+    // Sicherheitsaussage
+    lead: 'Every change applies at once and is saved locally on this device.',
+    tabsLabel: 'Settings sections',
+    saved: 'Saved',
+    allowed: (min: string, max: string) => `Allowed: ${min}–${max}`,
+    enterNumber: (allowed: string) => `Enter a number. ${allowed}`,
+    weaken: {
+      title: 'Weaken security settings?',
+      // Sicherheitsaussage
+      description:
+        'Confirm your master password before protection periods are extended or protective features are turned off.',
+      confirm: 'Apply change',
+    },
+    autoLock: {
+      title: 'Automatic lock',
+      // Sicherheitsaussage
+      description:
+        'When Kryptris locks, active keys are removed from memory as far as technically possible.',
+      label: 'Lock after inactivity',
+      immediately: 'Immediately when leaving the app',
+      minutes: (minutes: number) =>
+        plural(minutes, { one: `${number(minutes)} minute`, other: `${number(minutes)} minutes` }),
+      recommended: (option: string) => `${option} (recommended)`,
+      // Sicherheitsaussage
+      immediatelyNotice:
+        '“Immediately” locks Kryptris as soon as you leave or minimise the app. While you are actively working in Kryptris, the vault stays open.',
+      onMinimize: {
+        label: 'Lock when minimised',
+        description: 'Recommended on shared devices.',
+      },
+      onSystemLock: {
+        label: 'Lock when the Windows session locks',
+        description: 'Reacts to switching users and to Win + L.',
+      },
+      onSuspend: {
+        label: 'Lock on standby and when the laptop lid closes',
+        // Sicherheitsaussage
+        description: 'Protects keys when the device suspends.',
+      },
+      revealNeedsMasterPassword: {
+        label: 'Require the master password to show values',
+        // Sicherheitsaussage
+        description: 'Copying remains possible without showing the value.',
+      },
+    },
+    changePassword: {
+      title: 'Change master password',
+      // Sicherheitsaussage
+      summary: 'Only the main key of the profile is encrypted again.',
+      open: 'Change password',
+      // Sicherheitsaussage
+      description:
+        'The main key of the profile is encrypted again with the new password; the vault contents do not have to be rewritten in full.',
+      current: 'Current master password',
+      repeat: 'Repeat new password',
+      // Sicherheitsaussage
+      tooShort: (minimum: number) =>
+        `The new password must contain at least ${characters(minimum)}.`,
+      changed: 'Master password changed',
+    },
+    clipboard: {
+      title: 'Clipboard',
+      // Sicherheitsaussage
+      description: 'Kryptris only clears content that it set itself and that is still unchanged.',
+      // Sicherheitsaussage
+      clearAfter: (seconds: number) =>
+        plural(seconds, {
+          one: `Clear clipboard after ${number(seconds)} second`,
+          other: `Clear clipboard after ${number(seconds)} seconds`,
+        }),
+      clearNow: 'Clear now',
+      clearFailed: 'Clipboard could not be cleared',
+    },
+    privacy: {
+      title: 'Privacy screen',
+      description: 'Choose which content and motion can be seen on the screen.',
+      contentProtection: {
+        label: 'Windows content protection',
+        // Sicherheitsaussage
+        description: 'Makes many screen captures harder, but cannot fully prevent them.',
+      },
+      focusMode: {
+        label: 'Focus mode',
+        // Sicherheitsaussage
+        description:
+          'Hides list subtitles, tags and preview actions. This is not cryptographic protection.',
+      },
+      reducedMotion: {
+        label: 'Reduced motion',
+        description:
+          'Turns off transitions and animations that are not needed, even when the system reports no preference.',
+      },
+      // Sicherheitsaussage
+      warningTitle: 'Visibility is not cryptographic protection',
+      // Sicherheitsaussage
+      warning:
+        'Malware with user or administrator rights, cameras and a manipulated operating system can get around content protection and focus mode. Lock Kryptris whenever you step away.',
+    },
+    backup: {
+      title: 'Automatic backups',
+      // Sicherheitsaussage
+      description: 'Native backups stay fully encrypted.',
+      enable: {
+        label: 'Turn on automatic backups',
+        // Sicherheitsaussage
+        description: 'Backs up to the chosen folder after relevant changes.',
+      },
+      folder: 'Destination folder',
+      noFolder: 'No folder chosen yet',
+      chooseFolder: 'Choose folder',
+      chooseFailed: 'Folder could not be chosen',
+      daily: 'Daily versions',
+      weekly: 'Weekly versions',
+      monthly: 'Monthly versions',
+    },
+    trash: {
+      title: 'Trash retention',
+      // Sicherheitsaussage
+      description:
+        'By default, Kryptris never empties the trash automatically. The check only runs while the profile is unlocked.',
+      label: 'Empty trash automatically',
+      hint: 'The period starts when an entry is moved to the trash.',
+      never: 'Never delete automatically (default)',
+      afterDays: (days: number) =>
+        plural(days, { one: `After ${number(days)} day`, other: `After ${number(days)} days` }),
+      // Sicherheitsaussage
+      finalTitle: 'Permanent deletion needs an existing backup',
+      // Sicherheitsaussage
+      final:
+        'When the period is over, the entries concerned are permanently deleted. After that, they can only be restored from a valid encrypted backup made before. Check the backup destination and how recent your backups are before you turn on this rule.',
+      // Sicherheitsaussage
+      noAutomaticBackupsTitle: 'Automatic backups are not on',
+      // Sicherheitsaussage
+      noAutomaticBackups:
+        'With this setting, Kryptris does not create an automatic backup before emptying the trash. Create an encrypted backup yourself regularly, or turn on automatic backups.',
+      confirmTitle: 'Empty trash automatically?',
+      // Sicherheitsaussage
+      confirmDescription: (days: number) =>
+        plural(days, {
+          one: `Entries are permanently deleted ${number(days)} day after they are moved to the trash.`,
+          other: `Entries are permanently deleted ${number(days)} days after they are moved to the trash.`,
+        }),
+      // Sicherheitsaussage
+      acknowledge:
+        'I understand that expired entries in the trash are permanently deleted and can then only be restored from an existing backup.',
+      confirm: 'Empty automatically',
+    },
+    factors: {
+      title: 'Access & factors',
+      // Sicherheitsaussage
+      description: 'A compatible PRF security key is stronger than the purely local TOTP lock.',
+      totp: 'TOTP app',
+      // Sicherheitsaussage
+      totpDescription:
+        'Additional local lock; no protection against a complete, controlled copy of the device.',
+      active: 'Active',
+      inactive: 'Inactive',
+      notSetUp: 'Not set up',
+      remove: 'Remove',
+      setUp: 'Set up',
+      replace: 'Replace',
+      // Sicherheitsaussage
+      recoveryDescription: 'Separate cryptographic access. Store it securely and separately.',
+      securityKeys: 'Security keys',
+      // Sicherheitsaussage
+      securityKeysAdvice: 'Ideally, register at least two keys.',
+      registerKey: 'Register key',
+      noKeys: 'No FIDO2/WebAuthn security key set up yet.',
+      registered: (date: string) => `Registered ${date}`,
+      prfMode: 'Cryptographic PRF mode',
+      presenceOnly: 'Presence check only',
+      // Sicherheitsaussage
+      presenceWarning: (mode: string) =>
+        `A key in the mode “${mode}” is visibly weaker and does not bind a hardware-based secret into the decryption.`,
+    },
+    totp: {
+      setUpTitle: 'Set up TOTP access lock',
+      // Sicherheitsaussage
+      setUpDescription:
+        'Confirm your master password. TOTP is an additional local lock, not an equivalent cryptographic factor.',
+      setUpFailed: 'TOTP setup failed',
+      codeFailed: 'Code could not be confirmed',
+      enabled: 'TOTP access lock turned on',
+      removeTitle: 'Remove TOTP access lock?',
+      // Sicherheitsaussage
+      removeDescription:
+        'Afterwards, the remaining configured access is enough again. The change is recorded in the activity log.',
+      removeConfirm: 'Remove TOTP',
+      removeFailed: 'TOTP could not be removed',
+      removed: 'TOTP removed',
+      connectTitle: 'Connect TOTP app',
+      // Sicherheitsaussage
+      connectDescription: 'Scan the QR code only with the authenticator app you want to use.',
+      qrAlt: 'QR code for the TOTP setup',
+      setupKey: 'Alternative setup key',
+      currentCode: 'Current code to confirm',
+      confirm: 'Confirm TOTP',
+    },
+    securityKey: {
+      defaultName: 'My security key',
+      title: 'Register security key',
+      // Sicherheitsaussage
+      description: 'Kryptris tries to use the hardware-bound PRF/hmac-secret mode.',
+      name: 'Display name',
+      prompt:
+        'Once you start, Windows opens a native WebAuthn prompt. Touch or unlock your key there.',
+      start: 'Start registration',
+      failed: 'Registration failed',
+      notConfirmed: 'The WebAuthn response was not confirmed.',
+      // Sicherheitsaussage
+      registeredPrf: 'Security key registered cryptographically',
+      // Sicherheitsaussage
+      registeredPresence: 'Key registered as a presence check only',
+      removeTitle: 'Remove security key?',
+      // Sicherheitsaussage
+      removeDescription:
+        'First make sure that at least one other valid access or recovery key is available.',
+      removeConfirm: 'Remove key',
+      removeFailed: 'Key could not be removed',
+      removed: 'Security key removed',
+    },
+    keyUnlock: {
+      toggle: 'Unlock directly with this key',
+      toggleFor: (name: string) => `Unlock directly with “${name}”`,
+      disabling: 'Key unlock is being turned off …',
+      disabled: 'Key unlock turned off',
+      disableFailed: 'Key unlock could not be turned off',
+      enabled: 'Key unlock set up',
+      // Sicherheitsaussage
+      reachTitle: 'What key unlock gives access to',
+      // Sicherheitsaussage
+      description:
+        'This security key unlocks Kryptris together with its own PIN (or its fingerprint) without the master password – on every PC that holds this profile or a backup of it. Keep the key in a safe place. The master password keeps working.',
+      // Sicherheitsaussage
+      reach:
+        'Anyone who uses key unlock successfully even once can read all data of this profile – backups included. A later password change does not undo this.',
+      // Sicherheitsaussage
+      copies:
+        'Turning key unlock off or removing the key only affects the current profile: older copies of the data folder still open with the key and its PIN.',
+      // Sicherheitsaussage
+      withoutPin: 'The security key has no PIN. Set up a PIN for the key first.',
+      setUp: 'Set up key unlock',
+      // Sicherheitsaussage
+      prompt:
+        'Windows then asks for the key twice: touch it each time and enter its PIN. A later change of the master password leaves key unlock in place.',
+    },
+    windowsHello: {
+      lead: 'Unlock quickly on this PC without typing the master password.',
+      toggle: 'Quick unlock with Windows Hello',
+      disabling: 'Windows Hello is being turned off …',
+      disableFailed: 'Windows Hello could not be turned off',
+      enabled: 'Windows Hello set up',
+      // Sicherheitsaussage
+      validUntil: (date: string, days: number) =>
+        plural(days, {
+          one: `Windows Hello is valid until ${date}. Each unlock with the master password starts the ${number(days)} day again.`,
+          other: `Windows Hello is valid until ${date}. Each unlock with the master password starts the ${number(days)} days again.`,
+        }),
+      // Sicherheitsaussage
+      reachTitle: 'What Windows Hello gives access to',
+      // Sicherheitsaussage
+      description:
+        'A Windows Hello gesture (face, fingerprint or Windows PIN) replaces the master password when you unlock. This only applies on this PC and in this Windows account.',
+      // Sicherheitsaussage
+      pin: 'Important: Windows Hello always accepts your Windows PIN as well – anyone who knows it and is signed in to your Windows account on this PC can unlock Kryptris, unless an authenticator code or a security key is set up. Both stay required with Windows Hello; we recommend setting up at least one of them before Windows Hello.',
+      // Sicherheitsaussage
+      limits: (days: number, attempts: number) =>
+        `${plural(days, { one: `After ${number(days)} day`, other: `After ${number(days)} days` })} without the master password and after ${plural(attempts, { one: `${number(attempts)} unsuccessful attempt`, other: `${number(attempts)} unsuccessful attempts` })}, Windows Hello is paused until the next unlock with the master password. Windows Hello is blocked over Remote Desktop. Windows Hello does not help with backups, on other PCs or with recovery.`,
+      // Sicherheitsaussage
+      ends: 'A new master password, recovery with the recovery key, a restored backup, an imported vault package and adding or removing an authenticator code or security key turn Windows Hello off; you can then set it up again.',
+      // Sicherheitsaussage
+      reach:
+        'Anyone who uses the quick unlock successfully even once can read all data of this profile – backups included. A later password change does not undo this.',
+      setUp: 'Set up Windows Hello',
+      // Sicherheitsaussage
+      tpm: 'Windows then asks for Windows Hello once or twice. Kryptris only sets up Windows Hello if Windows verifiably stores the key in a security chip (TPM).',
+    },
+    recovery: {
+      replaceTitle: 'Replace recovery key',
+      createTitle: 'Create recovery key',
+      // Sicherheitsaussage
+      description:
+        'After the master password, the new key is shown once. It only becomes active after a second confirmation of groups.',
+      // Sicherheitsaussage
+      oldStaysTitle: 'The current key stays valid for now',
+      // Sicherheitsaussage
+      oldStays:
+        'Only the correct group confirmation that follows activates the new key and makes the old one invalid.',
+      replacePhrase: 'REPLACE',
+      createPhrase: 'CREATE',
+      typePhrase: (phrase: string) => `Type ${phrase} to confirm`,
+      showNewKey: 'Show new key',
+      createKey: 'Create key',
+      prepareFailed: 'Key could not be prepared',
+      saveTitle: 'Save new recovery key',
+      // Sicherheitsaussage
+      saveDescription: 'The old key stays valid until you confirm the selected groups correctly.',
+      // Sicherheitsaussage
+      keepHint:
+        'Print the key or copy it down in full, and keep it apart from the device. After a successful confirmation, the old key becomes invalid.',
+      // Sicherheitsaussage
+      keepOld: 'Cancel and keep the old key',
+      activate: 'Confirm groups and activate',
+      confirmFailed: 'Group confirmation failed',
+      activated: 'New recovery key activated',
+    },
+    window: {
+      title: 'Window & Windows startup',
+      description: 'Choose how Kryptris stays in the notification area and starts with Windows.',
+      noTray:
+        'Not available: Kryptris could not add an icon to the notification area. A hidden window could not be opened again otherwise.',
+      minimizeToTray: {
+        label: 'Hide in the notification area when minimised',
+        // Sicherheitsaussage
+        description:
+          'The window is hidden; the session stays open only as long as your lock rule allows.',
+      },
+      closeToTray: {
+        label: 'Hide in the notification area when closed',
+        description: 'You can still quit from the Kryptris menu in the notification area.',
+      },
+      startWithWindows: {
+        label: 'Start with Windows',
+        // Sicherheitsaussage
+        description: 'Starts Kryptris locally with your Windows session. The vault stays locked.',
+      },
+      startMinimized: {
+        label: 'Open minimised when Windows starts',
+        // Sicherheitsaussage
+        description: (startWithWindows: string) =>
+          `Only works together with “${startWithWindows}” and never opens an unlocked vault.`,
+      },
+    },
+    reminders: {
+      title: 'Local reminders',
+      // Sicherheitsaussage
+      description:
+        'Reminders are created only on this device after unlocking and contain no secret values.',
+      rotation: {
+        label: 'Remind me about password rotation',
+        description: 'Shows a general local reminder for due rotation dates.',
+      },
+      expiry: {
+        label: 'Remind me about expiry dates',
+        description: 'Shows a general local reminder for stored expiry dates.',
+      },
+      backup: {
+        label: 'Remind me about backup checks',
+        // Sicherheitsaussage
+        description: 'Reminds you locally of a due backup check, without naming vaults or paths.',
+      },
+    },
+    storage: {
+      title: 'Storage & log',
+      description: 'Limits for local attachments and the encrypted activity log.',
+      attachmentLimit: 'Attachment limit (MB)',
+      maxEvents: 'Max. events',
+      retentionDays: 'Retention (days)',
+      // Sicherheitsaussage
+      notice:
+        'Entry metadata, the search index, the activity log and attachment names stay encrypted. Diagnostic logs contain no vault contents.',
+    },
+    errorLog: {
+      title: 'Error log',
+      // Sicherheitsaussage
+      description:
+        'Technical errors without content (no entries, titles, paths or passwords). The file stays on this device and is never sent.',
+      open: 'Open log',
+      opened: 'Folder opened',
+      empty: 'The log is empty.',
+      openFailed: 'Log could not be opened',
+    },
+  },
   errors: {
     generic: 'The action could not be completed.',
     securityKey: {

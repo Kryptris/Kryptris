@@ -139,6 +139,10 @@ export const de = {
     savedViews: 'Gespeicherte Ansichten konnten nicht geladen werden',
     overview: 'Sicherheit konnte nicht geprüft werden',
   },
+  /**
+   * Why Windows Hello is off or paused. Main's refusals in quick-unlock-service.ts say the same
+   * and take these keys when main moves into the catalogues (phase C).
+   */
   windowsHello: {
     disabled: {
       title: 'Windows Hello ausgeschaltet',
@@ -1149,6 +1153,406 @@ export const de = {
     separator: 'Trennzeichen',
     capitalise: 'Wörter großschreiben',
     addNumber: 'Zahl ergänzen',
+  },
+  /** Settings, all four tabs (SettingsView); the language section's texts are under `language`. */
+  settings: {
+    loading: 'Einstellungen laden …',
+    loadFailed: 'Einstellungen konnten nicht geladen werden',
+    title: 'Einstellungen',
+    // Sicherheitsaussage
+    lead: 'Jede Änderung gilt sofort und wird lokal auf diesem Gerät gespeichert.',
+    tabsLabel: 'Einstellungsbereiche',
+    /** Next to a control for a moment after main saved it. */
+    saved: 'Gespeichert',
+    /** The range of a number field; both numbers arrive formatted. */
+    allowed: (min: string, max: string) => `Erlaubt: ${min}–${max}`,
+    enterNumber: (allowed: string) => `Gib eine Zahl ein. ${allowed}`,
+    weaken: {
+      title: 'Sicherheitseinstellungen abschwächen?',
+      // Sicherheitsaussage
+      description:
+        'Bestätige dein Master-Passwort, bevor Schutzfristen verlängert oder Schutzfunktionen deaktiviert werden.',
+      confirm: 'Änderung übernehmen',
+    },
+    autoLock: {
+      title: 'Automatische Sperre',
+      // Sicherheitsaussage
+      description:
+        'Aktive Schlüssel werden beim Sperren soweit technisch möglich aus dem Speicher entfernt.',
+      label: 'Sperren nach Inaktivität',
+      immediately: 'Sofort beim Verlassen der App',
+      minutes: (minutes: number) =>
+        plural(minutes, { one: `${number(minutes)} Minute`, other: `${number(minutes)} Minuten` }),
+      recommended: (option: string) => `${option} (empfohlen)`,
+      // Sicherheitsaussage
+      immediatelyNotice:
+        '„Sofort“ sperrt Kryptris, sobald die App verlassen oder minimiert wird. Während du aktiv in Kryptris arbeitest, bleibt der Tresor geöffnet.',
+      onMinimize: {
+        label: 'Beim Minimieren sperren',
+        description: 'Empfohlen bei gemeinsam genutzten Geräten.',
+      },
+      onSystemLock: {
+        label: 'Bei Windows-Sitzungssperre sperren',
+        description: 'Reagiert auf Benutzerwechsel und Win + L.',
+      },
+      onSuspend: {
+        label: 'Bei Standby und Laptopdeckel sperren',
+        // Sicherheitsaussage
+        description: 'Schützt Schlüssel bei Suspend-Ereignissen.',
+      },
+      revealNeedsMasterPassword: {
+        label: 'Master-Passwort zum Anzeigen verlangen',
+        // Sicherheitsaussage
+        description: 'Kopieren bleibt möglich, ohne den Wert anzuzeigen.',
+      },
+    },
+    changePassword: {
+      title: 'Master-Passwort ändern',
+      // Sicherheitsaussage
+      summary: 'Nur der Profil-Hauptschlüssel wird neu verschlüsselt.',
+      open: 'Passwort ändern',
+      // Sicherheitsaussage
+      description:
+        'Der Profil-Hauptschlüssel wird mit dem neuen Passwort neu verschlüsselt; Tresorinhalte müssen nicht komplett neu geschrieben werden.',
+      current: 'Aktuelles Master-Passwort',
+      repeat: 'Neues Passwort wiederholen',
+      // Sicherheitsaussage
+      tooShort: (minimum: number) =>
+        `Das neue Passwort muss mindestens ${number(minimum)} Zeichen enthalten.`,
+      changed: 'Master-Passwort geändert',
+    },
+    clipboard: {
+      title: 'Zwischenablage',
+      // Sicherheitsaussage
+      description:
+        'Kryptris löscht nur Inhalte, die es selbst gesetzt hat und die noch unverändert vorliegen.',
+      // Sicherheitsaussage
+      clearAfter: (seconds: number) =>
+        plural(seconds, {
+          one: `Zwischenablage nach ${number(seconds)} Sekunde leeren`,
+          other: `Zwischenablage nach ${number(seconds)} Sekunden leeren`,
+        }),
+      clearNow: 'Jetzt leeren',
+      clearFailed: 'Zwischenablage konnte nicht geleert werden',
+    },
+    privacy: {
+      title: 'Sichtschutz',
+      description: 'Lege fest, welche Inhalte und Bewegungen auf dem Bildschirm sichtbar sind.',
+      contentProtection: {
+        label: 'Windows-Inhaltsschutz',
+        // Sicherheitsaussage
+        description:
+          'Erschwert viele Bildschirmaufnahmen, kann sie aber nicht vollständig verhindern.',
+      },
+      focusMode: {
+        label: 'Fokusmodus',
+        // Sicherheitsaussage
+        description:
+          'Blendet Listensubtitel, Tags und Vorschau-Aktionen aus. Dies ist kein kryptografischer Schutz.',
+      },
+      reducedMotion: {
+        label: 'Reduzierte Bewegung',
+        description:
+          'Deaktiviert nicht notwendige Übergänge und Animationen auch dann, wenn das System keine Präferenz meldet.',
+      },
+      // Sicherheitsaussage
+      warningTitle: 'Sichtbarkeit ist kein kryptografischer Schutz',
+      // Sicherheitsaussage
+      warning:
+        'Schadsoftware mit Benutzer- oder Administratorrechten, Kameras und ein manipuliertes Betriebssystem können Inhaltsschutz und Fokusmodus umgehen. Sperre Kryptris bei jeder Abwesenheit.',
+    },
+    backup: {
+      title: 'Automatische Backups',
+      // Sicherheitsaussage
+      description: 'Native Backups bleiben vollständig verschlüsselt.',
+      enable: {
+        label: 'Automatische Backups aktivieren',
+        // Sicherheitsaussage
+        description: 'Sichert nach relevanten Änderungen in den gewählten Ordner.',
+      },
+      folder: 'Zielordner',
+      noFolder: 'Noch kein Ordner gewählt',
+      chooseFolder: 'Ordner wählen',
+      chooseFailed: 'Ordner konnte nicht gewählt werden',
+      daily: 'Tägliche Stände',
+      weekly: 'Wöchentliche Stände',
+      monthly: 'Monatliche Stände',
+    },
+    trash: {
+      title: 'Papierkorb-Aufbewahrung',
+      // Sicherheitsaussage
+      description:
+        'Kryptris leert den Papierkorb standardmäßig nie automatisch. Die Prüfung läuft nur, solange das Profil entsperrt ist.',
+      label: 'Papierkorb automatisch leeren',
+      hint: 'Die Frist beginnt mit dem Verschieben eines Eintrags in den Papierkorb.',
+      never: 'Nie automatisch löschen (Standard)',
+      afterDays: (days: number) =>
+        plural(days, { one: `Nach ${number(days)} Tag`, other: `Nach ${number(days)} Tagen` }),
+      // Sicherheitsaussage
+      finalTitle: 'Endgültige Löschung benötigt ein vorhandenes Backup',
+      // Sicherheitsaussage
+      final:
+        'Nach Ablauf der Frist werden betroffene Einträge endgültig gelöscht. Eine Wiederherstellung ist danach nur aus einem zuvor erstellten, gültigen verschlüsselten Backup möglich. Prüfe Backup-Ziel und Backup-Stand, bevor du diese Regel aktivierst.',
+      // Sicherheitsaussage
+      noAutomaticBackupsTitle: 'Automatische Backups sind nicht aktiv',
+      // Sicherheitsaussage
+      noAutomaticBackups:
+        'Kryptris erstellt mit dieser Einstellung kein automatisches Backup vor dem Leeren. Erstelle selbst regelmäßig ein verschlüsseltes Backup oder aktiviere automatische Backups.',
+      confirmTitle: 'Papierkorb automatisch leeren?',
+      // Sicherheitsaussage
+      confirmDescription: (days: number) =>
+        plural(days, {
+          one: `Einträge werden ${number(days)} Tag nach dem Verschieben in den Papierkorb endgültig gelöscht.`,
+          other: `Einträge werden ${number(days)} Tage nach dem Verschieben in den Papierkorb endgültig gelöscht.`,
+        }),
+      // Sicherheitsaussage
+      acknowledge:
+        'Ich habe verstanden, dass abgelaufene Papierkorb-Einträge endgültig gelöscht werden und danach nur aus einem vorhandenen Backup wiederhergestellt werden können.',
+      confirm: 'Automatisch leeren',
+    },
+    factors: {
+      title: 'Zugang & Faktoren',
+      // Sicherheitsaussage
+      description:
+        'Ein kompatibler PRF-Sicherheitsschlüssel ist stärker als die rein lokale TOTP-Sperre.',
+      totp: 'TOTP-App',
+      // Sicherheitsaussage
+      totpDescription:
+        'Lokale Zusatzsperre; kein Schutz gegen eine vollständige, kontrollierte Gerätekopie.',
+      active: 'Aktiv',
+      inactive: 'Inaktiv',
+      notSetUp: 'Nicht eingerichtet',
+      remove: 'Entfernen',
+      setUp: 'Einrichten',
+      replace: 'Ersetzen',
+      // Sicherheitsaussage
+      recoveryDescription: 'Separater kryptografischer Zugang. Sicher und getrennt aufbewahren.',
+      securityKeys: 'Sicherheitsschlüssel',
+      // Sicherheitsaussage
+      securityKeysAdvice: 'Registriere idealerweise mindestens zwei Schlüssel.',
+      registerKey: 'Schlüssel registrieren',
+      noKeys: 'Noch kein FIDO2-/WebAuthn-Sicherheitsschlüssel eingerichtet.',
+      /** {date} arrives formatted. */
+      registered: (date: string) => `Registriert ${date}`,
+      prfMode: 'Kryptografischer PRF-Modus',
+      presenceOnly: 'Nur Anwesenheitsprüfung',
+      /** {mode} is the name of the mode, presenceOnly. */
+      // Sicherheitsaussage
+      presenceWarning: (mode: string) =>
+        `Ein Schlüssel im Modus „${mode}“ ist sichtbar schwächer und bindet keinen hardwarebasierten Geheimwert in die Entschlüsselung ein.`,
+    },
+    totp: {
+      setUpTitle: 'TOTP-Zugangssperre einrichten',
+      // Sicherheitsaussage
+      setUpDescription:
+        'Bestätige dein Master-Passwort. TOTP ist eine lokale Zusatzsperre, kein gleichwertiger kryptografischer Faktor.',
+      setUpFailed: 'TOTP-Einrichtung fehlgeschlagen',
+      codeFailed: 'Code konnte nicht bestätigt werden',
+      enabled: 'TOTP-Zugangssperre aktiviert',
+      removeTitle: 'TOTP-Zugangssperre entfernen?',
+      // Sicherheitsaussage
+      removeDescription:
+        'Danach genügt wieder der verbleibende konfigurierte Zugang. Die Änderung wird protokolliert.',
+      removeConfirm: 'TOTP entfernen',
+      removeFailed: 'TOTP konnte nicht entfernt werden',
+      removed: 'TOTP entfernt',
+      connectTitle: 'TOTP-App verbinden',
+      // Sicherheitsaussage
+      connectDescription:
+        'Scanne den QR-Code ausschließlich mit deiner gewünschten Authenticator-App.',
+      qrAlt: 'QR-Code für TOTP-Einrichtung',
+      setupKey: 'Alternativer Einrichtungsschlüssel',
+      currentCode: 'Aktuellen Code zur Bestätigung',
+      confirm: 'TOTP bestätigen',
+    },
+    securityKey: {
+      /** The prefilled name of a new key; once registered, the name is user data (ADR 0013). */
+      defaultName: 'Mein Sicherheitsschlüssel',
+      title: 'Sicherheitsschlüssel registrieren',
+      // Sicherheitsaussage
+      description: 'Kryptris versucht den hardwaregebundenen PRF-/hmac-secret-Modus zu verwenden.',
+      name: 'Anzeigename',
+      prompt:
+        'Windows öffnet nach dem Start eine native WebAuthn-Abfrage. Berühre oder entsperre dort deinen Schlüssel.',
+      start: 'Registrierung starten',
+      failed: 'Registrierung fehlgeschlagen',
+      notConfirmed: 'Die WebAuthn-Antwort wurde nicht bestätigt.',
+      // Sicherheitsaussage
+      registeredPrf: 'Sicherheitsschlüssel kryptografisch registriert',
+      // Sicherheitsaussage
+      registeredPresence: 'Schlüssel nur als Anwesenheitsprüfung registriert',
+      removeTitle: 'Sicherheitsschlüssel entfernen?',
+      // Sicherheitsaussage
+      removeDescription:
+        'Stelle vorher sicher, dass mindestens ein anderer gültiger Zugang oder Wiederherstellungsschlüssel verfügbar ist.',
+      removeConfirm: 'Schlüssel entfernen',
+      removeFailed: 'Schlüssel konnte nicht entfernt werden',
+      removed: 'Sicherheitsschlüssel entfernt',
+    },
+    /** ADR 0011, "Ehrliche Einordnung" and "Wann ein Slot ungültig wird". */
+    keyUnlock: {
+      toggle: 'Mit diesem Schlüssel direkt entsperren',
+      toggleFor: (name: string) => `Mit „${name}“ direkt entsperren`,
+      disabling: 'Die Direktentsperrung wird ausgeschaltet …',
+      disabled: 'Direktentsperrung ausgeschaltet',
+      disableFailed: 'Direktentsperrung konnte nicht ausgeschaltet werden',
+      enabled: 'Direktentsperrung eingerichtet',
+      // Sicherheitsaussage
+      reachTitle: 'Was die Direktentsperrung freigibt',
+      // Sicherheitsaussage
+      description:
+        'Dieser Sicherheitsschlüssel entsperrt Kryptris zusammen mit seiner eigenen PIN (oder seinem Fingerabdruck) ohne Master-Passwort – auf jedem PC, auf dem dieses Profil oder ein Backup davon liegt. Bewahre den Schlüssel sicher auf. Das Master-Passwort funktioniert weiterhin.',
+      // Sicherheitsaussage
+      reach:
+        'Wer die Direktentsperrung einmal erfolgreich nutzt, kann alle Daten dieses Profils lesen – auch Backups. Ein späterer Passwortwechsel macht das nicht rückgängig.',
+      // Sicherheitsaussage
+      copies:
+        'Ausschalten oder Entfernen des Schlüssels wirkt nur auf das aktuelle Profil: Kopien des Datenordners aus der Zeit davor öffnen sich weiter mit Schlüssel und PIN.',
+      // Sicherheitsaussage
+      withoutPin:
+        'Der Sicherheitsschlüssel hat keine PIN. Bitte richte zuerst eine PIN für den Schlüssel ein.',
+      setUp: 'Direktentsperrung einrichten',
+      // Sicherheitsaussage
+      prompt:
+        'Windows fragt danach zweimal nach dem Schlüssel: Berühre ihn jedes Mal und gib seine PIN ein. Ein späterer Wechsel des Master-Passworts lässt die Direktentsperrung bestehen.',
+    },
+    /**
+     * ADR 0011, "Die Windows-PIN", "Ehrliche Einordnung" and "Wann Windows Hello ungültig wird";
+     * each sentence describes what Kryptris does, checked against the main process. The reasons
+     * why Windows Hello is paused are the top-level `windowsHello` keys, shared with main.
+     */
+    windowsHello: {
+      lead: 'Schnell entsperren auf diesem PC, ohne das Master-Passwort einzutippen.',
+      toggle: 'Schnell entsperren mit Windows Hello',
+      disabling: 'Windows Hello wird ausgeschaltet …',
+      disableFailed: 'Windows Hello konnte nicht ausgeschaltet werden',
+      enabled: 'Windows Hello eingerichtet',
+      /** {date} arrives formatted; {days} is WINDOWS_HELLO_VALIDITY_DAYS. */
+      // Sicherheitsaussage
+      validUntil: (date: string, days: number) =>
+        plural(days, {
+          one: `Windows Hello gilt bis ${date}. Jedes Entsperren mit dem Master-Passwort setzt den ${number(days)} Tag neu.`,
+          other: `Windows Hello gilt bis ${date}. Jedes Entsperren mit dem Master-Passwort setzt die ${number(days)} Tage neu.`,
+        }),
+      // Sicherheitsaussage
+      reachTitle: 'Was Windows Hello freigibt',
+      // Sicherheitsaussage
+      description:
+        'Eine Windows-Hello-Geste (Gesicht, Fingerabdruck oder Windows-PIN) ersetzt beim Entsperren das Master-Passwort. Gilt nur auf diesem PC und in diesem Windows-Konto.',
+      // Sicherheitsaussage
+      pin: 'Wichtig: Windows Hello erlaubt immer auch deine Windows-PIN – wer sie kennt und an diesem PC in deinem Windows-Konto angemeldet ist, kann Kryptris entsperren, sofern weder Authenticator-Code noch Sicherheitsschlüssel eingerichtet sind. Beide bleiben mit Windows Hello erforderlich; wir empfehlen, mindestens eines davon vor Windows Hello einzurichten.',
+      /** {days} is WINDOWS_HELLO_VALIDITY_DAYS, {attempts} WINDOWS_HELLO_MAX_ATTEMPTS. */
+      // Sicherheitsaussage
+      limits: (days: number, attempts: number) =>
+        `${plural(days, { one: `Nach ${number(days)} Tag`, other: `Nach ${number(days)} Tagen` })} ohne Master-Passwort und nach ${plural(attempts, { one: `${number(attempts)} Versuch`, other: `${number(attempts)} Versuchen` })} ohne Erfolg pausiert Windows Hello bis zum nächsten Entsperren mit dem Master-Passwort. Über Remotedesktop ist Windows Hello gesperrt. Für Backups, auf anderen PCs und für die Wiederherstellung hilft Windows Hello nicht.`,
+      // Sicherheitsaussage
+      ends: 'Ein neues Master-Passwort, die Wiederherstellung mit dem Wiederherstellungsschlüssel, ein wiederhergestelltes Backup, ein importiertes Tresor-Paket und das Hinzufügen oder Entfernen von Authenticator-Code oder Sicherheitsschlüssel schalten Windows Hello aus; danach kannst du es neu einrichten.',
+      // Sicherheitsaussage
+      reach:
+        'Wer die Schnellentsperrung einmal erfolgreich nutzt, kann alle Daten dieses Profils lesen – auch Backups. Ein späterer Passwortwechsel macht das nicht rückgängig.',
+      setUp: 'Windows Hello einrichten',
+      // Sicherheitsaussage
+      tpm: 'Windows fragt danach ein- oder zweimal nach Windows Hello. Kryptris richtet Windows Hello nur ein, wenn Windows den Schlüssel nachweisbar in einem Sicherheitschip (TPM) ablegt.',
+    },
+    recovery: {
+      replaceTitle: 'Wiederherstellungsschlüssel ersetzen',
+      createTitle: 'Wiederherstellungsschlüssel erstellen',
+      // Sicherheitsaussage
+      description:
+        'Nach dem Master-Passwort wird der neue Schlüssel einmal angezeigt. Aktiviert wird er erst nach einer zweiten Gruppenbestätigung.',
+      // Sicherheitsaussage
+      oldStaysTitle: 'Der bisherige Schlüssel bleibt vorerst gültig',
+      // Sicherheitsaussage
+      oldStays:
+        'Erst die anschließende korrekte Gruppenbestätigung aktiviert den neuen Schlüssel und macht den alten ungültig.',
+      /** Typed to confirm; only this dialog compares it, main never receives it. */
+      replacePhrase: 'ERSETZEN',
+      createPhrase: 'ERSTELLEN',
+      typePhrase: (phrase: string) => `Zur Bestätigung ${phrase} eingeben`,
+      showNewKey: 'Neuen Schlüssel anzeigen',
+      createKey: 'Schlüssel erstellen',
+      prepareFailed: 'Schlüssel konnte nicht vorbereitet werden',
+      saveTitle: 'Neuen Wiederherstellungsschlüssel sichern',
+      // Sicherheitsaussage
+      saveDescription:
+        'Der alte Schlüssel bleibt gültig, bis du die ausgewählten Gruppen korrekt bestätigst.',
+      // Sicherheitsaussage
+      keepHint:
+        'Drucke den Schlüssel aus oder schreibe ihn vollständig ab und verwahre ihn getrennt vom Gerät. Nach erfolgreicher Bestätigung wird der alte Schlüssel ungültig.',
+      // Sicherheitsaussage
+      keepOld: 'Abbrechen und alten Schlüssel behalten',
+      activate: 'Gruppen bestätigen und aktivieren',
+      confirmFailed: 'Gruppenbestätigung fehlgeschlagen',
+      activated: 'Neuer Wiederherstellungsschlüssel aktiviert',
+    },
+    window: {
+      title: 'Fenster & Windows-Start',
+      description: 'Lege fest, wie Kryptris im Infobereich bleibt und mit Windows startet.',
+      noTray:
+        'Nicht verfügbar: Kryptris konnte kein Symbol im Infobereich anlegen. Ein verborgenes Fenster ließe sich sonst nicht wieder öffnen.',
+      minimizeToTray: {
+        label: 'Beim Minimieren in den Infobereich ausblenden',
+        // Sicherheitsaussage
+        description:
+          'Das Fenster wird verborgen; die Sitzung bleibt nur gemäß deiner Sperrregel geöffnet.',
+      },
+      closeToTray: {
+        label: 'Beim Schließen in den Infobereich ausblenden',
+        description: 'Beenden bleibt über das Kryptris-Menü im Infobereich möglich.',
+      },
+      startWithWindows: {
+        label: 'Mit Windows starten',
+        // Sicherheitsaussage
+        description:
+          'Startet Kryptris lokal mit deiner Windows-Sitzung. Der Tresor bleibt gesperrt.',
+      },
+      startMinimized: {
+        label: 'Beim Windows-Start minimiert öffnen',
+        /** {startWithWindows} is the label of that switch. */
+        // Sicherheitsaussage
+        description: (startWithWindows: string) =>
+          `Wirkt nur zusammen mit „${startWithWindows}“ und öffnet nie einen entsperrten Tresor.`,
+      },
+    },
+    reminders: {
+      title: 'Lokale Erinnerungen',
+      // Sicherheitsaussage
+      description:
+        'Hinweise werden nur auf diesem Gerät nach dem Entsperren erzeugt und enthalten keine Geheimwerte.',
+      rotation: {
+        label: 'An Passwortrotation erinnern',
+        description: 'Zeigt einen allgemeinen lokalen Hinweis für fällige Rotationstermine.',
+      },
+      expiry: {
+        label: 'An Ablaufdaten erinnern',
+        description: 'Zeigt einen allgemeinen lokalen Hinweis für hinterlegte Ablaufdaten.',
+      },
+      backup: {
+        label: 'An Backup-Prüfungen erinnern',
+        // Sicherheitsaussage
+        description: 'Erinnert lokal an eine fällige Backup-Prüfung ohne Tresor- oder Pfadangaben.',
+      },
+    },
+    storage: {
+      title: 'Speicher & Protokoll',
+      description: 'Grenzen für lokale Anhänge und das verschlüsselte Aktivitätsprotokoll.',
+      attachmentLimit: 'Anhangslimit (MB)',
+      maxEvents: 'Max. Ereignisse',
+      retentionDays: 'Aufbewahrung (Tage)',
+      // Sicherheitsaussage
+      notice:
+        'Fachliche Metadaten, Suchindex, Aktivitätsprotokoll und Anhangsnamen bleiben verschlüsselt. Diagnoseprotokolle enthalten keine Tresorinhalte.',
+    },
+    errorLog: {
+      title: 'Fehlerprotokoll',
+      // Sicherheitsaussage
+      description:
+        'Technische Fehler ohne Inhalte (keine Einträge, Titel, Pfade oder Passwörter). Die Datei bleibt auf diesem Gerät und wird nie gesendet.',
+      open: 'Protokoll öffnen',
+      opened: 'Ordner geöffnet',
+      empty: 'Das Protokoll ist leer.',
+      openFailed: 'Protokoll konnte nicht geöffnet werden',
+    },
   },
   errors: {
     generic: 'Die Aktion konnte nicht abgeschlossen werden.',

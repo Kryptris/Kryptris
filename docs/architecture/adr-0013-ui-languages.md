@@ -94,7 +94,10 @@ Die getippten Bestätigungen („EXPORTIEREN“, „PRIVATEN SCHLÜSSEL EXPORTIE
 eine Prüfung der Absicht, die in Main bleibt; ein Umschalten zwischen Tippen und Absenden darf sie
 nicht scheitern lassen. Das zod-Limit von 64 Zeichen bleibt. Renderer und Main ändern sich im
 selben Commit. Main prüft mit `isPhraseOfAnyLanguage()` aus `src/shared/i18n/index.ts`; die
-Oberfläche gibt das Absenden frei, sobald das Wort der angezeigten Sprache getippt ist.
+Oberfläche gibt das Absenden frei, sobald das Wort der angezeigten Sprache getippt ist. Die Wörter
+beim Ersetzen oder Erstellen des Wiederherstellungsschlüssels („ERSETZEN“, „ERSTELLEN“, englisch
+„REPLACE“, „CREATE“) prüft nur die Oberfläche; Main erhält sie nie. Sie kommen ebenfalls aus dem
+Katalog und gelten in der angezeigten Sprache.
 
 ### Speicherort der Sprache
 

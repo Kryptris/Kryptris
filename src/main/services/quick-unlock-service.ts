@@ -42,6 +42,8 @@ const deviceFileSchema = z
     credentialName: z.string().min(1).max(128),
     challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/u),
     publicKeySha256: z.string().regex(/^[0-9a-f]{64}$/u),
+    /** The header's password fields at enrolment; part of the AAD, compared at the gate. */
+    passwordAccessDigest: z.string().regex(/^[0-9a-f]{64}$/u),
     wrapped: z
       .object({
         algorithm: z.literal('AES-256-GCM'),
@@ -172,6 +174,7 @@ export class QuickUnlockService {
         credentialName: name,
         challenge: challenge.toString('base64url'),
         publicKeySha256: createHash('sha256').update(spki).digest('hex'),
+        passwordAccessDigest,
         wrapped,
         attempts: 0,
         createdAt: new Date(this.now()).toISOString(),
@@ -200,7 +203,9 @@ export class QuickUnlockService {
    * The unlock up to the opened gate (steps 2–7 of ADR 0011). Every Windows Hello result other
    * than success counts towards the pause: the counter goes up before the prompt and back to 0
    * once the gate opened. Device file and key are removed only when the cause lies on this PC for
-   * sure: the key is missing or replaced, or the wrap does not open.
+   * sure: the key is missing or replaced, or the wrap does not open. The AAD takes every value
+   * from the device file, the password digest included, so an edited profile.json cannot break
+   * the wrap; the gate compares that digest with the authenticated header and refuses instead.
    */
   public async unlock(window: () => Buffer | null): Promise<UnlockResult> {
     const adapter = this.loadAdapter();
@@ -236,11 +241,16 @@ export class QuickUnlockService {
       signature = await adapter.sign(name, challenge, window()).catch((error: unknown) => {
         throw helloFailure(error, 'sign');
       });
+      // A signature that does not verify says nothing about the device file: refuse, keep it.
+      if (!verifyHelloSignature(spki, challenge, signature)) {
+        reportDiagnostic('windows-hello.failed', undefined, { reason: 'signature-scheme' });
+        throw new VaultaError('CONFLICT', UNSUPPORTED_WINDOWS);
+      }
       const binding: WindowsHelloBinding = {
         profileId,
         slotId: device.slotId,
         epoch: device.epoch,
-        passwordAccessDigest: await this.profile.passwordAccessDigest(),
+        passwordAccessDigest: device.passwordAccessDigest,
       };
       kek = deriveHelloKek(signature, challenge, binding);
       let gateKey: Buffer;
@@ -272,15 +282,20 @@ export class QuickUnlockService {
   /**
    * Bookkeeping in the unlocked session after every unlock. One that began with the master
    * password extends `validUntil` by 7 days and resets the counter. A pointer without a matching
-   * device file (removed while locked) or a device file without a pointer is removed. Returns
-   * whether an enrolment was removed, for the audit log.
+   * device file (removed while locked), a device file without a pointer, or an enrolment for
+   * other password fields than the header's now (the password changed in another copy of the
+   * profile) is removed. Returns whether an enrolment was removed, for the audit log.
    */
   public async afterUnlock(method: UnlockMethod): Promise<boolean> {
     const pointer = await this.factors.getWindowsHelloPointer();
     const { profileId } = await this.factors.readUnverifiedWindowsHello();
     const device = this.deviceDir === null ? null : await this.readDeviceFile(profileId);
     if (pointer === null && device === null) return false;
-    if (pointer?.slotId !== device?.slotId || pointer?.epoch !== device?.epoch) {
+    if (
+      pointer?.slotId !== device?.slotId ||
+      pointer?.epoch !== device?.epoch ||
+      device?.passwordAccessDigest !== (await this.profile.passwordAccessDigest())
+    ) {
       await this.factors.setWindowsHelloPointer(null);
       await this.forget(profileId, this.loadAdapter());
       return true;

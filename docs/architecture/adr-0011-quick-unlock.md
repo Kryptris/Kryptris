@@ -300,8 +300,10 @@ eingerichtet (`helloIsSupported()`), und die Sitzung ist keine Remotedesktop-Sit
    ```
 
    `passwordAccess(header)` sind die Passwortfelder des Profilheaders (KDF-Parameter,
-   Prüfwert und verpackter Gate-Key), `sha256` als Hexadezimaltext. Nur der Gate-Key wird
-   verpackt; das Geheimnis eines PRF-Schlüssels nicht.
+   Prüfwert und verpackter Gate-Key), `sha256` als Hexadezimaltext. Der Wert steht auch in der
+   Gerätedatei (`passwordAccessDigest`); beim Entsperren kommt er für die AAD von dort, nicht aus
+   dem noch nicht geprüften Header. Nur der Gate-Key wird verpackt; das Geheimnis eines
+   PRF-Schlüssels nicht.
 
 7. `sig`, `kek` und die Zwischenwerte werden überschrieben. Kryptris schreibt die Gerätedatei,
    danach den Zeiger im Profilheader. Scheitert der Header, entfernt Kryptris Gerätedatei und
@@ -316,7 +318,7 @@ Wiederherstellung nicht mitkopiert. Inhalt, ohne Klartextgeheimnis:
 
 ```text
 { version: 1, profileId, slotId, epoch, credentialName, challenge, publicKeySha256,
-  wrapped, attempts, createdAt }
+  passwordAccessDigest, wrapped, attempts, createdAt }
 ```
 
 Eine Windows-Benutzer-SID steht nicht darin: `%LOCALAPPDATA%` und die Hello-Schlüssel gehören
@@ -346,8 +348,10 @@ Aufruf, solange einer läuft, wird abgelehnt.
    pausiert Windows Hello bis zum nächsten Entsperren mit dem Master-Passwort.
 4. `helloOpen(Name)` liefert den öffentlichen Schlüssel; sein SHA-256 muss `publicKeySha256`
    gleichen.
-5. Kryptris holt sein Fenster nach vorn; `helloSign(Name, challenge, Fenster)` (Hello-Abfrage),
-   dann `kek` ableiten und `wrapped` öffnen.
+5. Kryptris holt sein Fenster nach vorn; `helloSign(Name, challenge, Fenster)` (Hello-Abfrage).
+   Die Signatur muss wie bei der Einrichtung als RSASSA-PKCS1-v1_5 zum öffentlichen Schlüssel
+   passen, sonst lehnt Kryptris ab, ohne etwas zu löschen. Dann `kek` ableiten und `wrapped`
+   öffnen; alle Werte der AAD stammen aus der Gerätedatei.
 6. `ProfileService.openMasterGateWithKey` prüft den HMAC der Faktordaten mit dem Gate-Key, dass der
    Zeiger mit Slot und `epoch` genau so in den authentifizierten Daten steht, den authentifizierten
    `validUntil` und dass die Passwortfelder des Headers noch die aus der AAD sind.
@@ -383,14 +387,18 @@ entsperrte Sitzung) wird nur, wenn die Ursache sicher beim Gerät liegt:
 - der öffentliche Schlüssel weicht ab (ein anderer Prozess hat den Namen ersetzt; zählt als
   Fehlversuch).
 
-Ein HMAC-Fehler oder ein abweichender Zeiger **nach** erfolgreichem Auspacken heißt dagegen, dass
-`profile.json` ersetzt oder verändert wurde. Kryptris lehnt ab und zählt einen Fehlversuch, löscht
-die Einrichtung aber nicht: Eine veränderbare Datei darf sie nicht zerstören können.
+Ein HMAC-Fehler, ein abweichender Zeiger oder abweichende Passwortfelder **nach** erfolgreichem
+Auspacken heißen dagegen, dass `profile.json` ersetzt oder verändert wurde. Kryptris lehnt ab und
+zählt einen Fehlversuch, löscht die Einrichtung aber nicht: Eine veränderbare Datei darf sie nicht
+zerstören können. Weil die AAD nur Werte der Gerätedatei nutzt, kann eine Änderung an
+`profile.json` den Umschlag nicht scheitern lassen. Stellen die Passwortfelder in einer mit dem
+Master-Passwort entsperrten Sitzung nicht mehr die der Gerätedatei dar (das Passwort wurde in einer
+anderen Kopie des Profils geändert), passt die Einrichtung nie mehr; Kryptris entfernt sie dann.
 
 | Ereignis                                                   | Wirkung auf Windows Hello                              |
 | ---------------------------------------------------------- | ------------------------------------------------------ |
 | Windows Hello ausschalten                                  | entfällt, ohne Master-Passwort (schützt nur stärker)   |
-| Master-Passwort ändern                                     | entfällt; zusätzlich passt die AAD nicht mehr          |
+| Master-Passwort ändern                                     | entfällt; zusätzlich lehnt das Gate es ab              |
 | Wiederherstellung mit Wiederherstellungsschlüssel          | entfällt (neuer Gate-Key, alle Faktordaten entfallen)  |
 | Backup-Wiederherstellung                                   | entfällt, auch der Zeiger aus dem Backup               |
 | Tresor-Paket importieren                                   | entfällt (vorsichtshalber)                             |

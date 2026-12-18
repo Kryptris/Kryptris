@@ -212,6 +212,7 @@ describe('Schnellentsperrung mit Windows Hello (ADR 0011)', () => {
         ]),
       )
       .digest('hex');
+    expect(first.passwordAccessDigest).toBe(digest);
     const challenge = Buffer.from(first.challenge, 'base64url');
     // RSASSA-PKCS1-v1_5 is deterministic: the same challenge gives the same signature again.
     const signature = await harness.hello.sign(harness.credentialName, challenge, null);
@@ -731,6 +732,75 @@ describe('Windows Hello: wann die Einrichtung entfällt', () => {
     expect(harness.hello.hasKey(harness.credentialName)).toBe(false);
   });
 
+  it.each([
+    ['kdf', 'salt'],
+    ['passwordVerifier', 'ciphertext'],
+    ['wrappedMasterGateKey', 'tag'],
+  ] as const)(
+    'bleibt, wenn %s.%s in profile.json verändert wird: Ablehnung am Gate, nichts gelöscht',
+    async (field, key) => {
+      const harness = await createProfile();
+      await harness.controller.enableWindowsHello({ masterPassword: MASTER_PASSWORD });
+      await harness.controller.lock();
+      const profileFile = path.join(harness.root, 'profile.json');
+      const original = await readFile(profileFile, 'utf8');
+      const header = JSON.parse(original) as {
+        access: Record<string, Record<string, string>>;
+      };
+      const value = header.access[field]?.[key] ?? '';
+      expect(value).not.toBe('');
+      (header.access[field] as Record<string, string>)[key] =
+        `${value.startsWith('A') ? 'B' : 'A'}${value.slice(1)}`;
+      await writeFile(profileFile, `${JSON.stringify(header, null, 2)}\n`);
+
+      await expect(harness.controller.quickUnlockHello()).rejects.toMatchObject({
+        code: 'AUTH_FAILED',
+        message:
+          'Windows Hello passt nicht zu diesem Profil. Entsperre Kryptris mit dem Master-Passwort.',
+      });
+      expect(await harness.controller.getState()).toMatchObject({ locked: true });
+      expect((await readDevice(harness))?.attempts).toBe(1);
+      expect(harness.hello.hasKey(harness.credentialName)).toBe(true);
+
+      // The original header back: Windows Hello works again.
+      await writeFile(profileFile, original);
+      await expect(harness.controller.quickUnlockHello()).resolves.toEqual({ status: 'unlocked' });
+    },
+  );
+
+  it('bleibt, wenn eine Signatur beim Entsperren nicht zum Schlüssel passt', async () => {
+    const harness = await createProfile();
+    await harness.controller.enableWindowsHello({ masterPassword: MASTER_PASSWORD });
+    await harness.controller.lock();
+    harness.hello.scheme = 'pss';
+
+    await expect(harness.controller.quickUnlockHello()).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: 'Diese Windows-Version wird für Windows Hello nicht unterstützt.',
+    });
+    expect((await readDevice(harness))?.attempts).toBe(1);
+    expect(harness.hello.hasKey(harness.credentialName)).toBe(true);
+    harness.hello.scheme = 'pkcs1';
+    await expect(harness.controller.quickUnlockHello()).resolves.toEqual({ status: 'unlocked' });
+  });
+
+  it('entfällt beim Master-Passwort, wenn die Gerätedatei für andere Passwortfelder gilt', async () => {
+    const harness = await createProfile();
+    await harness.controller.enableWindowsHello({ masterPassword: MASTER_PASSWORD });
+    await harness.controller.lock();
+    const device = await readDevice(harness);
+    if (device === null) throw new Error('Die Gerätedatei fehlt.');
+    // As after a password change in another copy of the profile.
+    await writeFile(
+      harness.devicePath,
+      JSON.stringify({ ...device, passwordAccessDigest: 'a'.repeat(64) }),
+    );
+
+    await harness.controller.unlock({ masterPassword: MASTER_PASSWORD });
+    await expectNothingEnrolled(harness);
+    expect((await auditTypes(harness))[0]).toBe('windows-hello-disabled');
+  });
+
   it('entfernt beim Einrichten eines neuen Profils jede Gerätedatei dieses Builds', async () => {
     const hello = new FakeWindowsHello();
     const harness = await createProfile({
@@ -917,6 +987,7 @@ interface DeviceFile {
   epoch: number;
   credentialName: string;
   challenge: string;
+  passwordAccessDigest: string;
   attempts: number;
   wrapped: { algorithm: string; nonce: string; ciphertext: string; tag: string };
 }

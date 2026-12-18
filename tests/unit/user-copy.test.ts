@@ -326,8 +326,10 @@ describe('Texte in der Oberfläche und in Meldungen', () => {
   });
 
   it('verwenden im englischen Katalog je Begriff nur das Wort aus dem Glossar', () => {
+    // Identifier tokens are keys, such as main's action 'change-master-password', not text.
     const offending = BANNED_ENGLISH_TERMS.flatMap(({ pattern, use }) =>
       english
+        .filter((literal) => !isIdentifierToken(literal.text))
         .filter((literal) => pattern.test(literal.text))
         .map((literal) => `${describeHit(literal)} (verwende „${use}“)`),
     );

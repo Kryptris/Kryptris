@@ -1554,6 +1554,324 @@ export const de = {
       openFailed: 'Protokoll konnte nicht geöffnet werden',
     },
   },
+  /** The overview of the Security page (SecurityView). */
+  security: {
+    /** The groups of entry findings. */
+    groups: {
+      weak: 'Schwach',
+      reused: 'Wiederverwendet',
+      old: 'Alt/Rotation fällig',
+      'two-factor': 'Ohne Zwei-Faktor-Schutz',
+      expiry: 'Ablauf fällig',
+      incomplete: 'Unvollständig',
+      'unprotected-key': 'Schlüssel ohne Passphrase',
+      'sensitive-field': 'Sichtbare sensible Felder',
+    },
+    /** The areas of the overview and what each one rates. */
+    cards: {
+      credentials: {
+        title: 'Zugangsdaten',
+        // Sicherheitsaussage
+        description: 'Bewertet schwache, wiederverwendete und veraltete Passwörter lokal.',
+      },
+      'data-quality': {
+        title: 'Datenqualität',
+        description: 'Findet unvollständige oder technisch auffällige Tresoreinträge.',
+      },
+      factors: {
+        title: 'Zusätzliche Faktoren',
+        description: 'Prüft, ob ein zusätzlicher lokaler Entsperrfaktor eingerichtet ist.',
+      },
+      backup: {
+        title: 'Backups',
+        description: 'Bewertet die lokale Backup-Konfiguration und den letzten Backup-Stand.',
+      },
+      recovery: {
+        title: 'Wiederherstellung',
+        description: 'Zeigt, ob der Wiederherstellungsschlüssel zuletzt erfolgreich geprüft wurde.',
+      },
+      kdf: {
+        title: 'Schlüsselableitung',
+        description: 'Prüft die lokalen Parameter der Master-Passwort-Ableitung.',
+      },
+      integrity: {
+        title: 'Datenintegrität',
+        // Sicherheitsaussage
+        description: 'Prüft Container, Verweise und Anhänge ohne Geheimwerte auszugeben.',
+      },
+      'breach-list': {
+        title: 'Lokaler Datenleckabgleich',
+        // Sicherheitsaussage
+        description: 'Vergleicht Passwörter ausschließlich mit einer lokal importierten Hashliste.',
+      },
+    },
+    /** What an area found, by main's finding code. */
+    findings: {
+      'credential-findings': 'Zugangsdaten benötigen Aufmerksamkeit.',
+      'data-quality-findings': 'Datenqualitätsbefunde liegen vor.',
+      'additional-factor-missing': 'Kein zusätzlicher Entsperrfaktor ist eingerichtet.',
+      'automatic-backup-disabled': 'Automatische Backups sind deaktiviert.',
+      'automatic-backup-missing': 'Es wurde noch kein automatisches Backup erstellt.',
+      'automatic-backup-stale': 'Das letzte automatische Backup ist veraltet.',
+      'recovery-not-configured': 'Kein Wiederherstellungsschlüssel ist eingerichtet.',
+      'recovery-never-tested': 'Der Wiederherstellungsschlüssel wurde noch nie geprüft.',
+      'recovery-test-failed': 'Die letzte Wiederherstellungsprüfung ist fehlgeschlagen.',
+      'recovery-test-stale': 'Die letzte erfolgreiche Wiederherstellungsprüfung ist veraltet.',
+      'kdf-outdated': 'Die Parameter der Schlüsselableitung sollten aktualisiert werden.',
+      'integrity-not-run': 'Die Datenintegrität wurde noch nicht geprüft.',
+      'integrity-failed': 'Die letzte Integritätsprüfung hat Befunde ergeben.',
+      'breach-list-not-configured': 'Es ist keine lokale Datenleckliste eingerichtet.',
+      'breach-list-missing': 'Die eingerichtete Datenleckliste fehlt.',
+      'breach-list-corrupt': 'Die lokale Datenleckliste ist beschädigt.',
+      'breached-passwords-found': 'Der lokale Abgleich hat betroffene Passwörter erkannt.',
+    },
+    /** The button of an area; "none" stands in place of the button. */
+    actions: {
+      'review-credentials': 'Zugangsdaten prüfen',
+      'review-data-quality': 'Datenqualität öffnen',
+      'open-factor-settings': 'Faktoren verwalten',
+      'open-backups': 'Backups öffnen',
+      'test-recovery': 'Schlüssel testen',
+      'change-master-password': 'Master-Passwort ändern',
+      'run-integrity': 'Integrität prüfen',
+      'configure-breach-list': 'Liste importieren',
+      'review-breach-findings': 'Befunde anzeigen',
+      none: 'Kein Handlungsbedarf',
+    },
+    /** A finding of the technical integrity check, by main's code. */
+    integrityFindings: {
+      'profile-invalid': 'Das Profilformat konnte nicht verifiziert werden.',
+      'profile-metadata-invalid': 'Geschützte Profilmetadaten sind ungültig.',
+      'profile-factor-invalid': 'Die Metadaten eines Zusatzfaktors sind ungültig.',
+      'vault-registry-mismatch': 'Tresorregister und gespeicherte Tresore stimmen nicht überein.',
+      'vault-container-invalid': 'Ein Tresorcontainer konnte nicht verifiziert werden.',
+      'audit-invalid': 'Das lokale Aktivitätsprotokoll konnte nicht verifiziert werden.',
+      'duplicate-vault-id': 'Eine Tresor-ID kommt mehrfach vor.',
+      'duplicate-folder-id': 'Eine Ordner-ID kommt mehrfach vor.',
+      'duplicate-entry-id': 'Eine Eintrags-ID kommt mehrfach vor.',
+      'entry-vault-mismatch': 'Ein Eintrag verweist auf den falschen Tresor.',
+      'folder-reference-invalid': 'Eine Ordnerzuordnung ist verwaist.',
+      'saved-view-reference-invalid': 'Eine gespeicherte Ansicht enthält verwaiste Verweise.',
+      'attachment-reference-duplicate': 'Eine Anhangsreferenz kommt mehrfach vor.',
+      'attachment-missing': 'Eine referenzierte Anhangsdatei fehlt.',
+      'attachment-orphan': 'Eine Anhangsdatei ist keinem Eintrag zugeordnet.',
+      'attachment-container-invalid': 'Ein Anhangscontainer konnte nicht verifiziert werden.',
+      'attachment-metadata-mismatch': 'Anhangscontainer und Metadaten stimmen nicht überein.',
+    },
+    /** Where an integrity finding lies. */
+    scopes: {
+      profile: 'Profil',
+      vault: 'Tresor',
+      audit: 'Protokoll',
+      attachment: 'Anhang',
+      reference: 'Verweis',
+    },
+    recoveryStates: {
+      'not-configured': 'Nicht eingerichtet',
+      'never-tested': 'Noch nie geprüft',
+      failed: 'Letzter Test fehlgeschlagen',
+      stale: 'Erfolgreicher Test ist veraltet',
+      ready: 'Erfolgreich geprüft',
+    },
+    breachStates: {
+      'not-configured': 'Nicht eingerichtet',
+      ready: 'Bereit für lokalen Abgleich',
+      missing: 'Lokale Listendatei fehlt',
+      corrupt: 'Lokale Listendatei ist beschädigt',
+    },
+    /** The phase main reports for a running check. */
+    phases: {
+      entries: 'Einträge werden lokal bewertet',
+      profile: 'Profilcontainer wird geprüft',
+      vaults: 'Tresorcontainer werden geprüft',
+      references: 'Lokale Verweise werden geprüft',
+      attachments: 'Anhänge werden authentifiziert geprüft',
+      audit: 'Aktivitätsprotokoll wird geprüft',
+      'source-validate': 'Quelldatei wird validiert und indexiert',
+      'index-validate': 'Lokaler Index wird verifiziert',
+      'password-scan': 'Passwörter werden lokal abgeglichen',
+    },
+    /** The running check, by kind. */
+    jobs: {
+      'security-center': 'Sicherheitsbereiche werden bewertet',
+      integrity: 'Datenintegrität wird geprüft',
+      'breach-import': 'Datenleckliste wird importiert',
+      'breach-scan': 'Lokaler Datenleckabgleich läuft',
+    },
+    job: {
+      preparing: 'Lokale Aufgabe wird vorbereitet',
+      running: 'Lokale Aufgabe läuft',
+      progress: (completed: number, total: number) => `${String(completed)} von ${String(total)}`,
+      completed: (completed: number, total: number) =>
+        `${String(completed)} von ${String(total)} abgeschlossen`,
+      waiting: 'Wird vorbereitet',
+      /** The progress bar: the check and its phase. */
+      label: (title: string, phase: string) => `${title}: ${phase}`,
+    },
+    preparing: 'Die lokale Sicherheitsbewertung wird vorbereitet …',
+    /** {max} is the top of the scale. */
+    score: {
+      label: (score: number, max: number) =>
+        `Lokaler Vorsorgewert ${String(score)} von ${String(max)}`,
+      outOf: (max: number) => `von ${String(max)}`,
+      good: 'Gute lokale Vorsorge',
+      some: 'Einige Bereiche brauchen Aufmerksamkeit',
+      open: 'Wichtige lokale Maßnahmen sind offen',
+      // Sicherheitsaussage
+      explanation: (date: string) =>
+        `Berechnet am ${date}. Der Wert bewertet nur lokale Einstellungen und Tresordaten und ist keine Aussage über Malware, ein kompromittiertes Windows-System oder andere Programme.`,
+      rescan: 'Neu bewerten',
+    },
+    /** Read out by screen readers while and after a check runs. */
+    live: {
+      centerStarted: 'Die lokale Sicherheitsbewertung wurde gestartet.',
+      centerDone: (score: number, max: number) =>
+        `Lokaler Vorsorgewert: ${String(score)} von ${String(max)}.`,
+      centerFailed: 'Die lokale Sicherheitsbewertung konnte nicht abgeschlossen werden.',
+      integrityStarted: 'Die lokale Integritätsprüfung wurde gestartet.',
+      integrityClean: 'Die lokale Integritätsprüfung wurde ohne Befund abgeschlossen.',
+      // German shows the plural for every count, as it always has.
+      integrityFindings: (count: number) =>
+        `Die Integritätsprüfung hat ${String(count)} Befunde ergeben.`,
+      integrityFailed: 'Die Integritätsprüfung konnte nicht abgeschlossen werden.',
+      // Sicherheitsaussage
+      breachImporting: 'Die lokale Datenleckliste wird validiert und indexiert.',
+      breachImportEnded: 'Der Import wurde vor der Dateiauswahl beendet.',
+      breachImportFailed: 'Die lokale Datenleckliste konnte nicht importiert werden.',
+      // Sicherheitsaussage
+      breachScanStarted: 'Der vollständig lokale Datenleckabgleich wurde gestartet.',
+      breachScanClean: 'Der lokale Datenleckabgleich wurde ohne Befund abgeschlossen.',
+      // German shows the plural for every count, as it always has.
+      breachScanFindings: (count: number) =>
+        `${String(count)} betroffene Einträge wurden lokal erkannt.`,
+      breachScanFailed: 'Der lokale Datenleckabgleich konnte nicht abgeschlossen werden.',
+      cancelRequested: 'Der Abbruch wurde angefordert.',
+      alreadyDone: 'Die lokale Prüfung war bereits abgeschlossen.',
+    },
+    notices: {
+      recoveryReady: 'Wiederherstellungsschlüssel erfolgreich geprüft',
+      recoveryNotReady: 'Wiederherstellungsprüfung nicht erfolgreich',
+      breachImported: 'Lokale Datenleckliste importiert',
+      // Sicherheitsaussage
+      noNetwork: 'Es wurde kein Netzwerk verwendet.',
+      breachRemoved: 'Lokale Datenleckliste entfernt',
+      integritySaved: 'Technischer Integritätsbericht gespeichert',
+    },
+    actionFailed: 'Aktion nicht abgeschlossen',
+    findingsTitle: 'Einträge mit Handlungsbedarf',
+    noFindings: {
+      title: 'Keine Eintragsbefunde',
+      description: 'Die lokale Bewertung hat derzeit keine konkreten Eintragsempfehlungen.',
+    },
+    group: {
+      /** The toggle of a group, read out with its count. */
+      label: (label: string, count: number) =>
+        plural(count, {
+          one: `${label}, ${String(count)} Befund`,
+          other: `${label}, ${String(count)} Befunde`,
+        }),
+      shown: (shown: number, total: number) =>
+        `${String(shown)} von ${String(total)} Befunden angezeigt`,
+      showAll: 'Alle anzeigen',
+      showMore: (count: number) => `Weitere ${String(count)} anzeigen`,
+    },
+    /** Below the title of an entry with a finding: what was found and in which vault. */
+    entryFinding: (finding: string, vault: string) => `${finding} · Tresor ${vault}`,
+    areasTitle: 'Bereiche',
+    areasLabel: 'Lokale Sicherheitsbereiche',
+    /** After the findings of an area that main has not rated yet. */
+    notCalculated: 'Noch nicht berechnet.',
+    deeperTitle: 'Vertiefende Prüfungen',
+    unavailable: 'Status nicht verfügbar.',
+    recovery: {
+      title: 'Wiederherstellungsbereitschaft',
+      // Sicherheitsaussage
+      description: 'Der Schlüssel selbst wird nie angezeigt oder im Bericht gespeichert.',
+      loading: 'Wiederherstellungsstatus wird geladen …',
+      lastTest: 'Letzter Test',
+      never: 'Noch nie',
+      dueAfter: 'Erneut fällig nach',
+      // German says "Tagen" for every count, as it always has.
+      days: (days: number) => `${String(days)} Tagen`,
+      test: 'Schlüssel lokal testen',
+      // Sicherheitsaussage
+      notConfigured: 'Richte zuerst in den Einstellungen einen Wiederherstellungsschlüssel ein.',
+      dialog: {
+        title: 'Wiederherstellungsschlüssel testen',
+        // Sicherheitsaussage
+        description:
+          'Der Schlüssel wird nur im Main-Prozess geprüft und weder gespeichert noch protokolliert.',
+        // Sicherheitsaussage
+        hint: 'Gib den vollständigen Schlüssel ein. Der normale Entsperrversuch und dieser Test besitzen getrennte Fehlversuchszähler.',
+        failed: 'Prüfung fehlgeschlagen',
+        submit: 'Schlüssel lokal prüfen',
+      },
+    },
+    integrity: {
+      title: 'Technische Integritätsprüfung',
+      description: 'Prüft lokale Container, IDs, Verweise, Anhänge und Auditdaten.',
+      noReport: 'In dieser Sitzung liegt noch kein Bericht vor.',
+      clean: 'Ohne Befund abgeschlossen',
+      // German shows the plural for every count, as it always has.
+      findings: (count: number) => `${String(count)} technische Befunde`,
+      /** {date} is when the check ran. German shows the plural for every count, as it always has. */
+      scanned: (vaults: number, entries: number, attachments: number, date: string) =>
+        `${String(vaults)} Tresore, ${String(entries)} Einträge und ${String(attachments)} Anhänge geprüft · ${date}`,
+      /** Where the finding lies, and how severe it is. */
+      scope: (scope: string, severity: string) => `Bereich: ${scope} · ${severity}`,
+      save: 'Technischen Bericht speichern',
+    },
+    breach: {
+      // Sicherheitsaussage
+      description: 'Eine importierte Hashliste wird ausschließlich auf diesem Gerät verwendet.',
+      loading: 'Status der lokalen Datenleckliste wird geladen …',
+      source: 'Quelle',
+      unnamed: 'Ohne Bezeichnung',
+      asOf: 'Stand',
+      unknown: 'Unbekannt',
+      imported: 'Importiert',
+      records: 'Datensätze',
+      replace: 'Liste ersetzen',
+      scan: 'Lokal abgleichen',
+      remove: 'Liste entfernen',
+      noScan: {
+        title: 'Noch kein Abgleich in dieser Sitzung',
+        // Sicherheitsaussage
+        description: 'Der Abgleich gibt weder Passwörter noch Hashwerte aus.',
+      },
+      noMatches: 'Keine Treffer',
+      // German shows the plural for every count, as it always has.
+      affected: (count: number) => `${String(count)} betroffene Einträge`,
+      /** {date} is when the check ran. German shows the plural for every count, as it always has. */
+      checked: (passwords: number, entries: number, date: string) =>
+        `${String(passwords)} Passwörter in ${String(entries)} Einträgen geprüft · ${date}`,
+      found: 'Passwort in lokaler Datenleckliste gefunden',
+      change: 'Ändere dieses Passwort beim betroffenen Dienst.',
+      importDialog: {
+        title: 'Lokale Datenleckliste importieren',
+        description:
+          'Kryptris akzeptiert das dokumentierte SHA-1-Count-Format. Nach der Metadateneingabe wählst du eine lokale Datei aus.',
+        sourceLabel: 'Bezeichnung der Quelle',
+        sourceLabelHint:
+          'Nur eine sachliche Bezeichnung, keine Webadresse oder vertrauliche Notiz.',
+        sourceDate: 'Stand der Liste',
+        sourceDateHint: 'Das veröffentlichte Datum des lokalen Datenbestands.',
+        // Sicherheitsaussage
+        local:
+          'Der Import validiert und indexiert die Datei lokal. Kryptris lädt keine Liste aus dem Internet.',
+        choose: 'Lokale Datei auswählen',
+      },
+      removeDialog: {
+        title: 'Lokale Datenleckliste entfernen?',
+        // Sicherheitsaussage
+        description:
+          'Der lokale Hashindex und seine Metadaten werden entfernt. Tresoreinträge bleiben unverändert.',
+        reimportTitle: 'Erneuter Import erforderlich',
+        reimport: 'Weitere Datenleckabgleiche sind erst nach einem neuen lokalen Import möglich.',
+        confirm: 'Ich möchte die lokale Datenleckliste von diesem Gerät entfernen.',
+      },
+    },
+  },
   errors: {
     generic: 'Die Aktion konnte nicht abgeschlossen werden.',
     /** A security-key prompt that failed in the browser engine, by what went wrong. */

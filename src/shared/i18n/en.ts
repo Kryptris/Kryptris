@@ -1491,6 +1491,325 @@ export const en: Messages = {
       openFailed: 'Log could not be opened',
     },
   },
+  security: {
+    groups: {
+      weak: 'Weak',
+      reused: 'Reused',
+      old: 'Old/rotation due',
+      'two-factor': 'Without two-factor protection',
+      expiry: 'Expiry due',
+      incomplete: 'Incomplete',
+      'unprotected-key': 'Keys without a passphrase',
+      'sensitive-field': 'Visible sensitive fields',
+    },
+    cards: {
+      credentials: {
+        title: 'Credentials',
+        // Sicherheitsaussage
+        description: 'Rates weak, reused and outdated passwords locally.',
+      },
+      'data-quality': {
+        title: 'Data quality',
+        description: 'Finds incomplete or technically unusual vault entries.',
+      },
+      factors: {
+        title: 'Additional factors',
+        description: 'Checks whether an additional local unlock factor is set up.',
+      },
+      backup: {
+        title: 'Backups',
+        description: 'Rates the local backup configuration and how recent the last backup is.',
+      },
+      recovery: {
+        title: 'Recovery',
+        description: 'Shows whether the last check of the recovery key was successful.',
+      },
+      kdf: {
+        title: 'Key derivation',
+        description: 'Checks the local parameters used to derive keys from the master password.',
+      },
+      integrity: {
+        title: 'Data integrity',
+        // Sicherheitsaussage
+        description:
+          'Checks containers, references and attachments without revealing secret values.',
+      },
+      'breach-list': {
+        title: 'Local breach check',
+        // Sicherheitsaussage
+        description: 'Compares passwords only with a locally imported hash list.',
+      },
+    },
+    findings: {
+      'credential-findings': 'Credentials need attention.',
+      'data-quality-findings': 'There are data quality findings.',
+      'additional-factor-missing': 'No additional unlock factor is set up.',
+      'automatic-backup-disabled': 'Automatic backups are turned off.',
+      'automatic-backup-missing': 'No automatic backup has been created yet.',
+      'automatic-backup-stale': 'The last automatic backup is out of date.',
+      'recovery-not-configured': 'No recovery key is set up.',
+      'recovery-never-tested': 'The recovery key has never been checked.',
+      'recovery-test-failed': 'The last recovery check failed.',
+      'recovery-test-stale': 'The last successful recovery check is out of date.',
+      'kdf-outdated': 'The key derivation parameters should be updated.',
+      'integrity-not-run': 'Data integrity has not been checked yet.',
+      'integrity-failed': 'The last integrity check produced findings.',
+      'breach-list-not-configured': 'No local breach list is set up.',
+      'breach-list-missing': 'The breach list that was set up is missing.',
+      'breach-list-corrupt': 'The local breach list is damaged.',
+      'breached-passwords-found': 'The local check found affected passwords.',
+    },
+    actions: {
+      'review-credentials': 'Review credentials',
+      'review-data-quality': 'Open data quality',
+      'open-factor-settings': 'Manage factors',
+      'open-backups': 'Open backups',
+      'test-recovery': 'Test key',
+      'change-master-password': 'Change master password',
+      'run-integrity': 'Check integrity',
+      'configure-breach-list': 'Import list',
+      'review-breach-findings': 'Show findings',
+      none: 'No action needed',
+    },
+    integrityFindings: {
+      'profile-invalid': 'The profile format could not be verified.',
+      'profile-metadata-invalid': 'Protected profile metadata is invalid.',
+      'profile-factor-invalid': 'The metadata of an additional factor is invalid.',
+      'vault-registry-mismatch': 'The vault registry and the stored vaults do not match.',
+      'vault-container-invalid': 'A vault container could not be verified.',
+      'audit-invalid': 'The local activity log could not be verified.',
+      'duplicate-vault-id': 'A vault ID occurs more than once.',
+      'duplicate-folder-id': 'A folder ID occurs more than once.',
+      'duplicate-entry-id': 'An entry ID occurs more than once.',
+      'entry-vault-mismatch': 'An entry refers to the wrong vault.',
+      'folder-reference-invalid': 'A folder assignment points to nothing.',
+      'saved-view-reference-invalid': 'A saved view contains references that point to nothing.',
+      'attachment-reference-duplicate': 'An attachment reference occurs more than once.',
+      'attachment-missing': 'A referenced attachment file is missing.',
+      'attachment-orphan': 'An attachment file does not belong to any entry.',
+      'attachment-container-invalid': 'An attachment container could not be verified.',
+      'attachment-metadata-mismatch': 'An attachment container and its metadata do not match.',
+    },
+    scopes: {
+      profile: 'Profile',
+      vault: 'Vault',
+      audit: 'Activity log',
+      attachment: 'Attachment',
+      reference: 'Reference',
+    },
+    recoveryStates: {
+      'not-configured': 'Not set up',
+      'never-tested': 'Never checked',
+      failed: 'Last test failed',
+      stale: 'Successful test is out of date',
+      ready: 'Checked successfully',
+    },
+    breachStates: {
+      'not-configured': 'Not set up',
+      ready: 'Ready for a local check',
+      missing: 'Local list file is missing',
+      corrupt: 'Local list file is damaged',
+    },
+    phases: {
+      entries: 'Rating entries locally',
+      profile: 'Checking the profile container',
+      vaults: 'Checking the vault containers',
+      references: 'Checking local references',
+      attachments: 'Checking the authenticity of attachments',
+      audit: 'Checking the activity log',
+      'source-validate': 'Validating and indexing the source file',
+      'index-validate': 'Verifying the local index',
+      'password-scan': 'Checking passwords locally',
+    },
+    jobs: {
+      'security-center': 'Rating the security areas',
+      integrity: 'Checking data integrity',
+      'breach-import': 'Importing the breach list',
+      'breach-scan': 'Local breach check running',
+    },
+    job: {
+      preparing: 'Preparing local task',
+      running: 'Local task running',
+      progress: (completed: number, total: number) => `${number(completed)} of ${number(total)}`,
+      completed: (completed: number, total: number) =>
+        `${number(completed)} of ${number(total)} completed`,
+      waiting: 'Preparing',
+      label: (title: string, phase: string) => `${title}: ${phase}`,
+    },
+    preparing: 'Preparing the local security rating …',
+    score: {
+      label: (score: number, max: number) =>
+        `Local precaution score ${number(score)} out of ${number(max)}`,
+      outOf: (max: number) => `out of ${number(max)}`,
+      good: 'Good local precautions',
+      some: 'Some areas need attention',
+      open: 'Important local steps are still open',
+      // Sicherheitsaussage
+      explanation: (date: string) =>
+        `Calculated on ${date}. The score only rates local settings and vault data. It says nothing about malware, a compromised Windows system or other programs.`,
+      rescan: 'Rate again',
+    },
+    live: {
+      centerStarted: 'The local security rating has started.',
+      centerDone: (score: number, max: number) =>
+        `Local precaution score: ${number(score)} out of ${number(max)}.`,
+      centerFailed: 'The local security rating could not be completed.',
+      integrityStarted: 'The local integrity check has started.',
+      integrityClean: 'The local integrity check finished without findings.',
+      integrityFindings: (count: number) =>
+        plural(count, {
+          one: `The integrity check produced ${number(count)} finding.`,
+          other: `The integrity check produced ${number(count)} findings.`,
+        }),
+      integrityFailed: 'The integrity check could not be completed.',
+      // Sicherheitsaussage
+      breachImporting: 'The local breach list is being validated and indexed.',
+      breachImportEnded: 'The import ended before a file was chosen.',
+      breachImportFailed: 'The local breach list could not be imported.',
+      // Sicherheitsaussage
+      breachScanStarted: 'The fully local breach check has started.',
+      breachScanClean: 'The local breach check finished without findings.',
+      breachScanFindings: (count: number) =>
+        plural(count, {
+          one: `${number(count)} affected entry was found locally.`,
+          other: `${number(count)} affected entries were found locally.`,
+        }),
+      breachScanFailed: 'The local breach check could not be completed.',
+      cancelRequested: 'Cancellation was requested.',
+      alreadyDone: 'The local check had already finished.',
+    },
+    notices: {
+      recoveryReady: 'Recovery key checked successfully',
+      recoveryNotReady: 'Recovery check not successful',
+      breachImported: 'Local breach list imported',
+      // Sicherheitsaussage
+      noNetwork: 'No network was used.',
+      breachRemoved: 'Local breach list removed',
+      integritySaved: 'Technical integrity report saved',
+    },
+    actionFailed: 'Action not completed',
+    findingsTitle: 'Entries that need attention',
+    noFindings: {
+      title: 'No entry findings',
+      description: 'The local rating currently has no specific recommendations for entries.',
+    },
+    group: {
+      label: (label: string, count: number) =>
+        plural(count, {
+          one: `${label}, ${number(count)} finding`,
+          other: `${label}, ${number(count)} findings`,
+        }),
+      shown: (shown: number, total: number) =>
+        `${number(shown)} of ${number(total)} findings shown`,
+      showAll: 'Show all',
+      showMore: (count: number) => `Show ${number(count)} more`,
+    },
+    entryFinding: (finding: string, vault: string) => `${finding} · Vault ${vault}`,
+    areasTitle: 'Areas',
+    areasLabel: 'Local security areas',
+    notCalculated: 'Not calculated yet.',
+    deeperTitle: 'In-depth checks',
+    unavailable: 'Status not available.',
+    recovery: {
+      title: 'Recovery readiness',
+      // Sicherheitsaussage
+      description: 'The key itself is never shown or saved in the report.',
+      loading: 'Loading the recovery status …',
+      lastTest: 'Last test',
+      never: 'Never',
+      dueAfter: 'Due again after',
+      days: (days: number) =>
+        plural(days, { one: `${number(days)} day`, other: `${number(days)} days` }),
+      test: 'Test key locally',
+      // Sicherheitsaussage
+      notConfigured: 'First set up a recovery key in the settings.',
+      dialog: {
+        title: 'Test recovery key',
+        // Sicherheitsaussage
+        description: 'The key is only checked in the main process and is neither saved nor logged.',
+        // Sicherheitsaussage
+        hint: 'Enter the full key. A normal unlock attempt and this test count failed attempts separately.',
+        failed: 'Check failed',
+        submit: 'Check key locally',
+      },
+    },
+    integrity: {
+      title: 'Technical integrity check',
+      description: 'Checks local containers, IDs, references, attachments and audit data.',
+      noReport: 'There is no report in this session yet.',
+      clean: 'Finished without findings',
+      findings: (count: number) =>
+        plural(count, {
+          one: `${number(count)} technical finding`,
+          other: `${number(count)} technical findings`,
+        }),
+      scanned: (vaults: number, entries: number, attachments: number, date: string) =>
+        `Checked ${listOf([
+          plural(vaults, { one: `${number(vaults)} vault`, other: `${number(vaults)} vaults` }),
+          entryCount(entries),
+          plural(attachments, {
+            one: `${number(attachments)} attachment`,
+            other: `${number(attachments)} attachments`,
+          }),
+        ])} · ${date}`,
+      scope: (scope: string, severity: string) => `Area: ${scope} · ${severity}`,
+      save: 'Save technical report',
+    },
+    breach: {
+      // Sicherheitsaussage
+      description: 'An imported hash list is used only on this device.',
+      loading: 'Loading the status of the local breach list …',
+      source: 'Source',
+      unnamed: 'No name',
+      asOf: 'As of',
+      unknown: 'Unknown',
+      imported: 'Imported',
+      records: 'Records',
+      replace: 'Replace list',
+      scan: 'Check locally',
+      remove: 'Remove list',
+      noScan: {
+        title: 'No check in this session yet',
+        // Sicherheitsaussage
+        description: 'The check shows neither passwords nor hash values.',
+      },
+      noMatches: 'No matches',
+      affected: (count: number) =>
+        plural(count, {
+          one: `${number(count)} affected entry`,
+          other: `${number(count)} affected entries`,
+        }),
+      checked: (passwords: number, entries: number, date: string) =>
+        `Checked ${plural(passwords, {
+          one: `${number(passwords)} password`,
+          other: `${number(passwords)} passwords`,
+        })} in ${entryCount(entries)} · ${date}`,
+      found: 'Password found in the local breach list',
+      change: 'Change this password with the service concerned.',
+      importDialog: {
+        title: 'Import local breach list',
+        description:
+          'Kryptris accepts the documented SHA-1 count format. After entering the details of the list, you choose a local file.',
+        sourceLabel: 'Name of the source',
+        sourceLabelHint: 'Only a factual name, no web address or confidential note.',
+        sourceDate: 'List as of',
+        sourceDateHint: 'The date on which the local data set was published.',
+        // Sicherheitsaussage
+        local:
+          'The import validates and indexes the file locally. Kryptris does not download any list from the internet.',
+        choose: 'Choose local file',
+      },
+      removeDialog: {
+        title: 'Remove local breach list?',
+        // Sicherheitsaussage
+        description:
+          'The local hash index and its metadata are removed. Vault entries stay unchanged.',
+        reimportTitle: 'New import required',
+        reimport: 'Further breach checks are only possible after a new local import.',
+        confirm: 'I want to remove the local breach list from this device.',
+      },
+    },
+  },
   errors: {
     generic: 'The action could not be completed.',
     securityKey: {

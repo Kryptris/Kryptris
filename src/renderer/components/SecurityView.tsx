@@ -20,17 +20,13 @@ import { formatNumber } from '../../shared/i18n/format';
 import type {
   BreachListStatusDto,
   BreachScanReportDto,
-  IntegrityFindingCode,
   IntegrityReportDto,
   LocalJobKind,
   LocalJobProgressEvent,
   RecoveryReadinessState,
   RecoveryReadinessStatusDto,
-  SecurityCenterAction,
   SecurityCenterCardDto,
-  SecurityCenterCardId,
   SecurityCenterEntryFindingDto,
-  SecurityCenterFindingCode,
   SecurityCenterReportDto,
   SecurityFindingKind,
   SecuritySeverity,
@@ -90,15 +86,15 @@ type FindingGroupId =
   | 'sensitive-field';
 
 // The groups in the order they show; every finding kind belongs to one group.
-const FINDING_GROUPS: { id: FindingGroupId; label: string }[] = [
-  { id: 'weak', label: 'Schwach' },
-  { id: 'reused', label: 'Wiederverwendet' },
-  { id: 'old', label: 'Alt/Rotation fällig' },
-  { id: 'two-factor', label: 'Ohne Zwei-Faktor-Schutz' },
-  { id: 'expiry', label: 'Ablauf fällig' },
-  { id: 'incomplete', label: 'Unvollständig' },
-  { id: 'unprotected-key', label: 'Schlüssel ohne Passphrase' },
-  { id: 'sensitive-field', label: 'Sichtbare sensible Felder' },
+const FINDING_GROUPS: FindingGroupId[] = [
+  'weak',
+  'reused',
+  'old',
+  'two-factor',
+  'expiry',
+  'incomplete',
+  'unprotected-key',
+  'sensitive-field',
 ];
 
 const FINDING_GROUP_OF: Record<SecurityFindingKind, FindingGroupId> = {
@@ -122,7 +118,6 @@ const SEVERITY_RANK: Record<SecuritySeverity, number> = {
 
 interface FindingGroupData {
   id: FindingGroupId;
-  label: string;
   severity: SecuritySeverity;
   findings: SecurityCenterEntryFindingDto[];
 }
@@ -133,8 +128,7 @@ function groupFindings(findings: SecurityCenterEntryFindingDto[]): FindingGroupD
     const id = FINDING_GROUP_OF[finding.kind];
     let group = byGroup.get(id);
     if (group === undefined) {
-      const label = FINDING_GROUPS.find((candidate) => candidate.id === id)?.label ?? id;
-      group = { id, label, severity: finding.severity, findings: [] };
+      group = { id, severity: finding.severity, findings: [] };
       byGroup.set(id, group);
     }
     group.findings.push(finding);
@@ -142,125 +136,25 @@ function groupFindings(findings: SecurityCenterEntryFindingDto[]): FindingGroupD
       group.severity = finding.severity;
     }
   }
-  return FINDING_GROUPS.flatMap(({ id }) => byGroup.get(id) ?? []);
+  return FINDING_GROUPS.flatMap((id) => byGroup.get(id) ?? []);
 }
 
-const CARD_COPY: Record<SecurityCenterCardId, { title: string; description: string }> = {
-  credentials: {
-    title: 'Zugangsdaten',
-    description: 'Bewertet schwache, wiederverwendete und veraltete Passwörter lokal.',
-  },
-  'data-quality': {
-    title: 'Datenqualität',
-    description: 'Findet unvollständige oder technisch auffällige Tresoreinträge.',
-  },
-  factors: {
-    title: 'Zusätzliche Faktoren',
-    description: 'Prüft, ob ein zusätzlicher lokaler Entsperrfaktor eingerichtet ist.',
-  },
-  backup: {
-    title: 'Backups',
-    description: 'Bewertet die lokale Backup-Konfiguration und den letzten Backup-Stand.',
-  },
-  recovery: {
-    title: 'Wiederherstellung',
-    description: 'Zeigt, ob der Wiederherstellungsschlüssel zuletzt erfolgreich geprüft wurde.',
-  },
-  kdf: {
-    title: 'Schlüsselableitung',
-    description: 'Prüft die lokalen Parameter der Master-Passwort-Ableitung.',
-  },
-  integrity: {
-    title: 'Datenintegrität',
-    description: 'Prüft Container, Verweise und Anhänge ohne Geheimwerte auszugeben.',
-  },
-  'breach-list': {
-    title: 'Lokaler Datenleckabgleich',
-    description: 'Vergleicht Passwörter ausschließlich mit einer lokal importierten Hashliste.',
-  },
+// The top of the precaution score's scale: main computes it as 100 minus penalties.
+const SCORE_MAX = 100;
+
+const RECOVERY_SEVERITY: Record<RecoveryReadinessState, SecuritySeverity> = {
+  'not-configured': 'warning',
+  'never-tested': 'warning',
+  failed: 'critical',
+  stale: 'warning',
+  ready: 'good',
 };
 
-const FINDING_COPY: Record<SecurityCenterFindingCode, string> = {
-  'credential-findings': 'Zugangsdaten benötigen Aufmerksamkeit.',
-  'data-quality-findings': 'Datenqualitätsbefunde liegen vor.',
-  'additional-factor-missing': 'Kein zusätzlicher Entsperrfaktor ist eingerichtet.',
-  'automatic-backup-disabled': 'Automatische Backups sind deaktiviert.',
-  'automatic-backup-missing': 'Es wurde noch kein automatisches Backup erstellt.',
-  'automatic-backup-stale': 'Das letzte automatische Backup ist veraltet.',
-  'recovery-not-configured': 'Kein Wiederherstellungsschlüssel ist eingerichtet.',
-  'recovery-never-tested': 'Der Wiederherstellungsschlüssel wurde noch nie geprüft.',
-  'recovery-test-failed': 'Die letzte Wiederherstellungsprüfung ist fehlgeschlagen.',
-  'recovery-test-stale': 'Die letzte erfolgreiche Wiederherstellungsprüfung ist veraltet.',
-  'kdf-outdated': 'Die Parameter der Schlüsselableitung sollten aktualisiert werden.',
-  'integrity-not-run': 'Die Datenintegrität wurde noch nicht geprüft.',
-  'integrity-failed': 'Die letzte Integritätsprüfung hat Befunde ergeben.',
-  'breach-list-not-configured': 'Es ist keine lokale Datenleckliste eingerichtet.',
-  'breach-list-missing': 'Die eingerichtete Datenleckliste fehlt.',
-  'breach-list-corrupt': 'Die lokale Datenleckliste ist beschädigt.',
-  'breached-passwords-found': 'Der lokale Abgleich hat betroffene Passwörter erkannt.',
-};
-
-const ACTION_COPY: Record<SecurityCenterAction, string> = {
-  'review-credentials': 'Zugangsdaten prüfen',
-  'review-data-quality': 'Datenqualität öffnen',
-  'open-factor-settings': 'Faktoren verwalten',
-  'open-backups': 'Backups öffnen',
-  'test-recovery': 'Schlüssel testen',
-  'change-master-password': 'Master-Passwort ändern',
-  'run-integrity': 'Integrität prüfen',
-  'configure-breach-list': 'Liste importieren',
-  'review-breach-findings': 'Befunde anzeigen',
-  none: 'Kein Handlungsbedarf',
-};
-
-const INTEGRITY_COPY: Record<IntegrityFindingCode, string> = {
-  'profile-invalid': 'Das Profilformat konnte nicht verifiziert werden.',
-  'profile-metadata-invalid': 'Geschützte Profilmetadaten sind ungültig.',
-  'profile-factor-invalid': 'Die Metadaten eines Zusatzfaktors sind ungültig.',
-  'vault-registry-mismatch': 'Tresorregister und gespeicherte Tresore stimmen nicht überein.',
-  'vault-container-invalid': 'Ein Tresorcontainer konnte nicht verifiziert werden.',
-  'audit-invalid': 'Das lokale Aktivitätsprotokoll konnte nicht verifiziert werden.',
-  'duplicate-vault-id': 'Eine Tresor-ID kommt mehrfach vor.',
-  'duplicate-folder-id': 'Eine Ordner-ID kommt mehrfach vor.',
-  'duplicate-entry-id': 'Eine Eintrags-ID kommt mehrfach vor.',
-  'entry-vault-mismatch': 'Ein Eintrag verweist auf den falschen Tresor.',
-  'folder-reference-invalid': 'Eine Ordnerzuordnung ist verwaist.',
-  'saved-view-reference-invalid': 'Eine gespeicherte Ansicht enthält verwaiste Verweise.',
-  'attachment-reference-duplicate': 'Eine Anhangsreferenz kommt mehrfach vor.',
-  'attachment-missing': 'Eine referenzierte Anhangsdatei fehlt.',
-  'attachment-orphan': 'Eine Anhangsdatei ist keinem Eintrag zugeordnet.',
-  'attachment-container-invalid': 'Ein Anhangscontainer konnte nicht verifiziert werden.',
-  'attachment-metadata-mismatch': 'Anhangscontainer und Metadaten stimmen nicht überein.',
-};
-
-const RECOVERY_COPY: Record<RecoveryReadinessState, { title: string; kind: SecuritySeverity }> = {
-  'not-configured': { title: 'Nicht eingerichtet', kind: 'warning' },
-  'never-tested': { title: 'Noch nie geprüft', kind: 'warning' },
-  failed: { title: 'Letzter Test fehlgeschlagen', kind: 'critical' },
-  stale: { title: 'Erfolgreicher Test ist veraltet', kind: 'warning' },
-  ready: { title: 'Erfolgreich geprüft', kind: 'good' },
-};
-
-const BREACH_STATUS_COPY: Record<
-  BreachListStatusDto['state'],
-  { title: string; kind: SecuritySeverity }
-> = {
-  'not-configured': { title: 'Nicht eingerichtet', kind: 'info' },
-  ready: { title: 'Bereit für lokalen Abgleich', kind: 'good' },
-  missing: { title: 'Lokale Listendatei fehlt', kind: 'warning' },
-  corrupt: { title: 'Lokale Listendatei ist beschädigt', kind: 'critical' },
-};
-
-const PROGRESS_PHASE_COPY: Record<string, string> = {
-  entries: 'Einträge werden lokal bewertet',
-  profile: 'Profilcontainer wird geprüft',
-  vaults: 'Tresorcontainer werden geprüft',
-  references: 'Lokale Verweise werden geprüft',
-  attachments: 'Anhänge werden authentifiziert geprüft',
-  audit: 'Aktivitätsprotokoll wird geprüft',
-  'source-validate': 'Quelldatei wird validiert und indexiert',
-  'index-validate': 'Lokaler Index wird verifiziert',
-  'password-scan': 'Passwörter werden lokal abgeglichen',
+const BREACH_STATUS_SEVERITY: Record<BreachListStatusDto['state'], SecuritySeverity> = {
+  'not-configured': 'info',
+  ready: 'good',
+  missing: 'warning',
+  corrupt: 'critical',
 };
 
 export function SecurityView({
@@ -280,6 +174,7 @@ export function SecurityView({
   onOpenSettings,
   onOpenEntry,
 }: SecurityViewProps) {
+  const m = useMessages();
   const [center, setCenter] = useState<SecurityCenterReportDto | null>(null);
   const [recovery, setRecovery] = useState<RecoveryReadinessStatusDto | null>(null);
   const [integrity, setIntegrity] = useState<IntegrityReportDto | null>(null);
@@ -328,16 +223,16 @@ export function SecurityView({
     const job = { requestId: crypto.randomUUID(), kind: 'security-center' as const };
     setJob(job);
     setError(null);
-    setLiveMessage('Die lokale Sicherheitsbewertung wurde gestartet.');
+    setLiveMessage(m.security.live.centerStarted);
     try {
       const report = await onScanCenter({ requestId: job.requestId, refresh });
       if (!mountedRef.current) return;
       setCenter(report);
-      setLiveMessage(`Lokaler Vorsorgewert: ${String(report.score)} von 100.`);
+      setLiveMessage(m.security.live.centerDone(report.score, SCORE_MAX));
     } catch (scanError: unknown) {
       if (!mountedRef.current) return;
       setError(describeError(scanError));
-      setLiveMessage('Die lokale Sicherheitsbewertung konnte nicht abgeschlossen werden.');
+      setLiveMessage(m.security.live.centerFailed);
     } finally {
       const currentJob = activeJobRef.current as SecurityJob | null;
       if (mountedRef.current && currentJob?.requestId === job.requestId) setJob(null);
@@ -390,20 +285,20 @@ export function SecurityView({
     const job = { requestId: crypto.randomUUID(), kind: 'integrity' as const };
     setJob(job);
     setError(null);
-    setLiveMessage('Die lokale Integritätsprüfung wurde gestartet.');
+    setLiveMessage(m.security.live.integrityStarted);
     try {
       const report = await onScanIntegrity({ requestId: job.requestId, refresh });
       if (!mountedRef.current) return;
       setIntegrity(report);
       setLiveMessage(
         report.success
-          ? 'Die lokale Integritätsprüfung wurde ohne Befund abgeschlossen.'
-          : `Die Integritätsprüfung hat ${String(report.findings.length)} Befunde ergeben.`,
+          ? m.security.live.integrityClean
+          : m.security.live.integrityFindings(report.findings.length),
       );
     } catch (scanError: unknown) {
       if (!mountedRef.current) return;
       setError(describeError(scanError));
-      setLiveMessage('Die Integritätsprüfung konnte nicht abgeschlossen werden.');
+      setLiveMessage(m.security.live.integrityFailed);
     } finally {
       if (mountedRef.current) {
         finishJob(job);
@@ -426,8 +321,8 @@ export function SecurityView({
       notify(
         status.state === 'ready' ? 'success' : 'warning',
         status.state === 'ready'
-          ? 'Wiederherstellungsschlüssel erfolgreich geprüft'
-          : 'Wiederherstellungsprüfung nicht erfolgreich',
+          ? m.security.notices.recoveryReady
+          : m.security.notices.recoveryNotReady,
       );
       refreshCenterAfterAction();
     } catch (testError: unknown) {
@@ -469,7 +364,7 @@ export function SecurityView({
     setJob(job);
     setImportDialogOpen(false);
     setError(null);
-    setLiveMessage('Die lokale Datenleckliste wird validiert und indexiert.');
+    setLiveMessage(m.security.live.breachImporting);
     try {
       const status = await onImportBreachList({
         requestId: job.requestId,
@@ -478,18 +373,18 @@ export function SecurityView({
       });
       if (!mountedRef.current) return;
       if (status === null) {
-        setLiveMessage('Der Import wurde vor der Dateiauswahl beendet.');
+        setLiveMessage(m.security.live.breachImportEnded);
         return;
       }
       setBreachStatus(status);
       setBreachReport(null);
       setSourceLabel('');
       setSourceDate('');
-      notify('success', 'Lokale Datenleckliste importiert', 'Es wurde kein Netzwerk verwendet.');
+      notify('success', m.security.notices.breachImported, m.security.notices.noNetwork);
     } catch (importError: unknown) {
       if (!mountedRef.current) return;
       setError(describeError(importError));
-      setLiveMessage('Die lokale Datenleckliste konnte nicht importiert werden.');
+      setLiveMessage(m.security.live.breachImportFailed);
     } finally {
       if (mountedRef.current) {
         finishJob(job);
@@ -503,20 +398,20 @@ export function SecurityView({
     const job = { requestId: crypto.randomUUID(), kind: 'breach-scan' as const };
     setJob(job);
     setError(null);
-    setLiveMessage('Der vollständig lokale Datenleckabgleich wurde gestartet.');
+    setLiveMessage(m.security.live.breachScanStarted);
     try {
       const report = await onScanBreachList({ requestId: job.requestId, refresh });
       if (!mountedRef.current) return;
       setBreachReport(report);
       setLiveMessage(
         report.findings.length === 0
-          ? 'Der lokale Datenleckabgleich wurde ohne Befund abgeschlossen.'
-          : `${String(report.findings.length)} betroffene Einträge wurden lokal erkannt.`,
+          ? m.security.live.breachScanClean
+          : m.security.live.breachScanFindings(report.findings.length),
       );
     } catch (scanError: unknown) {
       if (!mountedRef.current) return;
       setError(describeError(scanError));
-      setLiveMessage('Der lokale Datenleckabgleich konnte nicht abgeschlossen werden.');
+      setLiveMessage(m.security.live.breachScanFailed);
       void onGetBreachListStatus()
         .then((status) => {
           if (mountedRef.current) setBreachStatus(status);
@@ -540,7 +435,7 @@ export function SecurityView({
       setBreachReport(null);
       setRemoveDialogOpen(false);
       setRemoveConfirmed(false);
-      notify('success', 'Lokale Datenleckliste entfernt');
+      notify('success', m.security.notices.breachRemoved);
       refreshCenterAfterAction();
     } catch (removeError: unknown) {
       if (mountedRef.current) setError(describeError(removeError));
@@ -555,11 +450,7 @@ export function SecurityView({
     setCancelling(true);
     try {
       const accepted = await onCancel(job.requestId);
-      setLiveMessage(
-        accepted
-          ? 'Der Abbruch wurde angefordert.'
-          : 'Die lokale Prüfung war bereits abgeschlossen.',
-      );
+      setLiveMessage(accepted ? m.security.live.cancelRequested : m.security.live.alreadyDone);
     } catch (cancelError: unknown) {
       setError(describeError(cancelError));
     } finally {
@@ -572,7 +463,7 @@ export function SecurityView({
     setSaveBusy(true);
     try {
       const saved = await onSaveIntegrityReport({ reportId: integrity.reportId });
-      if (saved) notify('success', 'Technischer Integritätsbericht gespeichert');
+      if (saved) notify('success', m.security.notices.integritySaved);
     } catch (saveError: unknown) {
       setError(describeError(saveError));
     } finally {
@@ -644,29 +535,25 @@ export function SecurityView({
       </p>
       <header className="security-score">
         {center === null ? (
-          <LoadingState label="Die lokale Sicherheitsbewertung wird vorbereitet …" />
+          <LoadingState label={m.security.preparing} />
         ) : (
           <>
             <div
               className="security-score__value"
-              aria-label={`Lokaler Vorsorgewert ${String(center.score)} von 100`}
+              aria-label={m.security.score.label(center.score, SCORE_MAX)}
             >
               <strong>{String(center.score)}</strong>
-              <span>von 100</span>
+              <span>{m.security.score.outOf(SCORE_MAX)}</span>
             </div>
             <div className="security-score__text">
               <h2>
                 {center.score >= 80
-                  ? 'Gute lokale Vorsorge'
+                  ? m.security.score.good
                   : center.score >= 55
-                    ? 'Einige Bereiche brauchen Aufmerksamkeit'
-                    : 'Wichtige lokale Maßnahmen sind offen'}
+                    ? m.security.score.some
+                    : m.security.score.open}
               </h2>
-              <p>
-                Berechnet am {formatDate(center.generatedAt)}. Der Wert bewertet nur lokale
-                Einstellungen und Tresordaten und ist keine Aussage über Malware, ein
-                kompromittiertes Windows-System oder andere Programme.
-              </p>
+              <p>{m.security.score.explanation(formatDate(center.generatedAt))}</p>
             </div>
           </>
         )}
@@ -676,12 +563,12 @@ export function SecurityView({
           disabled={activeJob !== null && activeJob.kind !== 'security-center'}
           onClick={refreshCenter}
         >
-          Neu bewerten
+          {m.security.score.rescan}
         </Button>
       </header>
 
       {error !== null && (
-        <InlineNotice kind="error" title="Aktion nicht abgeschlossen" detail={error} />
+        <InlineNotice kind="error" title={m.security.actionFailed} detail={error} />
       )}
 
       {activeJob !== null && (
@@ -701,11 +588,11 @@ export function SecurityView({
             ref={findingsRef}
             tabIndex={-1}
           >
-            <h2 id="credential-findings-title">Einträge mit Handlungsbedarf</h2>
+            <h2 id="credential-findings-title">{m.security.findingsTitle}</h2>
             {findingGroups.length === 0 ? (
               <EmptyState
-                title="Keine Eintragsbefunde"
-                description="Die lokale Bewertung hat derzeit keine konkreten Eintragsempfehlungen."
+                title={m.security.noFindings.title}
+                description={m.security.noFindings.description}
               />
             ) : (
               <div className="finding-groups">
@@ -724,8 +611,8 @@ export function SecurityView({
           </section>
 
           <section className="security-center__section" aria-labelledby="security-areas-title">
-            <h2 id="security-areas-title">Bereiche</h2>
-            <ul className="security-areas" aria-label="Lokale Sicherheitsbereiche">
+            <h2 id="security-areas-title">{m.security.areasTitle}</h2>
+            <ul className="security-areas" aria-label={m.security.areasLabel}>
               {center.cards.map((card) => (
                 <SecurityAreaRow
                   key={card.id}
@@ -740,7 +627,7 @@ export function SecurityView({
       )}
 
       <section className="security-center__section" aria-labelledby="security-deeper-title">
-        <h2 id="security-deeper-title">Vertiefende Prüfungen</h2>
+        <h2 id="security-deeper-title">{m.security.deeperTitle}</h2>
         <div className="security-center__details">
           <RecoveryPanel
             status={recovery}
@@ -773,8 +660,8 @@ export function SecurityView({
 
       <Modal
         open={recoveryDialogOpen}
-        title="Wiederherstellungsschlüssel testen"
-        description="Der Schlüssel wird nur im Main-Prozess geprüft und weder gespeichert noch protokolliert."
+        title={m.security.recovery.dialog.title}
+        description={m.security.recovery.dialog.description}
         size="small"
         onClose={closeRecoveryDialog}
       >
@@ -782,20 +669,21 @@ export function SecurityView({
           className="security-center__dialog-form"
           onSubmit={(event) => void submitRecoveryTest(event)}
         >
-          <Field
-            label="Wiederherstellungsschlüssel"
-            hint="Gib den vollständigen Schlüssel ein. Der normale Entsperrversuch und dieser Test besitzen getrennte Fehlversuchszähler."
-          >
+          <Field label={m.common.recoveryKey} hint={m.security.recovery.dialog.hint}>
             <PasswordInput
               value={recoveryKey}
               onChange={setRecoveryKey}
               autoComplete="off"
               autoFocus
-              ariaLabel="Wiederherstellungsschlüssel"
+              ariaLabel={m.common.recoveryKey}
             />
           </Field>
           {recoveryError !== null && (
-            <InlineNotice kind="error" title="Prüfung fehlgeschlagen" detail={recoveryError} />
+            <InlineNotice
+              kind="error"
+              title={m.security.recovery.dialog.failed}
+              detail={recoveryError}
+            />
           )}
           <div className="security-center__dialog-actions">
             <Button
@@ -804,7 +692,7 @@ export function SecurityView({
               disabled={recoveryBusy}
               onClick={closeRecoveryDialog}
             >
-              Abbrechen
+              {m.common.cancel}
             </Button>
             <Button
               type="submit"
@@ -812,7 +700,7 @@ export function SecurityView({
               busy={recoveryBusy}
               disabled={recoveryKey.trim().length === 0}
             >
-              Schlüssel lokal prüfen
+              {m.security.recovery.dialog.submit}
             </Button>
           </div>
         </form>
@@ -820,8 +708,8 @@ export function SecurityView({
 
       <Modal
         open={importDialogOpen}
-        title="Lokale Datenleckliste importieren"
-        description="Kryptris akzeptiert das dokumentierte SHA-1-Count-Format. Nach der Metadateneingabe wählst du eine lokale Datei aus."
+        title={m.security.breach.importDialog.title}
+        description={m.security.breach.importDialog.description}
         size="small"
         onClose={() => setImportDialogOpen(false)}
       >
@@ -830,35 +718,32 @@ export function SecurityView({
           onSubmit={(event) => void submitBreachImport(event)}
         >
           <Field
-            label="Bezeichnung der Quelle"
-            hint="Nur eine sachliche Bezeichnung, keine Webadresse oder vertrauliche Notiz."
+            label={m.security.breach.importDialog.sourceLabel}
+            hint={m.security.breach.importDialog.sourceLabelHint}
           >
             <input
               autoFocus
-              aria-label="Bezeichnung der Quelle"
+              aria-label={m.security.breach.importDialog.sourceLabel}
               value={sourceLabel}
               maxLength={120}
               onChange={(event) => setSourceLabel(event.currentTarget.value)}
             />
           </Field>
           <Field
-            label="Stand der Liste"
-            hint="Das veröffentlichte Datum des lokalen Datenbestands."
+            label={m.security.breach.importDialog.sourceDate}
+            hint={m.security.breach.importDialog.sourceDateHint}
           >
             <input
               type="date"
-              aria-label="Stand der Liste"
+              aria-label={m.security.breach.importDialog.sourceDate}
               value={sourceDate}
               onChange={(event) => setSourceDate(event.currentTarget.value)}
             />
           </Field>
-          <InlineNotice kind="info">
-            Der Import validiert und indexiert die Datei lokal. Kryptris lädt keine Liste aus dem
-            Internet.
-          </InlineNotice>
+          <InlineNotice kind="info">{m.security.breach.importDialog.local}</InlineNotice>
           <div className="security-center__dialog-actions">
             <Button type="button" variant="ghost" onClick={() => setImportDialogOpen(false)}>
-              Abbrechen
+              {m.common.cancel}
             </Button>
             <Button
               type="submit"
@@ -866,7 +751,7 @@ export function SecurityView({
               icon={<HardDriveDownload aria-hidden="true" />}
               disabled={sourceLabel.trim().length === 0 || sourceDate.length === 0}
             >
-              Lokale Datei auswählen
+              {m.security.breach.importDialog.choose}
             </Button>
           </div>
         </form>
@@ -874,8 +759,8 @@ export function SecurityView({
 
       <Modal
         open={removeDialogOpen}
-        title="Lokale Datenleckliste entfernen?"
-        description="Der lokale Hashindex und seine Metadaten werden entfernt. Tresoreinträge bleiben unverändert."
+        title={m.security.breach.removeDialog.title}
+        description={m.security.breach.removeDialog.description}
         size="small"
         onClose={() => {
           if (!removeBusy) {
@@ -885,8 +770,8 @@ export function SecurityView({
         }}
       >
         <div className="security-center__dialog-form">
-          <InlineNotice kind="warning" title="Erneuter Import erforderlich">
-            Weitere Datenleckabgleiche sind erst nach einem neuen lokalen Import möglich.
+          <InlineNotice kind="warning" title={m.security.breach.removeDialog.reimportTitle}>
+            {m.security.breach.removeDialog.reimport}
           </InlineNotice>
           <label className="check-row">
             <input
@@ -894,7 +779,7 @@ export function SecurityView({
               checked={removeConfirmed}
               onChange={(event) => setRemoveConfirmed(event.currentTarget.checked)}
             />
-            <span>Ich möchte die lokale Datenleckliste von diesem Gerät entfernen.</span>
+            <span>{m.security.breach.removeDialog.confirm}</span>
           </label>
           <div className="security-center__dialog-actions">
             <Button
@@ -905,7 +790,7 @@ export function SecurityView({
                 setRemoveConfirmed(false);
               }}
             >
-              Abbrechen
+              {m.common.cancel}
             </Button>
             <Button
               variant="danger"
@@ -914,7 +799,7 @@ export function SecurityView({
               disabled={!removeConfirmed}
               onClick={() => void removeBreachList()}
             >
-              Liste entfernen
+              {m.security.breach.remove}
             </Button>
           </div>
         </div>
@@ -941,6 +826,7 @@ const EntryFindingRow = memo(function EntryFindingRow({
   finding: SecurityCenterEntryFindingDto;
   onOpenEntry: (vaultId: string, entryId: string) => void;
 }) {
+  const m = useMessages();
   return (
     <button
       type="button"
@@ -950,9 +836,7 @@ const EntryFindingRow = memo(function EntryFindingRow({
       <FindingIcon severity={finding.severity} />
       <span>
         <strong>{finding.entryTitle}</strong>
-        <small>
-          {finding.title} · Tresor {finding.vaultName}
-        </small>
+        <small>{m.security.entryFinding(finding.title, finding.vaultName)}</small>
         <span>{finding.recommendation}</span>
       </span>
     </button>
@@ -973,7 +857,9 @@ const FindingGroup = memo(function FindingGroup({
   onShow: (id: FindingGroupId) => void;
   onOpenEntry: (vaultId: string, entryId: string) => void;
 }) {
+  const m = useMessages();
   const panelId = useId();
+  const label = m.security.groups[group.id];
   const total = group.findings.length;
   const expanded = visible > 0;
   const shown = Math.min(visible, total);
@@ -984,13 +870,13 @@ const FindingGroup = memo(function FindingGroup({
           type="button"
           className="finding-group__toggle"
           aria-expanded={expanded}
-          aria-label={`${group.label}, ${String(total)} ${total === 1 ? 'Befund' : 'Befunde'}`}
+          aria-label={m.security.group.label(label, total)}
           {...(expanded ? { 'aria-controls': panelId } : {})}
           onClick={() => onToggle(group.id)}
         >
           <ChevronRight className="finding-group__chevron" aria-hidden="true" />
           <FindingIcon severity={group.severity} />
-          <span>{group.label}</span>
+          <span>{label}</span>
           <span className="finding-group__count">{String(total)}</span>
         </button>
       </h3>
@@ -1003,13 +889,11 @@ const FindingGroup = memo(function FindingGroup({
           </div>
           {shown < total && (
             <div className="security-center__more">
-              <span>
-                {String(shown)} von {String(total)} Befunden angezeigt
-              </span>
+              <span>{m.security.group.shown(shown, total)}</span>
               <Button variant="ghost" onClick={() => onShow(group.id)}>
                 {shown <= GROUP_PREVIEW
-                  ? 'Alle anzeigen'
-                  : `Weitere ${String(Math.min(FINDINGS_STEP, total - shown))} anzeigen`}
+                  ? m.security.group.showAll
+                  : m.security.group.showMore(Math.min(FINDINGS_STEP, total - shown))}
               </Button>
             </div>
           )}
@@ -1029,10 +913,10 @@ const SecurityAreaRow = memo(function SecurityAreaRow({
   onAction: (card: SecurityCenterCardDto) => void;
 }) {
   const m = useMessages();
-  const copy = CARD_COPY[card.id];
+  const copy = m.security.cards[card.id];
   const detail =
     card.findingCodes.length > 0
-      ? card.findingCodes.map((code) => FINDING_COPY[code]).join(' ')
+      ? card.findingCodes.map((code) => m.security.findings[code]).join(' ')
       : copy.description;
   return (
     <li className={`security-area security-area--${card.severity}`}>
@@ -1041,7 +925,7 @@ const SecurityAreaRow = memo(function SecurityAreaRow({
         <strong>{copy.title}</strong>
         <small>
           {detail}
-          {card.calculatedAt === null ? ' Noch nicht berechnet.' : ''}
+          {card.calculatedAt === null ? ` ${m.security.notCalculated}` : ''}
         </small>
       </span>
       <span className="security-area__state">
@@ -1049,10 +933,10 @@ const SecurityAreaRow = memo(function SecurityAreaRow({
         {card.count > 0 ? ` · ${String(card.count)}` : ''}
       </span>
       {card.action === 'none' ? (
-        <span className="security-area__complete">Kein Handlungsbedarf</span>
+        <span className="security-area__complete">{m.security.actions.none}</span>
       ) : (
         <Button variant="secondary" disabled={disabled} onClick={() => onAction(card)}>
-          {ACTION_COPY[card.action]}
+          {m.security.actions[card.action]}
         </Button>
       )}
     </li>
@@ -1070,44 +954,48 @@ function RecoveryPanel({
   disabled: boolean;
   onTest: () => void;
 }) {
-  const copy = status === null ? null : RECOVERY_COPY[status.state];
+  const m = useMessages();
   return (
     <section className="tool-card security-center__detail-card" aria-labelledby="recovery-title">
       <header>
         <div>
           <KeyRound aria-hidden="true" />
           <div>
-            <h2 id="recovery-title">Wiederherstellungsbereitschaft</h2>
-            <p>Der Schlüssel selbst wird nie angezeigt oder im Bericht gespeichert.</p>
+            <h2 id="recovery-title">{m.security.recovery.title}</h2>
+            <p>{m.security.recovery.description}</p>
           </div>
         </div>
       </header>
       {loading && status === null ? (
-        <LoadingState label="Wiederherstellungsstatus wird geladen …" />
-      ) : status === null || copy === null ? (
-        <p className="security-center__muted">Status nicht verfügbar.</p>
+        <LoadingState label={m.security.recovery.loading} />
+      ) : status === null ? (
+        <p className="security-center__muted">{m.security.unavailable}</p>
       ) : (
         <div className="security-center__detail-body">
-          <StatusBadge severity={copy.kind}>{copy.title}</StatusBadge>
+          <StatusBadge severity={RECOVERY_SEVERITY[status.state]}>
+            {m.security.recoveryStates[status.state]}
+          </StatusBadge>
           <dl className="security-center__metadata">
             <div>
-              <dt>Letzter Test</dt>
-              <dd>{status.lastTestedAt === null ? 'Noch nie' : formatDate(status.lastTestedAt)}</dd>
+              <dt>{m.security.recovery.lastTest}</dt>
+              <dd>
+                {status.lastTestedAt === null
+                  ? m.security.recovery.never
+                  : formatDate(status.lastTestedAt)}
+              </dd>
             </div>
             <div>
-              <dt>Erneut fällig nach</dt>
-              <dd>{String(status.staleAfterDays)} Tagen</dd>
+              <dt>{m.security.recovery.dueAfter}</dt>
+              <dd>{m.security.recovery.days(status.staleAfterDays)}</dd>
             </div>
           </dl>
           {status.state !== 'not-configured' && (
             <Button variant="ghost" disabled={disabled} onClick={onTest}>
-              Schlüssel lokal testen
+              {m.security.recovery.test}
             </Button>
           )}
           {status.state === 'not-configured' && (
-            <p className="security-center__muted">
-              Richte zuerst in den Einstellungen einen Wiederherstellungsschlüssel ein.
-            </p>
+            <p className="security-center__muted">{m.security.recovery.notConfigured}</p>
           )}
         </div>
       )}
@@ -1130,30 +1018,35 @@ function IntegrityPanel({
   onScan: () => void;
   onSave: () => void;
 }) {
+  const m = useMessages();
   return (
     <section className="tool-card security-center__detail-card" aria-labelledby="integrity-title">
       <header>
         <div>
           <FileCheck2 aria-hidden="true" />
           <div>
-            <h2 id="integrity-title">Technische Integritätsprüfung</h2>
-            <p>Prüft lokale Container, IDs, Verweise, Anhänge und Auditdaten.</p>
+            <h2 id="integrity-title">{m.security.integrity.title}</h2>
+            <p>{m.security.integrity.description}</p>
           </div>
         </div>
       </header>
       <div className="security-center__detail-body">
         {report === null ? (
-          <p className="security-center__muted">In dieser Sitzung liegt noch kein Bericht vor.</p>
+          <p className="security-center__muted">{m.security.integrity.noReport}</p>
         ) : (
           <>
             <StatusBadge severity={report.success ? 'good' : 'critical'}>
               {report.success
-                ? 'Ohne Befund abgeschlossen'
-                : `${String(report.findings.length)} technische Befunde`}
+                ? m.security.integrity.clean
+                : m.security.integrity.findings(report.findings.length)}
             </StatusBadge>
             <p className="security-center__muted">
-              {String(report.scannedVaults)} Tresore, {String(report.scannedEntries)} Einträge und{' '}
-              {String(report.scannedAttachments)} Anhänge geprüft · {formatDate(report.generatedAt)}
+              {m.security.integrity.scanned(
+                report.scannedVaults,
+                report.scannedEntries,
+                report.scannedAttachments,
+                formatDate(report.generatedAt),
+              )}
             </p>
             {report.findings.length > 0 && (
               <ul className="security-center__technical-findings">
@@ -1161,10 +1054,12 @@ function IntegrityPanel({
                   <li key={finding.id}>
                     <FindingIcon severity={finding.severity} />
                     <span>
-                      <strong>{INTEGRITY_COPY[finding.code]}</strong>
+                      <strong>{m.security.integrityFindings[finding.code]}</strong>
                       <small>
-                        Bereich: {integrityScopeLabel(finding.scope)} ·{' '}
-                        {finding.severity === 'critical' ? 'Kritisch' : 'Warnung'}
+                        {m.security.integrity.scope(
+                          m.security.scopes[finding.scope],
+                          m.securityStates[finding.severity],
+                        )}
                       </small>
                     </span>
                   </li>
@@ -1181,7 +1076,7 @@ function IntegrityPanel({
             disabled={disabled}
             onClick={onScan}
           >
-            Integrität prüfen
+            {m.security.actions['run-integrity']}
           </Button>
           {report !== null && (
             <Button
@@ -1191,7 +1086,7 @@ function IntegrityPanel({
               disabled={busy}
               onClick={onSave}
             >
-              Technischen Bericht speichern
+              {m.security.integrity.save}
             </Button>
           )}
         </div>
@@ -1223,7 +1118,7 @@ function BreachPanel({
   onRemove: () => void;
   onOpenEntry: (vaultId: string, entryId: string) => void;
 }) {
-  const statusCopy = status === null ? null : BREACH_STATUS_COPY[status.state];
+  const m = useMessages();
   return (
     <section
       className="tool-card security-center__breach"
@@ -1235,37 +1130,41 @@ function BreachPanel({
         <div>
           <Database aria-hidden="true" />
           <div>
-            <h2 id="breach-title">Lokaler Datenleckabgleich</h2>
-            <p>Eine importierte Hashliste wird ausschließlich auf diesem Gerät verwendet.</p>
+            <h2 id="breach-title">{m.security.cards['breach-list'].title}</h2>
+            <p>{m.security.breach.description}</p>
           </div>
         </div>
       </header>
       {loading && status === null ? (
-        <LoadingState label="Status der lokalen Datenleckliste wird geladen …" />
-      ) : status === null || statusCopy === null ? (
-        <p className="security-center__muted">Status nicht verfügbar.</p>
+        <LoadingState label={m.security.breach.loading} />
+      ) : status === null ? (
+        <p className="security-center__muted">{m.security.unavailable}</p>
       ) : (
         <div className="security-center__breach-body">
           <div className="security-center__breach-status">
-            <StatusBadge severity={statusCopy.kind}>{statusCopy.title}</StatusBadge>
+            <StatusBadge severity={BREACH_STATUS_SEVERITY[status.state]}>
+              {m.security.breachStates[status.state]}
+            </StatusBadge>
             {status.state !== 'not-configured' && (
               <dl className="security-center__metadata">
                 <div>
-                  <dt>Quelle</dt>
-                  <dd>{status.sourceLabel ?? 'Ohne Bezeichnung'}</dd>
+                  <dt>{m.security.breach.source}</dt>
+                  <dd>{status.sourceLabel ?? m.security.breach.unnamed}</dd>
                 </div>
                 <div>
-                  <dt>Stand</dt>
-                  <dd>{status.sourceDate ?? 'Unbekannt'}</dd>
+                  <dt>{m.security.breach.asOf}</dt>
+                  <dd>{status.sourceDate ?? m.security.breach.unknown}</dd>
                 </div>
                 <div>
-                  <dt>Importiert</dt>
+                  <dt>{m.security.breach.imported}</dt>
                   <dd>
-                    {status.importedAt === null ? 'Unbekannt' : formatDate(status.importedAt)}
+                    {status.importedAt === null
+                      ? m.security.breach.unknown
+                      : formatDate(status.importedAt)}
                   </dd>
                 </div>
                 <div>
-                  <dt>Datensätze</dt>
+                  <dt>{m.security.breach.records}</dt>
                   <dd>{formatNumber(status.recordCount)}</dd>
                 </div>
               </dl>
@@ -1277,7 +1176,9 @@ function BreachPanel({
                 disabled={disabled}
                 onClick={onImport}
               >
-                {status.state === 'not-configured' ? 'Liste importieren' : 'Liste ersetzen'}
+                {status.state === 'not-configured'
+                  ? m.security.actions['configure-breach-list']
+                  : m.security.breach.replace}
               </Button>
               {status.state === 'ready' && (
                 <Button
@@ -1287,7 +1188,7 @@ function BreachPanel({
                   disabled={disabled}
                   onClick={onScan}
                 >
-                  Lokal abgleichen
+                  {m.security.breach.scan}
                 </Button>
               )}
               {status.state !== 'not-configured' && (
@@ -1297,7 +1198,7 @@ function BreachPanel({
                   disabled={disabled}
                   onClick={onRemove}
                 >
-                  Liste entfernen
+                  {m.security.breach.remove}
                 </Button>
               )}
             </div>
@@ -1305,20 +1206,23 @@ function BreachPanel({
           <div className="security-center__breach-results">
             {report === null ? (
               <EmptyState
-                title="Noch kein Abgleich in dieser Sitzung"
-                description="Der Abgleich gibt weder Passwörter noch Hashwerte aus."
+                title={m.security.breach.noScan.title}
+                description={m.security.breach.noScan.description}
               />
             ) : (
               <>
                 <div className="security-center__result-summary">
                   <StatusBadge severity={report.findings.length === 0 ? 'good' : 'critical'}>
                     {report.findings.length === 0
-                      ? 'Keine Treffer'
-                      : `${String(report.findings.length)} betroffene Einträge`}
+                      ? m.security.breach.noMatches
+                      : m.security.breach.affected(report.findings.length)}
                   </StatusBadge>
                   <span>
-                    {String(report.checkedPasswords)} Passwörter in {String(report.checkedEntries)}{' '}
-                    Einträgen geprüft · {formatDate(report.generatedAt)}
+                    {m.security.breach.checked(
+                      report.checkedPasswords,
+                      report.checkedEntries,
+                      formatDate(report.generatedAt),
+                    )}
                   </span>
                 </div>
                 {report.findings.length > 0 && (
@@ -1332,11 +1236,11 @@ function BreachPanel({
                       >
                         <CircleAlert aria-hidden="true" />
                         <span>
-                          <strong>Passwort in lokaler Datenleckliste gefunden</strong>
+                          <strong>{m.security.breach.found}</strong>
                           <small>
-                            {finding.entryTitle} · Tresor {finding.vaultName}
+                            {m.security.entryFinding(finding.entryTitle, finding.vaultName)}
                           </small>
-                          <span>Ändere dieses Passwort beim betroffenen Dienst.</span>
+                          <span>{m.security.breach.change}</span>
                         </span>
                       </button>
                     ))}
@@ -1362,18 +1266,16 @@ function SecurityJobProgress({
   cancelling: boolean;
   onCancel: () => void;
 }) {
+  const m = useMessages();
   const total = Math.max(1, progress?.total ?? 1);
   const completed = Math.min(total, Math.max(0, progress?.completed ?? 0));
+  // Main reports the phase as a string; one the catalogue does not know reads as running.
+  const phases: Readonly<Record<string, string | undefined>> = m.security.phases;
   const phase =
     progress === null
-      ? 'Lokale Aufgabe wird vorbereitet'
-      : (PROGRESS_PHASE_COPY[progress.phase] ?? 'Lokale Aufgabe läuft');
-  const title = {
-    'security-center': 'Sicherheitsbereiche werden bewertet',
-    integrity: 'Datenintegrität wird geprüft',
-    'breach-import': 'Datenleckliste wird importiert',
-    'breach-scan': 'Lokaler Datenleckabgleich läuft',
-  }[job.kind];
+      ? m.security.job.preparing
+      : (phases[progress.phase] ?? m.security.job.running);
+  const title = m.security.jobs[job.kind];
   return (
     <section className="security-center__job" aria-labelledby="security-job-title">
       <div>
@@ -1381,22 +1283,22 @@ function SecurityJobProgress({
         <span>
           {phase}
           {progress !== null && progress.total > 0
-            ? ` · ${String(completed)} von ${String(progress.total)}`
+            ? ` · ${m.security.job.progress(completed, progress.total)}`
             : ''}
         </span>
       </div>
       <progress
         max={total}
         value={completed}
-        aria-label={`${title}: ${phase}`}
+        aria-label={m.security.job.label(title, phase)}
         aria-valuetext={
           progress !== null && progress.total > 0
-            ? `${String(completed)} von ${String(progress.total)} abgeschlossen`
-            : 'Wird vorbereitet'
+            ? m.security.job.completed(completed, progress.total)
+            : m.security.job.waiting
         }
       />
       <Button variant="ghost" icon={<X aria-hidden="true" />} busy={cancelling} onClick={onCancel}>
-        Abbrechen
+        {m.common.cancel}
       </Button>
     </section>
   );
@@ -1415,14 +1317,4 @@ function FindingIcon({ severity }: { severity: SecuritySeverity }) {
   if (severity === 'warning') return <AlertTriangle aria-hidden="true" />;
   if (severity === 'good') return <CheckCircle2 aria-hidden="true" />;
   return <Info aria-hidden="true" />;
-}
-
-function integrityScopeLabel(scope: IntegrityReportDto['findings'][number]['scope']): string {
-  return {
-    profile: 'Profil',
-    vault: 'Tresor',
-    audit: 'Protokoll',
-    attachment: 'Anhang',
-    reference: 'Verweis',
-  }[scope];
 }

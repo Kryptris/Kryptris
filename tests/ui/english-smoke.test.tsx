@@ -15,6 +15,7 @@ import { EntryDetailPanel } from '../../src/renderer/components/EntryDetailPanel
 import { EntryEditor } from '../../src/renderer/components/EntryEditor';
 import { ErrorBoundary } from '../../src/renderer/components/ErrorBoundary';
 import { OnboardingModal } from '../../src/renderer/components/OnboardingModal';
+import { SecurityView, type SecurityViewProps } from '../../src/renderer/components/SecurityView';
 import { SettingsView } from '../../src/renderer/components/SettingsView';
 import {
   ActionHint,
@@ -38,9 +39,12 @@ import { UNAVAILABLE_VAULT_ACTION } from '../../src/shared/errors';
 import {
   ENTRY_TYPES,
   type AppState,
+  type BreachListStatusDto,
   type DisplayField,
   type EntryDetail,
   type EntrySummary,
+  type IntegrityReportDto,
+  type SecurityCenterReportDto,
 } from '../../src/shared/models';
 import { looksGermanInEnglish } from '../unit/german-text';
 import {
@@ -1262,5 +1266,177 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
     render(<App />);
     expect(await screen.findByText('No vault yet')).toBeInTheDocument();
     expect(german()).toEqual([]);
+  });
+
+  it('Sicherheit: Vorsorgewert, Befunde, vertiefende Prüfungen und ihre Dialoge', async () => {
+    applyLanguage('en');
+    vi.stubGlobal('crypto', { randomUUID: () => 'request-1' });
+    const at = '2026-07-14T02:00:00.000Z';
+    // Finding titles and recommendations come from main (ADR 0013, commit 18): English here.
+    const finding = {
+      vaultId: 'vault-1',
+      vaultName: 'Work',
+      entryTitle: 'Mail',
+      title: 'Weak password',
+      recommendation: 'Choose a longer password.',
+    };
+    const center: SecurityCenterReportDto = {
+      generatedAt: at,
+      score: 42,
+      cards: [
+        {
+          id: 'credentials',
+          severity: 'warning',
+          findingCodes: ['credential-findings'],
+          count: 7,
+          calculatedAt: at,
+          action: 'review-credentials',
+        },
+        {
+          id: 'recovery',
+          severity: 'warning',
+          findingCodes: [],
+          count: 0,
+          calculatedAt: null,
+          action: 'test-recovery',
+        },
+        {
+          id: 'kdf',
+          severity: 'good',
+          findingCodes: [],
+          count: 0,
+          calculatedAt: at,
+          action: 'none',
+        },
+      ],
+      entryFindings: Array.from({ length: 7 }, (_, index) => ({
+        ...finding,
+        id: `finding-${String(index)}`,
+        entryId: `entry-${String(index)}`,
+        kind: 'weak' as const,
+        severity: 'warning' as const,
+      })),
+      networkUsed: false,
+    };
+    const integrity: IntegrityReportDto = {
+      reportId: 'report-1',
+      generatedAt: at,
+      success: false,
+      scannedVaults: 1,
+      scannedEntries: 12,
+      scannedAttachments: 0,
+      findings: [
+        { id: 'i-1', code: 'attachment-orphan', severity: 'warning', scope: 'attachment' },
+      ],
+      networkUsed: false,
+    };
+    const breach: BreachListStatusDto = {
+      state: 'ready',
+      sourceLabel: 'Sample list',
+      sourceDate: '2026-07-01',
+      importedAt: at,
+      recordCount: 1200,
+      corpusSha256: '0'.repeat(64),
+      networkUsed: false,
+    };
+    const scanCenter = deferred<SecurityCenterReportDto>();
+    const props = {
+      progressEvents: [],
+      notify: vi.fn(),
+      onScanCenter: vi.fn(() => scanCenter.promise),
+      onGetRecoveryReadiness: vi.fn(async () => ({
+        state: 'never-tested' as const,
+        lastTestedAt: null,
+        lastTestSucceeded: null,
+        staleAfterDays: 180 as const,
+      })),
+      onTestRecoveryReadiness: vi
+        .fn<SecurityViewProps['onTestRecoveryReadiness']>()
+        .mockRejectedValue(mainError('The recovery key is not correct.')),
+      onScanIntegrity: vi.fn(async () => integrity),
+      onSaveIntegrityReport: vi.fn(async () => true),
+      onGetBreachListStatus: vi.fn(async () => breach),
+      onImportBreachList: vi.fn(async () => breach),
+      onScanBreachList: vi.fn(async () => ({
+        generatedAt: at,
+        checkedEntries: 12,
+        checkedPasswords: 10,
+        findings: [
+          {
+            ...finding,
+            id: 'breach-1',
+            entryId: 'entry-1',
+            entryUpdatedAt: at,
+            code: 'known-breached-password' as const,
+            severity: 'critical' as const,
+          },
+        ],
+        networkUsed: false as const,
+      })),
+      onRemoveBreachList: vi.fn(async () => breach),
+      onCancel: vi.fn(async () => true),
+      onNavigate: vi.fn(),
+      onOpenSettings: vi.fn(),
+      onOpenEntry: vi.fn(),
+    };
+    const view = render(<SecurityView {...props} />);
+
+    // The rating runs: its progress, the loading states and the panels without data yet.
+    expect(screen.getByText('Preparing the local security rating …')).toBeInTheDocument();
+    view.rerender(
+      <SecurityView
+        {...props}
+        progressEvents={[
+          {
+            requestId: 'request-1',
+            job: 'security-center',
+            phase: 'entries',
+            completed: 3,
+            total: 10,
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText('Rating the security areas')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    await act(async () => scanCenter.resolve(center));
+
+    expect(await screen.findByLabelText('Local precaution score 42 out of 100')).toBeVisible();
+    expect(screen.getByText('Ready for a local check')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Weak, 7 findings' }));
+    expect(screen.getByText('5 of 7 findings shown')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(germanTexts()).toEqual([]);
+
+    // The recovery key test, refused by main.
+    fireEvent.click(screen.getByRole('button', { name: 'Test key locally' }));
+    const recovery = screen.getByRole('dialog', { name: 'Test recovery key' });
+    fireEvent.change(within(recovery).getByLabelText('Recovery key'), {
+      target: { value: 'KEY' },
+    });
+    fireEvent.click(within(recovery).getByRole('button', { name: 'Check key locally' }));
+    expect(await within(recovery).findByText('Check failed')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    fireEvent.click(within(recovery).getByRole('button', { name: 'Cancel' }));
+
+    // The integrity check with a finding, the breach check with an affected entry.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Check integrity' }).at(-1)!);
+    expect(await screen.findByText('1 technical finding')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save technical report' }));
+    await act(async () => undefined);
+    fireEvent.click(screen.getByRole('button', { name: 'Check locally' }));
+    expect(await screen.findByText('1 affected entry')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+
+    // The import and remove dialogs of the breach list.
+    fireEvent.click(screen.getByRole('button', { name: 'Replace list' }));
+    expect(screen.getByRole('dialog', { name: 'Import local breach list' })).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove list' })[0]!);
+    expect(screen.getByRole('dialog', { name: 'Remove local breach list?' })).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    expect(vi.mocked(props.notify).mock.calls.flat().filter(looksGermanInEnglish)).toEqual([]);
+    vi.unstubAllGlobals();
   });
 });

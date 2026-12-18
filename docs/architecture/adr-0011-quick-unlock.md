@@ -431,12 +431,17 @@ anderen Kopie des Profils geändert), passt die Einrichtung nie mehr; Kryptris e
 Gelöscht wird nur der Hello-Schlüssel mit dem Namen aus Präfix und Profil-ID, nie ein Name aus der
 Gerätedatei, damit eine veränderte Datei keinen fremden Schlüssel löschen lässt.
 
+Endet die Einrichtung in der entsperrten Sitzung, schickt Main den neuen Zustand, und Kryptris zeigt
+die Meldung „Windows Hello ausgeschaltet“ mit dem Hinweis, dass es sich neu einrichten lässt, gleich
+ob der Schalter, ein Passwortwechsel, ein Faktor oder ein Paketimport es beendet hat.
+
 ### Die Windows-PIN
 
 Windows Hello erlaubt immer auch die Windows-PIN; einen Modus „nur Gesicht oder Finger“ gibt es für
 diese Schnittstelle nicht. Wer die Windows-PIN kennt und an diesem PC im selben Windows-Konto
 angemeldet ist, kann Kryptris also entsperren, sofern kein Authenticator-Code oder
-Sicherheitsschlüssel eingerichtet ist. Kryptris empfiehlt deshalb, mindestens einen davon zu nutzen.
+Sicherheitsschlüssel eingerichtet ist. Kryptris empfiehlt deshalb, mindestens einen davon vor
+Windows Hello einzurichten, denn das spätere Hinzufügen beendet Windows Hello (siehe oben).
 Texte in den Einstellungen (Abschnitt „Windows Hello“ unter „Zugang & Faktoren“; die ersten drei
 auch im Dialog „Windows Hello einrichten“):
 
@@ -445,7 +450,7 @@ auch im Dialog „Windows Hello einrichten“):
 - „Wichtig: Windows Hello erlaubt immer auch deine Windows-PIN – wer sie kennt und an diesem PC in
   deinem Windows-Konto angemeldet ist, kann Kryptris entsperren, sofern weder Authenticator-Code
   noch Sicherheitsschlüssel eingerichtet sind. Beide bleiben mit Windows Hello erforderlich; wir
-  empfehlen, mindestens eines davon zu nutzen.“
+  empfehlen, mindestens eines davon vor Windows Hello einzurichten.“
 - „Wer die Schnellentsperrung einmal erfolgreich nutzt, kann alle Daten dieses Profils lesen –
   auch Backups. Ein späterer Passwortwechsel macht das nicht rückgängig.“
 - „Nach 7 Tagen ohne Master-Passwort und nach 5 Versuchen ohne Erfolg pausiert Windows Hello bis

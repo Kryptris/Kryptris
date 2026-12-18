@@ -274,8 +274,8 @@ export function SettingsView({
                   runDetached(
                     async () => {
                       try {
+                        // The App says "Windows Hello ausgeschaltet" for every way it ends.
                         await window.vaulta.factors.disableWindowsHello();
-                        notify('success', 'Windows Hello ausgeschaltet');
                         await refreshFactors();
                       } finally {
                         setDisablingWindowsHello(false);
@@ -1040,7 +1040,7 @@ function FactorsSettings({
 const WINDOWS_HELLO_DESCRIPTION =
   'Eine Windows-Hello-Geste (Gesicht, Fingerabdruck oder Windows-PIN) ersetzt beim Entsperren das Master-Passwort. Gilt nur auf diesem PC und in diesem Windows-Konto.';
 const WINDOWS_HELLO_PIN =
-  'Wichtig: Windows Hello erlaubt immer auch deine Windows-PIN – wer sie kennt und an diesem PC in deinem Windows-Konto angemeldet ist, kann Kryptris entsperren, sofern weder Authenticator-Code noch Sicherheitsschlüssel eingerichtet sind. Beide bleiben mit Windows Hello erforderlich; wir empfehlen, mindestens eines davon zu nutzen.';
+  'Wichtig: Windows Hello erlaubt immer auch deine Windows-PIN – wer sie kennt und an diesem PC in deinem Windows-Konto angemeldet ist, kann Kryptris entsperren, sofern weder Authenticator-Code noch Sicherheitsschlüssel eingerichtet sind. Beide bleiben mit Windows Hello erforderlich; wir empfehlen, mindestens eines davon vor Windows Hello einzurichten.';
 const WINDOWS_HELLO_LIMITS =
   'Nach 7 Tagen ohne Master-Passwort und nach 5 Versuchen ohne Erfolg pausiert Windows Hello bis zum nächsten Entsperren mit dem Master-Passwort. Über Remotedesktop ist Windows Hello gesperrt. Für Backups, auf anderen PCs und für die Wiederherstellung hilft Windows Hello nicht.';
 const WINDOWS_HELLO_ENDS =

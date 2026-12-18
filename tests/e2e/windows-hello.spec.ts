@@ -210,6 +210,32 @@ test('richtet Windows Hello ein, entsperrt ohne Passwort, pausiert und schaltet 
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByRole('checkbox', { name: HELLO_TOGGLE })).not.toBeChecked();
     expect((await fake.calls()).some((call) => call.startsWith('delete:'))).toBe(true);
+
+    // A new master password ends it as well; the settings say so at once, not after a lock.
+    const ended = page.locator('.toast', {
+      hasText: 'Windows Hello entsperrt Kryptris auf diesem PC nicht mehr',
+    });
+    await expect(ended).toHaveCount(1);
+    await expect(ended).toHaveCount(0, { timeout: 15_000 });
+    await page.getByRole('checkbox', { name: HELLO_TOGGLE }).click({ force: true });
+    await dialog.getByLabel('Master-Passwort').fill(masterPassword);
+    await dialog.getByRole('button', { name: 'Windows Hello einrichten' }).click();
+    await expect(page.getByRole('checkbox', { name: HELLO_TOGGLE })).toBeChecked({
+      timeout: 30_000,
+    });
+    const newPassword = `${masterPassword}-neu`;
+    await page.getByRole('button', { name: 'Passwort ändern' }).click();
+    const change = page.getByRole('dialog', { name: 'Master-Passwort ändern' });
+    await change.getByLabel('Aktuelles Master-Passwort').fill(masterPassword);
+    await change.getByLabel('Neues Master-Passwort').fill(newPassword);
+    await change.getByLabel('Neues Passwort wiederholen').fill(newPassword);
+    await change.getByRole('button', { name: 'Passwort ändern' }).click();
+    await expect(page.locator('.toast', { hasText: 'Master-Passwort geändert' })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(ended).toHaveCount(1);
+    await expect(page.getByRole('checkbox', { name: HELLO_TOGGLE })).not.toBeChecked();
+    await expect(page.getByText(/Windows Hello gilt bis/u)).toHaveCount(0);
     await lock(page);
     await expect(page.getByRole('button', { name: HELLO_BUTTON })).toHaveCount(0);
   } finally {

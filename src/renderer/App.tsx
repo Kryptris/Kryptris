@@ -1,5 +1,5 @@
 import { AlertTriangle, RotateCcw } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { AuthScreen } from './components/AuthScreen';
 import { OnboardingModal } from './components/OnboardingModal';
@@ -22,6 +22,23 @@ export function App() {
       delete document.documentElement.dataset.reducedMotion;
     };
   }, [state?.settings?.reducedMotion]);
+
+  // ADR 0011: a password change, a factor change, a package import or the switch ends Windows
+  // Hello in main, also while another view is open. The pushed state says so; the user learns of
+  // it once, here. A lock in between is no such change.
+  const helloEnrolled =
+    state === null || state.locked ? null : (state.factorStatus.windowsHello?.enrolled ?? null);
+  const shownHelloEnrolled = useRef(helloEnrolled);
+  useEffect(() => {
+    if (shownHelloEnrolled.current === true && helloEnrolled === false) {
+      notify(
+        'info',
+        'Windows Hello ausgeschaltet',
+        'Windows Hello entsperrt Kryptris auf diesem PC nicht mehr. Du kannst es in den Einstellungen unter „Zugang & Faktoren“ neu einrichten.',
+      );
+    }
+    shownHelloEnrolled.current = helloEnrolled;
+  }, [helloEnrolled, notify]);
 
   const toasts = <ToastRegion messages={messages} onDismiss={dismiss} onHoldChange={hold} />;
 

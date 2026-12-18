@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 /* eslint-disable @typescript-eslint/require-await, @typescript-eslint/unbound-method -- mocks answer like main (async); vi.mocked(api.group.method) reads mocks, not methods. */
 /** Stage 7-4: Windows Hello in the lock screen and the factor settings (ADR 0011). */
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../src/renderer/App';
 import { SettingsView } from '../../src/renderer/components/SettingsView';
 import type * as FeaturesModule from '../../src/shared/features.generated';
 import type { AppState, FactorStatus, WindowsHelloStatus } from '../../src/shared/models';
-import { createApi, mainError, unlockedState } from './helpers/api';
+import { createApi, main, mainError, unlockedState } from './helpers/api';
 
 const features = vi.hoisted(() => ({ windowsHello: true }));
 vi.mock('../../src/shared/features.generated', async (importOriginal) => {
@@ -210,6 +210,46 @@ describe('Windows Hello auf dem Sperrbildschirm', () => {
   });
 });
 
+describe('Windows Hello endet in der entsperrten Sitzung', () => {
+  const ENDED_TEXT =
+    'Windows Hello entsperrt Kryptris auf diesem PC nicht mehr. Du kannst es in den Einstellungen unter „Zugang & Faktoren“ neu einrichten.';
+
+  function unlockedWith(windowsHello: WindowsHelloStatus): AppState {
+    return { ...lockedWith(windowsHello), locked: false };
+  }
+
+  it('sagt es einmal, wenn Main eine beendete Einrichtung schickt, gleich aus welcher Ansicht', async () => {
+    const api = createApi(unlockedWith(enrolled));
+    const push = (state: AppState) => act(() => main(api).emit('onStateChanged', state));
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Tresor durchsuchen');
+    expect(screen.queryByText(ENDED_TEXT)).toBeNull();
+
+    // A TOTP set up elsewhere ended it: main pushes the state, twice for good measure.
+    const ended = unlockedWith({ ...enrolled, enrolled: false, validUntil: null });
+    push(ended);
+    push({ ...ended });
+    expect(await screen.findByText(ENDED_TEXT)).toBeVisible();
+    expect(screen.getAllByText('Windows Hello ausgeschaltet')).toHaveLength(1);
+  });
+
+  it('schweigt beim Sperren und beim Entsperren', async () => {
+    const api = createApi(unlockedWith(enrolled));
+    const push = (state: AppState) => act(() => main(api).emit('onStateChanged', state));
+    window.vaulta = api;
+    render(<App />);
+    await screen.findByLabelText('Tresor durchsuchen');
+
+    // Locked, then unlocked with the master password, which ended a stale enrolment.
+    push(lockedWith(enrolled));
+    await screen.findByLabelText('Master-Passwort');
+    push(unlockedWith({ ...enrolled, enrolled: false, validUntil: null }));
+    await screen.findByLabelText('Tresor durchsuchen');
+    expect(screen.queryByText(ENDED_TEXT)).toBeNull();
+  });
+});
+
 describe('Windows Hello in den Einstellungen', () => {
   function renderSettings(windowsHello: WindowsHelloStatus | undefined) {
     const state = lockedWith(windowsHello);
@@ -298,9 +338,9 @@ describe('Windows Hello in den Einstellungen', () => {
     fireEvent.click(toggle);
     answer();
 
-    await waitFor(() =>
-      expect(notify).toHaveBeenCalledWith('success', 'Windows Hello ausgeschaltet'),
-    );
+    await waitFor(() => expect(api.factors.status).toHaveBeenCalled());
+    // The App says "Windows Hello ausgeschaltet", for this and every other way it ends.
+    expect(notify).not.toHaveBeenCalledWith('error', expect.anything(), expect.anything());
     expect(api.factors.disableWindowsHello).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog')).toBeNull();
   });

@@ -13,11 +13,10 @@ import { expect, type Page, test } from '@playwright/test';
 import {
   closeVaulta,
   E2E_FLAGS_BUILD,
-  fillInitialSetup,
   launchVaulta,
-  openSidebarNavigation,
+  openSettings,
+  setUpProfile,
   type VaultaElectronApp,
-  waitForSetupScreen,
 } from './electron-app';
 
 test.use({ trace: 'off' });
@@ -163,17 +162,6 @@ test('richtet die Direktentsperrung ein und entsperrt mit Schlüssel und PIN ohn
   }
 });
 
-async function setUpProfile(page: Page, masterPassword: string): Promise<void> {
-  await waitForSetupScreen(page);
-  await fillInitialSetup(page, masterPassword);
-  await page.getByRole('checkbox', { name: /Wiederherstellungsschlüssel erzeugen/u }).uncheck();
-  await page.getByRole('button', { name: 'Profil sicher einrichten' }).click();
-  const onboarding = page.getByRole('dialog', { name: 'Willkommen bei Kryptris' });
-  await expect(onboarding).toBeVisible({ timeout: 45_000 });
-  await onboarding.getByRole('button', { name: 'Einführung überspringen' }).click();
-  await expect(page.getByLabel('Tresor durchsuchen')).toBeVisible({ timeout: 45_000 });
-}
-
 /**
  * A FIDO2 key with PRF (hmac-secret) and a PIN, answering at once. Whether it derives different
  * PRF outputs with and without UV, as CTAP 2.1 §12.5 requires, is not known: that binding is
@@ -200,12 +188,6 @@ async function addVirtualKey(page: Page) {
       await session.send('WebAuthn.setResponseOverrideBits', { authenticatorId, isBadUV: on });
     },
   };
-}
-
-async function openSettings(page: Page): Promise<void> {
-  await openSidebarNavigation(page);
-  await page.getByRole('button', { name: 'Einstellungen' }).click();
-  await expect(page.getByRole('heading', { name: 'Zugang & Faktoren' })).toBeVisible();
 }
 
 async function registerKey(page: Page, masterPassword: string): Promise<void> {

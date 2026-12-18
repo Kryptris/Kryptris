@@ -51,6 +51,25 @@ export async function waitForSetupScreen(page: Page): Promise<void> {
   }
 }
 
+/** A new profile without a recovery key, past the onboarding, unlocked. */
+export async function setUpProfile(page: Page, masterPassword: string): Promise<void> {
+  await waitForSetupScreen(page);
+  await fillInitialSetup(page, masterPassword);
+  await page.getByRole('checkbox', { name: /Wiederherstellungsschlüssel erzeugen/u }).uncheck();
+  await page.getByRole('button', { name: 'Profil sicher einrichten' }).click();
+  const onboarding = page.getByRole('dialog', { name: 'Willkommen bei Kryptris' });
+  await expect(onboarding).toBeVisible({ timeout: 45_000 });
+  await onboarding.getByRole('button', { name: 'Einführung überspringen' }).click();
+  await expect(page.getByLabel('Tresor durchsuchen')).toBeVisible({ timeout: 45_000 });
+}
+
+/** The settings with the security tab, where "Zugang & Faktoren" lies. */
+export async function openSettings(page: Page): Promise<void> {
+  await openSidebarNavigation(page);
+  await page.getByRole('button', { name: 'Einstellungen' }).click();
+  await expect(page.getByRole('heading', { name: 'Zugang & Faktoren' })).toBeVisible();
+}
+
 export async function launchVaulta(userData: string): Promise<VaultaElectronApp> {
   await mkdir(userData, { recursive: true });
   const packagedExecutable =

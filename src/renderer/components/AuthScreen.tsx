@@ -8,15 +8,16 @@ import {
   Info,
   Printer,
   RotateCcw,
+  ScanFace,
   ShieldCheck,
 } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useEffect, useRef, useState } from 'react';
 
-import { KEY_UNLOCK_AVAILABLE } from '../../shared/features.generated';
+import { KEY_UNLOCK_AVAILABLE, WINDOWS_HELLO_AVAILABLE } from '../../shared/features.generated';
 import type { AppState, RecoverySetup, StartupProblem, UnlockResult } from '../../shared/models';
 import type { Notify } from '../types';
-import { type ErrorDetail, describeError } from '../utils';
+import { type ErrorDetail, describeError, windowsHelloUnavailable } from '../utils';
 import {
   Brand,
   Button,
@@ -36,7 +37,7 @@ interface AuthScreenProps {
   notify: Notify;
 }
 
-type UnlockStage = 'password' | 'totp' | 'security-key' | 'key-unlock' | 'recovery';
+type UnlockStage = 'password' | 'totp' | 'security-key' | 'key-unlock' | 'hello' | 'recovery';
 
 /** The key derivation normally takes about a second; after this long the user is told why. */
 const SLOW_UNLOCK_MS = 5_000;
@@ -375,6 +376,12 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
   const damaged = typeof error === 'object' && error?.code === 'CORRUPT_DATA';
   // Locked, main only says whether any key opens Kryptris directly (ADR 0011).
   const keyUnlockOffered = KEY_UNLOCK_AVAILABLE && state.factorStatus.keyUnlock === true;
+  // Windows Hello on this PC (ADR 0011); a pause is said before a prompt would count an attempt.
+  const hello = WINDOWS_HELLO_AVAILABLE ? state.factorStatus.windowsHello : undefined;
+  const helloOffered = hello?.enrolled === true;
+  const helloPause = hello === undefined ? null : windowsHelloUnavailable(hello);
+  // Set before the first await, so that a second click in the same frame sends nothing.
+  const helloRunning = useRef(false);
 
   /** Runs an unlock call and says so when its key derivation takes longer than usual. */
   const whileDeriving = async <Result,>(call: () => Promise<Result>): Promise<Result> => {
@@ -569,6 +576,31 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
     }
   };
 
+  /**
+   * Windows Hello replaces only the master password: the code step and the security key follow as
+   * after the password. Main brings the window to the front before the prompt.
+   */
+  const unlockWithHello = async () => {
+    if (helloRunning.current) return;
+    helloRunning.current = true;
+    setStage('hello');
+    setPassword('');
+    setPasswordRefused(false);
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await window.vaulta.auth.unlockWithWindowsHello();
+      await handleUnlockResult(result);
+    } catch (caught: unknown) {
+      setError(describeError(caught));
+      // The attempt counted (or the enrolment ended): the button shows the new state.
+      await onRefreshState().catch(() => undefined);
+    } finally {
+      helloRunning.current = false;
+      setBusy(false);
+    }
+  };
+
   const cancelSecurityKey = async () => {
     const challengeId = securityResult?.challengeId;
     if (challengeId !== undefined) {
@@ -618,6 +650,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
         {stage === 'totp' && 'Zusätzlichen Code eingeben'}
         {stage === 'security-key' && 'Sicherheitsschlüssel verwenden'}
         {stage === 'key-unlock' && 'Mit Sicherheitsschlüssel entsperren'}
+        {stage === 'hello' && 'Mit Windows Hello entsperren'}
         {stage === 'recovery' && 'Profil wiederherstellen'}
       </h1>
       <p className="auth-card__lead">
@@ -627,6 +660,8 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
           'Verbinde deinen registrierten Schlüssel und bestätige die Windows-Abfrage.'}
         {stage === 'key-unlock' &&
           'Verbinde deinen Sicherheitsschlüssel und bestätige mit seiner PIN (oder seinem Fingerabdruck) und einer Berührung. Das Master-Passwort brauchst du dafür nicht.'}
+        {stage === 'hello' &&
+          'Bestätige die Abfrage von Windows Hello mit Gesicht, Fingerabdruck oder deiner Windows-PIN. Einen eingerichteten Authenticator-Code oder Sicherheitsschlüssel fragt Kryptris danach weiter ab.'}
         {stage === 'recovery' &&
           'Der Wiederherstellungsschlüssel ersetzt das bisherige Master-Passwort und entfernt zusätzliche Faktoren.'}
       </p>
@@ -685,6 +720,25 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
             >
               Mit Sicherheitsschlüssel entsperren
             </Button>
+          )}
+          {helloOffered && (
+            <>
+              <Button
+                type="button"
+                variant="secondary"
+                icon={<ScanFace />}
+                disabled={busy || helloPause !== null}
+                aria-describedby={helloPause === null ? undefined : 'hello-pause'}
+                onClick={() => void unlockWithHello()}
+              >
+                Mit Windows Hello entsperren
+              </Button>
+              {helloPause !== null && (
+                <p className="auth-card__hint" id="hello-pause">
+                  {helloPause}
+                </p>
+              )}
+            </>
           )}
           {state.factorStatus.recoveryEnabled && (
             <Button type="button" variant="ghost" onClick={() => setStage('recovery')}>
@@ -780,6 +834,39 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
           <Button
             type="button"
             variant="ghost"
+            onClick={() => {
+              setError(null);
+              setStage('password');
+            }}
+          >
+            Mit Master-Passwort entsperren
+          </Button>
+        </div>
+      )}
+
+      {stage === 'hello' && (
+        <div className="stack">
+          <div className="security-key-illustration" aria-hidden="true">
+            <ScanFace />
+            <span />
+            <ShieldCheck />
+          </div>
+          {error && <InlineNotice kind="error" detail={error} />}
+          {helloPause !== null && <InlineNotice kind="info">{helloPause}</InlineNotice>}
+          <Button
+            type="button"
+            variant="primary"
+            busy={busy}
+            disabled={helloPause !== null || hello?.enrolled !== true}
+            icon={<RotateCcw />}
+            onClick={() => void unlockWithHello()}
+          >
+            Erneut versuchen
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={busy}
             onClick={() => {
               setError(null);
               setStage('password');

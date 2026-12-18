@@ -55,10 +55,14 @@ export default tseslint.config(
     },
   },
   {
-    // The e2e-only fakes reach a build solely through the generated features file of the
-    // e2e-flags variant. Any other import would compile them into dist/ or the renderer bundle.
+    // The e2e-only fakes reach a build solely through the generated files of the e2e-flags
+    // variant (features for the marker, e2e adapters for main's fakes). Any other import would compile them into dist/ or the renderer bundle.
     files: ['src/**/*.{ts,tsx}'],
-    ignores: ['src/e2e-support/**', 'src/shared/features.generated.ts'],
+    ignores: [
+      'src/e2e-support/**',
+      'src/shared/features.generated.ts',
+      'src/main/e2e-adapters.generated.ts',
+    ],
     rules: {
       'no-restricted-imports': [
         'error',

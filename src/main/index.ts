@@ -23,6 +23,7 @@ import {
   type DiagnosticArea,
 } from './diagnostics/diagnostics';
 import { ErrorLog } from './diagnostics/error-log';
+import { createE2EWindowsHello } from './e2e-adapters.generated';
 import {
   dataFolderMove,
   resolveDataFolder,
@@ -427,6 +428,7 @@ async function createWindow(): Promise<void> {
     quit: () => void quitApplication(),
   });
   const e2eDataRoot = process.env.KRYPTRIS_E2E_DATA_DIR;
+  const e2eWindowsHello = createE2EWindowsHello?.() ?? null;
   controller = new VaultaController({
     rootDir:
       e2eDataRoot === undefined
@@ -450,7 +452,11 @@ async function createWindow(): Promise<void> {
     onBackgroundWarning: (warning) => backgroundWarnings.push(warning),
     desktopSettingsPolicy: windowsIntegration,
     movedDataFolder: dataFolder === null ? null : dataFolderMove(dataFolder),
-    windowsHello: { deviceDir: windowsHelloDeviceDir(e2eDataRoot) },
+    windowsHello: {
+      deviceDir: windowsHelloDeviceDir(e2eDataRoot),
+      // Only the e2e-flags build has a fake; every other build loads the native module.
+      ...(e2eWindowsHello === null ? {} : { loadAdapter: () => e2eWindowsHello }),
+    },
   });
   // Created once the reporter exists; its warning waits for the page like every other one.
   windowsIntegration.initialize();

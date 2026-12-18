@@ -135,3 +135,13 @@ export class FakeWindowsHello implements WindowsHelloAdapter {
     return createPublicKey(privateKey).export({ format: 'der', type: 'spki' });
   }
 }
+
+/**
+ * The Windows Hello of the e2e-flags build (src/main/e2e-adapters.generated.ts). The Playwright
+ * specs drive it from main through `globalThis.kryptrisFakeWindowsHello`.
+ */
+export function createE2EWindowsHello(): WindowsHelloAdapter {
+  const fake = new FakeWindowsHello();
+  (globalThis as { kryptrisFakeWindowsHello?: FakeWindowsHello }).kryptrisFakeWindowsHello = fake;
+  return fake;
+}

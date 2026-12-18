@@ -2,6 +2,7 @@ node_modules/
 dist/
 dist-e2e-flags/
 src/shared/features.generated.ts
+src/main/e2e-adapters.generated.ts
 release/
 native/target/
 native/dist/

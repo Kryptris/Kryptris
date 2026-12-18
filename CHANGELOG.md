@@ -43,7 +43,12 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   Sicherheitsschlüssel werden weiter abgefragt. Sie gilt 7 Tage ab der letzten Entsperrung mit dem
   Master-Passwort, pausiert nach 5 Versuchen ohne Erfolg und entfällt mit jeder Änderung an
   Master-Passwort oder Faktoren, bei Wiederherstellung, Backup-Wiederherstellung und dem Import
-  eines Tresor-Pakets. Release-Builds laden das native Modul nicht. Bedienoberfläche folgt.
+  eines Tresor-Pakets. Release-Builds laden das native Modul nicht.
+- Bedienoberfläche dazu, in Release-Builds noch nicht sichtbar: der Knopf „Mit Windows Hello
+  entsperren“ auf dem Sperrbildschirm, der zuerst sagt, warum Windows Hello gerade pausiert, und der
+  Schalter „Schnell entsperren mit Windows Hello“ in den Faktor-Einstellungen, eingeschaltet mit
+  dem Master-Passwort, ausgeschaltet ohne. Die automatischen Tests nutzen ein nachgebildetes
+  Windows Hello; echtes Windows Hello prüft erst die Abnahme auf Hardware.
 
 ## [2.0.0] – 2026-12-17
 

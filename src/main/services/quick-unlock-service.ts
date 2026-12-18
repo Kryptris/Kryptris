@@ -5,7 +5,7 @@ import path from 'node:path';
 import { z } from 'zod';
 
 import { VaultaError } from '../../shared/errors';
-import type { UnlockResult } from '../../shared/models';
+import type { UnlockResult, WindowsHelloStatus } from '../../shared/models';
 import { storedTimestampSchema } from '../../shared/schemas';
 import { reportDiagnostic } from '../diagnostics/diagnostics';
 import type { WindowsHelloError } from '../native/windows-hello';
@@ -27,6 +27,8 @@ import type { ProfileService } from './profile-service';
 export const WINDOWS_HELLO_VALIDITY_MS = 7 * 24 * 60 * 60 * 1_000;
 /** After this many Windows Hello results other than success, only the master password helps. */
 export const WINDOWS_HELLO_MAX_ATTEMPTS = 5;
+/** How long the status keeps Windows' answer whether Windows Hello is set up. */
+const SUPPORTED_CACHE_MS = 30_000;
 
 const DEVICE_FILE = /^windows-hello-([A-Za-z0-9-]{1,64})\.json$/u;
 const PROFILE_ID = /^[A-Za-z0-9-]{1,64}$/u;
@@ -110,6 +112,7 @@ export class QuickUnlockService {
   private readonly now: () => number;
   private readonly crypto = new CryptoService();
   private readonly writer = new AtomicFileWriter();
+  private supportedCache: { at: number; value: boolean } | null = null;
 
   public constructor(options: QuickUnlockServiceOptions) {
     this.factors = options.factors;
@@ -344,6 +347,48 @@ export class QuickUnlockService {
       if (device.attempts !== 0) await this.writeDeviceFile({ ...device, attempts: 0 });
     }
     return false;
+  }
+
+  /**
+   * What the lock screen and the settings show. `authenticated` reads the pointer through the MAC
+   * (unlocked session); otherwise the header is read unchecked, which only decides whether the
+   * button is offered. Never shows a prompt; with no adapter, Windows Hello is unsupported.
+   */
+  public async status(authenticated: boolean): Promise<WindowsHelloStatus> {
+    const adapter = this.loadAdapter();
+    const supported =
+      adapter !== null && this.deviceDir !== null && (await this.isSupported(adapter));
+    const { profileId, pointer: unverified } = await this.factors.readUnverifiedWindowsHello();
+    const pointer = authenticated ? await this.factors.getWindowsHelloPointer() : unverified;
+    const device = this.deviceDir === null ? null : await this.readDeviceFile(profileId);
+    // An unreadable file still counts as enrolled: the unlock then says why it cannot be used.
+    const enrolled =
+      pointer !== null &&
+      device !== null &&
+      (device === UNREADABLE ||
+        (device.slotId === pointer.slotId && device.epoch === pointer.epoch));
+    if (!enrolled) return { supported, enrolled: false, validUntil: null, paused: 'none' };
+    let paused: WindowsHelloStatus['paused'] = 'none';
+    if (device !== UNREADABLE && device.attempts >= WINDOWS_HELLO_MAX_ATTEMPTS) {
+      paused = 'too-many-attempts';
+    } else if (Date.parse(pointer.validUntil) <= this.now()) {
+      paused = 'expired';
+    } else if (adapter?.isRemoteSession() === true) {
+      paused = 'remote-session';
+    }
+    return { supported, enrolled: true, validUntil: pointer.validUntil, paused };
+  }
+
+  /**
+   * `isSupported` asks Windows (up to 10 s); every state update reads the status, so the answer is
+   * kept for a short while. Enrolment and unlock ask Windows themselves.
+   */
+  private async isSupported(adapter: WindowsHelloAdapter): Promise<boolean> {
+    const now = this.now();
+    if (this.supportedCache === null || now - this.supportedCache.at >= SUPPORTED_CACHE_MS) {
+      this.supportedCache = { at: now, value: await adapter.isSupported() };
+    }
+    return this.supportedCache.value;
   }
 
   /**

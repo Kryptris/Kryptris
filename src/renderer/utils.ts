@@ -9,6 +9,7 @@ import {
   type SecuritySeverity,
   type UnusableAttachmentItem,
   type VaultEntry,
+  type WindowsHelloStatus,
 } from '../shared/models';
 import type { Notify } from './types';
 
@@ -344,4 +345,23 @@ export function describeUnusableAttachment(item: UnusableAttachmentItem): string
   const state = item.kind === 'damaged' ? 'beschädigt' : 'fehlt';
   if (item.entryTitle === null) return `Ein Anhang im Tresor „${item.vaultName}“ (${state})`;
   return `${item.fileName ?? 'Anhang'} – „${item.entryTitle}“ im Tresor „${item.vaultName}“ (${state})`;
+}
+
+/**
+ * Why Windows Hello cannot unlock right now (ADR 0011), or null while it can. The same reasons as
+ * main's refusals, so the lock screen says it before a prompt would count an attempt.
+ */
+export function windowsHelloUnavailable(status: WindowsHelloStatus): string | null {
+  switch (status.paused) {
+    case 'too-many-attempts':
+      return 'Windows Hello pausiert nach 5 Versuchen ohne Erfolg. Entsperre Kryptris einmal mit dem Master-Passwort.';
+    case 'expired':
+      return 'Windows Hello pausiert, weil Kryptris seit 7 Tagen nicht mit dem Master-Passwort entsperrt wurde. Entsperre Kryptris einmal mit dem Master-Passwort.';
+    case 'remote-session':
+      return 'Über Remotedesktop ist die Entsperrung mit Windows Hello nicht möglich.';
+    case 'none':
+      return status.supported
+        ? null
+        : 'Windows Hello ist auf diesem PC nicht verfügbar. Prüfe in den Windows-Einstellungen unter „Konten“ > „Anmeldeoptionen“, ob es für dein Windows-Konto eingerichtet ist.';
+  }
 }

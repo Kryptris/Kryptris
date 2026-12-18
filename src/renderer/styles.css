@@ -1651,6 +1651,14 @@ body:has(.workspace) .toast-region {
   font-size: var(--font-size-subtitle);
 }
 
+/* Why a quick unlock cannot be used now, right below its button. */
+.auth-card__hint {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-body);
+}
+
 /* One reserved line for a refusal: the card keeps its height and the buttons stay put. */
 .auth-error-line {
   min-height: var(--line-height-body);

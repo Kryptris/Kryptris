@@ -1191,7 +1191,7 @@ export class VaultaController {
       ? null
       : this.authentication.requireAuthenticated(this.profile.isUnlocked());
     const factorStatus = hasProfile
-      ? await this.factors.getStatus(!locked)
+      ? await this.readFactorStatus(!locked)
       : structuredClone(EMPTY_FACTORS);
     const vaults = locked ? [] : await this.vaults.listVaults();
     if (epoch !== null) this.assertAuthenticated(epoch);
@@ -3958,9 +3958,22 @@ export class VaultaController {
     const epoch = authenticated
       ? this.authentication.requireAuthenticated(this.profile.isUnlocked())
       : null;
-    const status = await this.factors.getStatus(authenticated);
+    const status = await this.readFactorStatus(authenticated);
     if (epoch !== null) this.assertAuthenticated(epoch);
     return status;
+  }
+
+  /** The factor status, with Windows Hello on this PC while WINDOWS_HELLO_AVAILABLE is on. */
+  private async readFactorStatus(authenticated: boolean): Promise<FactorStatus> {
+    const status = await this.factors.getStatus(authenticated);
+    if (!WINDOWS_HELLO_AVAILABLE) return status;
+    try {
+      return { ...status, windowsHello: await this.quickUnlock.status(authenticated) };
+    } catch (error) {
+      // The state must not fail for it; without the field, Windows Hello is simply not offered.
+      reportDiagnostic('windows-hello.failed', error, { reason: 'status' });
+      return status;
+    }
   }
 
   public async beginTotp(input: TotpBeginInput) {

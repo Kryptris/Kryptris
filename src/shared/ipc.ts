@@ -81,6 +81,7 @@ export const IPC_CHANNELS = {
   authSecurityKeyCancel: 'vaulta:auth:security-key-cancel',
   authKeyUnlockBegin: 'vaulta:auth:key-unlock-begin',
   authKeyUnlockComplete: 'vaulta:auth:key-unlock-complete',
+  authHelloUnlock: 'vaulta:auth:hello-unlock',
   authRecover: 'vaulta:auth:recover',
   authChangeMasterPassword: 'vaulta:auth:change-master-password',
   vaultList: 'vaulta:vault:list',
@@ -153,6 +154,8 @@ export const IPC_CHANNELS = {
   factorKeyUnlockBegin: 'vaulta:factor:key-unlock-begin',
   factorKeyUnlockComplete: 'vaulta:factor:key-unlock-complete',
   factorKeyUnlockDisable: 'vaulta:factor:key-unlock-disable',
+  factorWindowsHelloEnable: 'vaulta:factor:windows-hello-enable',
+  factorWindowsHelloDisable: 'vaulta:factor:windows-hello-disable',
   recoveryRotate: 'vaulta:recovery:rotate',
   recoveryRotateComplete: 'vaulta:recovery:rotate-complete',
   templateList: 'vaulta:template:list',
@@ -221,6 +224,11 @@ export interface VaultaApi {
       response: unknown;
       prfResult?: string;
     }): Promise<WebAuthnAuthenticationResult>;
+    /**
+     * Unlock with Windows Hello (ADR 0011): answers like `unlock`, a code step or the key step
+     * included. FEATURE_DISABLED while the switch is off.
+     */
+    unlockWithWindowsHello(): Promise<UnlockResult>;
     recover(input: { recoveryKey: string; newMasterPassword: string }): Promise<AppState>;
     changeMasterPassword(input: { currentPassword: string; newPassword: string }): Promise<void>;
   };
@@ -406,6 +414,10 @@ export interface VaultaApi {
     }): Promise<void>;
     /** Needs no master password: turning it off only strengthens protection. */
     disableKeyUnlock(input: { keyId: string }): Promise<void>;
+    /** Enrolling Windows Hello on this PC: master password again, then the Hello prompt. */
+    enableWindowsHello(input: { masterPassword: string }): Promise<void>;
+    /** Needs no master password: turning it off only strengthens protection. */
+    disableWindowsHello(): Promise<void>;
     rotateRecovery(input: { masterPassword: string }): Promise<RecoveryRotationStarted>;
     completeRecoveryRotation(input: {
       pendingId: string;

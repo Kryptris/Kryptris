@@ -246,6 +246,7 @@ export function createApi(state: AppState): VaultaApi {
         prfSalts: {},
       })),
       completeKeyUnlock: vi.fn(async () => ({ verified: true, unlocked: true })),
+      unlockWithWindowsHello: vi.fn(async () => ({ status: 'unlocked' as const })),
       recover: vi.fn(async () => unlockedState),
       changeMasterPassword: vi.fn(async () => undefined),
     },
@@ -474,6 +475,8 @@ export function createApi(state: AppState): VaultaApi {
       })),
       completeKeyUnlock: vi.fn(async () => undefined),
       disableKeyUnlock: vi.fn(async () => undefined),
+      enableWindowsHello: vi.fn(async () => undefined),
+      disableWindowsHello: vi.fn(async () => undefined),
       rotateRecovery: vi.fn(async () => ({
         pendingId: 'recovery-rotation-1',
         recovery: {

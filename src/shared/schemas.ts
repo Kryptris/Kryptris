@@ -716,6 +716,7 @@ export const IPC_REQUEST_SCHEMAS: Record<string, z.ZodType> = {
   'vaulta:auth:security-key-cancel': z.object({ challengeId: idSchema }).strict(),
   'vaulta:auth:key-unlock-begin': z.undefined(),
   'vaulta:auth:key-unlock-complete': keyAssertionSchema.extend({ challengeId: idSchema }),
+  'vaulta:auth:hello-unlock': z.undefined(),
   'vaulta:auth:recover': z
     .object({ recoveryKey: recoveryKeySchema, newMasterPassword: passwordSchema })
     .strict(),
@@ -947,6 +948,10 @@ export const IPC_REQUEST_SCHEMAS: Record<string, z.ZodType> = {
     .object({ enrolmentId: idSchema, first: keyAssertionSchema, second: keyAssertionSchema })
     .strict(),
   'vaulta:factor:key-unlock-disable': z.object({ keyId: idSchema }).strict(),
+  'vaulta:factor:windows-hello-enable': z
+    .object({ masterPassword: z.string().min(1).max(1_024) })
+    .strict(),
+  'vaulta:factor:windows-hello-disable': z.undefined(),
   'vaulta:recovery:rotate': z.object({ masterPassword: z.string().min(1).max(1_024) }).strict(),
   'vaulta:recovery:rotate-complete': z
     .object({

@@ -964,6 +964,23 @@ export interface FactorStatus {
    * KEY_UNLOCK_AVAILABLE is off.
    */
   keyUnlock?: true;
+  /** Windows Hello on this PC (ADR 0011); absent while WINDOWS_HELLO_AVAILABLE is off. */
+  windowsHello?: WindowsHelloStatus;
+}
+
+/**
+ * Windows Hello quick unlock for the current profile on this PC. Locked, `enrolled`, `validUntil`
+ * and `paused` come from the device file and the header before its MAC is checked: they only
+ * decide what the lock screen offers; the unlock checks the authenticated values.
+ */
+export interface WindowsHelloStatus {
+  /** Windows Hello is set up in this Windows account and Kryptris can use it. */
+  supported: boolean;
+  enrolled: boolean;
+  /** End of the 7 days after the last master-password unlock; null when not enrolled. */
+  validUntil: string | null;
+  /** Why Windows Hello cannot unlock now; 'none' while it can (or is not enrolled). */
+  paused: 'none' | 'expired' | 'too-many-attempts' | 'remote-session';
 }
 
 /** Platforms Kryptris runs on; the renderer shows Windows-only options only on win32. */

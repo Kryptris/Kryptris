@@ -19,6 +19,7 @@ interface WriteFeaturesModule {
   BUILD_VARIANTS: string[];
   featuresFor(variant?: string): Features;
   renderFeatures(variant: string): string;
+  renderE2EAdapters(variant: string): string;
 }
 
 const WRITE_FEATURES = path.resolve('scripts/write-features.mjs');
@@ -143,6 +144,34 @@ describe('write-features.mjs', () => {
     },
   );
 
+  it.each(['release', 'experimental', 'e2e-flags'])(
+    'gibt main nur in e2e-flags die nachgebildete Windows-Hello-Schnittstelle (%s)',
+    (variant) => {
+      const source = generator.renderE2EAdapters(variant);
+      const js = ts.transpileModule(source, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2023 },
+      }).outputText;
+      const exports: Record<string, unknown> = {};
+      const required: string[] = [];
+      const fake = () => 'fake';
+      runInNewContext(js, {
+        exports,
+        require: (name: string) => {
+          required.push(name);
+          return { createE2EWindowsHello: fake };
+        },
+      });
+      if (variant === 'e2e-flags') {
+        expect(required).toEqual(['../e2e-support/fake-windows-hello']);
+        expect(exports.createE2EWindowsHello).toBe(fake);
+      } else {
+        // A type-only import: the release main requires nothing and gets no fake.
+        expect(required).toEqual([]);
+        expect(exports.createE2EWindowsHello).toBeNull();
+      }
+    },
+  );
+
   it('bricht bei einer unbekannten Variante und bei e2e-flags außerhalb des eigenen Builds ab', async () => {
     const file = path.resolve('src/shared/features.generated.ts');
     const before = await readFile(file, 'utf8');
@@ -186,7 +215,11 @@ describe('write-features.mjs', () => {
       'no-restricted-imports'
     ];
     expect(rule).toBeDefined();
-    for (const file of ['src/shared/features.generated.ts', 'src/e2e-support/index.ts']) {
+    for (const file of [
+      'src/shared/features.generated.ts',
+      'src/main/e2e-adapters.generated.ts',
+      'src/e2e-support/index.ts',
+    ]) {
       const config = (await eslint.calculateConfigForFile(file)) as LintConfig;
       expect(config.rules?.['no-restricted-imports']).toBeUndefined();
     }

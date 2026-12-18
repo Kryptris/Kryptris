@@ -576,6 +576,60 @@ describe('Schnellentsperrung mit Windows Hello (ADR 0011)', () => {
     await expect(harness.controller.quickUnlockHello()).resolves.toEqual({ status: 'unlocked' });
   });
 
+  it('meldet Einrichtung, Gültigkeit und Pause im Faktorstatus, gesperrt und entsperrt', async () => {
+    const harness = await createProfile();
+    const status = async () => (await harness.controller.getState()).factorStatus.windowsHello;
+    expect(await status()).toEqual({
+      supported: true,
+      enrolled: false,
+      validUntil: null,
+      paused: 'none',
+    });
+    await harness.controller.enableWindowsHello({ masterPassword: MASTER_PASSWORD });
+    const unlocked = await status();
+    expect(unlocked).toMatchObject({ supported: true, enrolled: true, paused: 'none' });
+    expect(Date.parse(unlocked?.validUntil ?? '')).toBeGreaterThan(Date.now() + 6 * DAY_MS);
+    expect(await harness.controller.getFactorStatus()).toMatchObject({ windowsHello: unlocked });
+    await harness.controller.lock();
+    expect(await status()).toEqual(unlocked);
+
+    // The status shows no prompt and counts nothing.
+    const calls = harness.hello.calls.length;
+    harness.hello.remoteSession = true;
+    expect(await status()).toMatchObject({ enrolled: true, paused: 'remote-session' });
+    harness.hello.remoteSession = false;
+    harness.hello.nextPromptResults.push(...Array<'user-canceled'>(5).fill('user-canceled'));
+    for (let attempt = 0; attempt < WINDOWS_HELLO_MAX_ATTEMPTS; attempt += 1) {
+      await expect(harness.controller.quickUnlockHello()).rejects.toMatchObject({
+        code: 'CANCELLED',
+      });
+    }
+    expect(await status()).toMatchObject({ enrolled: true, paused: 'too-many-attempts' });
+    await harness.controller.unlock({ masterPassword: MASTER_PASSWORD });
+    await harness.controller.lock();
+    expect(await status()).toMatchObject({ paused: 'none' });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 8 * DAY_MS);
+    expect(await status()).toMatchObject({ enrolled: true, paused: 'expired' });
+    expect(
+      harness.hello.calls
+        .slice(calls)
+        .filter((call) => call.startsWith('sign:') || call.startsWith('create:')),
+    ).toHaveLength(WINDOWS_HELLO_MAX_ATTEMPTS);
+  });
+
+  it('meldet Windows Hello als nicht eingerichtet, wenn Windows es nicht anbietet', async () => {
+    const hello = new FakeWindowsHello();
+    hello.supported = false;
+    const harness = await createProfile({ hello });
+    expect((await harness.controller.getState()).factorStatus.windowsHello).toEqual({
+      supported: false,
+      enrolled: false,
+      validUntil: null,
+      paused: 'none',
+    });
+  });
+
   it('meldet ein Profil ohne Einrichtung, ohne etwas zu zählen', async () => {
     const harness = await createProfile();
     await harness.controller.lock();
@@ -963,6 +1017,7 @@ describe('Windows Hello bei ausgeschaltetem Schalter', () => {
       credential: { type: 'recovery', value: harness.recoveryKey },
       newMasterPassword: MASTER_PASSWORD,
     });
+    expect((await harness.controller.getState()).factorStatus).not.toHaveProperty('windowsHello');
     expect(harness.loadAdapter).not.toHaveBeenCalled();
     expect(harness.hello.calls).toEqual([]);
   });

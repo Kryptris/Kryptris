@@ -108,6 +108,12 @@ export function registerIpcHandlers(options: RegisterHandlersOptions): void {
   );
   registerSafeHandler(
     context,
+    IPC_CHANNELS.authHelloUnlock,
+    requestSchema<undefined>(IPC_CHANNELS.authHelloUnlock),
+    () => controller.quickUnlockHello(),
+  );
+  registerSafeHandler(
+    context,
     IPC_CHANNELS.authRecover,
     requestSchema<Parameters<VaultaApi['auth']['recover']>[0]>(IPC_CHANNELS.authRecover),
     (input) => controller.recover(input),
@@ -601,6 +607,20 @@ export function registerIpcHandlers(options: RegisterHandlersOptions): void {
       IPC_CHANNELS.factorKeyUnlockDisable,
     ),
     (input) => controller.disableKeyUnlock(input),
+  );
+  registerSafeHandler(
+    context,
+    IPC_CHANNELS.factorWindowsHelloEnable,
+    requestSchema<Parameters<VaultaApi['factors']['enableWindowsHello']>[0]>(
+      IPC_CHANNELS.factorWindowsHelloEnable,
+    ),
+    (input) => controller.enableWindowsHello(input),
+  );
+  registerSafeHandler(
+    context,
+    IPC_CHANNELS.factorWindowsHelloDisable,
+    requestSchema<undefined>(IPC_CHANNELS.factorWindowsHelloDisable),
+    () => controller.disableWindowsHello(),
   );
   registerSafeHandler(
     context,

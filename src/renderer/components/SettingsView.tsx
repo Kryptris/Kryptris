@@ -1,9 +1,9 @@
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
-import { Check, FileText, Fingerprint, CircleAlert, Plus, Trash2 } from 'lucide-react';
+import { Check, FileText, Fingerprint, CircleAlert, Plus, ScanFace, Trash2 } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 
-import { KEY_UNLOCK_AVAILABLE } from '../../shared/features.generated';
+import { KEY_UNLOCK_AVAILABLE, WINDOWS_HELLO_AVAILABLE } from '../../shared/features.generated';
 import {
   DEFAULT_SETTINGS,
   type AppState,
@@ -11,6 +11,7 @@ import {
   type KeyUnlockEnrolmentStarted,
   type RecoveryRotationStarted,
   type VaultaSettings,
+  type WindowsHelloStatus,
 } from '../../shared/models';
 import { SETTINGS_RANGES } from '../../shared/settings-ranges';
 import {
@@ -32,6 +33,7 @@ import {
   formatDate,
   refreshAfterWrite,
   runDetached,
+  windowsHelloUnavailable,
 } from '../utils';
 import {
   ActionHint,
@@ -100,6 +102,8 @@ export function SettingsView({
   const [disablingKeyUnlock, setDisablingKeyUnlock] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
+  const [windowsHelloSetupOpen, setWindowsHelloSetupOpen] = useState(false);
+  const [disablingWindowsHello, setDisablingWindowsHello] = useState(false);
   const [recoveryPasswordOpen, setRecoveryPasswordOpen] = useState(false);
   const [recovery, setRecovery] = useState<RecoveryRotationStarted | null>(null);
   const tabRefs = useRef(new Map<SettingsTab, HTMLButtonElement>());
@@ -256,6 +260,25 @@ export function SettingsView({
                   );
                 }}
                 disablingKeyUnlock={disablingKeyUnlock}
+                onEnableWindowsHello={() => setWindowsHelloSetupOpen(true)}
+                onDisableWindowsHello={() => {
+                  if (disablingWindowsHello) return;
+                  setDisablingWindowsHello(true);
+                  runDetached(
+                    async () => {
+                      try {
+                        await window.vaulta.factors.disableWindowsHello();
+                        notify('success', 'Windows Hello ausgeschaltet');
+                        await refreshFactors();
+                      } finally {
+                        setDisablingWindowsHello(false);
+                      }
+                    },
+                    notify,
+                    'Windows Hello konnte nicht ausgeschaltet werden',
+                  );
+                }}
+                disablingWindowsHello={disablingWindowsHello}
                 onRotateRecovery={() => setRecoveryPasswordOpen(true)}
               />
             </>
@@ -374,6 +397,16 @@ export function SettingsView({
         onComplete={async () => {
           setKeyUnlockKeyId(null);
           notify('success', 'Direktentsperrung eingerichtet');
+          await refreshFactors();
+        }}
+      />
+      <WindowsHelloSetup
+        key={windowsHelloSetupOpen ? 'windows-hello-open' : 'windows-hello-closed'}
+        open={windowsHelloSetupOpen}
+        onClose={() => setWindowsHelloSetupOpen(false)}
+        onComplete={async () => {
+          setWindowsHelloSetupOpen(false);
+          notify('success', 'Windows Hello eingerichtet');
           await refreshFactors();
         }}
       />
@@ -855,6 +888,9 @@ function FactorsSettings({
   onEnableKeyUnlock,
   onDisableKeyUnlock,
   disablingKeyUnlock,
+  onEnableWindowsHello,
+  onDisableWindowsHello,
+  disablingWindowsHello,
   onRotateRecovery,
 }: {
   factors: FactorStatus;
@@ -866,6 +902,10 @@ function FactorsSettings({
   onDisableKeyUnlock: (keyId: string) => void;
   /** Keys whose switch-off is running; their switch waits so that a second click sends nothing. */
   disablingKeyUnlock: ReadonlySet<string>;
+  onEnableWindowsHello: () => void;
+  onDisableWindowsHello: () => void;
+  /** The switch-off is running; the switch waits so that a second click sends nothing. */
+  disablingWindowsHello: boolean;
   onRotateRecovery: () => void;
 }) {
   const keyUnlock = KEY_UNLOCK_AVAILABLE && factors.securityKeys.some((key) => key.mode === 'prf');
@@ -975,7 +1015,155 @@ function FactorsSettings({
         Ein Schlüssel im Modus „Nur Anwesenheitsprüfung“ ist sichtbar schwächer und bindet keinen
         hardwarebasierten Geheimwert in die Entschlüsselung ein.
       </InlineNotice>
+      {WINDOWS_HELLO_AVAILABLE && factors.windowsHello !== undefined && (
+        <WindowsHelloSettings
+          status={factors.windowsHello}
+          disabling={disablingWindowsHello}
+          onEnable={onEnableWindowsHello}
+          onDisable={onDisableWindowsHello}
+        />
+      )}
     </section>
+  );
+}
+
+// ADR 0011, "Die Windows-PIN", "Ehrliche Einordnung" and "Wann Windows Hello ungültig wird"; each
+// sentence describes what Kryptris does, checked against the main process.
+const WINDOWS_HELLO_DESCRIPTION =
+  'Eine Windows-Hello-Geste (Gesicht, Fingerabdruck oder Windows-PIN) ersetzt beim Entsperren das Master-Passwort. Gilt nur auf diesem PC und in diesem Windows-Konto.';
+const WINDOWS_HELLO_PIN =
+  'Wichtig: Windows Hello erlaubt immer auch deine Windows-PIN – wer sie kennt und an diesem PC in deinem Windows-Konto angemeldet ist, kann Kryptris entsperren, sofern weder Authenticator-Code noch Sicherheitsschlüssel eingerichtet sind. Beide bleiben mit Windows Hello erforderlich; wir empfehlen, mindestens eines davon zu nutzen.';
+const WINDOWS_HELLO_LIMITS =
+  'Nach 7 Tagen ohne Master-Passwort und nach 5 Versuchen ohne Erfolg pausiert Windows Hello bis zum nächsten Entsperren mit dem Master-Passwort. Über Remotedesktop ist Windows Hello gesperrt. Für Backups, auf anderen PCs und für die Wiederherstellung hilft Windows Hello nicht.';
+const WINDOWS_HELLO_ENDS =
+  'Ein neues Master-Passwort, die Wiederherstellung mit dem Wiederherstellungsschlüssel, ein wiederhergestelltes Backup, ein importiertes Tresor-Paket und das Hinzufügen oder Entfernen von Authenticator-Code oder Sicherheitsschlüssel schalten Windows Hello aus; danach kannst du es neu einrichten.';
+const WINDOWS_HELLO_REACH =
+  'Wer die Schnellentsperrung einmal erfolgreich nutzt, kann alle Daten dieses Profils lesen – auch Backups. Ein späterer Passwortwechsel macht das nicht rückgängig.';
+
+/** The Windows Hello part of "Zugang & Faktoren" (ADR 0011): one switch for this PC. */
+function WindowsHelloSettings({
+  status,
+  disabling,
+  onEnable,
+  onDisable,
+}: {
+  status: WindowsHelloStatus;
+  disabling: boolean;
+  onEnable: () => void;
+  onDisable: () => void;
+}) {
+  const unavailable = windowsHelloUnavailable(status);
+  return (
+    <>
+      <div className="subsection-heading">
+        <div>
+          <h3>Windows Hello</h3>
+          <p>Schnell entsperren auf diesem PC, ohne das Master-Passwort einzutippen.</p>
+        </div>
+      </div>
+      <div className="settings-toggle-list">
+        <Toggle
+          label="Schnell entsperren mit Windows Hello"
+          description={WINDOWS_HELLO_DESCRIPTION}
+          disabledReason={
+            disabling
+              ? 'Windows Hello wird ausgeschaltet …'
+              : !status.enrolled && !status.supported
+                ? (unavailable ?? undefined)
+                : undefined
+          }
+          checked={status.enrolled}
+          onChange={(enabled) => (enabled ? onEnable() : onDisable())}
+        />
+      </div>
+      {status.enrolled && (
+        <InlineNotice kind={unavailable === null ? 'info' : 'warning'}>
+          {unavailable ??
+            `Windows Hello gilt bis ${formatDate(status.validUntil ?? '')}. Jedes Entsperren mit dem Master-Passwort setzt die 7 Tage neu.`}
+        </InlineNotice>
+      )}
+      <InlineNotice kind="warning" title="Was Windows Hello freigibt">
+        {WINDOWS_HELLO_PIN} {WINDOWS_HELLO_REACH}
+      </InlineNotice>
+      <InlineNotice kind="info">
+        {WINDOWS_HELLO_LIMITS} {WINDOWS_HELLO_ENDS}
+      </InlineNotice>
+    </>
+  );
+}
+
+/**
+ * Enrolling Windows Hello (ADR 0011): the master password again, then the Windows Hello prompt.
+ * Turning it off needs neither and happens with the switch.
+ */
+function WindowsHelloSetup({
+  open,
+  onClose,
+  onComplete,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onComplete: () => Promise<void>;
+}) {
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ErrorDetail | null>(null);
+  // Set before the first await, so that a second submit in the same frame sends nothing.
+  const running = useRef(false);
+  const enrol = async (event: FormEvent) => {
+    event.preventDefault();
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      // Main brings this window to the front before Windows shows its prompt.
+      await window.vaulta.factors.enableWindowsHello({ masterPassword: password });
+      setPassword('');
+    } catch (caught: unknown) {
+      setError(describeError(caught));
+      return;
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+    await onComplete();
+  };
+  return (
+    <Modal
+      open={open}
+      title="Windows Hello einrichten"
+      description={WINDOWS_HELLO_DESCRIPTION}
+      onClose={busy ? () => undefined : onClose}
+    >
+      <form className="stack" onSubmit={(event) => void enrol(event)}>
+        <InlineNotice kind="warning">
+          {WINDOWS_HELLO_PIN} {WINDOWS_HELLO_REACH}
+        </InlineNotice>
+        <Field label="Master-Passwort">
+          <PasswordInput value={password} autoComplete="current-password" onChange={setPassword} />
+        </Field>
+        <InlineNotice kind="info">
+          Windows fragt danach ein- oder zweimal nach Windows Hello. Kryptris richtet Windows Hello
+          nur ein, wenn Windows den Schlüssel nachweisbar in einem Sicherheitschip (TPM) ablegt.
+        </InlineNotice>
+        {error && <InlineNotice kind="error" detail={error} />}
+        <div className="modal__inline-actions">
+          <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
+            Abbrechen
+          </Button>
+          <Button
+            type="submit"
+            variant="primary"
+            icon={<ScanFace />}
+            busy={busy}
+            disabled={!password}
+          >
+            Windows Hello einrichten
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

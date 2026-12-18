@@ -827,14 +827,16 @@ export function sessionNonce(direction: number, counter: number): Bytes {
 }
 
 /**
- * One session over one connection. Envelopes leave `seal` in counter order; `open` accepts only
- * the next counter. Any failed `open` closes the session for good.
+ * One session over one connection. Envelopes leave `seal` in counter order; `open` runs one
+ * envelope at a time and accepts only the next counter. Any failed `open` closes the session for
+ * good, and after `close()` neither a pending `seal` nor a pending `open` returns a result.
  */
 export class SessionCipher<Send extends SealedType, Receive extends SealedType> {
   private sendCounter = 0;
   private receiveCounter = 0;
   private isClosed = false;
   private sendQueue: Promise<unknown> = Promise.resolve();
+  private receiveQueue: Promise<unknown> = Promise.resolve();
 
   public constructor(
     private readonly pairingId: Bytes,
@@ -876,6 +878,7 @@ export class SessionCipher<Send extends SealedType, Receive extends SealedType> 
     const counter = this.sendCounter;
     this.sendCounter += 1;
     const sealed = this.sendQueue.then(async () => {
+      if (this.isClosed) throw new BrowserProtocolError('SESSION_CLOSED');
       const ciphertext = await subtle().encrypt(
         {
           name: 'AES-GCM',
@@ -886,6 +889,7 @@ export class SessionCipher<Send extends SealedType, Receive extends SealedType> 
         this.sendKey,
         plaintext,
       );
+      if (this.isClosed) throw new BrowserProtocolError('SESSION_CLOSED');
       return {
         v: BROWSER_PROTOCOL_VERSION,
         t: type,
@@ -897,8 +901,17 @@ export class SessionCipher<Send extends SealedType, Receive extends SealedType> 
     return sealed;
   }
 
-  /** Opens the next envelope: REPLAY for an old counter, GAP for a skipped one, BAD_TAG. */
-  public async open(message: SealedEnvelope): Promise<OpenedMessage<Receive>> {
+  /**
+   * Opens the next envelope: REPLAY for an old counter, GAP for a skipped one, BAD_TAG. Calls are
+   * queued, so an envelope is only looked at after every earlier one has opened successfully.
+   */
+  public open(message: SealedEnvelope): Promise<OpenedMessage<Receive>> {
+    const opened = this.receiveQueue.then(() => this.openNext(message));
+    this.receiveQueue = opened.catch(() => undefined);
+    return opened;
+  }
+
+  private async openNext(message: SealedEnvelope): Promise<OpenedMessage<Receive>> {
     if (this.isClosed) throw new BrowserProtocolError('SESSION_CLOSED');
     try {
       if (!this.receiveTypes.includes(message.t)) {
@@ -934,6 +947,8 @@ export class SessionCipher<Send extends SealedType, Receive extends SealedType> 
       }
       const body = sealedBodySchemas[message.t].safeParse(json);
       if (!body.success) throw new BrowserProtocolError('MESSAGE_INVALID');
+      // close() may have run while the envelope was being decrypted (lock, pause).
+      if (this.isClosed) throw new BrowserProtocolError('SESSION_CLOSED');
       return { t: message.t, body: body.data } as OpenedMessage<Receive>;
     } catch (error) {
       this.close();
@@ -957,13 +972,18 @@ async function sessionKeys(
   return { extToApp: okm.slice(0, 32), appToExt: okm.slice(32, 64) };
 }
 
-/** The extension opens a session: send `hello`, then pass Kryptris' `hello-ok` to `accept`. */
+/**
+ * The extension opens a session: send `hello`, then pass Kryptris' `hello-ok` to `accept`.
+ * `accept` works once: a second session from the same `nE` and a repeated `nA` would reuse the
+ * AES-GCM keys and nonces of the first.
+ */
 export function startExtensionSession(
   pairingId: string,
   secret: CryptoKey,
 ): { hello: HelloMessage; accept(message: HelloOkMessage): Promise<ExtensionSession> } {
   const pairingIdBytes = decodeBase64Url(pairingId, PAIRING_ID_BYTES);
   const nE = randomBytes(NONCE_VALUE_BYTES);
+  let accepted = false;
   return {
     hello: {
       v: BROWSER_PROTOCOL_VERSION,
@@ -972,7 +992,14 @@ export function startExtensionSession(
       nE: encodeBase64Url(nE),
     },
     accept: async (message) => {
-      const keys = await sessionKeys(secret, nE, decodeBase64Url(message.nA, NONCE_VALUE_BYTES));
+      if (accepted) throw new BrowserProtocolError('STATE');
+      accepted = true;
+      let keys: { extToApp: Bytes; appToExt: Bytes };
+      try {
+        keys = await sessionKeys(secret, nE, decodeBase64Url(message.nA, NONCE_VALUE_BYTES));
+      } finally {
+        nE.fill(0);
+      }
       try {
         return new SessionCipher<ExtensionSealedType, AppSealedType>(
           pairingIdBytes,

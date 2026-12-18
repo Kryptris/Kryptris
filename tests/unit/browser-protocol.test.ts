@@ -12,7 +12,7 @@ import {
   type KeyObject,
 } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   AppPairing,
@@ -768,6 +768,89 @@ describe('Browser-Protokoll: Sitzung', () => {
     await expectFailure(fake.session.open(find), 'BAD_TAG');
     await expectFailure(session.open(forged), 'BAD_TAG');
     expect(session.closed).toBe(true);
+  });
+
+  it('nimmt hello-ok nur einmal an, damit sich Schlüssel und Nonce nie wiederholen', async () => {
+    const paired = await pairShared();
+    const start = startExtensionSession(paired.extension.pairingId, paired.extension.secret);
+    const accepted = await acceptAppSession(
+      start.hello,
+      await importPairingSecret(paired.app.secret),
+    );
+    // A squatter or a repeated message handler delivers the same hello-ok twice.
+    const [first, second] = await Promise.allSettled([
+      start.accept(accepted.helloOk),
+      start.accept(accepted.helloOk),
+    ]);
+    expect(first.status).toBe('fulfilled');
+    expect(second).toMatchObject({ status: 'rejected', reason: { code: 'STATE' } });
+    await expectFailure(start.accept(accepted.helloOk), 'STATE');
+    const ext = (first as PromiseFulfilledResult<ExtensionSession>).value;
+    await expect(
+      accepted.session.open(await ext.seal('find', { origin: 'https://example.com' })),
+    ).resolves.toMatchObject({ t: 'find' });
+  });
+
+  it('öffnet nacheinander: nach einem falschen Tag gibt auch ein gleichzeitiger Umschlag nichts heraus', async () => {
+    const { ext, app } = await openSharedSessions();
+    const zero = await ext.seal('find', { origin: 'https://a.example' });
+    const one = await ext.seal('find', { origin: 'https://b.example' });
+    const bytes = unb64u(zero.ct);
+    bytes[0] = (bytes[0] ?? 0) ^ 1;
+    const results = await Promise.allSettled([
+      app.open({ ...zero, ct: b64u(bytes) }),
+      app.open(one),
+    ]);
+    expect(results).toMatchObject([
+      { status: 'rejected', reason: { code: 'BAD_TAG' } },
+      { status: 'rejected', reason: { code: 'SESSION_CLOSED' } },
+    ]);
+    expect(app.closed).toBe(true);
+  });
+
+  it('gibt nach close() weder einen geöffneten noch einen versiegelten Inhalt heraus', async () => {
+    // close() right after the call, before the queued work has started.
+    const queued = await openSharedSessions();
+    const get = await queued.ext.seal('get', {
+      entryId: randomUUID(),
+      origin: 'https://a.example',
+    });
+    const opening = queued.app.open(get);
+    const sealing = queued.app.seal('get-result', { username: 'anna', password: 'geheim' });
+    queued.app.close();
+    await expectFailure(opening, 'SESSION_CLOSED');
+    await expectFailure(sealing, 'SESSION_CLOSED');
+
+    // close() while WebCrypto is working on the envelope, as on lock during a get.
+    const { ext, app } = await openSharedSessions();
+    const envelope = await ext.seal('get', { entryId: randomUUID(), origin: 'https://a.example' });
+    const subtle = globalThis.crypto.subtle;
+    const decrypt = subtle.decrypt.bind(subtle);
+    const encrypt = subtle.encrypt.bind(subtle);
+    const decryptSpy = vi.spyOn(subtle, 'decrypt').mockImplementation(async (...args) => {
+      const result = await decrypt(...args);
+      app.close();
+      return result;
+    });
+    try {
+      await expectFailure(app.open(envelope), 'SESSION_CLOSED');
+    } finally {
+      decryptSpy.mockRestore();
+    }
+    const other = await openSharedSessions();
+    const encryptSpy = vi.spyOn(subtle, 'encrypt').mockImplementation(async (...args) => {
+      const result = await encrypt(...args);
+      other.app.close();
+      return result;
+    });
+    try {
+      await expectFailure(
+        other.app.seal('get-result', { username: 'anna', password: 'geheim' }),
+        'SESSION_CLOSED',
+      );
+    } finally {
+      encryptSpy.mockRestore();
+    }
   });
 
   it('weist zu große oder ungültige Inhalte ab, ohne einen Zähler zu verbrauchen', async () => {

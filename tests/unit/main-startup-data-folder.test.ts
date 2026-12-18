@@ -388,6 +388,20 @@ describe('Start des Main-Prozesses: Sprache (ADR 0013)', () => {
     expect(await currentLanguage()).toBe('en');
   });
 
+  it('startet bei einer nicht lesbaren Datei deutsch und lässt sie stehen', async () => {
+    build.languageChoice = true;
+    // A folder in place of the file: reading it fails with EISDIR, not ENOENT.
+    const blocked = path.join(world.appData, 'Kryptris', 'preferences.json');
+    fs.mkdirSync(blocked, { recursive: true });
+    world.onLock = () => false;
+
+    await startMain();
+
+    expect(await currentLanguage()).toBe('de');
+    expect(world.switches.some((entry) => entry.startsWith('lang='))).toBe(false);
+    expect(fs.statSync(blocked).isDirectory()).toBe(true);
+  });
+
   it('liest im experimentellen Build nur den eigenen Ordner', async () => {
     build.languageChoice = true;
     build.experimental = true;

@@ -108,8 +108,11 @@ installDiagnosticSink(errorLog);
 // ADR 0013: the language lies in the folder of the session, path.dirname(rootDir), and is read only
 // after the setPath block above. A stored one also sets --lang, which must happen before ready.
 const preferenceDir = e2eDataDir ?? app.getPath('userData');
-const languageStored =
-  LANGUAGE_CHOICE_AVAILABLE && loadStoredLanguage(preferenceDir, app.commandLine);
+const storedLanguage = LANGUAGE_CHOICE_AVAILABLE
+  ? loadStoredLanguage(preferenceDir, app.commandLine, (error) =>
+      reportDiagnostic('startup.language', error, { reason: 'read' }),
+    )
+  : 'stored';
 let dataFolderHintPending =
   dataFolder !== null &&
   noteDataFolderDecision(dataFolder, (reason, error) =>
@@ -601,9 +604,9 @@ if (startsApp) {
       powerMonitor.on('suspend', () => controller?.onSystemSuspend());
       if (LANGUAGE_CHOICE_AVAILABLE) {
         // Before the window: the first start decides once from the display language of Windows.
-        if (!languageStored) {
-          settleFirstLanguage(preferenceDir, app, (error) =>
-            reportDiagnostic('startup.language', error),
+        if (storedLanguage !== 'stored') {
+          settleFirstLanguage(preferenceDir, storedLanguage, app, (error) =>
+            reportDiagnostic('startup.language', error, { reason: 'write' }),
           );
         }
         subscribeLanguage(() => windowsIntegration?.refreshLabels());

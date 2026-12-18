@@ -113,6 +113,10 @@ Testbuild `%APPDATA%\Kryptris-Experimentell`), `KRYPTRIS_E2E_DATA_DIR` in E2E-L�
   jeweiligen Sitzungsordner. Die Schritte prüfen nur `preserve.sentinel`, die Sperrdatei und das
   Fehlerprotokoll und bleiben unverändert.
 - Eine fehlende, beschädigte oder unbekannte Datei ergibt „keine gespeicherte Sprache“.
+- Eine Datei, die sich nicht lesen lässt (etwa weil Defender, die Indizierung oder OneDrive sie
+  kurz sperrt, oder weil der Zugriff verweigert wird), gilt nicht als fehlend: Sie kann eine Wahl
+  enthalten. Kryptris entscheidet für diese Sitzung wie beim ersten Start, schreibt aber nichts
+  und protokolliert den Fehler unter `startup.language`. Der nächste Start liest die Datei erneut.
 
 ### Erster Start und Umschalten
 

@@ -26,18 +26,27 @@ function isLanguage(value: unknown): value is Language {
   return typeof value === 'string' && (LANGUAGES as readonly string[]).includes(value);
 }
 
-/** The stored language; null for a missing, damaged or unknown file. */
+/**
+ * The stored language; null for a missing, damaged or unknown file, which a start may replace.
+ * Any other read error (a lock by Defender, the indexer or OneDrive, a denied access) is thrown:
+ * the file may hold a choice, so nothing may overwrite it.
+ */
 export function readLanguagePreference(
   dir: string,
   fs: LanguagePreferenceFs = nodeFs,
 ): Language | null {
+  let text: string;
   try {
-    const value = JSON.parse(
-      fs.readFileSync(path.join(dir, LANGUAGE_PREFERENCE_FILE), 'utf8'),
-    ) as Partial<Record<keyof LanguagePreferenceFile, unknown>> | null;
+    text = fs.readFileSync(path.join(dir, LANGUAGE_PREFERENCE_FILE), 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT') return null;
+    throw error;
+  }
+  try {
+    const value = JSON.parse(text) as Partial<Record<keyof LanguagePreferenceFile, unknown>> | null;
     if (value?.version === 1 && isLanguage(value.language)) return value.language;
   } catch {
-    // Missing or damaged: no stored language.
+    // Damaged: no stored language.
   }
   return null;
 }
@@ -109,27 +118,43 @@ export function resolveStartupLanguage(input: {
 }
 
 /**
+ * What the start found in the file: a language, no usable file ('missing'), or a file that could
+ * not be read ('unreadable').
+ */
+export type StoredLanguage = 'stored' | 'missing' | 'unreadable';
+
+/**
  * Before ready (ADR 0013): the stored language becomes the current one, and --lang lets Chromium's
- * own controls (date picker, form hints) follow it. Returns whether a language was stored.
+ * own controls (date picker, form hints) follow it. A read error is reported and gives
+ * 'unreadable'.
  */
 export function loadStoredLanguage(
   dir: string,
   commandLine: { appendSwitch(name: string, value: string): void },
+  report: (error: unknown) => void,
   fs: LanguagePreferenceFs = nodeFs,
-): boolean {
-  const stored = readLanguagePreference(dir, fs);
-  if (stored === null) return false;
+): StoredLanguage {
+  let stored: Language | null;
+  try {
+    stored = readLanguagePreference(dir, fs);
+  } catch (error) {
+    report(error);
+    return 'unreadable';
+  }
+  if (stored === null) return 'missing';
   setLanguage(stored);
   commandLine.appendSwitch('lang', catalogue(stored).meta.chromiumLang);
-  return true;
+  return 'stored';
 }
 
 /**
- * In whenReady, when no language is stored: decide once and store the decision. A failed write is
- * reported and otherwise ignored; the next start decides again.
+ * In whenReady, when no language was loaded: decide as on a first start. Only a missing file is
+ * replaced by the decision; an unreadable one may hold a choice and stays as it is, so the next
+ * start reads it again. A failed write is reported and otherwise ignored.
  */
 export function settleFirstLanguage(
   dir: string,
+  found: Exclude<StoredLanguage, 'stored'>,
   source: SystemLanguageSource,
   report: (error: unknown) => void,
   fs: LanguagePreferenceFs = nodeFs,
@@ -140,7 +165,7 @@ export function settleFirstLanguage(
     detect: () => systemLanguages(source),
   });
   setLanguage(language);
-  if (!write) return;
+  if (!write || found === 'unreadable') return;
   try {
     writeLanguagePreference(dir, language, fs);
   } catch (error) {

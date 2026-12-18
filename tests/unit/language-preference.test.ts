@@ -35,11 +35,11 @@ function writeRaw(folder: string, content: string): void {
 }
 
 /** Records every file operation and fails the ones the test asks for. */
-function recordingFs(fail: { write?: boolean; rename?: boolean } = {}) {
+function recordingFs(fail: { write?: boolean; rename?: boolean; read?: string } = {}) {
   const operations: string[] = [];
   const fake: LanguagePreferenceFs = {
     readFileSync: () => {
-      throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+      throw Object.assign(new Error('unreadable'), { code: fail.read ?? 'ENOENT' });
     },
     writeFileSync: ((file: string, data: string, options: { mode: number }) => {
       operations.push(`write ${file} ${data.trim()} ${options.mode.toString(8)}`);
@@ -72,6 +72,16 @@ describe('Sprachdatei (ADR 0013)', () => {
     if (content !== null) writeRaw(folder, content);
     expect(readLanguagePreference(folder)).toBeNull();
   });
+
+  it.each(['EBUSY', 'EPERM', 'EACCES'])(
+    'meldet eine gesperrte Datei (%s) als Fehler statt als fehlende Sprache',
+    (code) => {
+      const { fake } = recordingFs({ read: code });
+      expect(() => readLanguagePreference(sessionFolder(), fake)).toThrow(
+        expect.objectContaining({ code }),
+      );
+    },
+  );
 
   it('schreibt atomar mit 0o600 und nur in den angegebenen Ordner', () => {
     const { fake, operations } = recordingFs();
@@ -179,7 +189,7 @@ describe('Verdrahtung in Main (ADR 0013)', () => {
     writeRaw(folder, '{"version":1,"language":"en"}');
     const appendSwitch = vi.fn();
 
-    expect(loadStoredLanguage(folder, { appendSwitch })).toBe(true);
+    expect(loadStoredLanguage(folder, { appendSwitch }, vi.fn())).toBe('stored');
 
     expect(getLanguage()).toBe('en');
     expect(appendSwitch).toHaveBeenCalledExactlyOnceWith('lang', 'en-US');
@@ -187,16 +197,58 @@ describe('Verdrahtung in Main (ADR 0013)', () => {
 
   it('setzt ohne gespeicherte Sprache nichts', () => {
     const appendSwitch = vi.fn();
-    expect(loadStoredLanguage(sessionFolder(), { appendSwitch })).toBe(false);
+    const report = vi.fn();
+    expect(loadStoredLanguage(sessionFolder(), { appendSwitch }, report)).toBe('missing');
     expect(getLanguage()).toBe('de');
     expect(appendSwitch).not.toHaveBeenCalled();
+    expect(report).not.toHaveBeenCalled();
   });
+
+  it('meldet eine nicht lesbare Datei und setzt nichts', () => {
+    const appendSwitch = vi.fn();
+    const report = vi.fn();
+    const { fake } = recordingFs({ read: 'EBUSY' });
+
+    expect(loadStoredLanguage(sessionFolder(), { appendSwitch }, report, fake)).toBe('unreadable');
+
+    expect(getLanguage()).toBe('de');
+    expect(appendSwitch).not.toHaveBeenCalled();
+    expect(report).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'EBUSY' }));
+  });
+
+  it.each(['EBUSY', 'EPERM'])(
+    'überschreibt eine kurz gesperrte Wahl (%s) nicht, auch nicht mit Tresordaten',
+    (code) => {
+      const folder = sessionFolder();
+      writeRaw(folder, '{"version":1,"language":"en"}\n');
+      fs.mkdirSync(path.join(folder, 'data'));
+      fs.writeFileSync(path.join(folder, 'data', 'profile.json'), '{}');
+      const locked: LanguagePreferenceFs = {
+        ...fs,
+        readFileSync: () => {
+          throw Object.assign(new Error('locked'), { code });
+        },
+      };
+      const report = vi.fn();
+
+      const found = loadStoredLanguage(folder, { appendSwitch: vi.fn() }, report, locked);
+      expect(found).toBe('unreadable');
+      // As index.ts does in whenReady, with the real file system once the lock is gone.
+      settleFirstLanguage(folder, 'unreadable', english, report);
+
+      expect(getLanguage()).toBe('de');
+      expect(fs.readFileSync(path.join(folder, LANGUAGE_PREFERENCE_FILE), 'utf8')).toBe(
+        '{"version":1,"language":"en"}\n',
+      );
+      expect(readLanguagePreference(folder)).toBe('en');
+    },
+  );
 
   it('entscheidet den ersten Start einmal und speichert die Entscheidung', () => {
     const folder = sessionFolder();
     const report = vi.fn();
 
-    settleFirstLanguage(folder, english, report);
+    settleFirstLanguage(folder, 'missing', english, report);
 
     expect(getLanguage()).toBe('en');
     expect(readLanguagePreference(folder)).toBe('en');
@@ -208,7 +260,7 @@ describe('Verdrahtung in Main (ADR 0013)', () => {
     fs.mkdirSync(path.join(folder, 'data'));
     fs.writeFileSync(path.join(folder, 'data', 'profile.json'), '{}');
 
-    settleFirstLanguage(folder, english, vi.fn());
+    settleFirstLanguage(folder, 'missing', english, vi.fn());
 
     expect(getLanguage()).toBe('de');
     expect(readLanguagePreference(folder)).toBe('de');
@@ -218,7 +270,7 @@ describe('Verdrahtung in Main (ADR 0013)', () => {
     const { fake } = recordingFs({ rename: true });
     const report = vi.fn();
 
-    settleFirstLanguage(sessionFolder(), english, report, fake);
+    settleFirstLanguage(sessionFolder(), 'missing', english, report, fake);
 
     expect(getLanguage()).toBe('en');
     expect(report).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'EBUSY' }));

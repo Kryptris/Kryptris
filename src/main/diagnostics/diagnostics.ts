@@ -7,7 +7,7 @@ export type DiagnosticArea =
   | 'startup.failed'
   /** ADR-0009: how the data folder was chosen or moved; the reason is the outcome token. */
   | 'startup.data-folder'
-  /** ADR 0013: the language chosen at the first start could not be stored; the error code only. */
+  /** ADR 0013: the language file could not be read or the first choice not stored (read, write). */
   | 'startup.language'
   | 'renderer.gone'
   | 'renderer.unresponsive'

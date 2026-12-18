@@ -202,10 +202,12 @@ jobs:
             rustup --version
             exit 0
           }
+          # Pinned rustup-init 1.29.3 (2026-11-03); the hash lives here, not on the download host.
+          $version = '1.29.3'
+          $expected = '407e0d72f81d26a01f9d032b8317908cbb2917ba22765474b682b41390792ad9'
           $init = Join-Path $env:RUNNER_TEMP 'rustup-init.exe'
-          $url = 'https://static.rust-lang.org/rustup/dist/aarch64-pc-windows-msvc/rustup-init.exe'
+          $url = "https://static.rust-lang.org/rustup/archive/$version/aarch64-pc-windows-msvc/rustup-init.exe"
           Invoke-WebRequest -Uri $url -OutFile $init
-          $expected = ((Invoke-WebRequest -Uri "$url.sha256").Content -split '\s+')[0]
           $actual = (Get-FileHash -LiteralPath $init -Algorithm SHA256).Hash
           if ($actual -ne $expected) { throw "rustup-init.exe: SHA-256 $actual, erwartet $expected." }
           & $init -y --no-modify-path --profile minimal --default-toolchain none

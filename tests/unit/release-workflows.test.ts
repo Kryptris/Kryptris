@@ -262,6 +262,16 @@ describe('release workflows', () => {
       expect(native).not.toMatch(/pnpm make|electron-builder|upload-artifact|cargo-xwin/u);
     }
     expect(arm64).toContain('architecture: arm64');
+    // rustup fallback: a pinned rustup-init whose SHA-256 is part of the workflow. A hash fetched
+    // from the download host proves nothing, and its .sha256 body arrives as bytes in pwsh.
+    const rustup = step(arm64, 'rustup installieren, falls das Runner-Image keines mitbringt');
+    expect(rustup).toMatch(/^ {10}\$version = '\d+\.\d+\.\d+'$/mu);
+    expect(rustup).toMatch(/^ {10}\$expected = '[0-9a-f]{64}'$/mu);
+    expect(rustup).toContain(
+      '$url = "https://static.rust-lang.org/rustup/archive/$version/aarch64-pc-windows-msvc/rustup-init.exe"',
+    );
+    expect(rustup).not.toMatch(/\.sha256|rustup\/dist\//u);
+    expect(rustup).toContain('if ($actual -ne $expected) { throw');
 
     // cargo-deny: exact version, built from source with its lockfile, cached per runner arch.
     const deny = step(x64, 'cargo-deny 0.22.3 bauen');

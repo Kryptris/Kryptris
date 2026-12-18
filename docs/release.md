@@ -274,10 +274,12 @@ nicht.
   installieren die gepinnte Toolchain ausdrücklich mit `rustup toolchain install` (automatische
   Installation aus, `RUSTUP_AUTO_INSTALL=0`), prüfen `cargo fmt` und `cargo clippy -D warnings`,
   bauen das Modul auf der eigenen Architektur, prüfen es und laden es in Node 24
-  (`isSupported()` muss `true` liefern). `native-x64` führt zusätzlich `cargo-deny` 0.22.3 aus
-  (`native/deny.toml`: RustSec-Meldungen, zurückgezogene Versionen, Lizenzen, Binärdateien in
-  Crates der Bauzeit, nur crates.io). cargo-deny wird mit `cargo install --locked` aus dem Quellcode
-  gebaut und je Runner-Architektur im Actions-Cache abgelegt.
+  (`isSupported()` muss `true` liefern). Bringt das `windows-11-arm`-Image kein rustup mit, lädt
+  `native-arm64` `rustup-init` 1.29.3 und prüft es gegen den SHA-256 im Workflow. `native-x64`
+  führt zusätzlich `cargo-deny` 0.22.3 aus (`native/deny.toml`: RustSec-Meldungen, zurückgezogene
+  Versionen, Lizenzen, Binärdateien in Crates der Bauzeit, nur crates.io). cargo-deny wird mit
+  `cargo install --locked` aus dem Quellcode gebaut und je Runner-Architektur im Actions-Cache
+  abgelegt.
 - **Lizenzen:** `pnpm licenses:prod` prüft bei jedem Lauf auch
   `native/rust-std-licenses.json` (Lizenzen der Rust-Standardbibliothek) und schlägt fehl, wenn sie
   nicht zur Toolchain in `native/rust-toolchain.toml` passt. Nach jedem Wechsel der Rust-Version

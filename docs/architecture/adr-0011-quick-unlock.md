@@ -161,7 +161,10 @@ Stufe 7).
 
 Wer Schlüssel und PIN verliert, schaltet die Direktentsperrung aus oder entfernt den Schlüssel und
 löscht Kopien des Profilordners und Backups aus der Zeit mit Slot, soweit er sie entbehren kann.
-Den Zugang über solche Kopien widerruft Kryptris bis zur Rotation nicht.
+Den Zugang über solche Kopien widerruft Kryptris bis zur Rotation nicht. Zum Entsperren dafür taugt
+das Master-Passwort allein nicht, denn ein Profil mit PRF-Schlüssel verlangt immer einen Schlüssel:
+Es braucht einen zweiten registrierten Schlüssel oder den Wiederherstellungsschlüssel, der alle
+Faktordaten entfernt.
 
 ### Bedrohungsmodell
 

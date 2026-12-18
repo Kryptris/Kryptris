@@ -70,8 +70,10 @@ Scope: Architektur und Quellcode einschließlich Welle 12; finale Paketnachweise
 Stand: 18. Dezember 2026. Experimentell; in Release-Builds ist `KEY_UNLOCK_AVAILABLE` aus. Entwurf
 und Bedrohungsmodell stehen in [ADR 0011](architecture/adr-0011-quick-unlock.md).
 
-- [x] Release-Variante inert: keine Schaltfläche, kein Schalter, `FEATURE_DISABLED` auf allen fünf
-      Kanälen vor jeder anderen Prüfung; `check-build-variant --features-off` und E2E belegen das
+- [x] Release-Variante inert: keine Schaltfläche, kein Schalter; jede Anfrage, die Absenderprüfung
+      und Schema bestehen, erhält auf allen fünf Kanälen `FEATURE_DISABLED`, bevor Controller- oder
+      Dienstlogik läuft (ungültige Eingaben scheitern wie auf jedem Kanal vorher mit
+      `INVALID_INPUT`); `check-build-variant --features-off` und E2E belegen das
 - [x] fünf neue Kanäle in der Allowlist mit strikten zod-Schemas (unbekannte Felder abgelehnt,
       Größen begrenzt); der Renderer übergibt nur Assertion, PRF-Ergebnis und Kennungen
 - [x] Einrichten verlangt eine entsperrte Sitzung und das Master-Passwort; Ausschalten verlangt

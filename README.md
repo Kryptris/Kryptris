@@ -230,9 +230,12 @@ Die Direktentsperrung mit Sicherheitsschlüssel ist experimentell und in der ver
 noch nicht enthalten ([ADR 0011](docs/architecture/adr-0011-quick-unlock.md)). Ist sie eingerichtet,
 öffnen Schlüssel und Schlüssel-PIN das Profil ohne Master-Passwort und ohne Authenticator-Code, auf
 jedem PC, auf dem das Profil oder ein Backup davon liegt. Wer so einmal entsperrt, kann alle Daten
-des Profils lesen, auch Backups; ein späterer Passwortwechsel macht das nicht rückgängig. Geht der
-Schlüssel verloren, entsperre mit dem Master-Passwort und entferne den Schlüssel unter Faktoren.
-Kopien des Datenordners und Backups von vorher öffnen sich weiter mit Schlüssel und PIN.
+des Profils lesen, auch Backups; ein späterer Passwortwechsel macht das nicht rückgängig. Das
+Master-Passwort allein öffnet ein Profil mit PRF-Schlüssel nicht. Geht der Schlüssel verloren,
+entsperre deshalb mit einem zweiten registrierten Schlüssel und entferne den verlorenen unter
+Faktoren; registriere dafür am besten mindestens zwei Schlüssel. Ohne zweiten Schlüssel bleibt nur
+der Wiederherstellungsschlüssel, der alle Faktoren und die Direktentsperrung entfernt. Kopien des
+Datenordners und Backups von vorher öffnen sich weiter mit Schlüssel und PIN.
 
 ## Hilfe, Fehler und Sicherheitslücken
 
@@ -317,7 +320,7 @@ freigegebene Installationsskripte aus.
 ```powershell
 corepack pnpm verify                 # Prettier, ESLint, Typecheck, alle Vitest-Suiten
 corepack pnpm test:e2e               # baut und testet den Workspace mit Playwright
-corepack pnpm test:e2e-flags         # dasselbe für die Testvariante mit allen Stufe-7-Schaltern an
+corepack pnpm test:e2e-flags         # Specs mit eingeschalteten Stufe-7-Schaltern in der Testvariante
 corepack pnpm audit:prod             # Sicherheitsmeldungen zu allen ausgelieferten Paketen und Electron
 corepack pnpm licenses:prod          # Lizenz-Allowlist und aktuelle THIRD_PARTY_NOTICES.txt
 corepack pnpm make                   # NSIS-Installer und ZIPs für x64 und ARM64 unter release\

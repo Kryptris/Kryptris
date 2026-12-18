@@ -23,6 +23,8 @@ export interface LocalJobRequest {
 interface ActiveJob<T = unknown> {
   readonly requestIds: Set<string>;
   readonly revision: string;
+  /** The value of resultEpoch when the job started. */
+  readonly resultEpoch: number;
   readonly controller: AbortController;
   readonly listeners: Set<(progress: LocalJobProgress) => void>;
   readonly promise: Promise<T>;
@@ -33,12 +35,18 @@ interface CachedJob<T = unknown> {
   readonly value: T;
 }
 
+function cancelled(): VaultaError {
+  return new VaultaError('CANCELLED', 'Die lokale Auswertung wurde abgebrochen.');
+}
+
 /** Coordinates expensive local scans and gives lock/cancel a synchronous priority signal. */
 export class LocalJobCoordinator {
   private readonly active = new Map<string, ActiveJob>();
   private readonly requestToJob = new Map<string, string>();
   private readonly cache = new Map<string, CachedJob>();
   private generation = 0;
+  /** Bumped by discardResults(): a job started before keeps its result out of the cache. */
+  private resultEpoch = 0;
 
   public async run<T>(
     request: LocalJobRequest,
@@ -60,22 +68,27 @@ export class LocalJobCoordinator {
       current.requestIds.add(request.requestId);
       this.requestToJob.set(request.requestId, request.jobKey);
       if (request.onProgress !== undefined) current.listeners.add(request.onProgress);
+      const generation = this.generation;
+      let value: T;
       try {
-        return structuredClone(await current.promise);
+        value = await current.promise;
       } finally {
         this.requestToJob.delete(request.requestId);
       }
+      if (current.resultEpoch === this.resultEpoch) return structuredClone(value);
+      // Started before discardResults() (ADR 0013): run it again for a result of the current texts.
+      if (generation !== this.generation) throw cancelled();
+      return this.run(request, worker);
     }
 
     const generation = this.generation;
+    const resultEpoch = this.resultEpoch;
     const controller = new AbortController();
     const requestIds = new Set([request.requestId]);
     const listeners = new Set<(progress: LocalJobProgress) => void>();
     if (request.onProgress !== undefined) listeners.add(request.onProgress);
     const assertActive = () => {
-      if (controller.signal.aborted || generation !== this.generation) {
-        throw new VaultaError('CANCELLED', 'Die lokale Auswertung wurde abgebrochen.');
-      }
+      if (controller.signal.aborted || generation !== this.generation) throw cancelled();
     };
     const reportProgress = (progress: LocalJobProgress) => {
       assertActive();
@@ -93,12 +106,18 @@ export class LocalJobCoordinator {
         },
       });
       assertActive();
-      this.cache.set(request.jobKey, { revision: request.revision, value: structuredClone(value) });
+      if (resultEpoch === this.resultEpoch) {
+        this.cache.set(request.jobKey, {
+          revision: request.revision,
+          value: structuredClone(value),
+        });
+      }
       return value;
     })();
     const active: ActiveJob<T> = {
       requestIds,
       revision: request.revision,
+      resultEpoch,
       controller,
       listeners,
       promise,
@@ -136,13 +155,25 @@ export class LocalJobCoordinator {
   }
 
   /**
+   * ADR 0013: after a switch of the language, no result built before it is served again. Jobs
+   * still running are not cancelled: they finish for the requests that started or joined them,
+   * but their results are not cached, and a later request runs the job again instead of joining.
+   */
+  public discardResults(): void {
+    this.resultEpoch += 1;
+    this.cache.clear();
+  }
+
+  /**
    * Rebinds a completed result to the technical revision produced by its own
    * atomic status commit. The value is cloned so no caller can mutate the cache.
+   * Only a result that run() kept is rebound: one it did not keep (see discardResults) stays out.
    */
   public cacheResult<T>(jobKey: string, revision: string, value: T): void {
     if (jobKey.length < 1 || jobKey.length > 200 || revision.length < 1 || revision.length > 500) {
       throw new VaultaError('INVALID_INPUT', 'Der lokale Cache-Schlüssel ist ungültig.');
     }
+    if (!this.cache.has(jobKey)) return;
     this.cache.set(jobKey, { revision, value: structuredClone(value) });
   }
 

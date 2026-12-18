@@ -164,4 +164,111 @@ describe('LocalJobCoordinator', () => {
     expect(cachedAgain).toEqual({ findings: [{ code: 'ok' }] });
     expect(worker).not.toHaveBeenCalled();
   });
+
+  describe('nach einem Wechsel der Sprache (ADR 0013)', () => {
+    it('cached keinen Lauf von davor und lässt eine spätere Anfrage nicht mehr anschließen', async () => {
+      const coordinator = new LocalJobCoordinator();
+      let language = 'de';
+      let release: (() => void) | undefined;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const worker = vi.fn(async () => {
+        const built = language;
+        await gate;
+        return { title: `Fund (${built})` };
+      });
+
+      const before = coordinator.run(
+        { requestId: 'before', jobKey: 'quality', revision: 'r1' },
+        worker,
+      );
+      await vi.waitFor(() => expect(worker).toHaveBeenCalledTimes(1));
+      language = 'en';
+      coordinator.discardResults();
+      const after = coordinator.run(
+        { requestId: 'after', jobKey: 'quality', revision: 'r1' },
+        worker,
+      );
+      release?.();
+
+      // The request from before the switch gets its own result; the one after runs again.
+      await expect(before).resolves.toEqual({ title: 'Fund (de)' });
+      await expect(after).resolves.toEqual({ title: 'Fund (en)' });
+      expect(worker).toHaveBeenCalledTimes(2);
+      await expect(
+        coordinator.run({ requestId: 'later', jobKey: 'quality', revision: 'r1' }, worker),
+      ).resolves.toEqual({ title: 'Fund (en)' });
+      expect(worker).toHaveBeenCalledTimes(2);
+      expect(coordinator.activeCount()).toBe(0);
+    });
+
+    it('verwirft fertige Ergebnisse', async () => {
+      const coordinator = new LocalJobCoordinator();
+      await coordinator.run({ requestId: 'cached', jobKey: 'security', revision: 'r1' }, () =>
+        Promise.resolve('de'),
+      );
+      coordinator.discardResults();
+      const worker = vi.fn(() => Promise.resolve('en'));
+      await expect(
+        coordinator.run({ requestId: 'fresh', jobKey: 'security', revision: 'r1' }, worker),
+      ).resolves.toBe('en');
+      expect(worker).toHaveBeenCalledTimes(1);
+    });
+
+    it('bindet ein Ergebnis von vor dem Wechsel nicht nachträglich an', async () => {
+      const coordinator = new LocalJobCoordinator();
+      let release: (() => void) | undefined;
+      const running = coordinator.run(
+        { requestId: 'integrity', jobKey: 'integrity', revision: 'before-commit' },
+        async () => {
+          await new Promise<void>((resolve) => {
+            release = resolve;
+          });
+          return 'de';
+        },
+      );
+      await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+      coordinator.discardResults();
+      release?.();
+      coordinator.cacheResult('integrity', 'after-commit', await running);
+
+      const worker = vi.fn(() => Promise.resolve('en'));
+      await expect(
+        coordinator.run(
+          { requestId: 'again', jobKey: 'integrity', revision: 'after-commit' },
+          worker,
+        ),
+      ).resolves.toBe('en');
+      expect(worker).toHaveBeenCalledTimes(1);
+    });
+
+    it('startet nach einem Sperren während des Wartens keinen neuen Lauf', async () => {
+      const coordinator = new LocalJobCoordinator();
+      let release: (() => void) | undefined;
+      const worker = vi.fn(async ({ assertActive }: { assertActive: () => void }) => {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        assertActive();
+        return 'de';
+      });
+      const before = coordinator.run(
+        { requestId: 'before', jobKey: 'quality', revision: 'r1' },
+        worker,
+      );
+      await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+      coordinator.discardResults();
+      const after = coordinator.run(
+        { requestId: 'after', jobKey: 'quality', revision: 'r1' },
+        worker,
+      );
+      coordinator.clear();
+      release?.();
+
+      await expect(before).rejects.toMatchObject({ code: 'CANCELLED' });
+      await expect(after).rejects.toMatchObject({ code: 'CANCELLED' });
+      expect(worker).toHaveBeenCalledTimes(1);
+    });
+  });
 });

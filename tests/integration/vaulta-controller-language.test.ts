@@ -53,9 +53,9 @@ describe('VaultaController: Wechsel der Sprache (ADR 0013)', () => {
     });
     controllers.push(controller);
     const entryViews = Reflect.get(controller, 'entryViews') as { clearCaches(): void };
-    const localJobs = Reflect.get(controller, 'localJobs') as { invalidate(key?: string): void };
+    const localJobs = Reflect.get(controller, 'localJobs') as { discardResults(): void };
     const clearCaches = vi.spyOn(entryViews, 'clearCaches');
-    const invalidate = vi.spyOn(localJobs, 'invalidate');
+    const discardResults = vi.spyOn(localJobs, 'discardResults');
     const clearedBefore = strength.cleared;
 
     // Locked and without a profile: a switch on the very first screen.
@@ -64,7 +64,7 @@ describe('VaultaController: Wechsel der Sprache (ADR 0013)', () => {
     expect(state).toMatchObject({ hasProfile: false, locked: true });
     expect(onStateChanged).toHaveBeenCalledExactlyOnceWith(state);
     expect(clearCaches).toHaveBeenCalledOnce();
-    expect(invalidate).toHaveBeenCalledExactlyOnceWith();
+    expect(discardResults).toHaveBeenCalledExactlyOnceWith();
     expect(strength.cleared).toBe(clearedBefore + 1);
   });
 });

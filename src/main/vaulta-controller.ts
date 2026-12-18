@@ -1239,7 +1239,7 @@ export class VaultaController {
    */
   public onLanguageChanged(): Promise<AppState> {
     this.entryViews.clearCaches();
-    this.localJobs.invalidate();
+    this.localJobs.discardResults();
     clearPasswordStrengthMemo();
     return this.emitState();
   }

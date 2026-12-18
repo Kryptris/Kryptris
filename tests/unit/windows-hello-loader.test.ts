@@ -24,6 +24,7 @@ function nativeModule(overrides: Record<string, unknown> = {}) {
     helloOpen: vi.fn(() => Promise.resolve(Buffer.from([4, 5, 6]))),
     helloSign: vi.fn(() => Promise.resolve(Buffer.from([7, 8, 9]))),
     helloDelete: vi.fn(() => Promise.resolve()),
+    helloCancelAll: vi.fn(),
     ...overrides,
   };
 }
@@ -187,5 +188,19 @@ describe('Windows Hello: Adapter des nativen Moduls', () => {
     );
     await expect(adapter.isSupported()).resolves.toBe(false);
     expect(adapter.isRemoteSession()).toBe(true);
+  });
+
+  it('bricht offene Aufrufe ab, ohne je zu werfen', () => {
+    const native = nativeModule();
+    adapterFor(native).cancelAll();
+    expect(native.helloCancelAll).toHaveBeenCalledTimes(1);
+    const broken = adapterFor(
+      nativeModule({
+        helloCancelAll: () => {
+          throw new Error('kaputt');
+        },
+      }),
+    );
+    expect(() => broken.cancelAll()).not.toThrow();
   });
 });

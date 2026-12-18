@@ -282,8 +282,13 @@ export class QuickUnlockService {
       });
       return result;
     } catch (error) {
-      if (error instanceof WindowsHelloFailure && error.failure.code === 'not-found') {
-        // The device file is local, so the key is really gone (PIN reset, Hello removed).
+      if (
+        error instanceof WindowsHelloFailure &&
+        error.failure.code === 'not-found' &&
+        error.step === 'open'
+      ) {
+        // OpenAsync found no key of this name, and the device file is local: the key is really
+        // gone (PIN reset, TPM cleared). A not-found of another step only counts as an attempt.
         await this.forget(profileId, adapter);
         throw new VaultaError('NOT_FOUND', REMOVED, null, { cause: error });
       }
@@ -357,6 +362,11 @@ export class QuickUnlockService {
       const profileId = DEVICE_FILE.exec(entry)?.[1];
       if (profileId !== undefined) await this.forget(profileId, adapter);
     }
+  }
+
+  /** Ends an open Windows Hello prompt; only when a call runs, so the module is loaded already. */
+  public cancelPrompts(): void {
+    this.loadAdapter()?.cancelAll();
   }
 
   /** Device file first, then the key; a key that is already gone is fine. */
@@ -439,7 +449,7 @@ export class QuickUnlockService {
 class WindowsHelloFailure extends Error {
   public constructor(
     public readonly failure: WindowsHelloError,
-    private readonly step: 'create' | 'open' | 'sign',
+    public readonly step: 'create' | 'open' | 'sign',
   ) {
     super(failure.code, { cause: failure });
     this.name = 'WindowsHelloFailure';

@@ -5,11 +5,16 @@
 //! one code: `not-supported`, `not-found`, `user-canceled`, `user-prefers-password`,
 //! `already-exists`, `security-device-locked`, `unknown-error`, `timeout`, `invalid-argument` or
 //! `windows-error:0x<HRESULT>`. No cryptography happens here; main verifies and derives.
+//!
+//! `helloCancelAll` cancels every call that is waiting for Windows, so that quitting or locking
+//! Kryptris never waits for an open prompt: Electron ends the process only once every napi async
+//! task has returned.
 
-use std::sync::mpsc;
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::{Duration, Instant};
 
-use napi::bindgen_prelude::{AsyncTask, Buffer};
+use napi::bindgen_prelude::{AsyncTask, Buffer, BufferSlice};
 use napi::{Env, Error, Status, Task};
 use napi_derive::napi;
 use windows::Security::Credentials::{
@@ -28,6 +33,10 @@ use crate::win32::{self, Apartment, PromptFocus};
 const PROMPT_LIMIT: Duration = Duration::from_secs(120);
 /// Every other call (availability, open, delete) must answer within this.
 const QUICK_LIMIT: Duration = Duration::from_secs(10);
+/// `GetAttestationAsync` shows no prompt but may ask the TPM for its attestation key first.
+const ATTESTATION_LIMIT: Duration = Duration::from_secs(30);
+/// How often a waiting call checks for `helloCancelAll`.
+const CANCEL_CHECK: Duration = Duration::from_millis(100);
 const MAX_NAME_LENGTH: usize = 128;
 const MAX_CHALLENGE_LENGTH: usize = 1024;
 
@@ -63,10 +72,10 @@ impl Failure {
     }
 
     /// HRESULTs with a clear meaning get their own code; every other one is passed on as is.
+    /// `not-found` never comes from an HRESULT: main removes the enrolment for it, so it is only
+    /// `KeyCredentialStatus::NotFound` of `OpenAsync` (and a missing key for `DeleteAsync`).
     fn from_hresult(code: HRESULT) -> Self {
         match code.0 as u32 {
-            // NTE_NOT_FOUND, NTE_NO_KEY, ERROR_NOT_FOUND, ERROR_FILE_NOT_FOUND
-            0x8009_0011 | 0x8009_000D | 0x8007_0490 | 0x8007_0002 => Self::NotFound,
             // NTE_NOT_SUPPORTED, E_NOTIMPL, REGDB_E_CLASSNOTREG, ERROR_NOT_SUPPORTED
             0x8009_0029 | 0x8000_4001 | 0x8004_0154 | 0x8007_0032 => Self::NotSupported,
             // ERROR_CANCELLED
@@ -107,21 +116,46 @@ fn in_apartment<T>(call: impl FnOnce() -> Outcome<T>) -> napi::Result<T> {
     Ok(call()?)
 }
 
-/// Waits for `operation` at most `limit`; on expiry it is cancelled and the call fails.
+/// Raised by `helloCancelAll`; a waiting call that sees it change gives up.
+static CANCEL_GENERATION: AtomicU64 = AtomicU64::new(0);
+
+/// Receives the completion at most `limit`, or until `helloCancelAll` (`user-canceled`).
+fn receive<R>(receiver: &mpsc::Receiver<R>, limit: Duration) -> Outcome<R> {
+    let generation = CANCEL_GENERATION.load(Ordering::Acquire);
+    let deadline = Instant::now() + limit;
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(Failure::Timeout);
+        }
+        match receiver.recv_timeout(left.min(CANCEL_CHECK)) {
+            Ok(result) => return Ok(result),
+            Err(RecvTimeoutError::Timeout) => {
+                if CANCEL_GENERATION.load(Ordering::Acquire) != generation {
+                    return Err(Failure::UserCanceled);
+                }
+            }
+            // The completion handler was released without a result.
+            Err(RecvTimeoutError::Disconnected) => return Err(Failure::UnknownError),
+        }
+    }
+}
+
+/// Waits for `operation` (see `receive`); when it does not complete, it is cancelled.
 fn wait<T>(operation: &IAsyncOperation<T>, limit: Duration) -> Outcome<T>
 where
     T: RuntimeType + Send + 'static,
 {
     let (sender, receiver) = mpsc::sync_channel(1);
     operation.when(move |result| {
-        // The receiver is gone after a timeout; the late result is dropped.
+        // The receiver is gone after a timeout or a cancel; the late result is dropped.
         let _ = sender.send(result);
     })?;
-    match receiver.recv_timeout(limit) {
+    match receive(&receiver, limit) {
         Ok(result) => Ok(result?),
-        Err(_) => {
+        Err(failure) => {
             let _ = operation.Cancel();
-            Err(Failure::Timeout)
+            Err(failure)
         }
     }
 }
@@ -131,13 +165,27 @@ fn wait_action(action: &IAsyncAction, limit: Duration) -> Outcome<()> {
     action.when(move |result| {
         let _ = sender.send(result);
     })?;
-    match receiver.recv_timeout(limit) {
+    match receive(&receiver, limit) {
         Ok(result) => Ok(result?),
-        Err(_) => {
+        Err(failure) => {
             let _ = action.Cancel();
-            Err(Failure::Timeout)
+            Err(failure)
         }
     }
+}
+
+/// Overwrites bytes that held a signature before they are freed (best effort, ADR 0011).
+fn wipe(bytes: &mut [u8]) {
+    bytes.fill(0);
+    std::hint::black_box(bytes);
+}
+
+/// A JavaScript copy of `data`; `data` itself is wiped. Electron allows no external buffers, so
+/// `Buffer::from(Vec)` would copy and free the Vec without wiping it.
+fn into_js(env: &Env, mut data: Vec<u8>) -> napi::Result<Buffer> {
+    let buffer = BufferSlice::copy_from(env, &data).and_then(|slice| slice.into_buffer(env));
+    wipe(&mut data);
+    buffer
 }
 
 /// A key credential name: the variant's prefix and the profile id, ASCII only.
@@ -164,10 +212,14 @@ fn checked_window(handle: &[u8]) -> Outcome<usize> {
     Ok(usize::from_ne_bytes(bytes))
 }
 
+/// The bytes of a WinRT buffer; the intermediate array is wiped. The WinRT buffer itself belongs
+/// to Windows and is released, not wiped.
 fn bytes_of(buffer: &IBuffer) -> Outcome<Vec<u8>> {
     let mut array = Array::<u8>::new();
     CryptographicBuffer::CopyToByteArray(buffer, &mut array)?;
-    Ok(array.to_vec())
+    let bytes = array.to_vec();
+    wipe(&mut array);
+    Ok(bytes)
 }
 
 fn credential_of(result: &KeyCredentialRetrievalResult) -> Outcome<KeyCredential> {
@@ -188,8 +240,11 @@ fn hello_supported() -> Outcome<bool> {
     wait(&KeyCredentialManager::IsSupportedAsync()?, QUICK_LIMIT)
 }
 
+/// The existing credential `name`. Without Windows Hello in this account, `IsSupportedAsync` is
+/// false and the call fails with `not-supported`, never `not-found`; a failing or hanging
+/// `IsSupportedAsync` counts as false, as in `helloIsSupported`.
 fn open_credential(name: &HSTRING) -> Outcome<KeyCredential> {
-    if !hello_supported()? {
+    if !hello_supported().unwrap_or(false) {
         return Err(Failure::NotSupported);
     }
     credential_of(&wait(&KeyCredentialManager::OpenAsync(name)?, QUICK_LIMIT)?)
@@ -199,7 +254,7 @@ fn attestation_code(credential: &KeyCredential) -> &'static str {
     let status = credential
         .GetAttestationAsync()
         .map_err(Failure::from)
-        .and_then(|operation| wait(&operation, PROMPT_LIMIT))
+        .and_then(|operation| wait(&operation, ATTESTATION_LIMIT))
         .and_then(|result| Ok(result.Status()?));
     match status {
         Ok(KeyCredentialAttestationStatus::Success) => "success",
@@ -307,6 +362,7 @@ impl Task for HelloOpen {
     }
 
     fn resolve(&mut self, _env: Env, output: Vec<u8>) -> napi::Result<Buffer> {
+        // A public key: nothing to wipe.
         Ok(Buffer::from(output))
     }
 }
@@ -350,8 +406,8 @@ impl Task for HelloSign {
         })
     }
 
-    fn resolve(&mut self, _env: Env, output: Vec<u8>) -> napi::Result<Buffer> {
-        Ok(Buffer::from(output))
+    fn resolve(&mut self, env: Env, output: Vec<u8>) -> napi::Result<Buffer> {
+        into_js(&env, output)
     }
 }
 
@@ -377,7 +433,20 @@ impl Task for HelloDelete {
     fn compute(&mut self) -> napi::Result<()> {
         in_apartment(|| {
             let name = checked_name(&self.name)?;
-            wait_action(&KeyCredentialManager::DeleteAsync(&name)?, QUICK_LIMIT)
+            wait_action(&KeyCredentialManager::DeleteAsync(&name)?, QUICK_LIMIT).map_err(
+                |failure| match failure {
+                    // NTE_NOT_FOUND, NTE_NO_KEY, ERROR_NOT_FOUND, ERROR_FILE_NOT_FOUND
+                    Failure::Windows(code)
+                        if matches!(
+                            code.0 as u32,
+                            0x8009_0011 | 0x8009_000D | 0x8007_0490 | 0x8007_0002
+                        ) =>
+                    {
+                        Failure::NotFound
+                    }
+                    other => other,
+                },
+            )
         })
     }
 
@@ -390,4 +459,11 @@ impl Task for HelloDelete {
 #[napi]
 pub fn hello_delete(name: String) -> AsyncTask<HelloDelete> {
     AsyncTask::new(HelloDelete { name })
+}
+
+/// Cancels every call that is waiting for Windows now; each fails with `user-canceled` within
+/// 100 ms. Synchronous; calls started afterwards are not affected.
+#[napi]
+pub fn hello_cancel_all() {
+    CANCEL_GENERATION.fetch_add(1, Ordering::AcqRel);
 }

@@ -68,6 +68,11 @@ export interface WindowsHelloAdapter {
   /** The signature of `challenge` with the key `name` (Hello prompt). */
   sign(name: string, challenge: Buffer, window: Buffer | null): Promise<Buffer>;
   delete(name: string): Promise<void>;
+  /**
+   * Cancels every call that is waiting for Windows (an open prompt included); each rejects with
+   * 'user-canceled'. Quitting and locking use it, so that they never wait for a prompt.
+   */
+  cancelAll(): void;
 }
 
 /** The exports of the native module (native/kryptris-native/src/hello.rs). */
@@ -78,6 +83,7 @@ interface NativeModule {
   helloOpen(name: string): Promise<Buffer>;
   helloSign(name: string, challenge: Buffer, window: Buffer): Promise<Buffer>;
   helloDelete(name: string): Promise<void>;
+  helloCancelAll(): void;
 }
 
 const NATIVE_FUNCTIONS = [
@@ -87,6 +93,7 @@ const NATIVE_FUNCTIONS = [
   'helloOpen',
   'helloSign',
   'helloDelete',
+  'helloCancelAll',
 ] as const;
 
 /** Where electron-builder puts the module: resources/native/ next to app.asar. */
@@ -140,6 +147,13 @@ export function adaptNativeModule(native: NativeModule): WindowsHelloAdapter {
     sign: (name, challenge, window) =>
       call(async () => requireBuffer(await native.helloSign(name, challenge, window ?? empty))),
     delete: (name) => call(() => native.helloDelete(name)),
+    cancelAll: () => {
+      try {
+        native.helloCancelAll();
+      } catch {
+        // Best effort: without it, a call ends at its own time limit.
+      }
+    },
   };
 }
 

@@ -3,8 +3,8 @@
 //   node scripts/native-smoke.mjs --arch=x64|arm64 <path to kryptris_native.node>
 //
 // Expected on a CI runner: the exact export list, isSupported() true, helloIsRemoteSession()
-// false, helloIsSupported() a boolean, helloOpen('kryptris-ci-missing') rejected with not-found
-// or not-supported, and invalid arguments of helloCreate/helloSign/helloDelete rejected with
+// false, helloIsSupported() a boolean, helloCancelAll() returning nothing and not affecting a
+// later call, helloOpen('kryptris-ci-missing') rejected with not-found or not-supported, and invalid arguments of helloCreate/helloSign/helloDelete rejected with
 // invalid-argument before Windows Hello is asked (so no prompt can appear). A hung WinRT call
 // must not hang CI: every call has its own 10-second limit, and the checks run in a child
 // process that this script terminates after 60 seconds, because a native call that never returns
@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 const CALL_LIMIT_MS = 10_000;
 const CHILD_LIMIT_MS = 60_000;
 const EXPORTS = [
+  'helloCancelAll',
   'helloCreate',
   'helloDelete',
   'helloIsRemoteSession',
@@ -74,6 +75,10 @@ async function child(arch, file) {
   const supported = await withLimit(native.helloIsSupported(), 'helloIsSupported()');
   if (typeof supported !== 'boolean') throw new SmokeError('helloIsSupported() ist kein boolean.');
   console.log(`helloIsSupported() = ${supported}`);
+  if (native.helloCancelAll() !== undefined) {
+    throw new SmokeError('helloCancelAll() gibt etwas zurück.');
+  }
+  console.log('helloCancelAll() = undefined');
   expectCode(
     "helloOpen('kryptris-ci-missing')",
     await rejection(native.helloOpen('kryptris-ci-missing'), 'helloOpen()'),

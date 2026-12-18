@@ -305,7 +305,10 @@ eingerichtet (`helloIsSupported()`), und die Sitzung ist keine Remotedesktop-Sit
    dem noch nicht geprüften Header. Nur der Gate-Key wird verpackt; das Geheimnis eines
    PRF-Schlüssels nicht.
 
-7. `sig`, `kek` und die Zwischenwerte werden überschrieben. Kryptris schreibt die Gerätedatei,
+7. `sig`, `kek` und die Zwischenwerte werden überschrieben, im nativen Modul auch dessen eigene
+   Kopien der Signatur. Den Puffer, in dem Windows die Signatur liefert, und Kopien innerhalb von
+   WinRT kann Kryptris nicht überschreiben; der Speicher des laufenden Prozesses liegt außerhalb
+   des Modells ([ADR 0001](adr-0001-threat-model.md)). Kryptris schreibt die Gerätedatei,
    danach den Zeiger im Profilheader. Scheitert der Header, entfernt Kryptris Gerätedatei und
    Hello-Schlüssel wieder.
 
@@ -388,13 +391,19 @@ Sofort gelöscht (Gerätedatei, Hello-Schlüssel per `DeleteAsync`; den Zeiger e
 entsperrte Sitzung) wird nur, wenn die Ursache sicher beim Gerät liegt:
 
 - der Umschlag der Gerätedatei öffnet sich nicht (AEAD-Fehler; zählt auch als Fehlversuch);
-- `helloOpen` meldet `NotFound`: Die Datei ist lokal, also fehlt wirklich der Hello-Schlüssel
-  (PIN zurückgesetzt, Hello entfernt, TPM gelöscht);
+- `helloOpen` meldet `NotFound`, und zwar nur als Status von `OpenAsync`, nie aus einem anderen
+  Windows-Fehler: Die Datei ist lokal, also fehlt wirklich der Hello-Schlüssel (zum Beispiel PIN
+  zurückgesetzt oder TPM gelöscht);
 - der öffentliche Schlüssel weicht ab (ein anderer Prozess hat den Namen ersetzt; zählt als
   Fehlversuch).
 
 Fehlt die Gerätedatei ganz, entfernt die nächste entsperrte Sitzung Zeiger und Hello-Schlüssel;
-eine nur nicht lesbare Gerätedatei löscht nichts (Abschnitt „Gerätedatei“).
+eine nur nicht lesbare Gerätedatei löscht nichts (Abschnitt „Gerätedatei“). Ist Windows Hello in
+diesem Windows-Konto ausgeschaltet (keine PIN mehr), meldet Windows nur „nicht unterstützt“, nicht
+`NotFound`: Kryptris lehnt mit dem Hinweis auf die Anmeldeoptionen ab und zählt einen Fehlversuch,
+löscht aber nichts. Die Einrichtung bleibt dann ungenutzt, bis Windows Hello wieder eingerichtet
+ist (fehlt der Schlüssel danach, meldet `OpenAsync` `NotFound`) oder sie in Kryptris ausgeschaltet
+wird.
 
 Ein HMAC-Fehler, ein abweichender Zeiger oder abweichende Passwortfelder **nach** erfolgreichem
 Auspacken heißen dagegen, dass `profile.json` ersetzt oder verändert wurde. Kryptris lehnt ab und
@@ -450,8 +459,12 @@ Wiederherstellung brauchen weiter dein Master-Passwort oder deinen Wiederherstel
 Die Aufrufe liegen im Modul `kryptris-native` ([ADR 0010](adr-0010-native-rust-components.md)): je
 Aufruf eine napi-`AsyncTask` auf einem Thread des libuv-Pools, WinRT im Multithread-Apartment,
 Rückgabe nur Rohdaten (SPKI, Signatur) oder ein Fehlercode, keine Kryptografie. Jeder Aufruf hat eine
-Zeitgrenze im Modul (Abfragen mit Hello-Geste zwei Minuten, alle anderen zehn Sekunden) und bricht
-die WinRT-Operation danach ab. Der Main-Prozess lädt das Modul erst beim ersten Gebrauch und nur,
+Zeitgrenze im Modul (Abfragen mit Hello-Geste zwei Minuten, der Nachweis des Sicherheitschips
+30 Sekunden, alle anderen zehn Sekunden) und bricht die WinRT-Operation danach ab. Electron beendet
+den Prozess erst, wenn jede laufende napi-Aufgabe zurückgekehrt ist. Damit Beenden und Sperren nicht
+auf eine offene Hello-Abfrage warten, bricht `helloCancelAll` jeden wartenden Aufruf binnen 100 ms
+ab; der Main-Prozess ruft es beim Beenden und beim Sperren, solange eine Abfrage läuft. Der
+Main-Prozess lädt das Modul erst beim ersten Gebrauch und nur,
 wenn `WINDOWS_HELLO_AVAILABLE` gilt und Kryptris unter Windows läuft
 ([ADR 0004](adr-0004-electron-boundary.md)); scheitert das Laden, fehlt nur Windows Hello.
 

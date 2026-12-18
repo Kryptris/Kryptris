@@ -20,6 +20,7 @@ const RUNNER = {
   isSupported: '() => true',
   helloIsRemoteSession: '() => false',
   helloIsSupported: 'async () => false',
+  helloCancelAll: '() => undefined',
   helloOpen: "() => fail('not-supported')",
   helloCreate: "(name) => fail(valid(name) ? 'not-supported' : 'invalid-argument')",
   helloSign:
@@ -68,6 +69,7 @@ describe('native smoke script', () => {
     for (const change of [
       { helloIsRemoteSession: '() => true' },
       { helloIsSupported: "async () => 'yes'" },
+      { helloCancelAll: '() => true' },
       { helloOpen: 'async () => Buffer.alloc(1)' },
       { helloOpen: "() => fail('unknown-error')" },
       { helloSign: "() => fail('not-supported')" },

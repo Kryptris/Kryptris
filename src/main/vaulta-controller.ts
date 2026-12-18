@@ -1137,6 +1137,8 @@ export class VaultaController {
   }
 
   public dispose(): void {
+    // Quitting must not wait for an open Windows Hello prompt (ADR 0011).
+    this.cancelWindowsHelloPrompt();
     this.removeDerivationFallbackListener();
     this.authorizedBackupFolder = null;
     this.pendingSkippingBackup = null;
@@ -1246,6 +1248,7 @@ export class VaultaController {
       this.authentication.reset();
       if (wasAuthenticated) this.pendingLockAuditEvents += 1;
       attempt(() => this.clearPendingSetupSession());
+      attempt(() => this.cancelWindowsHelloPrompt());
       attempt(() => {
         this.pendingSkippingBackup = null;
       });
@@ -1668,6 +1671,11 @@ export class VaultaController {
     } finally {
       this.windowsHelloBusy = false;
     }
+  }
+
+  /** Ends an open Windows Hello prompt; with the switch off none can be open. */
+  private cancelWindowsHelloPrompt(): void {
+    if (this.windowsHelloBusy) this.quickUnlock.cancelPrompts();
   }
 
   /**

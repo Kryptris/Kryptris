@@ -29,11 +29,14 @@ export class FakeWindowsHello implements WindowsHelloAdapter {
   public scheme: 'pkcs1' | 'pss' = 'pkcs1';
   /** The answers of the next prompts (create or sign), oldest first; empty means success. */
   public readonly nextPromptResults: WindowsHelloErrorCode[] = [];
+  /** Prompts stay open until releasePrompts() or cancelAll(), like a dialog nobody answers. */
+  public holdPrompts = false;
   /** Every call with its key name, in order; never a challenge or a signature. */
   public readonly calls: string[] = [];
   /** The windows the prompts were shown for (null without a window). */
   public readonly promptWindows: Array<Buffer | null> = [];
   private readonly keys = new Map<string, KeyObject>();
+  private held: Array<{ resolve: () => void; reject: (error: WindowsHelloError) => void }> = [];
 
   public isSupported(): Promise<boolean> {
     this.calls.push('isSupported');
@@ -84,6 +87,16 @@ export class FakeWindowsHello implements WindowsHelloAdapter {
     return Promise.resolve();
   }
 
+  public cancelAll(): void {
+    this.calls.push('cancelAll');
+    for (const prompt of this.held.splice(0)) prompt.reject(new WindowsHelloError('user-canceled'));
+  }
+
+  /** Answers the prompts held open by holdPrompts. */
+  public releasePrompts(): void {
+    for (const prompt of this.held.splice(0)) prompt.resolve();
+  }
+
   /** Whether a key of that name exists, as `KeyCredentialManager.OpenAsync` would find it. */
   public hasKey(name: string): boolean {
     return this.keys.has(name);
@@ -106,8 +119,16 @@ export class FakeWindowsHello implements WindowsHelloAdapter {
   }
 
   private prompt(): Promise<void> {
-    const result = this.nextPromptResults.shift();
-    return result === undefined ? Promise.resolve() : Promise.reject(new WindowsHelloError(result));
+    const answer = (): Promise<void> => {
+      const result = this.nextPromptResults.shift();
+      return result === undefined
+        ? Promise.resolve()
+        : Promise.reject(new WindowsHelloError(result));
+    };
+    if (!this.holdPrompts) return answer();
+    return new Promise<void>((resolve, reject) => {
+      this.held.push({ resolve, reject });
+    }).then(answer);
   }
 
   private spki(privateKey: KeyObject): Buffer {

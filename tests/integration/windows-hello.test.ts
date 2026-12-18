@@ -478,6 +478,55 @@ describe('Schnellentsperrung mit Windows Hello (ADR 0011)', () => {
     expect(harness.hello.calls.filter((call) => call.startsWith('sign:'))).toHaveLength(2);
   });
 
+  it('beendet eine offene Hello-Abfrage beim Sperren und beim Beenden', async () => {
+    const harness = await createProfile();
+    harness.hello.holdPrompts = true;
+    const prompted = (step: string) =>
+      vi.waitFor(() => {
+        expect(harness.hello.calls.some((call) => call.startsWith(step))).toBe(true);
+      });
+
+    const settled = (promise: Promise<unknown>) =>
+      promise.then(
+        () => null,
+        (error: unknown) => error,
+      );
+    const enabling = settled(
+      harness.controller.enableWindowsHello({ masterPassword: MASTER_PASSWORD }),
+    );
+    await prompted('create:');
+    await harness.controller.lock();
+    expect(await enabling).toMatchObject({ code: 'CANCELLED' });
+    expect(harness.hello.calls).toContain('cancelAll');
+    await expectNothingEnrolled(harness);
+
+    harness.hello.holdPrompts = false;
+    await harness.controller.unlock({ masterPassword: MASTER_PASSWORD });
+    await harness.controller.enableWindowsHello({ masterPassword: MASTER_PASSWORD });
+    await harness.controller.lock();
+    harness.hello.holdPrompts = true;
+    harness.hello.calls.length = 0;
+    const unlocking = settled(harness.controller.quickUnlockHello());
+    await prompted('sign:');
+    harness.controller.dispose();
+    expect(await unlocking).toMatchObject({ code: 'CANCELLED' });
+    expect(harness.hello.calls).toContain('cancelAll');
+  });
+
+  it('löscht nichts, wenn erst die Signatur den Schlüssel nicht findet', async () => {
+    const harness = await createProfile();
+    await harness.controller.enableWindowsHello({ masterPassword: MASTER_PASSWORD });
+    await harness.controller.lock();
+    harness.hello.nextPromptResults.push('not-found');
+
+    await expect(harness.controller.quickUnlockHello()).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+    });
+    expect((await readDevice(harness))?.attempts).toBe(1);
+    expect(harness.hello.hasKey(harness.credentialName)).toBe(true);
+    await expect(harness.controller.quickUnlockHello()).resolves.toEqual({ status: 'unlocked' });
+  });
+
   it('bleibt über Sperren, gesperrten Bildschirm und Standby eingerichtet', async () => {
     const harness = await createProfile();
     await harness.controller.enableWindowsHello({ masterPassword: MASTER_PASSWORD });

@@ -63,6 +63,7 @@ const BANNED_ENGLISH_TERMS: ReadonlyArray<{ readonly pattern: RegExp; readonly u
   { pattern: /\baudit (?:log|trail)\b|\bactivity (?:history|protocol)\b/iu, use: 'activity log' },
   { pattern: /\b(?:system )?tray\b/iu, use: 'notification area' },
   { pattern: /\bStrg\b/u, use: 'Ctrl' },
+  { pattern: /\bcredentials\b/iu, use: 'logins' },
 ];
 
 /**

@@ -220,6 +220,7 @@ deutschen Texten und ein englisches auf `en.ts`; dieselbe Tabelle steht oben in 
 | ------------------------------------------- | -------------------------- |
 | Tresor                                      | vault                      |
 | Eintrag, Einträge                           | entry, entries             |
+| Zugangsdaten                                | logins                     |
 | Master-Passwort                             | master password            |
 | Wiederherstellungsschlüssel                 | recovery key               |
 | Sicherheitsschlüssel                        | security key               |

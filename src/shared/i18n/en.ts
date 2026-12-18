@@ -4,6 +4,7 @@
  *
  *   Tresor = vault
  *   Eintrag, Einträge = entry, entries
+ *   Zugangsdaten = logins
  *   Master-Passwort = master password
  *   Wiederherstellungsschlüssel = recovery key
  *   Sicherheitsschlüssel = security key
@@ -573,7 +574,7 @@ export const en: Messages = {
   },
   commands: {
     labels: {
-      duplicates: 'Check duplicates',
+      duplicates: 'Check for duplicates',
       dataQuality: 'Check data quality',
       integrity: 'Check integrity',
       backupCreate: 'Create backup',
@@ -1247,7 +1248,7 @@ export const en: Messages = {
       finalTitle: 'Permanent deletion needs an existing backup',
       // Sicherheitsaussage
       final:
-        'When the period is over, the entries concerned are permanently deleted. After that, they can only be restored from a valid encrypted backup made before. Check the backup destination and how recent your backups are before you turn on this rule.',
+        'When the period is over, the entries concerned are permanently deleted. After that, they can only be restored from a valid encrypted backup made earlier. Check the backup destination and how recent your backups are before you turn on this rule.',
       // Sicherheitsaussage
       noAutomaticBackupsTitle: 'Automatic backups are not on',
       // Sicherheitsaussage
@@ -1304,7 +1305,7 @@ export const en: Messages = {
       removeTitle: 'Remove TOTP access lock?',
       // Sicherheitsaussage
       removeDescription:
-        'Afterwards, the remaining configured access is enough again. The change is recorded in the activity log.',
+        'Afterwards, your remaining ways to unlock are enough again. The change is recorded in the activity log.',
       removeConfirm: 'Remove TOTP',
       removeFailed: 'TOTP could not be removed',
       removed: 'TOTP removed',
@@ -1334,7 +1335,7 @@ export const en: Messages = {
       removeTitle: 'Remove security key?',
       // Sicherheitsaussage
       removeDescription:
-        'First make sure that at least one other valid access or recovery key is available.',
+        'First make sure that at least one other valid way to unlock, or your recovery key, is available.',
       removeConfirm: 'Remove key',
       removeFailed: 'Key could not be removed',
       removed: 'Security key removed',
@@ -1501,7 +1502,7 @@ export const en: Messages = {
     },
     cards: {
       credentials: {
-        title: 'Credentials',
+        title: 'Logins',
         // Sicherheitsaussage
         description: 'Rates weak, reused and outdated passwords locally.',
       },
@@ -1538,7 +1539,7 @@ export const en: Messages = {
       },
     },
     findings: {
-      'credential-findings': 'Credentials need attention.',
+      'credential-findings': 'Logins need attention.',
       'data-quality-findings': 'There are data quality findings.',
       'additional-factor-missing': 'No additional unlock factor is set up.',
       'automatic-backup-disabled': 'Automatic backups are turned off.',
@@ -1557,7 +1558,7 @@ export const en: Messages = {
       'breached-passwords-found': 'The local check found affected passwords.',
     },
     actions: {
-      'review-credentials': 'Review credentials',
+      'review-credentials': 'Review logins',
       'review-data-quality': 'Open data quality',
       'open-factor-settings': 'Manage factors',
       'open-backups': 'Open backups',
@@ -1612,7 +1613,7 @@ export const en: Messages = {
       profile: 'Checking the profile container',
       vaults: 'Checking the vault containers',
       references: 'Checking local references',
-      attachments: 'Checking the authenticity of attachments',
+      attachments: 'Verifying attachments',
       audit: 'Checking the activity log',
       'source-validate': 'Validating and indexing the source file',
       'index-validate': 'Verifying the local index',
@@ -1732,7 +1733,7 @@ export const en: Messages = {
     },
     integrity: {
       title: 'Technical integrity check',
-      description: 'Checks local containers, IDs, references, attachments and audit data.',
+      description: 'Checks local containers, IDs, references, attachments and the activity log.',
       noReport: 'There is no report in this session yet.',
       clean: 'Finished without findings',
       findings: (count: number) =>
@@ -1913,7 +1914,7 @@ export const en: Messages = {
       indexing: 'Preparing entries',
       matching: 'Comparing possible duplicates',
       entries: 'Checking entries',
-      attachments: 'Verifying attachments with authentication',
+      attachments: 'Verifying attachments',
       'saved-views': 'Checking saved views',
     },
     jobs: {
@@ -2073,7 +2074,7 @@ export const en: Messages = {
       collectionsDescription: 'Choose the main entry, the duplicate entry or the union of both.',
       survivorOnly: 'Main entry only',
       duplicateOnly: 'Duplicate entry only',
-      union: 'Merge',
+      union: 'Combine both',
       unionHint: 'Unique values from both entries',
       present: (count: number) =>
         plural(count, { one: `${number(count)} item`, other: `${number(count)} items` }),

@@ -160,19 +160,26 @@ Registry.
   Kryptris und tippt den dort gezeigten Code in die Erweiterung.
 - „Anderer lokaler Benutzer“ bleibt im Modell: Die Named Pipe lässt nur den eigenen Benutzer und
   SYSTEM zu und lehnt Netzwerk-Clients ab. Besetzt ein anderer Benutzer den Namen, solange
-  Kryptris ihn nicht hält, kann er die Anbindung blockieren, aber ohne Kopplungsgeheimnis keine
-  Anfrage lesen und keine Antwort fälschen; das Relay erlaubt ihm nur, den Client zu
-  identifizieren.
-- Schadsoftware mit den Rechten des Benutzers bleibt außerhalb des Modells. Sie kann sich wie die
-  Erweiterung mit der Pipe verbinden, einen Kopplungsdialog auslösen oder bei gesperrtem Kryptris
-  selbst einen gefälschten Dialog zeigen.
-- Ein übernommenes Store-Konto der Erweiterung kann Anmeldedaten für beliebige Origins anfordern.
-  Grenzen (3 Übergaben pro Minute, 30 pro Stunde, dann Pause) und ein Windows-Hinweis bei jeder
-  Übergabe begrenzen und zeigen das, verhindern es aber nicht.
+  Kryptris ihn nicht hält, kann er die Anbindung blockieren und unverschlüsselte Fehlermeldungen
+  senden, aber ohne Kopplungsgeheimnis keine Anfrage lesen und keine verschlüsselte Antwort
+  fälschen; das Relay erlaubt ihm nur, den Client zu identifizieren.
+- Schadsoftware mit den Rechten des Benutzers bleibt außerhalb des Modells, und der Klick auf
+  „Verbinden“ hält sie nicht auf. Sie kann das Kopplungsgeheimnis aus der IndexedDB der
+  Erweiterung lesen (Chromium speichert auch nicht exportierbare Schlüssel unverschlüsselt im
+  Browserprofil) und eine bestehende Kopplung ohne Dialog nutzen; dann gelten nur die Grenzen. Sie
+  kann außerdem den entsperrten Tresor aus dem Kryptris-Prozess lesen, Code in Kryptris oder den
+  Browser einschleusen und bei gesperrtem Kryptris selbst einen gefälschten Dialog zeigen.
+- Ein übernommenes Store-Konto der Erweiterung kann für jede Origin, die es errät, still Titel und
+  Benutzernamen erfragen (bis 30 Anfragen pro Minute, ohne Hinweis) und Passwörter anfordern. Für
+  Passwörter begrenzen Grenzen (3 Übergaben pro Minute, 30 pro Stunde, dann Pause), ein
+  Windows-Hinweis, sofern Windows Benachrichtigungen zulässt, und die Liste „Verbundene Browser“
+  den Schaden und zeigen ihn; verhindern können sie ihn nicht.
 - Invariante 5 gilt für den Renderer unverändert: Die Übergabe läuft vom Main-Prozess über die Pipe
   zur Erweiterung, nie über die IPC-Grenze.
 - Invariante 7 gilt auch hier: Das Aktivitätsprotokoll nennt nur Eintrags-ID und Kopplungs-ID, nie
   die Adresse; der Windows-Hinweis nennt nur den Browsernamen.
-- Offline bleibt: Kryptris baut keine Netzwerkverbindung auf, die Erweiterung kann wegen ihrer
-  Content-Security-Policy keine senden. Nur der Browser fragt beim Store nach Updates der
+- Offline bleibt: Kryptris baut keine Netzwerkverbindung auf. Den Seiten und dem Service Worker
+  der Erweiterung verbietet ihre Content-Security-Policy jede Anfrage; die zum Füllen in die Seite
+  eingeschleuste Funktion deckt die Richtlinie nicht ab, für sie sichert nur die Prüfung im
+  Bauprozess, dass sie keine Anfrage enthält. Nur der Browser fragt beim Store nach Updates der
   Erweiterung.

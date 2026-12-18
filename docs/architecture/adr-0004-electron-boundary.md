@@ -187,13 +187,14 @@ erweitert die Renderer-Grenze nicht:
   eingeschaltetem `BROWSER_BRIDGE_AVAILABLE`. Er lauscht nur, solange die Einstellung an und
   Kryptris entsperrt ist.
 - Jeder Rahmen ist höchstens 64 KiB groß und wird in Main mit einem strikten zod-Schema aus
-  `src/shared/browser-protocol.ts` geprüft, wie eine IPC-Nachricht. Nach der Kopplung ist jede
-  Nachricht mit AES-256-GCM verschlüsselt und an die Kopplung gebunden.
+  `src/shared/browser-protocol.ts` geprüft, wie eine IPC-Nachricht. Nach `hello`/`hello-ok` ist
+  jede Anfrage und Antwort mit AES-256-GCM verschlüsselt und an die Kopplung gebunden; `hello`,
+  `hello-ok` und Fehlermeldungen (`error`) bleiben unverschlüsselt.
 - Benutzername und Passwort gehen bei einer Übergabe direkt von Main über die Pipe zur Erweiterung.
   Der Renderer sieht sie dabei nicht; er erhält nur den Kopplungscode, die Liste „Verbundene
   Browser“ mit den letzten Hosts (nur im Arbeitsspeicher) und die Einstellung. Alle neuen
   IPC-Kanäle antworten bei ausgeschaltetem Schalter mit `FEATURE_DISABLED`.
-- Der Windows-Hinweis bei jeder Übergabe nennt nur den Browsernamen, keinen Host und keine
+- Der Windows-Hinweis zu jeder Übergabe nennt nur den Browsernamen, keinen Host und keine
   Eintragsdaten, wie die übrigen Benachrichtigungen aus Welle 11.
 - Main schreibt Registry-Schlüssel nur über `%SystemRoot%\System32\reg.exe` mit `execFile`, ohne
   Shell. Fuses, Content-Security-Policy und Navigationsregeln bleiben unverändert; Kryptris öffnet

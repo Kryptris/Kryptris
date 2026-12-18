@@ -36,15 +36,18 @@ parallelen Speicher-, Kryptografie- oder Renderer-Dateizugriffe entstehen.
 
 1. **Offline bleibt Standard und Zusage.** Keine Telemetrie, Cloud, Remote-Schriften, externen
    Bilder, Datenleckabfragen oder stillen Update-Anfragen. Das gilt auch für die
-   Browser-Erweiterung aus 13.1: Sie kann keine Anfragen senden; nur der Browser selbst fragt beim
-   Store nach ihren Updates, wie bei jeder Store-Erweiterung.
+   Browser-Erweiterung aus 13.1: Ihren Seiten und ihrem Service Worker verbietet die
+   Content-Security-Policy jede Anfrage, und der Bauprozess prüft, dass ihr Code, auch die zum
+   Füllen in die Seite eingeschleuste Funktion, keine Anfrage enthält. Nur der Browser selbst fragt
+   beim Store nach ihren Updates, wie bei jeder Store-Erweiterung.
 2. **Geheimnisse bleiben im Main-Prozess.** Der Renderer erhält nur die für die konkrete Anzeige
    oder Aktion benötigten Daten. Datei- und Clipboard-Zugriffe laufen weiterhin über validierte IPC.
 3. **Keine alten Geheimnisse speichern.** Diese Roadmap führt keine Passwort- oder Feldwerthistorie
    ein. Für Rotation werden nur Zeitpunkte und Status gespeichert.
 4. **Keine unsicheren Komfort-Abkürzungen.** Aus gesperrtem Zustand sind weder Suche noch Kopieren,
-   Auto-Type, Vorschauen noch die Browser-Anbindung erreichbar. Anmeldedaten verlassen Kryptris nur
-   auf eine sichtbare Aktion des Benutzers.
+   Auto-Type, Vorschauen noch die Browser-Anbindung erreichbar. Die Kryptris-Erweiterung fordert
+   Anmeldedaten nur auf eine sichtbare Aktion des Benutzers an; prüfen kann Kryptris das nicht, es
+   begrenzt die Anfragen nur (ADR 0012).
 5. **Explizite Aktualisierung teurer Auswertungen.** Sicherheitscheck und lokaler Report werden nur
    bei Änderung der zugrunde liegenden Revision oder durch eine sichtbare Aktualisieren-Aktion neu
    berechnet.
@@ -467,8 +470,8 @@ stehen in [ADR 0012](architecture/adr-0012-browser-bridge.md): eine Erweiterung 
 Edge, ein kleines Relay-Programm und eine Named Pipe nur für den eigenen Windows-Benutzer, ein
 authentifizierter und verschlüsselter Kanal nach einer zweiseitigen Kopplung mit Code, Füllen nur
 auf Klick, nur für die exakt gleiche `https`-Origin und nur im obersten Frame, Grenzen mit Pause und
-ein Windows-Hinweis bei jeder Übergabe. Verfügbar nur in der installierten Version, nicht in der
-ZIP-Version.
+ein Windows-Hinweis bei jeder Übergabe. Verfügbar nur bei Installation mit dem
+Installationsprogramm für das eigene Benutzerkonto am vorgeschlagenen Ort, nicht in der ZIP-Version.
 
 - **Veröffentlichung (Entscheidung F3):** Chrome Web Store und Edge-Add-ons, jeweils „nicht
   gelistet“, über eine eigene Projekt-Mailbox mit Herausgeber „Kryptris“. Beide Konten haben einen

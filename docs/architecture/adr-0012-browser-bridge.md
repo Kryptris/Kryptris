@@ -18,14 +18,14 @@ muss gegen andere Windows-Benutzer, Netzwerkzugriffe und gefälschte Gegenstelle
 
 Kryptris bekommt eine Browser-Anbindung für Chrome und Edge aus vier Teilen:
 
-1. **Erweiterung** (`extension/`, Manifest V3, ohne Fremdcode): Sie fordert nach einem Klick auf
-   ihr Symbol oder dem Tastenkürzel (Vorschlag Strg+Umschalt+L) die Anmeldedaten für den aktiven
-   Tab an und füllt sie ein. Berechtigungen nur `nativeMessaging`, `activeTab` und `scripting`;
-   keine `host_permissions`, keine `content_scripts`, keine `web_accessible_resources`, keine
-   `storage`-Berechtigung, `externally_connectable` mit leeren Listen, Content-Security-Policy
-   `default-src 'self'; connect-src 'none'`. Je Benutzeraktion öffnet sie eine Verbindung zum
-   Relay und trennt sie danach wieder. Sie braucht X25519 in WebCrypto, also mindestens Chrome 133;
-   dass Edge derselben Version folgt, prüft die Abnahme.
+1. **Erweiterung** (`extension/`, Manifest V3, ohne Fremdcode außer zod): Sie fordert nach einem
+   Klick auf ihr Symbol oder dem Tastenkürzel (Vorschlag Strg+Umschalt+L) die Anmeldedaten für den
+   aktiven Tab an und füllt sie ein. Berechtigungen nur `nativeMessaging`, `activeTab` und
+   `scripting`; keine `host_permissions`, keine `content_scripts`, keine
+   `web_accessible_resources`, keine `storage`-Berechtigung, `externally_connectable` mit leeren
+   Listen, Content-Security-Policy `default-src 'self'; connect-src 'none'`. Je Benutzeraktion
+   öffnet sie eine Verbindung zum Relay und trennt sie danach wieder. Sie braucht X25519 in
+   WebCrypto, also mindestens Chrome 133; dass Edge derselben Version folgt, prüft die Abnahme.
 2. **Relay** `kryptris-browser-host.exe` (Rust, nur Standardbibliothek, Konsolenprogramm,
    [ADR 0010](adr-0010-native-rust-components.md)): Chrome und Edge starten es über Native
    Messaging. Es reicht Rahmen zwischen stdin/stdout und der Named Pipe von Kryptris durch, liest
@@ -64,27 +64,37 @@ stehen und der Projektinhaber die Abnahme in [docs/acceptance.md](../acceptance.
 
 ## Bedrohungsmodell
 
-| Angreifer                                                   | Ergebnis                                                                                                                                                        |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| anderer Windows-Benutzer am selben PC                       | kann die Pipe nicht öffnen (Zugriffsliste); kann sie besetzen, solange Kryptris sie nicht hält: Kryptris meldet das, das Relay verrät nur die Identität         |
-| Zugriff über das Netzwerk (SMB, `\\<PC>\pipe\…`)            | abgelehnt (`PIPE_REJECT_REMOTE_CLIENTS`), auch mit gültigen Anmeldedaten desselben Benutzers                                                                    |
-| gefälschter Pipe-Server ohne Kopplung (Besetzer)            | erfährt Kopplungs-ID und öffentliche Werte, keine Anfrage im Klartext; kann keine Kopplung abschließen, solange er dem Benutzer keinen Code zeigen kann         |
-| Website im Tab                                              | erreicht die Erweiterung nicht; bekommt nur, was der Benutzer per Klick für genau ihre Origin einfüllt                                                          |
-| eingebetteter Frame, andere Origin, Subdomain, http         | wird nie gefüllt                                                                                                                                                |
-| andere Browser-Erweiterung                                  | darf das Relay nicht starten (`allowed_origins`); das ist Browser-Politik, keine Authentisierung                                                                |
-| übernommenes Store-Konto, bösartiges Update der Erweiterung | kann Anmeldedaten für beliebige Origins anfordern; Grenzen, Pause und Windows-Hinweis bei jeder Übergabe begrenzen und zeigen den Schaden, verhindern ihn nicht |
-| Schadsoftware im selben Benutzerkonto                       | außerhalb des Modells (ADR 0001): kann sich mit der Pipe verbinden, einen Kopplungsdialog auslösen und einen gefälschten Kryptris-Dialog zeigen                 |
-| Administrator, Kernel, manipuliertes Windows                | außerhalb des Modells (ADR 0001), unverändert                                                                                                                   |
+| Angreifer                                                   | Ergebnis                                                                                                                                                                                                                                          |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| anderer Windows-Benutzer am selben PC                       | kann die Pipe nicht öffnen (Zugriffsliste); kann sie besetzen, solange Kryptris sie nicht hält: Kryptris meldet das, das Relay verrät nur die Identität                                                                                           |
+| Zugriff über das Netzwerk (SMB, `\\<PC>\pipe\…`)            | abgelehnt (`PIPE_REJECT_REMOTE_CLIENTS`), auch mit gültigen Anmeldedaten desselben Benutzers                                                                                                                                                      |
+| gefälschter Pipe-Server ohne Kopplung (Besetzer)            | erfährt Kopplungs-ID und öffentliche Werte, keine Anfrage im Klartext; kann unverschlüsselte Fehlermeldungen senden, aber keine verschlüsselte Antwort fälschen; kann keine Kopplung abschließen, solange er dem Benutzer keinen Code zeigen kann |
+| Website im Tab                                              | erreicht die Erweiterung nicht; bekommt nur, was der Benutzer per Klick für genau ihre Origin einfüllt                                                                                                                                            |
+| eingebetteter Frame, andere Origin, Subdomain, http         | wird nie gefüllt                                                                                                                                                                                                                                  |
+| andere Browser-Erweiterung                                  | darf das Relay nicht starten (`allowed_origins`); das ist Browser-Politik, keine Authentisierung                                                                                                                                                  |
+| übernommenes Store-Konto, bösartiges Update der Erweiterung | kann für jede Origin, die es errät, still Titel und Benutzernamen erfragen (bis 30 `find` pro Minute, ohne Hinweis) und Passwörter anfordern; nur Passwort-Übergaben sind auf 30 pro Stunde begrenzt und werden angezeigt; verhindert wird nichts |
+| Schadsoftware im selben Benutzerkonto                       | außerhalb des Modells (ADR 0001): kann das Kopplungsgeheimnis aus dem Browserprofil lesen und eine bestehende Kopplung ohne Dialog nutzen, den entsperrten Tresor aus dem Kryptris-Prozess lesen und einen gefälschten Kryptris-Dialog zeigen     |
+| Administrator, Kernel, manipuliertes Windows                | außerhalb des Modells (ADR 0001), unverändert                                                                                                                                                                                                     |
 
 Ehrlich eingeordnet: Die Anbindung schützt gegen andere Windows-Benutzer, gegen Zugriffe aus dem
 Netzwerk, gegen einen Server ohne Kopplung und gegen Websites. Sie schützt **nicht** gegen
-Schadsoftware, die mit den Rechten des Benutzers läuft. Solche Software kann sich wie die
-Erweiterung mit der Pipe verbinden und eine Kopplung anstoßen; dann trennt nur der bewusste Klick
-auf „Verbinden“ in Kryptris die Kopplung vom Angriff. Läuft Kryptris nicht oder ist es gesperrt,
-kann sie selbst die Pipe anlegen und einen echt wirkenden Kopplungsdialog samt richtigem Code
-zeigen; koppelt der Benutzer dann, sieht sie die Origins seiner späteren Anfragen und kann falsche
-Anmeldedaten einfüllen lassen, echte Daten aus Kryptris bekommt sie so nicht. Das ist dieselbe
-Grenze wie beim Master-Passwort, das solche Software ohnehin mitlesen kann.
+Schadsoftware, die mit den Rechten des Benutzers läuft, und der Klick auf „Verbinden“ ist für
+solche Software keine Hürde:
+
+- Die Erweiterung speichert `S` als nicht exportierbaren `CryptoKey` in ihrer IndexedDB. „Nicht
+  exportierbar“ gilt nur für Skripte; Chromium legt die Schlüsselbytes unverschlüsselt in der
+  LevelDB-Datenbank des Browserprofils ab. Schadsoftware kann `S` und die Kopplungs-ID von dort
+  lesen, sich mit der Pipe verbinden (die Zugriffsliste lässt denselben Benutzer zu) und eine
+  bestehende Kopplung ohne Dialog und ohne Klick nutzen. Dann gelten nur die Grenzen, die Pause,
+  „Verbundene Browser“ und der Windows-Hinweis.
+- Sie kann den Tresor auch ohne Anbindung lesen, solange Kryptris entsperrt ist: Kryptris ist kein
+  geschützter Prozess, sein Speicher lässt sich auslesen und Code lässt sich einschleusen, ebenso
+  in den Browser.
+- Läuft Kryptris nicht oder ist es gesperrt, kann sie selbst die Pipe anlegen und einen echt
+  wirkenden Kopplungsdialog samt richtigem Code zeigen; koppelt der Benutzer dann, sieht sie die
+  Origins seiner späteren Anfragen und kann falsche Anmeldedaten einfüllen lassen.
+
+Das ist dieselbe Grenze wie beim Master-Passwort, das solche Software ohnehin mitlesen kann.
 
 ## Named Pipe
 
@@ -110,9 +120,10 @@ Grenze wie beim Master-Passwort, das solche Software ohnehin mitlesen kann.
   die Pipe deshalb mit `SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION`
   (`OpenOptionsExt::security_qos_flags`): Ein fremder Server kann den Client damit nur
   identifizieren (Name und SID erfragen), aber nicht in dessen Namen handeln. Inhaltlich schützt
-  das Protokoll: Ohne Kopplungsgeheimnis kann ein Besetzer keine Anfrage lesen und keine Antwort
-  fälschen. Er kann die Anbindung aber blockieren (Dienstverweigerung); Kryptris meldet das beim
-  nächsten Versuch zu lauschen.
+  das Protokoll: Ohne Kopplungsgeheimnis kann ein Besetzer keine Anfrage lesen und keine
+  verschlüsselte Antwort fälschen. Unverschlüsselte Fehlermeldungen (`error`) kann er senden;
+  deshalb gelten sie der Erweiterung nur als Hinweis (Abschnitt „Sitzung“). Er kann die Anbindung
+  außerdem blockieren (Dienstverweigerung); Kryptris meldet das beim nächsten Versuch zu lauschen.
 - **Threads:** Je Verbindung ein blockierender E/A-Thread im Modul; Rahmen erreichen JavaScript
   über eine napi-`ThreadsafeFunction`, Antworten gehen über einen Aufruf in eine Warteschlange.
   Beim Stoppen bricht das Modul blockierte Aufrufe ab, trennt die Clients und schließt die
@@ -161,8 +172,9 @@ Beide Seiten erzeugen für jede Kopplung ein neues X25519-Schlüsselpaar und neu
    „Browser-Erweiterung verbinden?“: Es lässt die Taskleiste blinken statt den Fokus zu nehmen,
    der Dialog hat keine Standardschaltfläche, „Verbinden“ wird erst nach 1,5 Sekunden aktiv, und
    Eingabe oder Leertaste in dieser Zeit bewirken nichts. Höchstens eine offene Kopplung zugleich,
-   Ablauf nach zwei Minuten, Sperren bricht sie ab, und die Zahl neuer Kopplungsversuche ist
-   begrenzt.
+   Ablauf nach zwei Minuten, Sperren bricht sie ab. Höchstens 5 Kopplungsversuche in 10 Minuten:
+   Jedes angenommene `pair-commit` zählt, auch wenn die Gegenstelle danach ohne `pair-reveal`
+   abbricht; darüber antwortet Kryptris mit `error { RATE_LIMITED }`.
 3. Erweiterung → Kryptris: `pair-reveal { extPub, nE }`. Kryptris prüft `h`; passt es nicht,
    bricht die Kopplung ab.
 4. Beide Seiten berechnen:
@@ -181,7 +193,10 @@ Beide Seiten erzeugen für jede Kopplung ein neues X25519-Schlüsselpaar und neu
 
    Zeichenketten gehen als UTF-8 ein, alle übrigen Teile haben feste Längen. Kryptris zeigt den
    Code. **Der Benutzer tippt ihn in die Erweiterung** und klickt in Kryptris auf „Verbinden“.
-   Die Erweiterung vergleicht den getippten Code mit ihrem eigenen und bricht bei Abweichung ab.
+   Die Erweiterung vergleicht den getippten Code mit ihrem eigenen. Bei Abweichung meldet sie einen
+   Tippfehler und lässt den Code erneut eingeben; jeder andere Fehler beendet die Kopplung. Das
+   erneute Eingeben gibt einem Angreifer in der Mitte keine weitere Chance, weil sich der Code, mit
+   dem die Erweiterung vergleicht, innerhalb der Kopplung nicht ändert.
 
 5. Erweiterung → Kryptris: `pair-confirm { mac: macE }`. Kryptris prüft den Wert und speichert
    die Kopplung erst, wenn er stimmt **und** der Benutzer „Verbinden“ geklickt hat.
@@ -195,9 +210,13 @@ Was die Schritte leisten: Der Code ist **kein Geheimnis**; jeder, der die Nachri
 ihn ausrechnen. Er sorgt dafür, dass beide Seiten dieselben Schlüssel sehen, und verlangt, dass der
 Benutzer den echten Kryptris-Dialog vor Augen hat: Ein gefälschter Server ohne diesen Dialog
 bekommt keine abgeschlossene Kopplung, weil der Benutzer keinen Code zum Eintippen hat. Durch die
-Festlegung in Schritt 1 kann ein Angreifer in der Mitte seine Werte nicht so lange variieren, bis
-beide Codes gleich sind; ihm bleibt ein Versuch mit der Chance 1 zu 1 000 000. Der Klick in
-Kryptris sorgt umgekehrt dafür, dass keine Gegenstelle sich ungefragt koppeln kann. Die beiden
+Festlegung in Schritt 1 kann ein Angreifer in der Mitte seine Werte gegenüber der Erweiterung nicht
+so lange variieren, bis beide Codes gleich sind. Kryptris selbst legt sich dagegen nicht fest: Wer
+Kryptris gegenüber die Erweiterung spielt, kann den Code von Kryptris schon aus `pair-app`
+ausrechnen, abbrechen und neu beginnen. Ihm bleibt deshalb je Kopplungsversuch in Kryptris eine
+Chance von 1 zu 1 000 000, und die Zahl dieser Versuche ist begrenzt (Schritt 2); jeder Versuch
+lässt außerdem die Taskleiste blinken. Ein solcher Angreifer muss die Pipe öffnen können, läuft
+also als derselbe Benutzer und damit außerhalb des Modells. Der Klick in Kryptris sorgt umgekehrt dafür, dass keine Gegenstelle sich ungefragt koppeln kann. Die beiden
 HMAC-Werte bestätigen den Schlüssel in beide Richtungen.
 
 Gespeichert wird je Seite nur das gemeinsame Geheimnis `S` und die Kopplungs-ID: in Kryptris in den
@@ -223,14 +242,22 @@ Je Verbindung (je Benutzeraktion) handeln beide Seiten neue Sitzungsschlüssel a
    AAD     = pairingId (16 Bytes) || Typ (UTF-8)
    ```
 
+Unverschlüsselte Fehlermeldungen (`error`) sind nicht authentisiert; jede Gegenstelle kann sie
+senden. Die Erweiterung zeigt sie deshalb nur als Hinweis an, löscht wegen ihnen nie eine
+gespeicherte Kopplung (auch nicht bei `UNKNOWN_PAIRING`) und nimmt nach `hello-ok` nur noch
+Umschläge an.
+
 Jede weitere Nachricht ist ein Umschlag `{ "v": 1, "t": <Typ>, "n": <Zähler>, "ct": <base64url> }`
 mit AES-256-GCM über das UTF-8-JSON des Inhalts (`ct` = Chiffrat || 16 Bytes Tag; Inhalt höchstens
 40 KiB, damit der Umschlag in einen Rahmen passt). Der Zähler beginnt je Richtung und Sitzung bei 0
 und steigt um genau 1. Ein kleinerer Zähler (Wiederholung oder falsche Reihenfolge), ein größerer
-(Lücke) und ein falscher Tag beenden die Sitzung; danach nimmt sie nichts mehr an. Weil beide Seiten
-je Sitzung einen neuen Zufallswert beitragen, entsteht je Sitzung ein neuer Schlüssel, und kein
-Nonce wiederholt sich unter demselben Schlüssel. Ein Server ohne `S` kann `hello-ok` zwar senden,
-aber keinen gültigen Umschlag erzeugen und keinen lesen.
+(Lücke) und ein falscher Tag beenden die Sitzung; danach nimmt sie nichts mehr an. Beide Seiten
+öffnen die Umschläge einer Verbindung strikt nacheinander, und eine beendete Sitzung gibt auch einen
+Umschlag nicht mehr heraus, der gerade entschlüsselt wird; Kryptris prüft vor jeder Antwort erneut,
+ob es entsperrt ist und die Kopplung gilt. Jedes `hello` ergibt höchstens eine Sitzung. Weil beide
+Seiten je Sitzung einen neuen Zufallswert beitragen, entsteht je Sitzung ein neuer Schlüssel, und
+kein Nonce wiederholt sich unter demselben Schlüssel. Ein Server ohne `S` kann `hello-ok` zwar
+senden, aber keinen gültigen Umschlag erzeugen und keinen lesen.
 
 Statisches `S` und frische Zufallswerte ergeben gegenseitige Authentisierung, aber keine Forward
 Secrecy: Wer später `S` aus Kryptris oder der Erweiterung erbeutet, könnte mitgeschnittene
@@ -282,10 +309,16 @@ ist, nicht vor einer bösartigen Erweiterung (dafür Abschnitt „Grenzen, Pause
 - Je Kopplung höchstens 30 `find` pro Minute sowie 3 `get` pro Minute und 30 pro Stunde. Die
   erste Anfrage über einer Grenze wird abgelehnt und **pausiert die Kopplung**, bis der Benutzer sie
   unter „Verbundene Browser“ mit „Wieder aktivieren“ freigibt.
-- Bei jeder Übergabe (jedem beantworteten `get`) zeigt Windows den Hinweis „Kryptris hat Anmeldedaten an <Browsername>
-  übergeben.“, ohne Host, damit keine Adresse im Benachrichtigungsverlauf von Windows landet.
+- Jede Übergabe (jedes beantwortete `get`) meldet Kryptris als Windows-Hinweis „Kryptris hat
+  Anmeldedaten an <Browsername> übergeben.“, ohne Host, damit keine Adresse im
+  Benachrichtigungsverlauf von Windows landet. Windows zeigt den Hinweis nur, wenn es
+  Benachrichtigungen zulässt (nicht bei „Nicht stören“ oder abgeschalteten Benachrichtigungen für
+  Kryptris); verlässlich sind die Liste „Verbundene Browser“ und das Aktivitätsprotokoll.
 - „Verbundene Browser“ zeigt die letzten Übergaben mit Host, nur im Arbeitsspeicher; Sperren und
   Beenden verwerfen die Liste.
+- `find` erzeugt weder Hinweis noch Listeneintrag noch Protokolleintrag. Die Antwort enthält Titel
+  und Benutzernamen der passenden Einträge, aber nie ein Passwort; begrenzt sind diese Anfragen
+  nur durch die 30 `find` pro Minute.
 - Das Aktivitätsprotokoll erhält „Anmeldedaten an Browser übergeben“ mit Eintrags-ID und
   Kopplungs-ID, ohne Adresse und ohne Browsernamen (Invariante 7 aus ADR 0001). Das
   Fehlerprotokoll enthält nur Fehlercodes.
@@ -296,15 +329,19 @@ Chrome und Edge installieren die Erweiterung unter Windows dauerhaft nur aus ihr
 aktualisieren sie von dort selbstständig. Wer das Store-Konto übernimmt, kann ein Update
 veröffentlichen, das die gespeicherte Kopplung nutzt und für beliebige Origins Anmeldedaten
 anfordert und versendet; die Content-Security-Policy einer bösartigen Version schützt dann nicht
-mehr. Dagegen:
+mehr. Ein solches Update kann ohne jeden Hinweis für jede Origin, die es errät, Titel und
+Benutzernamen erfragen: bis zu 30 `find` pro Minute, also etwa 43 000 Origins am Tag, ohne dass die
+Kopplung pausiert. So erfährt es, bei welchen Websites der Benutzer Konten hat und unter welchem
+Namen. Das nimmt diese Stufe bewusst in Kauf. Dagegen:
 
 - beide Konten mit Hardware-Zweitfaktor (Sicherheitsschlüssel) und einer eigenen Projekt-Mailbox;
 - im Chrome Web Store „Verified Uploads“: Jedes Update muss mit einem privaten Schlüssel signiert
   sein, den nur der Projektinhaber offline verwahrt;
-- als Schadensgrenze die Grenzen oben: höchstens 30 übergebene Anmeldedaten pro Stunde, nur
-  solange Kryptris entsperrt ist, und jede Übergabe erscheint als Windows-Hinweis. Die Grenzen
-  verhindern den Abfluss nicht, sie begrenzen und zeigen ihn. „Trennen“ beendet die Kopplung
-  sofort.
+- als Schadensgrenze für Passwörter die Grenzen oben: höchstens 30 übergebene Passwörter pro
+  Stunde, nur solange Kryptris entsperrt ist; Kryptris meldet jede Übergabe als Windows-Hinweis
+  (sofern Windows Benachrichtigungen zulässt) und in „Verbundene Browser“. Die Grenzen verhindern
+  den Abfluss nicht, sie begrenzen und zeigen ihn; für Titel und Benutzernamen aus `find` gilt
+  nur die Grenze, angezeigt wird nichts. „Trennen“ beendet die Kopplung sofort.
 
 Eine Bestätigung jeder einzelnen Übergabe in Kryptris ist bewusst nicht Teil dieser Stufe
 (Einfachheit); sie bleibt eine mögliche Verschärfung.
@@ -325,9 +362,11 @@ Pipe außerdem ohne Browser öffnen. Authentisiert wird nur über die Kopplung.
 
 Die Anbindung ist nur verfügbar, wenn `process.execPath` unter `%LOCALAPPDATA%\Programs\` liegt
 und das NSIS-Deinstallationsprogramm daneben liegt, also bei der Installation für den eigenen
-Benutzer am vorgeschlagenen Ort. Die ZIP-Version, eine Installation für alle Benutzer und ein
-selbst gewählter Ordner außerhalb davon zeigen stattdessen: „Die Browser-Anbindung ist nur in der
-installierten Version verfügbar, nicht in der ZIP-Version.“
+Benutzer am vorgeschlagenen Ort. Das Installationsprogramm bietet auch eine Installation für alle
+Benutzer und einen selbst gewählten Ordner an. Die ZIP-Version und diese beiden Fälle zeigen
+stattdessen: „Die Browser-Anbindung ist nur verfügbar, wenn Kryptris mit dem
+Installationsprogramm für dein Benutzerkonto am vorgeschlagenen Ort installiert ist (nicht in der
+ZIP-Version).“
 
 Gründe: Eine ZIP-Kopie lässt sich verschieben, mehrfach entpacken und löschen, ohne dass jemand
 die Registry-Einträge aufräumt; sie würden dann auf ein fehlendes oder fremdes Relay zeigen. Nur
@@ -346,14 +385,16 @@ Entwickler-ID; er ist nicht für echte Daten gedacht.
   `%APPDATA%\<Datenordner>\browser\<Hostname>.json` (Pfad zum Relay der laufenden Installation)
   und die beiden HKCU-Schlüssel über `%SystemRoot%\System32\reg.exe` (`execFile`, keine Shell,
   keine neue Abhängigkeit).
-- **Bei jedem Start und jedem Entsperren** schreibt Kryptris Manifest und Schlüssel erneut,
-  solange die Einstellung an ist; das ist idempotent und repariert ein Update oder eine Reparatur.
-  Zeigt ein Schlüssel auf ein anderes Relay, warnt Kryptris im Hintergrund und registriert erst
-  nach Bestätigung neu. Ist die Einstellung aus, zeigen die Schlüssel aber auf diese Installation,
-  entfernt Kryptris sie.
+- **Bei jedem Entsperren** (also auch beim ersten nach dem Start) schreibt Kryptris Manifest und
+  Schlüssel erneut, solange die Einstellung an ist; das ist idempotent und repariert ein Update
+  oder eine Reparatur. Vor dem Entsperren kennt Kryptris die Einstellung nicht, denn sie liegt in
+  den geschützten Profilmetadaten; es gibt dafür keinen unverschlüsselten Zustand. Zeigt ein
+  Schlüssel auf ein anderes Relay, warnt Kryptris im Hintergrund und registriert erst nach
+  Bestätigung neu. Ist die Einstellung aus, zeigen die Schlüssel aber auf diese Installation,
+  entfernt Kryptris sie beim Entsperren.
 - **Ausschalten** entfernt Schlüssel und Manifest, schließt die Pipe und löscht alle Kopplungen.
 - **Update:** `customUnInstall` in `build/installer.nsh` entfernt die Schlüssel nur unter
-  `${IfNot} ${isUpdated}`; ein Update lässt sie stehen, der nächste Start schreibt sie neu.
+  `${IfNot} ${isUpdated}`; ein Update lässt sie stehen, das nächste Entsperren schreibt sie neu.
 - **Laufende Relays:** `customInit` und `customUnInit` beenden `kryptris-browser-host.exe` mit
   `taskkill /F /IM`, damit eine gesperrte Datei weder Update noch Deinstallation blockiert. Die
   Relays sind zustandslos und kurzlebig; trifft das auch das Relay einer anderen Installation,
@@ -364,8 +405,11 @@ Entwickler-ID; er ist nicht für echte Daten gedacht.
 ## Kein Netzwerk
 
 Kryptris baut auch für die Anbindung keine Netzwerkverbindung auf. Die Pipe nimmt nur lokale
-Verbindungen an. Die Erweiterung kann wegen ihrer Content-Security-Policy keine Anfragen senden; der
-Bauprozess prüft zusätzlich, dass ihr Code weder `fetch`, `XMLHttpRequest`, `WebSocket`,
+Verbindungen an. Den eigenen Seiten und dem Service Worker der Erweiterung verbietet ihre
+Content-Security-Policy jede Anfrage. Die Funktion, die sie zum Füllen in die Seite einschleust
+(`chrome.scripting.executeScript`), läuft dagegen im Netzwerkkontext der Seite; für sie gilt die
+Richtlinie nicht. Dass auch sie keine Anfrage sendet, sichert nur der Bauprozess: Er prüft, dass
+der gesamte Code der Erweiterung weder `fetch`, `XMLHttpRequest`, `WebSocket`,
 `EventSource`, `sendBeacon`, `importScripts`, `http(s)`-Adressen, `chrome.storage` noch Nachrichten
 von außen (`onMessageExternal`, `onConnectExternal`) enthält. Der Browser selbst fragt beim Store
 nach Updates der Erweiterung, wie bei jeder Store-Erweiterung; diese Anfrage stellt der Browser,
@@ -390,9 +434,10 @@ dass eine getrennte Kopplung mit einem älteren Backup zurückkehrt.
 ## Folgen
 
 - Sicherheit: eine bewusste, abschaltbare Abschwächung. Anmeldedaten verlassen Kryptris auf einem
-  neuen Weg, aber nur auf eine Aktion im Browser, nur für die exakte `https`-Origin, nur entsperrt,
-  begrenzt und sichtbar. Gegen Schadsoftware mit den Rechten des Benutzers hilft das nicht
-  (unverändert außerhalb des Modells).
+  neuen Weg, aber nur auf eine Anfrage der gekoppelten Erweiterung, nur für die exakte
+  `https`-Origin und nur entsperrt; Passwort-Übergaben sind begrenzt und sichtbar, Titel und
+  Benutzernamen aus `find` nur begrenzt. Gegen Schadsoftware mit den Rechten des Benutzers hilft
+  das nicht (unverändert außerhalb des Modells).
 - Neue Binärdatei `kryptris-browser-host.exe` je Architektur, unsigniert bis zur Signatur über die
   SignPath Foundation (F4); die Release-Pipeline prüft ihre SHA-256-Werte, Main prüft sie vor dem
   Registrieren.
@@ -408,7 +453,8 @@ dass eine getrennte Kopplung mit einem älteren Backup zurückkehrt.
 - Unit `browser-protocol`: Rahmen und Grenzen, strikte Schemas, Kopplung zwischen der gemeinsamen
   Umsetzung und einer zweiten mit `node:crypto` in beiden Rollen, falscher Code, vertauschte
   Schlüssel und ein gefälschter Server ohne Kopplung, Wiederholung, Lücke und falsche Reihenfolge,
-  jeder Fall der Origin-Regel.
+  ein doppeltes `hello-ok`, gleichzeitiges Öffnen und Beenden während des Entschlüsselns, jeder
+  Fall der Origin-Regel.
 - `cargo test` des Relays (Rahmen, Grenzen) unter Linux; Windows-CI: Das Relay öffnet die Pipe nur
   mit Identifikationsstufe (`ImpersonateNamedPipeClient` liefert `SecurityIdentification`), der
   Pfad `\\localhost\pipe\…` wird abgelehnt, ein zweiter Server mit demselben Namen scheitert, und

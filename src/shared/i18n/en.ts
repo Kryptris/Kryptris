@@ -41,6 +41,16 @@ export const en: Messages = {
     entryCount: (count: number) =>
       plural(count, { one: `${number(count)} entry`, other: `${number(count)} entries` }),
   },
+  language: {
+    label: 'Language',
+    settingsDescription: 'The language Kryptris shows its interface in.',
+    restartNote:
+      'The date picker and other built-in controls switch the next time Kryptris starts.',
+    changeFailed: 'Language not changed',
+  },
+  setup: {
+    defaultVaultName: 'Private',
+  },
   errors: {
     language: {
       unavailable: 'Choosing the language is not available in this version.',

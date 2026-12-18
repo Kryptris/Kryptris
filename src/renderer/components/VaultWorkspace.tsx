@@ -2283,6 +2283,7 @@ export function VaultWorkspace({
                   notify={notify}
                   onRefreshState={onRefreshState}
                   onSettingsSaved={onSettingsSaved}
+                  onStateChange={onStateChange}
                   initialTab={settingsInitialTab}
                   request={settingsRequest}
                 />

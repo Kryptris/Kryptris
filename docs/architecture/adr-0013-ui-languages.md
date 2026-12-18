@@ -130,6 +130,13 @@ Testbuild `%APPDATA%\Kryptris-Experimentell`), `KRYPTRIS_E2E_DATA_DIR` in E2E-L�
 - Umgeschaltet wird sofort, ohne Neustart, über `system.setLanguage({ language })`. Das geht auch
   gesperrt und ohne Profil, verlangt kein Master-Passwort und schreibt nichts ins
   Aktivitätsprotokoll. Scheitert das Schreiben der Datei, bleibt die Sprache unverändert.
+- Die Sprachauswahl steht in der Titelleiste jeder Anmeldeseite (Einrichtung, Entsperren,
+  beschädigte Daten, Wiederherstellung), damit keine Karte höher wird, und in den Einstellungen
+  unter „Erweitert“ direkt nach dem Fehlerprotokoll. Ihre Einträge nennen jede Sprache in ihr selbst
+  („Deutsch“, „English“); ihr zugänglicher Name lautet in jeder Sprache „Sprache / Language“.
+- Nach einem Wechsel fragt der Renderer die Liste, den geöffneten Eintrag und die Übersicht neu ab,
+  weil Main deren Texte schreibt. Ordner, Tags und gespeicherte Ansichten sind Texte der Nutzerin
+  oder des Nutzers und bleiben stehen.
 - Was Kryptris selbst zeichnet, folgt sofort. Die Steuerelemente von Chromium (Datumsauswahl,
   Hinweise der Formularprüfung) folgen `--lang`. Main setzt den Schalter vor `ready` aus der
   gespeicherten Sprache, also erst ab dem nächsten Start. Die Einstellungen sagen das.

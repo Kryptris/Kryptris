@@ -18,6 +18,7 @@ import {
   type ResourceTarget,
   type SettledResource,
 } from '../data/latest-resource';
+import { useLanguage } from '../i18n';
 import type { Notify } from '../types';
 import { describeError, type ErrorDetail } from '../utils';
 import { entryQueryKey } from '../view-policy';
@@ -160,9 +161,12 @@ export function useVaultData(input: VaultDataInput): VaultData {
   const [overview, setOverview] = useState<Slot<SecurityReport>>(null);
 
   const revision = (vaultId === null ? undefined : revisions.get(vaultId)) ?? NO_REVISIONS;
+  // Main writes the subtitles, field labels and findings in the current language (ADR 0013): a
+  // switch asks for them again, like a write. Folders, tags and saved views are the user's text.
+  const language = useLanguage();
   // Entries, their details and the overview change with every content write; folders, tags and
   // saved views only with a `content` change, which main announces when those may have changed.
-  const entryRevision = `${String(revision.content)}.${String(revision.entries)}`;
+  const entryRevision = `${String(revision.content)}.${String(revision.entries)}.${language}`;
   const vaultScoped = (token: string): ResourceTarget<string> | null =>
     vaultId === null ? null : { key: vaultId, token, args: vaultId };
   const listTarget: ResourceTarget<EntryListQuery> | null =

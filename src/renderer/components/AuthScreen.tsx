@@ -14,8 +14,13 @@ import {
 import type { FormEvent } from 'react';
 import { useEffect, useRef, useState } from 'react';
 
-import { KEY_UNLOCK_AVAILABLE, WINDOWS_HELLO_AVAILABLE } from '../../shared/features.generated';
+import {
+  KEY_UNLOCK_AVAILABLE,
+  LANGUAGE_CHOICE_AVAILABLE,
+  WINDOWS_HELLO_AVAILABLE,
+} from '../../shared/features.generated';
 import type { AppState, RecoverySetup, StartupProblem, UnlockResult } from '../../shared/models';
+import { useMessages } from '../i18n';
 import type { Notify } from '../types';
 import { type ErrorDetail, describeError, windowsHelloUnavailable } from '../utils';
 import {
@@ -29,6 +34,7 @@ import {
 } from './ui';
 import { AboutDialog } from './AboutView';
 import { BackupRestoreModal } from './BackupRestoreModal';
+import { LanguagePicker } from './LanguagePicker';
 
 interface AuthScreenProps {
   state: AppState;
@@ -49,10 +55,19 @@ interface PendingSetup {
 
 export function AuthScreen({ state, onStateChange, onRefreshState, notify }: AuthScreenProps) {
   const [aboutOpen, setAboutOpen] = useState(false);
+  const m = useMessages();
   return (
     <main className="auth-shell">
       <header className="auth-titlebar drag-region">
         <Brand />
+        {/* ADR 0013: in the title bar, so every auth screen has it and no card grows. */}
+        {LANGUAGE_CHOICE_AVAILABLE && (
+          <LanguagePicker
+            className="auth-titlebar__language"
+            onStateChange={onStateChange}
+            onError={(error) => notify('error', m.language.changeFailed, error)}
+          />
+        )}
         <WindowControls notify={notify} />
       </header>
       <div className="auth-content">
@@ -86,7 +101,10 @@ export function AuthScreen({ state, onStateChange, onRefreshState, notify }: Aut
 }
 
 function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChange' | 'notify'>) {
-  const [vaultName, setVaultName] = useState('Privat');
+  const m = useMessages();
+  // null while untouched: the prefilled name then follows the language (ADR 0013).
+  const [typedVaultName, setVaultName] = useState<string | null>(null);
+  const vaultName = typedVaultName ?? m.setup.defaultVaultName;
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [enableRecovery, setEnableRecovery] = useState(true);
@@ -99,7 +117,7 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
   useEffect(
     () =>
       window.vaulta.events.onLocked(() => {
-        setVaultName('Privat');
+        setVaultName(null);
         setPassword('');
         setConfirmation('');
         setEnableRecovery(true);

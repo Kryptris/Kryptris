@@ -1613,6 +1613,34 @@ body:has(.workspace) .toast-region {
   align-self: center;
 }
 
+/* ADR 0013: a compact picker; the auto margin keeps it next to the window controls. */
+.language-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.language-picker > svg {
+  position: absolute;
+  left: var(--space-2);
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-secondary);
+  pointer-events: none;
+}
+
+.language-picker select {
+  width: auto;
+  min-height: 32px;
+  padding: 4px var(--space-8) 4px 28px;
+  font-size: var(--font-size-caption);
+}
+
+.auth-titlebar__language {
+  align-self: center;
+  margin-left: auto;
+}
+
 .auth-content {
   display: flex;
   min-height: 0;

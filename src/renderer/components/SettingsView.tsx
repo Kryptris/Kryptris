@@ -3,7 +3,11 @@ import { Check, FileText, Fingerprint, CircleAlert, Plus, ScanFace, Trash2 } fro
 import type { FormEvent } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 
-import { KEY_UNLOCK_AVAILABLE, WINDOWS_HELLO_AVAILABLE } from '../../shared/features.generated';
+import {
+  KEY_UNLOCK_AVAILABLE,
+  LANGUAGE_CHOICE_AVAILABLE,
+  WINDOWS_HELLO_AVAILABLE,
+} from '../../shared/features.generated';
 import { formatNumber } from '../../shared/i18n/format';
 import {
   DEFAULT_SETTINGS,
@@ -27,6 +31,7 @@ import {
   type SettingsSection,
   type SettingsTab,
 } from '../settings-tabs';
+import { useMessages } from '../i18n';
 import type { Notify } from '../types';
 import {
   type ErrorDetail,
@@ -47,6 +52,7 @@ import {
   PasswordConfirm,
   PasswordInput,
 } from './ui';
+import { LanguagePicker } from './LanguagePicker';
 
 export type { SettingsTab };
 
@@ -71,6 +77,7 @@ export function SettingsView({
   notify,
   onRefreshState,
   onSettingsSaved,
+  onStateChange,
   initialTab = 'security',
   request = null,
 }: {
@@ -78,6 +85,8 @@ export function SettingsView({
   notify: Notify;
   onRefreshState: () => Promise<void>;
   onSettingsSaved: (settings: VaultaSettings) => void;
+  /** Takes the state a language switch returns (ADR 0013); main pushes it as well. */
+  onStateChange?: (state: AppState) => void;
   initialTab?: SettingsTab;
   request?: SettingsRequest | null;
 }) {
@@ -300,7 +309,12 @@ export function SettingsView({
             />
           )}
           {tab === 'advanced' && (
-            <AdvancedSettings {...bind} windows={windows} trayAvailable={state.trayAvailable} />
+            <AdvancedSettings
+              {...bind}
+              windows={windows}
+              trayAvailable={state.trayAvailable}
+              onStateChange={onStateChange}
+            />
           )}
         </div>
       </div>
@@ -1182,11 +1196,17 @@ function AdvancedSettings({
   statusOf,
   windows,
   trayAvailable,
-}: SettingsBinding & { windows: boolean; trayAvailable: boolean }) {
+  onStateChange,
+}: SettingsBinding & {
+  windows: boolean;
+  trayAvailable: boolean;
+  onStateChange: ((state: AppState) => void) | undefined;
+}) {
   return (
     <>
       {/* First on the tab: support asks for it, and it should not hide below the fold. */}
       <ErrorLogSettings />
+      {LANGUAGE_CHOICE_AVAILABLE && <LanguageSettings onStateChange={onStateChange} />}
       {windows && (
         <section className="settings-section">
           <header>
@@ -1347,6 +1367,40 @@ function ErrorLogSettings() {
       {typeof result === 'object' && result !== null && (
         <InlineNotice kind="error" title="Protokoll konnte nicht geöffnet werden" detail={result} />
       )}
+    </section>
+  );
+}
+
+/**
+ * ADR 0013: outside the vault settings; the choice lies in the folder of the session and is
+ * written at once, also before the next unlock. Shown on every platform.
+ */
+function LanguageSettings({
+  onStateChange,
+}: {
+  onStateChange: ((state: AppState) => void) | undefined;
+}) {
+  const m = useMessages();
+  const id = useId();
+  const [status, setStatus] = useState<ControlStatus | undefined>(undefined);
+  return (
+    <section className="settings-section">
+      <div className="subsection-heading">
+        <div>
+          <div>
+            <h2 id={`${id}-title`}>{m.language.label}</h2>
+            <p id={`${id}-description`}>{m.language.settingsDescription}</p>
+            <p>{m.language.restartNote}</p>
+          </div>
+        </div>
+        <LanguagePicker
+          ariaDescribedBy={describedBy(id, status) ?? `${id}-description`}
+          onStateChange={(state) => onStateChange?.(state)}
+          onSaved={() => setStatus({ kind: 'saved' })}
+          onError={(error) => setStatus({ kind: 'error', error })}
+        />
+      </div>
+      <ControlFeedback id={id} status={status} />
     </section>
   );
 }

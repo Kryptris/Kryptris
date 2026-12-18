@@ -1,0 +1,264 @@
+// @vitest-environment jsdom
+/* eslint-disable @typescript-eslint/require-await, @typescript-eslint/unbound-method -- mocks answer like main (async); vi.mocked(api.group.method) reads mocks, not methods. */
+/** ADR 0013: the language of the interface, with LANGUAGE_CHOICE_AVAILABLE mocked on and off. */
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { App } from '../../src/renderer/App';
+import { SettingsView } from '../../src/renderer/components/SettingsView';
+import { applyLanguage } from '../../src/renderer/i18n';
+import type * as FeaturesModule from '../../src/shared/features.generated';
+import { getLanguage } from '../../src/shared/i18n';
+import type { AppState } from '../../src/shared/models';
+import { createApi, deferred, mainError, unlockedState } from './helpers/api';
+
+const features = vi.hoisted(() => ({ languageChoice: true }));
+vi.mock('../../src/shared/features.generated', async (importOriginal) => {
+  const actual = await importOriginal<typeof FeaturesModule>();
+  return {
+    ...actual,
+    // A getter: the mocked module is evaluated once, the cases switch the flag.
+    get LANGUAGE_CHOICE_AVAILABLE() {
+      return features.languageChoice;
+    },
+  };
+});
+
+const PICKER = 'Sprache / Language';
+const setupState: AppState = {
+  ...unlockedState,
+  hasProfile: false,
+  locked: true,
+  activeVaultId: null,
+  vaults: [],
+  settings: null,
+  autoLockAt: null,
+};
+const lockedState: AppState = { ...setupState, hasProfile: true };
+
+beforeEach(() => {
+  features.languageChoice = true;
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  document.documentElement.lang = 'de';
+});
+
+function vaultNameField(): Promise<HTMLInputElement> {
+  return screen.findByRole<HTMLInputElement>('textbox', { name: 'Name des ersten Tresors' });
+}
+
+describe('Sprache beim Start', () => {
+  it('fragt die Sprache vor dem Zustand ab und setzt sie für die ganze Seite', async () => {
+    const api = createApi(setupState);
+    const order: string[] = [];
+    vi.mocked(api.system.getLanguage).mockImplementation(async () => {
+      order.push('getLanguage');
+      return 'en';
+    });
+    vi.mocked(api.system.getState).mockImplementation(async () => {
+      order.push('getState');
+      return setupState;
+    });
+    window.vaulta = api;
+
+    render(<App />);
+
+    expect(await vaultNameField()).toHaveValue('Private');
+    expect(order).toEqual(['getLanguage', 'getState']);
+    expect(document.documentElement.lang).toBe('en');
+    expect(getLanguage()).toBe('en');
+    expect(screen.getByRole('combobox', { name: PICKER })).toHaveValue('en');
+  });
+
+  it('bleibt deutsch, wenn Main die Sprache nicht nennen kann', async () => {
+    const api = createApi(setupState);
+    vi.mocked(api.system.getLanguage).mockRejectedValue(mainError('Kaputt.'));
+    window.vaulta = api;
+
+    render(<App />);
+
+    expect(await vaultNameField()).toHaveValue('Privat');
+    expect(document.documentElement.lang).toBe('de');
+    expect(api.system.getState).toHaveBeenCalled();
+  });
+
+  it('fragt bei ausgeschaltetem Schalter nicht und zeigt keine Auswahl', async () => {
+    features.languageChoice = false;
+    const api = createApi(setupState);
+    window.vaulta = api;
+
+    render(<App />);
+
+    expect(await vaultNameField()).toHaveValue('Privat');
+    expect(api.system.getLanguage).not.toHaveBeenCalled();
+    expect(screen.queryByRole('combobox', { name: PICKER })).not.toBeInTheDocument();
+  });
+});
+
+describe('Sprachauswahl auf dem ersten Bildschirm', () => {
+  it('nennt jede Sprache in ihr selbst und schaltet nach dem Speichern um', async () => {
+    const api = createApi(setupState);
+    window.vaulta = api;
+    render(<App />);
+    const picker = await screen.findByRole('combobox', { name: PICKER });
+    expect(
+      within(picker)
+        .getAllByRole('option')
+        .map((option) => [option.textContent, option.getAttribute('lang')]),
+    ).toEqual([
+      ['Deutsch', 'de'],
+      ['English', 'en'],
+    ]);
+    expect(await vaultNameField()).toHaveValue('Privat');
+
+    fireEvent.change(picker, { target: { value: 'en' } });
+
+    await waitFor(() => expect(document.documentElement.lang).toBe('en'));
+    expect(api.system.setLanguage).toHaveBeenCalledExactlyOnceWith({ language: 'en' });
+    expect(await vaultNameField()).toHaveValue('Private');
+    expect(picker).toHaveValue('en');
+  });
+
+  it('lässt einen selbst eingegebenen Tresornamen beim Umschalten stehen', async () => {
+    const api = createApi(setupState);
+    window.vaulta = api;
+    render(<App />);
+    const field = await vaultNameField();
+    fireEvent.change(field, { target: { value: 'Familie' } });
+
+    fireEvent.change(screen.getByRole('combobox', { name: PICKER }), { target: { value: 'en' } });
+
+    await waitFor(() => expect(document.documentElement.lang).toBe('en'));
+    expect(field).toHaveValue('Familie');
+  });
+
+  it('wartet auf Main und bleibt bei einem Fehler in der alten Sprache', async () => {
+    const api = createApi(setupState);
+    const reply = deferred<AppState>();
+    vi.mocked(api.system.setLanguage).mockReturnValueOnce(reply.promise);
+    window.vaulta = api;
+    render(<App />);
+    const picker = await screen.findByRole('combobox', { name: PICKER });
+
+    fireEvent.change(picker, { target: { value: 'en' } });
+    await waitFor(() => expect(picker).toBeDisabled());
+    expect(document.documentElement.lang).toBe('de');
+    reply.reject(
+      mainError(
+        'Die Sprache konnte nicht gespeichert werden.',
+        'Prüfe, ob Kryptris in seinen Datenordner schreiben darf, und versuche es erneut.',
+      ),
+    );
+
+    expect(await screen.findByText('Sprache nicht geändert')).toBeInTheDocument();
+    expect(screen.getByText('Die Sprache konnte nicht gespeichert werden.')).toBeInTheDocument();
+    expect(picker).toBeEnabled();
+    expect(picker).toHaveValue('de');
+    expect(getLanguage()).toBe('de');
+    expect(await vaultNameField()).toHaveValue('Privat');
+  });
+
+  it('steht auch auf dem Sperrbildschirm', async () => {
+    const api = createApi(lockedState);
+    window.vaulta = api;
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: 'Willkommen zurück' })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('combobox', { name: PICKER }), { target: { value: 'en' } });
+
+    await waitFor(() => expect(getLanguage()).toBe('en'));
+    expect(api.system.setLanguage).toHaveBeenCalledExactlyOnceWith({ language: 'en' });
+  });
+});
+
+describe('Sprache in den Einstellungen', () => {
+  function renderAdvanced() {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    const onStateChange = vi.fn();
+    render(
+      <SettingsView
+        state={unlockedState}
+        notify={vi.fn()}
+        onRefreshState={vi.fn(async () => undefined)}
+        onSettingsSaved={vi.fn()}
+        onStateChange={onStateChange}
+        initialTab="advanced"
+      />,
+    );
+    return { api, onStateChange };
+  }
+
+  it('steht unter „Erweitert“ direkt nach dem Fehlerprotokoll und schaltet sofort um', async () => {
+    const { api, onStateChange } = renderAdvanced();
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((node) => node.textContent);
+    expect(headings.slice(0, 2)).toEqual(['Fehlerprotokoll', 'Sprache']);
+    expect(
+      screen.getByText(
+        'Die Datumsauswahl und andere eingebaute Steuerelemente wechseln erst beim nächsten Start von Kryptris.',
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole('combobox', { name: PICKER }), { target: { value: 'en' } });
+
+    const heading = await screen.findByRole('heading', { name: 'Language' });
+    expect(
+      screen.getByText(
+        'The date picker and other built-in controls switch the next time Kryptris starts.',
+      ),
+    ).toBeInTheDocument();
+    const section = heading.closest('section');
+    if (section === null) throw new Error('Der Abschnitt „Sprache“ fehlt.');
+    expect(within(section).getByRole('status')).toHaveTextContent('Gespeichert');
+    expect(api.system.setLanguage).toHaveBeenCalledExactlyOnceWith({ language: 'en' });
+    expect(onStateChange).toHaveBeenCalledExactlyOnceWith(unlockedState);
+    expect(document.documentElement.lang).toBe('en');
+  });
+
+  it('zeigt einen Fehler am Abschnitt und lässt die Sprache stehen', async () => {
+    const { api, onStateChange } = renderAdvanced();
+    vi.mocked(api.system.setLanguage).mockRejectedValueOnce(
+      mainError('Die Sprache konnte nicht gespeichert werden.'),
+    );
+    const picker = screen.getByRole('combobox', { name: PICKER });
+
+    fireEvent.change(picker, { target: { value: 'en' } });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Die Sprache konnte nicht gespeichert werden.',
+    );
+    expect(picker).toHaveAccessibleDescription('Die Sprache konnte nicht gespeichert werden.');
+    expect(picker).toHaveValue('de');
+    expect(onStateChange).not.toHaveBeenCalled();
+    expect(getLanguage()).toBe('de');
+  });
+
+  it('fehlt bei ausgeschaltetem Schalter', () => {
+    features.languageChoice = false;
+    renderAdvanced();
+    expect(screen.getByRole('heading', { name: 'Fehlerprotokoll' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Sprache' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: PICKER })).not.toBeInTheDocument();
+  });
+});
+
+describe('Daten nach einem Sprachwechsel', () => {
+  it('holt Liste und Übersicht neu, weil Main ihre Texte in der Sprache schreibt', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    render(<App />);
+    expect(await screen.findByLabelText('Tresor durchsuchen')).toBeInTheDocument();
+    await waitFor(() => expect(api.entries.list).toHaveBeenCalled());
+    const lists = vi.mocked(api.entries.list).mock.calls.length;
+    const folders = vi.mocked(api.vaults.listFolders).mock.calls.length;
+
+    act(() => applyLanguage('en'));
+
+    await waitFor(() => expect(api.entries.list).toHaveBeenCalledTimes(lists + 1));
+    // Folders are the user's own names: nothing to ask for again.
+    expect(api.vaults.listFolders).toHaveBeenCalledTimes(folders);
+  });
+});

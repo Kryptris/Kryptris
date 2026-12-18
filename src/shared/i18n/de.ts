@@ -13,6 +13,16 @@ export const de = {
     entryCount: (count: number) =>
       plural(count, { one: `${number(count)} Eintrag`, other: `${number(count)} Einträge` }),
   },
+  language: {
+    label: 'Sprache',
+    settingsDescription: 'Die Sprache, in der Kryptris seine Oberfläche anzeigt.',
+    restartNote:
+      'Die Datumsauswahl und andere eingebaute Steuerelemente wechseln erst beim nächsten Start von Kryptris.',
+    changeFailed: 'Sprache nicht geändert',
+  },
+  setup: {
+    defaultVaultName: 'Privat',
+  },
   errors: {
     language: {
       unavailable: 'Die Sprachauswahl ist in dieser Version nicht verfügbar.',

@@ -61,7 +61,7 @@
   "src/main/vaulta-controller.ts": 260,
   "src/renderer/App.tsx": 5,
   "src/renderer/components/AboutView.tsx": 18,
-  "src/renderer/components/AuthScreen.tsx": 87,
+  "src/renderer/components/AuthScreen.tsx": 85,
   "src/renderer/components/BackupAuditViews.tsx": 153,
   "src/renderer/components/BackupRestoreModal.tsx": 43,
   "src/renderer/components/BackupSkipQuestion.tsx": 6,

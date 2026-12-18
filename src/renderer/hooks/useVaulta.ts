@@ -1,8 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { LANGUAGE_CHOICE_AVAILABLE } from '../../shared/features.generated';
+import type { Language } from '../../shared/i18n';
 import type { AppState, VaultaSettings } from '../../shared/models';
+import { applyLanguage } from '../i18n';
 import type { Notify, ToastMessage } from '../types';
 import { describeError, type ErrorDetail } from '../utils';
+
+/**
+ * ADR 0013: the language comes before any state, so that the loading text and the fatal screen
+ * already use it. If main cannot answer, the page stays German.
+ */
+async function loadLanguage(): Promise<void> {
+  let language: Language = 'de';
+  try {
+    language = await window.vaulta.system.getLanguage();
+  } catch {
+    // German, as before the language choice.
+  }
+  applyLanguage(language);
+}
 
 export function useVaultaState() {
   const [state, setState] = useState<AppState | null>(null);
@@ -36,7 +53,8 @@ export function useVaultaState() {
 
   useEffect(() => {
     let active = true;
-    void pullState()
+    // Without the language choice the page is German and asks for the state at once, as before.
+    void (LANGUAGE_CHOICE_AVAILABLE ? loadLanguage().then(pullState) : pullState())
       .then((next) => {
         if (active && next) setState(next);
       })

@@ -35,13 +35,16 @@ parallelen Speicher-, Kryptografie- oder Renderer-Dateizugriffe entstehen.
 ## 3. Verbindliche Produkt- und Sicherheitsleitplanken
 
 1. **Offline bleibt Standard und Zusage.** Keine Telemetrie, Cloud, Remote-Schriften, externen
-   Bilder, Datenleckabfragen oder stillen Update-Anfragen.
+   Bilder, Datenleckabfragen oder stillen Update-Anfragen. Das gilt auch für die
+   Browser-Erweiterung aus 13.1: Sie kann keine Anfragen senden; nur der Browser selbst fragt beim
+   Store nach ihren Updates, wie bei jeder Store-Erweiterung.
 2. **Geheimnisse bleiben im Main-Prozess.** Der Renderer erhält nur die für die konkrete Anzeige
    oder Aktion benötigten Daten. Datei- und Clipboard-Zugriffe laufen weiterhin über validierte IPC.
 3. **Keine alten Geheimnisse speichern.** Diese Roadmap führt keine Passwort- oder Feldwerthistorie
    ein. Für Rotation werden nur Zeitpunkte und Status gespeichert.
 4. **Keine unsicheren Komfort-Abkürzungen.** Aus gesperrtem Zustand sind weder Suche noch Kopieren,
-   Auto-Type oder Vorschauen erreichbar.
+   Auto-Type, Vorschauen noch die Browser-Anbindung erreichbar. Anmeldedaten verlassen Kryptris nur
+   auf eine sichtbare Aktion des Benutzers.
 5. **Explizite Aktualisierung teurer Auswertungen.** Sicherheitscheck und lokaler Report werden nur
    bei Änderung der zugrunde liegenden Revision oder durch eine sichtbare Aktualisieren-Aktion neu
    berechnet.
@@ -450,17 +453,38 @@ statt mehrere unkoordinierte Writer-Migrationen zu erzeugen. Erforderlich sind:
 
 ## 11. Welle 13 – bewusste Entscheidungstore, nicht automatisch implementieren
 
-> **Nicht implementiert.** Welle 13 bleibt ein Entscheidungstor. Diese Roadmap ergänzt weder
-> Browser-Erweiterung, Autofill/Auto-Type, Windows-Passkey-Provider noch Cloud, Teams oder Teilen.
+> **Entscheidungstor.** Diese Roadmap ergänzt weder Auto-Type, Windows-Passkey-Provider noch
+> Cloud, Teams oder Teilen. Für Browser-Erweiterung und Autofill (13.1) hat der Projektinhaber
+> entschieden; sie entstehen in Stufe 7-5 und sind noch nicht freigegeben.
 
 Die folgenden Ideen sind attraktiv, verändern aber Bedrohungsmodell, Plattformumfang oder
 Produktabgrenzung erheblich. Sie dürfen **nicht** zusammen mit Welle 7–12 beiläufig umgesetzt werden.
 
 ### 13.1 Browser-Erweiterung und Autofill
 
-Erfordert einen authentifizierten Native-Messaging-Kanal, Browser-spezifische Pakete, Phishing-
-Schutz, Origin-Matching, gesonderte Releases und einen eigenen Security-Review. Vorher sind Konzept,
-Threat Model, Prototyp und klare Entscheidung des Produktverantwortlichen nötig.
+**Entschieden, in Arbeit (Stufe 7-5), noch nicht freigegeben.** Konzept und Bedrohungsmodell
+stehen in [ADR 0012](architecture/adr-0012-browser-bridge.md): eine Erweiterung für Chrome und
+Edge, ein kleines Relay-Programm und eine Named Pipe nur für den eigenen Windows-Benutzer, ein
+authentifizierter und verschlüsselter Kanal nach einer zweiseitigen Kopplung mit Code, Füllen nur
+auf Klick, nur für die exakt gleiche `https`-Origin und nur im obersten Frame, Grenzen mit Pause und
+ein Windows-Hinweis bei jeder Übergabe. Verfügbar nur in der installierten Version, nicht in der
+ZIP-Version.
+
+- **Veröffentlichung (Entscheidung F3):** Chrome Web Store und Edge-Add-ons, jeweils „nicht
+  gelistet“, über eine eigene Projekt-Mailbox mit Herausgeber „Kryptris“. Beide Konten haben einen
+  Hardware-Zweitfaktor; im Chrome Web Store gilt „Verified Uploads“ mit einem Schlüssel, den nur
+  der Projektinhaber offline verwahrt.
+- **Signatur (Entscheidung F4):** Relay und natives Modul dürfen **unsigniert** ausgeliefert und
+  eingeschaltet werden, sobald der Projektinhaber die Anbindung in Chrome und Edge auf echter
+  Hardware geprüft hat (`docs/acceptance.md`); die Anbindung bleibt opt-in. Die Release-Pipeline
+  prüft die SHA-256-Werte, Kryptris prüft das Relay vor jeder Registrierung, und signiert wird
+  zusammen mit `Kryptris.exe`, sobald die Signatur über die SignPath Foundation steht.
+- **Freigabe:** `BROWSER_BRIDGE_AVAILABLE` bleibt in der Release-Variante aus, bis die Store-IDs
+  der Erweiterung feststehen und in `allowed_origins` eingetragen sind und der Projektinhaber die
+  Abnahme bestanden hat.
+
+Weiterhin ausgeschlossen: Füllen beim Laden einer Seite, Symbole oder Menüs innerhalb der Website,
+Subdomain- oder Domainregeln, Speichern neuer Anmeldedaten aus dem Browser und Passkeys.
 
 ### 13.2 Windows-Hello-/Passkey-Provider
 

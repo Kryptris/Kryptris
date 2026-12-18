@@ -175,3 +175,26 @@ erweitert die Grenze nicht:
 - Die Fuses bleiben unverändert. Das Modul liegt außerhalb von `app.asar` (`extraResources`,
   seit Stufe 7-4 in jedem Paket, auch bei ausgeschaltetem Schalter); seine Unversehrtheit sichern
   die SHA-256-Prüfung der Release-Pipeline und später die Signatur.
+
+## Nachtrag Stufe 7-5: Browser-Anbindung außerhalb der IPC-Grenze
+
+Die Browser-Anbindung ([ADR 0012](adr-0012-browser-bridge.md)) bringt einen zweiten Eingang in den
+Main-Prozess: eine Named Pipe, über die das Relay der Kryptris-Erweiterung Rahmen schickt. Er
+erweitert die Renderer-Grenze nicht:
+
+- Der Pipe-Server liegt im nativen Modul `kryptris-native`; für ihn gilt dieselbe Laderegel wie
+  für Windows Hello: nur Main, nur unter Windows, erst beim ersten Gebrauch und nur mit
+  eingeschaltetem `BROWSER_BRIDGE_AVAILABLE`. Er lauscht nur, solange die Einstellung an und
+  Kryptris entsperrt ist.
+- Jeder Rahmen ist höchstens 64 KiB groß und wird in Main mit einem strikten zod-Schema aus
+  `src/shared/browser-protocol.ts` geprüft, wie eine IPC-Nachricht. Nach der Kopplung ist jede
+  Nachricht mit AES-256-GCM verschlüsselt und an die Kopplung gebunden.
+- Benutzername und Passwort gehen bei einer Übergabe direkt von Main über die Pipe zur Erweiterung.
+  Der Renderer sieht sie dabei nicht; er erhält nur den Kopplungscode, die Liste „Verbundene
+  Browser“ mit den letzten Hosts (nur im Arbeitsspeicher) und die Einstellung. Alle neuen
+  IPC-Kanäle antworten bei ausgeschaltetem Schalter mit `FEATURE_DISABLED`.
+- Der Windows-Hinweis bei jeder Übergabe nennt nur den Browsernamen, keinen Host und keine
+  Eintragsdaten, wie die übrigen Benachrichtigungen aus Welle 11.
+- Main schreibt Registry-Schlüssel nur über `%SystemRoot%\System32\reg.exe` mit `execFile`, ohne
+  Shell. Fuses, Content-Security-Policy und Navigationsregeln bleiben unverändert; Kryptris öffnet
+  keine Netzwerkverbindung.

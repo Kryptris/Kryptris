@@ -146,3 +146,33 @@ Wiederherstellungsschlüssel.
 Wer Kryptris einmal so entsperrt, kann alle Daten des Profils lesen, auch Backups; ein späterer
 Passwortwechsel, das Ausschalten oder der Ablauf machen das nicht rückgängig (ADR 0011, Abschnitt
 „Ehrliche Einordnung“).
+
+## Nachtrag Stufe 7-5: Browser-Anbindung für Chrome und Edge
+
+Neuer, abschaltbarer Weg, auf dem Anmeldedaten Kryptris verlassen
+([ADR 0012](adr-0012-browser-bridge.md)). Er ist in der Release-Variante noch nicht vorhanden:
+Solange `BROWSER_BRIDGE_AVAILABLE` aus ist, legt Kryptris keine Pipe an und schreibt nichts in die
+Registry.
+
+- Auf einen Klick in der Kryptris-Erweiterung liefert Kryptris Benutzername und Passwort eines
+  Eintrags an den Browser, nur für die exakt gleiche `https`-Origin des Tabs, nur im obersten
+  Frame, nur entsperrt und nur nach einer zweiseitigen Kopplung: Der Benutzer bestätigt sie in
+  Kryptris und tippt den dort gezeigten Code in die Erweiterung.
+- „Anderer lokaler Benutzer“ bleibt im Modell: Die Named Pipe lässt nur den eigenen Benutzer und
+  SYSTEM zu und lehnt Netzwerk-Clients ab. Besetzt ein anderer Benutzer den Namen, solange
+  Kryptris ihn nicht hält, kann er die Anbindung blockieren, aber ohne Kopplungsgeheimnis keine
+  Anfrage lesen und keine Antwort fälschen; das Relay erlaubt ihm nur, den Client zu
+  identifizieren.
+- Schadsoftware mit den Rechten des Benutzers bleibt außerhalb des Modells. Sie kann sich wie die
+  Erweiterung mit der Pipe verbinden, einen Kopplungsdialog auslösen oder bei gesperrtem Kryptris
+  selbst einen gefälschten Dialog zeigen.
+- Ein übernommenes Store-Konto der Erweiterung kann Anmeldedaten für beliebige Origins anfordern.
+  Grenzen (3 Übergaben pro Minute, 30 pro Stunde, dann Pause) und ein Windows-Hinweis bei jeder
+  Übergabe begrenzen und zeigen das, verhindern es aber nicht.
+- Invariante 5 gilt für den Renderer unverändert: Die Übergabe läuft vom Main-Prozess über die Pipe
+  zur Erweiterung, nie über die IPC-Grenze.
+- Invariante 7 gilt auch hier: Das Aktivitätsprotokoll nennt nur Eintrags-ID und Kopplungs-ID, nie
+  die Adresse; der Windows-Hinweis nennt nur den Browsernamen.
+- Offline bleibt: Kryptris baut keine Netzwerkverbindung auf, die Erweiterung kann wegen ihrer
+  Content-Security-Policy keine senden. Nur der Browser fragt beim Store nach Updates der
+  Erweiterung.

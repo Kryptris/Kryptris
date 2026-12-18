@@ -95,8 +95,9 @@ Bewusst angenommene Restrisiken, in den Einstellungen und in ADR 0011 benannt:
 - Wer einmal so entsperrt, kann alle Daten des Profils lesen, auch Backups; ein späterer
   Passwortwechsel macht das nicht rückgängig.
 - Ausschalten, Entfernen des Schlüssels und Wiederherstellung wirken nur auf das aktuelle Profil.
-  Kopien des Datenordners und Backups aus der Zeit davor öffnen sich weiter mit Schlüssel und PIN,
-  bis eine spätere Stufe den Profilschlüssel austauscht.
+  Kopien des Datenordners aus der Zeit davor öffnen sich weiter mit Schlüssel und PIN, bis eine
+  spätere Stufe den Profilschlüssel austauscht. Ein Backup allein genügt dafür nicht, denn seine
+  lesbaren Kopfdaten enthalten keine Faktordaten.
 - Schadsoftware im selben Benutzerkonto kann eine eigene Abfrage an den Schlüssel stellen; sie
   erhält das Geheimnis nur, wenn die Person den Schlüssel berührt und die PIN eingibt (ADR 0005).
 

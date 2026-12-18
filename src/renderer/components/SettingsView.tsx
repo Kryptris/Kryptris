@@ -1602,7 +1602,7 @@ const KEY_UNLOCK_DESCRIPTION =
 const KEY_UNLOCK_REACH =
   'Wer die Direktentsperrung einmal erfolgreich nutzt, kann alle Daten dieses Profils lesen – auch Backups. Ein späterer Passwortwechsel macht das nicht rückgängig.';
 const KEY_UNLOCK_COPIES =
-  'Ausschalten oder Entfernen des Schlüssels wirkt nur auf das aktuelle Profil: Kopien des Datenordners und Backups aus der Zeit davor öffnen sich weiter mit Schlüssel und PIN.';
+  'Ausschalten oder Entfernen des Schlüssels wirkt nur auf das aktuelle Profil: Kopien des Datenordners aus der Zeit davor öffnen sich weiter mit Schlüssel und PIN.';
 const KEY_WITHOUT_PIN =
   'Der Sicherheitsschlüssel hat keine PIN. Bitte richte zuerst eine PIN für den Schlüssel ein.';
 

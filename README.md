@@ -235,7 +235,8 @@ Master-Passwort allein öffnet ein Profil mit PRF-Schlüssel nicht. Geht der Sch
 entsperre deshalb mit einem zweiten registrierten Schlüssel und entferne den verlorenen unter
 Faktoren; registriere dafür am besten mindestens zwei Schlüssel. Ohne zweiten Schlüssel bleibt nur
 der Wiederherstellungsschlüssel, der alle Faktoren und die Direktentsperrung entfernt. Kopien des
-Datenordners und Backups von vorher öffnen sich weiter mit Schlüssel und PIN.
+Datenordners von vorher öffnen sich weiter mit Schlüssel und PIN; ein Backup allein öffnet sich
+nur mit Master-Passwort oder Wiederherstellungsschlüssel.
 
 ## Hilfe, Fehler und Sicherheitslücken
 

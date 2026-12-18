@@ -95,8 +95,8 @@ ruhende Daten bleibt der Schutz bestehen: Eine Kopie von `profile.json` oder ein
 nur einen mit einem PRF-Ergebnis des Schlüssels verpackten Gate-Key; ohne das interne Geheimnis des
 Schlüssels ist sie offline nicht angreifbar. Das PRF-Ergebnis selbst ist dagegen ein festes
 Geheimnis, das bei jeder Entsperrung den Schlüssel verlässt: Wer es einmal mitschneidet, braucht
-zusammen mit einer solchen Kopie den Schlüssel nicht mehr. Wer Schlüssel und PIN hat, kommt auf
-jedem PC in das Profil, auf dem das Profil oder ein Backup davon liegt.
+zusammen mit einer Kopie von `profile.json` den Schlüssel nicht mehr. Wer Schlüssel und PIN hat,
+kommt auf jedem PC in das Profil, auf dem das Profil oder ein Backup davon liegt.
 
 - Der Weg leitet das Master-Passwort nicht ab. Solange die Abfrage auf den Schlüssel wartet
   (höchstens zwei Minuten), hält der Main-Prozess keinen Schlüssel. Der Gate-Key entsteht erst beim
@@ -104,8 +104,8 @@ jedem PC in das Profil, auf dem das Profil oder ein Backup davon liegt.
 - Ein Fehlversuch (falscher Schlüssel, falsches PRF-Ergebnis, veränderter Header) zählt wie ein
   falsches Master-Passwort für Fehlversuchsgrenze und Wartezeit.
 - Invariante 8 gilt auch hier: Die Wiederherstellung entfernt jede Direktentsperrung aus der
-  aktuellen `profile.json`. Ältere Kopien des Profils und Backups mit Slot bleiben mit Schlüssel
-  und PIN nutzbar, auch für die aktuellen Tresore, weil der Profil-Hauptschlüssel bleibt (ADR 0011,
+  aktuellen `profile.json`. Ältere Kopien des Profils mit Slot bleiben mit Schlüssel und PIN
+  nutzbar, auch für die aktuellen Tresore, weil der Profil-Hauptschlüssel bleibt (ADR 0011,
   „Wann ein Slot ungültig wird“). Ein Wechsel des Master-Passworts lässt die Direktentsperrung
   bestehen, weil Gate-Key und Slot unverändert bleiben.
 - Invariante 7 gilt auch hier: Aktivitäts- und Fehlerprotokoll nennen nur Ereignistypen.

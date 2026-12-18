@@ -379,7 +379,7 @@ Freigeschaltet wird die Funktion erst mit einem eigenen Commit nach der Handabna
 
 - `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm build` und
   `node scripts/check-build-variant.cjs --features-off dist` bestanden.
-- `pnpm test`: 169 Testdateien bestanden, 1 übersprungen; 1.790 Tests bestanden, 4 übersprungen.
+- `pnpm test`: 169 Testdateien bestanden, 1 übersprungen; 1.792 Tests bestanden, 4 übersprungen.
 - Playwright in Electron 45.8.0 unter Linux mit dem virtuellen Authenticator des Chrome DevTools
   Protocol (CTAP 2.1, PRF, Benutzerverifikation):
   - Release-Build: keine Schaltfläche und kein Schalter, `FEATURE_DISABLED` auf allen fünf Kanälen,
@@ -399,25 +399,25 @@ zurückgesetzter Schlüssel. Etwa 30 Minuten. Nach Schritt 1 ein Backup anlegen 
 bei beendetem Kryptris `profile.json` aus `%APPDATA%\Kryptris-Experimentell` kopieren (für Zeile
 10); auch zum Zurücklegen Kryptris beenden.
 
-| Nr. | Schritt                                                                                                      | Erwartung                                                                                                                       | Ergebnis |
-| --- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| 1   | Schlüssel unter Einstellungen › Faktoren registrieren, „Mit diesem Schlüssel direkt entsperren“ einschalten  | Rückfrage mit Master-Passwort, danach zweimal Berührung und PIN; Meldung „Direktentsperrung eingerichtet“, Schalter an          | offen    |
-| 2   | Sperren                                                                                                      | Sperrbildschirm zeigt „Mit Sicherheitsschlüssel entsperren“, aber keinen Schlüsselnamen                                         | offen    |
-| 3   | „Mit Sicherheitsschlüssel entsperren“, berühren, PIN eingeben                                                | Tresor offen ohne Master-Passwort und ohne Authenticator-Code; im Protokoll „Mit Sicherheitsschlüssel entsperrt“                | offen    |
-| 4   | Erneut sperren, falsche PIN eingeben                                                                         | Windows meldet die falsche PIN, Kryptris bleibt gesperrt; nach dem Abbrechen „Erneut versuchen“ und das Master-Passwort möglich | offen    |
-| 5   | Einrichtung mit einem Schlüssel ohne PIN                                                                     | „Der Sicherheitsschlüssel hat keine PIN. Bitte richte zuerst eine PIN für den Schlüssel ein.“; kein Slot, Faktordaten Version 1 | offen    |
-| 6   | Schlüssel unter Faktoren entfernen, sperren                                                                  | keine Schaltfläche mehr; Entsperren nur mit Master-Passwort                                                                     | offen    |
-| 7   | Neu einrichten, Master-Passwort ändern, sperren, mit Schlüssel entsperren                                    | Direktentsperrung funktioniert weiter                                                                                           | offen    |
-| 8   | Wiederherstellung mit dem Wiederherstellungsschlüssel                                                        | Slot entfernt, keine Schaltfläche; der Schlüssel muss neu registriert werden                                                    | offen    |
-| 9   | Ausschalten in den Einstellungen                                                                             | keine Passwortabfrage; Meldung „Direktentsperrung ausgeschaltet“                                                                | offen    |
-| 10  | Nach Schritt 9 die kopierte `profile.json` zurücklegen, mit Schlüssel öffnen                                 | öffnet weiter mit Schlüssel und PIN (bekannte Grenze, ADR 0011); in den Einstellungen so beschrieben                            | offen    |
-| 11  | Ein Backup mit eingerichteter Direktentsperrung in der App mit dem Master-Passwort wiederherstellen, sperren | Slot entfernt, keine Schaltfläche „Mit Sicherheitsschlüssel entsperren“; Entsperren wie vor der Einrichtung                     | offen    |
+| Nr. | Schritt                                                                                                      | Erwartung                                                                                                                                                  | Ergebnis |
+| --- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| 1   | Schlüssel unter Einstellungen › Faktoren registrieren, „Mit diesem Schlüssel direkt entsperren“ einschalten  | Rückfrage mit Master-Passwort, danach zweimal Berührung und PIN; Meldung „Direktentsperrung eingerichtet“, Schalter an                                     | offen    |
+| 2   | Sperren                                                                                                      | Sperrbildschirm zeigt „Mit Sicherheitsschlüssel entsperren“, aber keinen Schlüsselnamen                                                                    | offen    |
+| 3   | „Mit Sicherheitsschlüssel entsperren“, berühren, PIN eingeben                                                | Tresor offen ohne Master-Passwort und ohne Authenticator-Code; im Protokoll „Mit Sicherheitsschlüssel entsperrt“                                           | offen    |
+| 4   | Erneut sperren, falsche PIN eingeben                                                                         | Windows meldet die falsche PIN, Kryptris bleibt gesperrt; nach dem Abbrechen „Erneut versuchen“ und das Master-Passwort möglich                            | offen    |
+| 5   | Einrichtung mit einem Schlüssel ohne PIN                                                                     | „Der Sicherheitsschlüssel hat keine PIN. Bitte richte zuerst eine PIN für den Schlüssel ein.“; kein Slot, Faktordaten Version 1                            | offen    |
+| 6   | Schlüssel unter Faktoren entfernen, sperren                                                                  | keine Schaltfläche mehr; Entsperren nur mit Master-Passwort                                                                                                | offen    |
+| 7   | Neu einrichten, Master-Passwort ändern, sperren, mit Schlüssel entsperren                                    | Direktentsperrung funktioniert weiter                                                                                                                      | offen    |
+| 8   | Wiederherstellung mit dem Wiederherstellungsschlüssel                                                        | Slot entfernt, keine Schaltfläche; der Schlüssel muss neu registriert werden                                                                               | offen    |
+| 9   | Schlüssel neu registrieren, Direktentsperrung einschalten und in den Einstellungen wieder ausschalten        | beim Ausschalten keine Passwortabfrage; Meldung „Direktentsperrung ausgeschaltet“                                                                          | offen    |
+| 10  | Nach Schritt 9 die kopierte `profile.json` zurücklegen, mit Schlüssel öffnen                                 | öffnet weiter mit Schlüssel und PIN (bekannte Grenze, ADR 0011); in den Einstellungen so beschrieben; danach gilt wieder das Master-Passwort aus Schritt 1 | offen    |
+| 11  | Ein Backup mit eingerichteter Direktentsperrung in der App mit dem Master-Passwort wiederherstellen, sperren | Slot entfernt, keine Schaltfläche „Mit Sicherheitsschlüssel entsperren“; Entsperren wie vor der Einrichtung                                                | offen    |
 
 Bei verlorenem Schlüssel: Das Master-Passwort allein öffnet ein Profil mit PRF-Schlüssel nicht.
 Mit einem zweiten registrierten Schlüssel entsperren und den verlorenen unter Faktoren entfernen;
 ohne zweiten Schlüssel bleibt der Wiederherstellungsschlüssel, der alle Faktoren und die
 Direktentsperrung entfernt.
-Ältere Kopien und Backups bleiben mit diesem Schlüssel zu öffnen, bis eine spätere Stufe den
+Ältere Kopien des Datenordners bleiben mit diesem Schlüssel zu öffnen, bis eine spätere Stufe den
 Profilschlüssel austauscht.
 
 ## Festgelegte Produktentscheidungen

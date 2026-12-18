@@ -10,6 +10,8 @@ export default tseslint.config(
       'dist/**',
       'dist-e2e-flags/**',
       'release/**',
+      'native/target/**',
+      'native/dist/**',
       'coverage/**',
       'node_modules/**',
       '.npm-cache/**',

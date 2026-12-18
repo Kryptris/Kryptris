@@ -35,3 +35,13 @@ Der Release-Workflow verifiziert dieselben Fuses nochmals an der unveränderten 
 lässt sie einen angelegten Ordner `%APPDATA%\Vaulta` mit Sentinel nach `%APPDATA%\Kryptris`
 umziehen (ADR-0009), deinstalliert Kryptris anschließend still und prüft über das Sentinel im
 echten `%APPDATA%\Kryptris`, dass lokale Nutzerdaten gemäß Produktentscheidung erhalten bleiben.
+
+`scripts/build-native.mjs` prüft das native Modul aus `native/` (Stufe 7-3, noch nicht verpackt;
+[ADR 0010](architecture/adr-0010-native-rust-components.md)), bevor es nach `native/dist/<arch>/`
+gelangt. Ein kleiner PE-Leser ohne Abhängigkeiten prüft den Maschinentyp (0x8664 für x64, 0xAA64
+für arm64), dass es eine 64-Bit-DLL ist, und die Namen aller importierten und verzögert geladenen
+DLLs. Abgelehnt werden die dynamische C-Laufzeit (`VCRUNTIME*`, `MSVCP*`, `MSVCR*`, `ucrtbase`,
+`api-ms-win-crt-*`) und `node.exe`/`node.dll`. Fehlerhafte Tabellen, Verweise außerhalb der Datei
+oder eines Abschnitts und unvollständige Namen lassen die Prüfung geschlossen scheitern. Die Tests
+in `tests/unit/build-native.test.ts` laufen auf vier echten, mit `rust-lld` gelinkten DLLs für x64
+und arm64 (`tests/fixtures/native/`) und auf künstlich erzeugten Headern.

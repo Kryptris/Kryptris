@@ -28,6 +28,10 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   Authenticator-Code entsperren. Eingerichtet wird sie in den Faktor-Einstellungen mit dem
   Master-Passwort, ausgeschaltet ohne. Experimentelle Testbuilds und die automatischen Tests haben
   sie an; freigeschaltet wird sie erst nach der Abnahme mit echten Schlüsseln unter Windows.
+- Fundament für native Rust-Komponenten (ADR 0010, kein Umschreiben der App): ein Cargo-Workspace
+  mit gepinnter Rust-Version, den die CI unter Windows für x64 und arm64 baut, mit `cargo-deny`
+  prüft, auf statisch gelinkte C-Laufzeit untersucht und in Node lädt. Es wird noch nichts davon
+  ausgeliefert; Kryptris selbst ändert sich nicht.
 
 ## [2.0.0] – 2026-12-17
 

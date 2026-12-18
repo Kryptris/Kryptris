@@ -363,7 +363,8 @@ Abhängigkeiten mit einer Lizenz, die nicht mit der GPL-3.0 vereinbar ist.
   [Mehrdatei-Transaktionen](docs/architecture/adr-0006-multi-file-transactions.md),
   [Portables Tresor-Paket](docs/architecture/adr-0007-portable-vault-package.md),
   [Lokales Fehlerprotokoll](docs/architecture/adr-0008-local-error-log.md),
-  [Datenordner](docs/architecture/adr-0009-data-folder.md)
+  [Datenordner](docs/architecture/adr-0009-data-folder.md),
+  [Native Rust-Komponenten](docs/architecture/adr-0010-native-rust-components.md)
 - [Datenmigrationen und Format-Baseline](docs/data-migrations.md)
 - [Security-Testmatrix](docs/security-test-matrix.md),
   [Manueller Sicherheitsreview](docs/security-review.md),

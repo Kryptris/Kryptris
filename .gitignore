@@ -3,6 +3,8 @@ dist/
 dist-e2e-flags/
 src/shared/features.generated.ts
 release/
+native/target/
+native/dist/
 coverage/
 playwright-report/
 test-results/

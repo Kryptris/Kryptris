@@ -77,3 +77,126 @@ jobs:
           if ($found.Count -ne 0) {
             throw "Die E2E-Läufe haben im echten AppData-Ordner angelegt: $($found.Name -join ', ')"
           }
+
+  # Stage 7-3: the Rust workspace in native/ (ADR-0010). Built, linted and smoke-loaded only;
+  # nothing packages the module yet.
+  native-x64:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      # Only the explicit install below may install a toolchain.
+      RUSTUP_AUTO_INSTALL: '0'
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust-Toolchain aus native/rust-toolchain.toml installieren
+        working-directory: native
+        shell: pwsh
+        run: |
+          rustup --version
+          if ($LASTEXITCODE -ne 0) { throw 'rustup fehlt auf dem Runner.' }
+          rustup toolchain install
+          if ($LASTEXITCODE -ne 0) { throw 'Die Toolchain aus rust-toolchain.toml ließ sich nicht installieren.' }
+          rustc -V
+          if ($LASTEXITCODE -ne 0) { throw 'rustc fehlt.' }
+          cargo -V
+      - name: Rust-Formatierung
+        working-directory: native
+        run: cargo fmt --all --check
+      - name: Clippy (x64 und arm64)
+        working-directory: native
+        shell: pwsh
+        run: |
+          foreach ($target in @('x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc')) {
+            cargo clippy --locked --release --target $target -- -D warnings
+            if ($LASTEXITCODE -ne 0) { throw "Clippy meldet Fehler für $target." }
+          }
+      - name: cargo-deny 0.22.3 aus dem Cache
+        id: cargo-deny-cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/cargo-deny
+          key: cargo-deny-0.22.3-rust-1.100.1-${{ runner.os }}-${{ runner.arch }}
+      - name: cargo-deny 0.22.3 bauen
+        if: steps.cargo-deny-cache.outputs.cache-hit != 'true'
+        working-directory: native
+        run: cargo install --locked cargo-deny@0.22.3 --root "${{ runner.temp }}/cargo-deny"
+      - name: cargo-deny (Advisories, Lizenzen, Verbote, Quellen)
+        working-directory: native
+        shell: pwsh
+        run: |
+          $deny = Join-Path $env:RUNNER_TEMP 'cargo-deny\bin\cargo-deny.exe'
+          & $deny --version
+          if ($LASTEXITCODE -ne 0) { throw 'cargo-deny fehlt.' }
+          & $deny --locked check
+          if ($LASTEXITCODE -ne 0) { throw 'cargo-deny ist fehlgeschlagen.' }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Natives Modul für x64 bauen und prüfen
+        run: node scripts/build-native.mjs --arch=x64
+      - name: Natives Modul in Node 24 x64 laden
+        shell: pwsh
+        run: |
+          $module = (Resolve-Path 'native/dist/x64/kryptris_native.node').Path
+          node -p 'process.arch'
+          node -e 'const m = require(process.argv[1]); const keys = Object.keys(m).join(); if (process.arch !== `x64` || keys !== `isSupported` || m.isSupported() !== true) { console.error(process.arch, keys); process.exit(1); } console.log(`isSupported() = true`);' $module
+          if ($LASTEXITCODE -ne 0) { throw 'Das native Modul ließ sich nicht laden oder meldet sich nicht als unterstützt.' }
+
+  native-arm64:
+    # GitHub's Windows 11 ARM64 runner: builds and loads the arm64 module natively.
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    env:
+      RUSTUP_AUTO_INSTALL: '0'
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: rustup installieren, falls das Runner-Image keines mitbringt
+        shell: pwsh
+        run: |
+          if (Get-Command rustup -ErrorAction SilentlyContinue) {
+            rustup --version
+            exit 0
+          }
+          $init = Join-Path $env:RUNNER_TEMP 'rustup-init.exe'
+          $url = 'https://static.rust-lang.org/rustup/dist/aarch64-pc-windows-msvc/rustup-init.exe'
+          Invoke-WebRequest -Uri $url -OutFile $init
+          $expected = ((Invoke-WebRequest -Uri "$url.sha256").Content -split '\s+')[0]
+          $actual = (Get-FileHash -LiteralPath $init -Algorithm SHA256).Hash
+          if ($actual -ne $expected) { throw "rustup-init.exe: SHA-256 $actual, erwartet $expected." }
+          & $init -y --no-modify-path --profile minimal --default-toolchain none
+          if ($LASTEXITCODE -ne 0) { throw 'rustup-init ist fehlgeschlagen.' }
+          Join-Path $env:USERPROFILE '.cargo\bin' | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Rust-Toolchain aus native/rust-toolchain.toml installieren
+        working-directory: native
+        shell: pwsh
+        run: |
+          rustup toolchain install
+          if ($LASTEXITCODE -ne 0) { throw 'Die Toolchain aus rust-toolchain.toml ließ sich nicht installieren.' }
+          rustc -V
+          if ($LASTEXITCODE -ne 0) { throw 'rustc fehlt.' }
+          cargo -V
+      - name: Rust-Formatierung
+        working-directory: native
+        run: cargo fmt --all --check
+      - name: Clippy (arm64)
+        working-directory: native
+        run: cargo clippy --locked --release --target aarch64-pc-windows-msvc -- -D warnings
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          architecture: arm64
+      - name: Natives Modul für arm64 bauen und prüfen
+        run: node scripts/build-native.mjs --arch=arm64
+      - name: Natives Modul in Node 24 arm64 laden
+        shell: pwsh
+        run: |
+          $module = (Resolve-Path 'native/dist/arm64/kryptris_native.node').Path
+          node -p 'process.arch'
+          node -e 'const m = require(process.argv[1]); const keys = Object.keys(m).join(); if (process.arch !== `arm64` || keys !== `isSupported` || m.isSupported() !== true) { console.error(process.arch, keys); process.exit(1); } console.log(`isSupported() = true`);' $module
+          if ($LASTEXITCODE -ne 0) { throw 'Das native Modul ließ sich nicht laden oder meldet sich nicht als unterstützt.' }

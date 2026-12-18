@@ -1,0 +1,8 @@
+# Static CRT (no VCRUNTIME/MSVCP/api-ms-win-crt imports; scripts/build-native.mjs checks the
+# import table) and a reproducible link timestamp. Applies to the target artifacts only:
+# scripts/build-native.mjs always passes --target, so build scripts and proc macros stay as is.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-Ctarget-feature=+crt-static", "-Clink-arg=/Brepro"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-Ctarget-feature=+crt-static", "-Clink-arg=/Brepro"]

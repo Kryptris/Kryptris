@@ -2,6 +2,8 @@ dist
 dist-e2e-flags
 src/shared/features.generated.ts
 release
+native/target
+native/dist
 coverage
 node_modules
 .npm-cache

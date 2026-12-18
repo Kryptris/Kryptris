@@ -18,7 +18,7 @@ function step(workflow: string, name: string): string {
 function job(workflow: string, name: string): string {
   const start = workflow.indexOf(`\n  ${name}:\n`);
   expect(start, `job "${name}"`).toBeGreaterThanOrEqual(0);
-  const next = workflow.slice(start + 1).search(/\n {2}[a-z-]+:\n/u);
+  const next = workflow.slice(start + 1).search(/\n {2}[a-z0-9-]+:\n/u);
   return workflow.slice(start, next === -1 ? undefined : start + 1 + next);
 }
 
@@ -216,5 +216,58 @@ describe('release workflows', () => {
     expect(experimental).toContain('retention-days: 3');
     expect(release.match(/retention-days:/gu)).toHaveLength(1);
     expect(experimental).not.toMatch(/gh release|contents: write|pnpm make/u);
+  });
+
+  it('build, lint, check and load the native module on x64 and on arm64 (stage 7-3)', () => {
+    const x64 = job(ci, 'native-x64');
+    const arm64 = job(ci, 'native-arm64');
+    expect(x64).toContain('runs-on: windows-2025\n');
+    expect(arm64).toContain('runs-on: windows-11-arm\n');
+    for (const [native, arch, triple] of [
+      [x64, 'x64', 'x86_64-pc-windows-msvc'],
+      [arm64, 'arm64', 'aarch64-pc-windows-msvc'],
+    ] as const) {
+      // The pinned toolchain only, installed explicitly from native/rust-toolchain.toml.
+      expect(native).toContain("RUSTUP_AUTO_INSTALL: '0'");
+      const toolchain = step(native, 'Rust-Toolchain aus native/rust-toolchain.toml installieren');
+      expect(toolchain).toContain('working-directory: native');
+      expect(toolchain).toContain('rustup toolchain install\n');
+      const fmt = step(native, 'Rust-Formatierung');
+      expect(fmt).toContain('cargo fmt --all --check');
+      expect(native).toContain(`cargo clippy --locked --release --target `);
+      expect(native).toContain('-- -D warnings');
+      expect(native).toMatch(new RegExp(`\\b${triple}\\b`, 'u'));
+      expect(native).toContain('node-version: 24');
+      const build = step(native, `Natives Modul für ${arch} bauen und prüfen`);
+      expect(build).toContain(`run: node scripts/build-native.mjs --arch=${arch}`);
+      const load = step(native, `Natives Modul in Node 24 ${arch} laden`);
+      expect(load).toContain(`native/dist/${arch}/kryptris_native.node`);
+      expect(load).toContain('require(process.argv[1])');
+      expect(load).toContain('keys !== `isSupported` || m.isSupported() !== true');
+      expect(load).toContain(`process.arch !== \`${arch}\``);
+      expect(load).toContain('$LASTEXITCODE');
+      const order = [toolchain, fmt, build, load].map((part) => native.indexOf(part));
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+      expect(native).not.toMatch(/pnpm make|electron-builder|upload-artifact|cargo-xwin/u);
+    }
+    expect(arm64).toContain('architecture: arm64');
+
+    // cargo-deny: exact version, built from source with its lockfile, cached per runner arch.
+    const deny = step(x64, 'cargo-deny 0.22.3 bauen');
+    expect(deny).toContain('cargo install --locked cargo-deny@0.22.3');
+    expect(x64).toContain('key: cargo-deny-0.22.3-rust-1.100.1-');
+    const check = step(x64, 'cargo-deny (Advisories, Lizenzen, Verbote, Quellen)');
+    expect(check).toContain('& $deny --locked check');
+    expect(x64.indexOf(check)).toBeLessThan(x64.indexOf('Natives Modul für x64 bauen'));
+    const toml = readFileSync('native/rust-toolchain.toml', 'utf8');
+    expect(toml).toMatch(/^channel = "1\.100\.1"$/mu);
+    expect(x64).toContain('rust-1.100.1');
+
+    // Every action is pinned to a commit.
+    for (const workflow of [ci, release]) {
+      for (const [, action] of workflow.matchAll(/uses: (\S+)/gu)) {
+        expect(action).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/u);
+      }
+    }
   });
 });

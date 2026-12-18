@@ -252,6 +252,33 @@ Sicherheitsschlüssel von Chromium über CDP).
 eine Datei aus `src/e2e-support` enthält. ESLint lässt Importe aus diesem Ordner nur in der
 generierten Datei zu.
 
+## Native Komponenten (Rust)
+
+Ab Stufe 7-4 bringt Kryptris eigenen nativen Code mit ([ADR 0010](architecture/adr-0010-native-rust-components.md)).
+Stufe 7-3 legt nur das Fundament: Der Workspace in `native/` wird gebaut und geprüft, aber weder
+verpackt noch von der App geladen. Installer, ZIP und `THIRD_PARTY_NOTICES.txt` ändern sich dadurch
+nicht.
+
+- **Werkzeugkette:** `native/rust-toolchain.toml` pinnt Rust 1.100.1 (Profil `minimal` mit `clippy`,
+  `rustfmt` und `rust-src`; Ziele x64 und arm64). `native/.cargo/config.toml` linkt die C-Laufzeit
+  statisch (`+crt-static`) und setzt `/Brepro`. Abhängigkeiten stehen exakt gepinnt in
+  `Cargo.lock`; jeder Aufruf nutzt `--locked`. Neue Crate- und Rust-Versionen werden erst übernommen,
+  wenn sie mindestens 14 Tage alt sind.
+- **Bauen:** `node scripts/build-native.mjs --arch=x64` (oder `arm64`) baut unter Windows mit
+  `cargo build --locked --release`, kopiert `kryptris_native.node` nach `native/dist/<arch>/`,
+  prüft Maschinentyp und Importtabelle und schreibt `native/dist/<arch>/SHA256SUMS`.
+  `node scripts/build-native.mjs --check=<datei> --arch=<arch>` prüft eine vorhandene Datei. Unter
+  Linux und macOS lässt sich das Modul nicht linken; dort gehen nur `cargo fmt`, `cargo clippy`
+  und `cargo check` mit `--target x86_64-pc-windows-msvc` bzw. `aarch64-pc-windows-msvc`.
+- **CI:** Die Jobs `native-x64` (`windows-2025`) und `native-arm64` (`windows-11-arm`) in `ci.yml`
+  installieren die gepinnte Toolchain ausdrücklich mit `rustup toolchain install` (automatische
+  Installation aus, `RUSTUP_AUTO_INSTALL=0`), prüfen `cargo fmt` und `cargo clippy -D warnings`,
+  bauen das Modul auf der eigenen Architektur, prüfen es und laden es in Node 24
+  (`isSupported()` muss `true` liefern). `native-x64` führt zusätzlich `cargo-deny` 0.22.3 aus
+  (`native/deny.toml`: RustSec-Meldungen, zurückgezogene Versionen, Lizenzen, Binärdateien in
+  Crates der Bauzeit, nur crates.io). cargo-deny wird mit `cargo install --locked` aus dem Quellcode
+  gebaut und je Runner-Architektur im Actions-Cache abgelegt.
+
 ## Repository-Einstellungen (einmalig, von Hand)
 
 In dieser Reihenfolge, die erste vor dem ersten Push von `SECURITY.md`:

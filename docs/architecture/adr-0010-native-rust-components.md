@@ -1,0 +1,99 @@
+# ADR 0010: Native Rust-Komponenten (kein Umschreiben)
+
+- Status: angenommen
+- Datum: 18. Dezember 2026
+- Bezug: Stufe 7-3 (Fundament, noch ohne Wirkung); genutzt ab Stufe 7-4 (Windows Hello) und 7-5
+  (Autofill in Chrome und Edge)
+
+## Problem
+
+Windows Hello und die Browser-Anbindung brauchen Windows-Schnittstellen, die weder Node noch
+Electron anbieten: WinRT `KeyCredentialManager` für Hello, eine Named Pipe mit eigener
+Zugriffsliste und `PIPE_REJECT_REMOTE_CLIENTS` für den Browser-Weg, dazu ein kleines
+Relay-Programm, das Chrome und Edge starten. Dafür braucht Kryptris nativen Code. Damit stellt sich
+auch die Frage, ob Kryptris gleich ganz in Rust neu geschrieben werden sollte.
+
+## Entscheidung
+
+Kein Umschreiben. Kryptris bleibt eine Electron-App in TypeScript. Nativ kommen genau zwei kleine
+Rust-Teile hinzu:
+
+- das Node-API-Modul `kryptris-native` (napi-rs) für Windows Hello und den abgesicherten
+  Pipe-Server;
+- das Relay-Programm `kryptris-browser-host.exe`, das nur die Rust-Standardbibliothek nutzt.
+
+Gründe gegen ein Umschreiben:
+
+- Die gemessenen Engpässe sind in Stufe 0–6 in TypeScript behoben. Entsperren mit Master-Passwort
+  dauert im Median 889 ms, davon 735 ms Argon2id, das absichtlich auf etwa eine Sekunde kalibriert
+  ist ([Leistungsnachweis](../performance-benchmark.md)). AES-GCM und HKDF laufen schon nativ über
+  `node:crypto`.
+- Natives Argon2 ist nur 1,2- bis 2,5-mal schneller (Linux-Messung vom 17. Dezember 2026). Wegen
+  der Zeitkalibrierung hätten davon nur bestehende Profile etwas.
+- Ein Umschreiben kostet 4–7 Personenmonate mit Tauri oder 9–15 mit nativer Oberfläche; etwa zehn
+  Dateiformate müssten bytegenau nachgebaut und rund 920 Main-Prozess-Tests ersetzt werden.
+- Tauri bricht das Offline-Versprechen: WebView2 sendet Pflicht-Diagnosedaten an Microsoft.
+- Tauri bricht vorhandene Sicherheitsschlüssel: Seine Origin kann die RP-ID `localhost` nicht
+  nutzen ([ADR 0005](adr-0005-local-webauthn-origin.md)).
+
+Der eigentliche Geschwindigkeitshebel ist die Schnellentsperrung ohne Argon2
+([ADR 0011](adr-0011-quick-unlock.md)).
+
+Neu geprüft wird ein Umschreiben erst, wenn einer dieser Auslöser eintritt:
+
+- „kein Geheimnis im JS-Heap nach dem Sperren“ wird zur harten Anforderung;
+- ein Speicherformat v2 für 5.000 und mehr Einträge wird beschlossen;
+- der Update-Takt von Electron ist nicht mehr zu halten;
+- drei oder mehr native Funktionen sind beschlossen.
+
+## Regeln für nativen Code
+
+- **Nur im Main-Prozess, nur unter Windows, erst bei Bedarf geladen.** Renderer und Preload laden
+  nie nativen Code. Main lädt das Modul erst, wenn die zugehörige Funktion eingeschaltet ist und
+  `process.platform === 'win32'` gilt.
+- **Ein Ladefehler schaltet nur die Funktion ab.** Kryptris startet und entsperrt weiter mit
+  Master-Passwort und Sicherheitsschlüssel.
+- **Keine Fuse-Änderung.** Die Electron-Fuses bleiben, wie sie sind
+  ([ADR 0004](adr-0004-electron-boundary.md)).
+- **`unsafe` nur an den Aufrufstellen des `windows`-Crates.** Das Modul verbietet `unsafe` sonst
+  (`#![deny(unsafe_code)]`); jede Ausnahme steht einzeln an ihrer Aufrufstelle.
+- **Kryptografie bleibt in TypeScript.** Das Modul liefert nur Fehlercodes und Rohdaten der
+  Windows-Schnittstellen.
+- **Statische C-Laufzeit.** `native/.cargo/config.toml` setzt `+crt-static`, dazu `/Brepro` für
+  einen festen Link-Zeitstempel. `scripts/build-native.mjs` liest die Importtabelle der erzeugten
+  Datei und lehnt `VCRUNTIME*`, `MSVCP*`, `MSVCR*`, `ucrtbase` und `api-ms-win-crt-*` ab, auch als
+  verzögerten Import. So braucht Kryptris kein Visual-C++-Redistributable.
+- **Keine fremden Binärdateien.** Keine vorgebauten `.node`-Dateien Dritter (etwa
+  `@node-rs/argon2`) und kein `cargo-xwin`; gebaut wird nur aus eigenem Quellcode auf
+  GitHub-gehosteten Windows-Runnern mit dem MSVC-Linker. `cargo-deny` lehnt Crates ab, die zur
+  Bauzeit laufen (Build-Skripte, Proc-Makros) oder von solchen abhängen und dabei ausführbare
+  Dateien oder Skripte mitbringen.
+- **Gleiche Datei für Node und Electron.** napi-rs löst die Node-API-Symbole zur Laufzeit im
+  laufenden Prozess auf; das Modul importiert weder `node.exe` noch `node.dll`. Die CI lädt es in
+  Node 24; Electron lädt dieselbe Datei.
+
+## Werkzeugkette und Lieferkette
+
+- `native/` ist ein Cargo-Workspace mit committetem `Cargo.lock`; jeder Aufruf nutzt `--locked`.
+- `native/rust-toolchain.toml` pinnt Rust exakt (zurzeit 1.100.1, Profil `minimal` mit `clippy`,
+  `rustfmt` und `rust-src`, Ziele `x86_64-pc-windows-msvc` und `aarch64-pc-windows-msvc`).
+- Direkte Abhängigkeiten sind exakt gepinnt (`=x.y.z`).
+- **Aktualisierungsregel:** Eine Crate-Version und eine Rust-Version werden erst übernommen, wenn
+  sie mindestens 14 Tage veröffentlicht sind; das gilt auch für transitive Crates im `Cargo.lock`
+  (notfalls mit `cargo update --precise` auf eine ältere Version). Mit jedem Wechsel der
+  Rust-Version wird die Lizenzergänzung für die Standardbibliothek neu erzeugt und geprüft.
+- `cargo-deny` 0.22.3 prüft in der CI Sicherheitsmeldungen (RustSec), zurückgezogene Versionen,
+  Lizenzen, ausführbare Dateien in Crates der Bauzeit und Quellen (nur crates.io).
+- Die CI baut und lädt das Modul auf `windows-2025` (x64) und `windows-11-arm` (arm64), jeweils
+  nativ auf der eigenen Architektur.
+
+## Folgen
+
+- Stufe 7-3 liefert nichts aus: `native/dist/` und `native/target/` stehen nicht im Git und nicht
+  im Dateisatz von electron-builder, `src/` importiert nichts aus `native/`. App, Installer und
+  `THIRD_PARTY_NOTICES.txt` bleiben unverändert.
+- Der erste Commit, der das Modul verpackt (Stufe 7-4 oder 7-5), legt es per `extraResources` je
+  Architektur nach `resources/native/`, nimmt es in die Hinweise auf und erweitert die
+  Release-Prüfungen (Versionsangaben, Artefakt-Scan, SHA-256).
+- Die Kryptris-eigenen Binärdateien werden mit der späteren Signatur über die SignPath Foundation
+  mitsigniert ([Release-Ablauf](../release.md)).

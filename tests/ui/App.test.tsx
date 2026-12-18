@@ -264,6 +264,27 @@ describe('Vaulta Renderer', () => {
     expect(api.auth.unlock).toHaveBeenCalledWith({ masterPassword: 'sehr-langes-master-passwort' });
   });
 
+  it('gibt die Codeabfrage beim Zurückgehen in Main frei', async () => {
+    const lockedState = { ...unlockedState, locked: true };
+    const api = createApi(lockedState);
+    const pendingId = '2f1b6c1e-8d4f-4b1a-9c55-6e0f9b8a7c21';
+    vi.mocked(api.auth.unlock).mockResolvedValue({ status: 'totp-required', pendingId });
+    window.vaulta = api;
+    render(<App />);
+
+    fireEvent.change(await screen.findByLabelText('Master-Passwort'), {
+      target: { value: 'sehr-langes-master-passwort' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Kryptris entsperren' }));
+    await screen.findByLabelText('6- oder 8-stelliger TOTP-Code');
+    fireEvent.click(screen.getByRole('button', { name: 'Zurück' }));
+
+    expect(await screen.findByLabelText('Master-Passwort')).toHaveValue('');
+    expect(api.auth.cancelTotp).toHaveBeenCalledTimes(1);
+    expect(api.auth.cancelTotp).toHaveBeenCalledWith({ pendingId });
+    expect(api.auth.completeTotp).not.toHaveBeenCalled();
+  });
+
   it('führt nach einer abgelaufenen Codeabfrage zurück zum Master-Passwort', async () => {
     const lockedState = { ...unlockedState, locked: true };
     const api = createApi(lockedState);

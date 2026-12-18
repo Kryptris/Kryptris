@@ -148,6 +148,7 @@ const api: VaultaApi = {
   auth: {
     unlock: (input) => invoke(IPC_CHANNELS.authUnlock, input),
     completeTotp: (input) => invoke(IPC_CHANNELS.authTotpComplete, input),
+    cancelTotp: (input) => invoke(IPC_CHANNELS.authTotpCancel, input),
     completeSecurityKey: (input) => invoke(IPC_CHANNELS.authSecurityKeyComplete, input),
     cancelSecurityKey: (input) => invoke(IPC_CHANNELS.authSecurityKeyCancel, input),
     recover: (input) => invoke(IPC_CHANNELS.authRecover, input),

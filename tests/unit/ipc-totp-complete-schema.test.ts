@@ -28,4 +28,18 @@ describe('IPC-Schema des Codeschritts beim Entsperren', () => {
       expect(schema.safeParse(input).success).toBe(false);
     }
   });
+
+  it('nimmt beim Verlassen des Codeschritts nur die Abfrage-ID an', () => {
+    const schema = IPC_REQUEST_SCHEMAS[IPC_CHANNELS.authTotpCancel];
+    if (schema === undefined) throw new Error('Das Schema fehlt.');
+    expect(schema.safeParse({ pendingId: PENDING_ID }).success).toBe(true);
+    for (const input of [
+      undefined,
+      {},
+      { pendingId: 'keine-id' },
+      { pendingId: PENDING_ID, totpCode: '123456' },
+    ]) {
+      expect(schema.safeParse(input).success).toBe(false);
+    }
+  });
 });

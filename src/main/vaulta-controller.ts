@@ -188,6 +188,7 @@ type SetupBeginInput = Parameters<VaultaApi['setup']['begin']>[0];
 type SetupCompleteInput = Parameters<VaultaApi['setup']['complete']>[0];
 type UnlockInput = Parameters<VaultaApi['auth']['unlock']>[0];
 type CompleteTotpUnlockInput = Parameters<VaultaApi['auth']['completeTotp']>[0];
+type CancelTotpUnlockInput = Parameters<VaultaApi['auth']['cancelTotp']>[0];
 type CompleteSecurityKeyInput = Parameters<VaultaApi['auth']['completeSecurityKey']>[0];
 type CancelSecurityKeyInput = Parameters<VaultaApi['auth']['cancelSecurityKey']>[0];
 type RecoverInput = Parameters<VaultaApi['auth']['recover']>[0];
@@ -1442,6 +1443,15 @@ export class VaultaController {
         this.registerUnlockFailure(error);
         throw error;
       }
+    });
+  }
+
+  /** 'Zurück' on the code step: the held gate key is erased now, not at expiry. */
+  public async cancelTotpUnlock(input: CancelTotpUnlockInput): Promise<void> {
+    // Queued behind a code check in flight, so it never races the step it would end.
+    await this.authenticationOperations.run(() => {
+      this.factors.cancelTotpUnlock(input.pendingId);
+      return Promise.resolve();
     });
   }
 

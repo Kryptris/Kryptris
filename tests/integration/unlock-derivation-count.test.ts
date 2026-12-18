@@ -337,6 +337,13 @@ describe('Entsperren: Anzahl der Argon2id-Ableitungen', () => {
   it.each<[string, (controller: VaultaController) => Promise<unknown>]>([
     ['Sperre', (controller) => controller.lock()],
     [
+      'Zurück',
+      (controller) =>
+        controller.cancelTotpUnlock({
+          pendingId: Reflect.get(pendingTotpUnlock(controller) ?? {}, 'id') as string,
+        }),
+    ],
+    [
       'Bildschirmsperre',
       (controller) => {
         controller.onSystemLock();

@@ -56,11 +56,11 @@ Passwort) für den Code bereit, so wie seit Stufe 2 für die Abfrage des Sicherh
   nicht, ob TOTP eingerichtet ist;
 - ein neues Entsperren, jede Sperre (auch beim Schließen des Fensters), die Windows-Sitzungssperre
   und Standby (unabhängig von den Sperreinstellungen, auch wenn sie eintreffen, während das Passwort
-  oder ein Code noch geprüft wird), eine Wiederherstellung, das Programmende und der Ablauf
-  verwerfen die Abfrage und überschreiben den Gate-Key. Die automatische Sperre läuft erst
-  nach dem Entsperren; vorher begrenzt der Ablauf nach zwei Minuten. Minimieren und Fokusverlust
-  beenden die Abfrage nicht, damit der Code aus einer Authenticator-App am selben PC eingegeben
-  werden kann;
+  oder ein Code noch geprüft wird), „Zurück“ im Codeschritt, eine Wiederherstellung, das
+  Programmende und der Ablauf verwerfen die Abfrage und überschreiben den Gate-Key. Die automatische
+  Sperre läuft erst nach dem Entsperren; vorher begrenzt der Ablauf nach zwei Minuten. Minimieren
+  und Fokusverlust beenden die Abfrage nicht, damit der Code aus einer Authenticator-App am selben
+  PC eingegeben werden kann;
 - ein falscher Code zählt wie ein falsches Master-Passwort für die Fehlversuchsgrenze und die
   Wartezeit. Nach fünf falschen Codes wird die Abfrage verworfen, und das Master-Passwort ist erneut
   nötig. Ein Code für eine schon verworfene Abfrage zählt nicht als Fehlversuch: Er prüft nichts,

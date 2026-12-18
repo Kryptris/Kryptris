@@ -428,6 +428,10 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
   };
 
   const leaveTotp = () => {
+    // Main erases the held gate key now; for a step that has already ended this changes nothing.
+    if (totpPendingId !== null) {
+      void window.vaulta.auth.cancelTotp({ pendingId: totpPendingId }).catch(() => undefined);
+    }
     setTotpPendingId(null);
     setTotpCode('');
     setStage('password');

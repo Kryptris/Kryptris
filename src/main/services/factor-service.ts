@@ -617,6 +617,12 @@ export class FactorService {
     return true;
   }
 
+  /** Ends the code step the user left; any other id, e.g. of an ended step, changes nothing. */
+  public cancelTotpUnlock(pendingId: string): void {
+    const pending = this.pendingTotpUnlock;
+    if (pending?.id === pendingId) this.endTotpUnlock(pending, true);
+  }
+
   private awaitTotp(gate: MasterGate, publicData: PublicFactorData): UnlockResult {
     const id = randomUUID();
     const pending: PendingTotpUnlock = {

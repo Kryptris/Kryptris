@@ -703,6 +703,20 @@ describe('FactorService: Code nach dem Master-Passwort', () => {
     expect(profile.gates[0]?.unlockCount).toBe(0);
   });
 
+  it('verwirft das Gate, wenn der Codeschritt verlassen wird, aber nur fuer seine ID', async () => {
+    const { profile, service } = totpProfile();
+    const pendingId = await requireTotp(service);
+
+    service.cancelTotpUnlock('33333333-3333-4333-8333-333333333333');
+    expect(profile.gates).toEqual([{ closed: false, unlockCount: 0 }]);
+    service.cancelTotpUnlock(pendingId);
+    expect(profile.gates).toEqual([{ closed: true, unlockCount: 0 }]);
+    await expect(service.completeTotpUnlock(pendingId, currentCode())).rejects.toMatchObject({
+      code: 'LOCKED',
+    });
+    expect(profile.unlocked).toBe(false);
+  });
+
   it('weist eine fremde Abfrage-ID ab, ohne das Gate anzufassen', async () => {
     const { profile, service } = totpProfile();
     await requireTotp(service);

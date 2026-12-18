@@ -51,6 +51,13 @@ export default tseslint.config(
           message:
             'Read event.currentTarget into a constant before the call; a state updater can run after the event.',
         },
+        {
+          // ADR 0013: a text read at module load keeps the language of that moment.
+          selector:
+            ':matches(Program > VariableDeclaration, Program > ExportNamedDeclaration, Program > ExportDefaultDeclaration) CallExpression[callee.name="messages"]:not(:function CallExpression)',
+          message:
+            'Call messages() where the text is used, not in a module-level declaration; wrap it in a function.',
+        },
       ],
     },
   },

@@ -4,6 +4,7 @@ import type { FormEvent } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 
 import { KEY_UNLOCK_AVAILABLE, WINDOWS_HELLO_AVAILABLE } from '../../shared/features.generated';
+import { formatNumber } from '../../shared/i18n/format';
 import {
   DEFAULT_SETTINGS,
   type AppState,
@@ -1440,8 +1441,6 @@ function Toggle({
   );
 }
 
-const formatInteger = (value: number) => value.toLocaleString('de-DE');
-
 /**
  * A number applied on blur or Enter. A value outside the range (or no value) stays in the
  * field with the allowed range below it and is never sent.
@@ -1462,7 +1461,7 @@ function NumberSetting({
   const id = useId();
   const [text, setText] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
-  const allowed = `Erlaubt: ${formatInteger(range.min)}–${formatInteger(range.max)}`;
+  const allowed = `Erlaubt: ${formatNumber(range.min)}–${formatNumber(range.max)}`;
   const empty = text !== null && text.trim() === '';
 
   const commit = () => {

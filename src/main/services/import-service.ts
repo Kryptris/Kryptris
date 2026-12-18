@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import Papa from 'papaparse';
 
 import { VaultaError } from '../../shared/errors';
+import { formatNumber } from '../../shared/i18n/format';
 import type {
   CustomField,
   EntryInput,
@@ -1239,7 +1240,7 @@ function limitMessage(issue: StoredEntryIssue): string {
   const field = issue.path.filter((part) => typeof part === 'string').join('.');
   const name = LIMITED_FIELD_NAMES[field];
   if (name === undefined) return LIMIT_EXCEEDED_MESSAGE;
-  const maximum = new Intl.NumberFormat('de-DE').format(Number(issue.maximum));
+  const maximum = formatNumber(Number(issue.maximum));
   return `${name} ist länger als ${maximum} Zeichen. Der Datensatz wurde nicht importiert.`;
 }
 

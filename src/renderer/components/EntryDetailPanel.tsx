@@ -27,6 +27,7 @@ import {
 import { memo, useCallback, useEffect, useState } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 
+import { formatDate as formatCalendarDate } from '../../shared/i18n/format';
 import type {
   AppState,
   AttachmentMetadata,
@@ -1005,7 +1006,7 @@ const SafeMarkdown = memo(function SafeMarkdown({ value }: { value: string }) {
 
 function formatDateOnly(value: string): string {
   const [year, month, day] = value.split('-').map(Number);
-  return new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeZone: 'UTC' }).format(
-    new Date(Date.UTC(year ?? 0, (month ?? 1) - 1, day ?? 1)),
-  );
+  return formatCalendarDate(new Date(Date.UTC(year ?? 0, (month ?? 1) - 1, day ?? 1)), {
+    utc: true,
+  });
 }

@@ -16,6 +16,7 @@ import {
 import type { FormEvent, ReactNode } from 'react';
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
+import { formatNumber } from '../../shared/i18n/format';
 import type {
   BreachListStatusDto,
   BreachScanReportDto,
@@ -1263,7 +1264,7 @@ function BreachPanel({
                 </div>
                 <div>
                   <dt>Datensätze</dt>
-                  <dd>{new Intl.NumberFormat('de-DE').format(status.recordCount)}</dd>
+                  <dd>{formatNumber(status.recordCount)}</dd>
                 </div>
               </dl>
             )}

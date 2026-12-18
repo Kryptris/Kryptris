@@ -42,19 +42,8 @@ export const CUSTOM_FIELD_TYPE_LABELS: Record<CustomFieldType, string> = {
   boolean: 'Ein/Aus',
 };
 
-export const formatDate = (value: string): string =>
-  new Intl.DateTimeFormat('de-DE', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(new Date(value));
-
-export const formatBytes = (bytes: number): string =>
-  new Intl.NumberFormat('de-DE', {
-    style: 'unit',
-    unit: bytes >= 1024 * 1024 ? 'megabyte' : 'kilobyte',
-    unitDisplay: 'short',
-    maximumFractionDigits: 1,
-  }).format(bytes / (bytes >= 1024 * 1024 ? 1024 * 1024 : 1024));
+/** Date and time, and sizes, in the current language (src/shared/i18n/format.ts). */
+export { formatBytes, formatDateTime as formatDate } from '../shared/i18n/format';
 
 /** What the renderer shows of a failure: a German message and, where main gives one, an action. */
 export interface ErrorDetail {

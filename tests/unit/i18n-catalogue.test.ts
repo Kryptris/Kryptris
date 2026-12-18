@@ -1,0 +1,154 @@
+import { readFileSync } from 'node:fs';
+
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  catalogue,
+  getLanguage,
+  LANGUAGES,
+  type Messages,
+  messages,
+  setLanguage,
+  subscribeLanguage,
+} from '../../src/shared/i18n';
+
+type Tree = string | ((...args: never[]) => string) | { readonly [key: string]: Tree };
+
+/** Every leaf by its dotted path: 'text' with its {slots}, or 'function' with its arity. */
+function leaves(node: Tree, prefix = ''): Map<string, string> {
+  if (typeof node === 'string') {
+    const slots = [...node.matchAll(/\{(\w+)\}/gu)].map((match) => match[1]).sort();
+    return new Map([[prefix, `text {${slots.join(',')}}`]]);
+  }
+  if (typeof node === 'function') return new Map([[prefix, `function/${String(node.length)}`]]);
+  return new Map(
+    Object.entries(node).flatMap(([key, child]) => [
+      ...leaves(child, prefix === '' ? key : `${prefix}.${key}`),
+    ]),
+  );
+}
+
+/** What differs between two catalogues: missing or extra keys, kinds, arities and slots. */
+function differences(reference: Tree, other: Tree): string[] {
+  const expected = leaves(reference);
+  const actual = leaves(other);
+  return [
+    ...[...expected]
+      .filter(([path, kind]) => actual.get(path) !== kind)
+      .map(([path, kind]) => `${path}: ${kind} ≠ ${actual.get(path) ?? 'fehlt'}`),
+    ...[...actual.keys()].filter((path) => !expected.has(path)).map((path) => `${path}: zu viel`),
+  ];
+}
+
+function emptyTexts(node: Tree, prefix = ''): string[] {
+  if (typeof node === 'string') return node.trim() === '' ? [prefix] : [];
+  if (typeof node === 'function') return [];
+  return Object.entries(node).flatMap(([key, child]) =>
+    emptyTexts(child, prefix === '' ? key : `${prefix}.${key}`),
+  );
+}
+
+describe('Sprachkataloge', () => {
+  it('haben dieselben Schlüssel, Parameter und Platzhalter wie der deutsche', () => {
+    for (const language of LANGUAGES) {
+      expect(differences(catalogue('de'), catalogue(language)), language).toEqual([]);
+    }
+  });
+
+  it('erkennen fehlende und zusätzliche Schlüssel, Parameter und Platzhalter', () => {
+    // Guards the comparison itself: a broken walk would let every catalogue pass.
+    const reference = { a: 'Text {name}', b: { c: (count: number) => String(count) } };
+    expect(differences(reference, { a: 'Text {other}', b: { c: () => '', d: 'neu' } })).toEqual([
+      'a: text {name} ≠ text {other}',
+      'b.c: function/1 ≠ function/0',
+      'b.d: zu viel',
+    ]);
+    expect(differences(reference, { a: 'Text {name}' })).toEqual(['b.c: function/1 ≠ fehlt']);
+  });
+
+  it('lassen fehlende, zusätzliche und anders typisierte Schlüssel nicht kompilieren', () => {
+    // pnpm typecheck fails if one of these lines compiles: en.ts is typed the same way.
+    const { meta, common } = catalogue('en');
+    // @ts-expect-error A key is missing.
+    const missing: Messages = { meta, common: { cancel: common.cancel, retry: common.retry } };
+    // @ts-expect-error A key is extra.
+    const extra: Messages = { meta, common: { ...common, unknown: 'Unknown' } };
+    const otherParameter = { ...common, entryCount: (count: string) => count };
+    // @ts-expect-error A parameter has another type.
+    const parameter: Messages = { meta, common: otherParameter };
+    // @ts-expect-error A parameter of the German text has the wrong type at the call site.
+    expect(() => messages().common.entryCount('2')).not.toThrow();
+    expect([missing, extra, parameter]).toHaveLength(3);
+  });
+
+  it('enthalten keine leeren Texte', () => {
+    for (const language of LANGUAGES) expect(emptyTexts(catalogue(language)), language).toEqual([]);
+  });
+
+  it('beschreiben ihre Sprache vollständig', () => {
+    const shipped = (
+      JSON.parse(readFileSync('package.json', 'utf8')) as {
+        build: { electronLanguages: string[] };
+      }
+    ).build.electronLanguages;
+    for (const language of LANGUAGES) {
+      const { meta } = catalogue(language);
+      expect(meta.endonym.trim(), language).not.toBe('');
+      expect(Intl.DateTimeFormat.supportedLocalesOf([meta.locale]), language).toEqual([
+        meta.locale,
+      ]);
+      expect(meta.locale.split('-')[0], language).toBe(language);
+      // Only the Chromium language packs in the package exist at run time.
+      expect(shipped, language).toContain(meta.chromiumLang);
+    }
+  });
+
+  it('bilden die Mehrzahl nach der Sprache', () => {
+    const counts = [0, 1, 2, 1000];
+    expect(counts.map((count) => catalogue('de').common.entryCount(count))).toEqual([
+      '0 Einträge',
+      '1 Eintrag',
+      '2 Einträge',
+      '1.000 Einträge',
+    ]);
+    expect(counts.map((count) => catalogue('en').common.entryCount(count))).toEqual([
+      '0 entries',
+      '1 entry',
+      '2 entries',
+      '1,000 entries',
+    ]);
+  });
+});
+
+describe('aktuelle Sprache', () => {
+  it('ist ohne Wahl Deutsch', () => {
+    expect(getLanguage()).toBe('de');
+    expect(messages()).toBe(catalogue('de'));
+  });
+
+  it('wechselt die Texte und benachrichtigt nur bei einer Änderung', () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeLanguage(listener);
+
+    setLanguage('en');
+    setLanguage('en');
+    expect(getLanguage()).toBe('en');
+    expect(messages().common.cancel).toBe('Cancel');
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    unsubscribe();
+    setLanguage('de');
+    expect(messages().common.cancel).toBe('Abbrechen');
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('steht nach jedem Test wieder auf Deutsch', () => {
+    // tests/setup.ts resets the language, so a test that switches cannot leak English.
+    setLanguage('en');
+    expect(getLanguage()).toBe('en');
+  });
+
+  it('beginnt den folgenden Test auf Deutsch', () => {
+    expect(getLanguage()).toBe('de');
+  });
+});

@@ -2,6 +2,7 @@ import { BarChart3, Blocks, FilePlus2, Plus, RefreshCw, Save, Trash2 } from 'luc
 import type { FormEvent } from 'react';
 import { useCallback, useEffect, useState } from 'react';
 
+import { formatNumber } from '../../shared/i18n/format';
 import {
   ENTRY_TYPE_LABELS,
   ENTRY_TYPES,
@@ -138,7 +139,7 @@ export function ReportsView({
 function Metric({ value, label }: { value: number; label: string }) {
   return (
     <article className="metric-card">
-      <strong>{new Intl.NumberFormat('de-DE').format(value)}</strong>
+      <strong>{formatNumber(value)}</strong>
       <small>{label}</small>
     </article>
   );

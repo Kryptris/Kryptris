@@ -5,6 +5,9 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 const SOURCE_ROOTS = ['src/main', 'src/shared', 'src/preload', 'src/renderer'];
+/** ADR 0013: German rules apply to every source but the English catalogue, which has its own. */
+const ENGLISH_CATALOGUE = 'src/shared/i18n/en.ts';
+const CATALOGUES = ['src/shared/i18n/de.ts', ENGLISH_CATALOGUE];
 /** ASCII passphrase words and synthetic benchmark data, not copy. */
 const EXCLUDED_FILES = [/german-word-list\.ts$/u, /performance-benchmark[^/]*\.ts$/u];
 
@@ -32,6 +35,78 @@ const BANNED_TERMS: ReadonlyArray<{ readonly pattern: RegExp; readonly use: stri
   { pattern: /Wiederherstellungscode/u, use: 'Wiederherstellungsschlüssel' },
   { pattern: /Testlauf|Trockenlauf/u, use: 'Probelauf' },
 ];
+/** The English glossary of ADR 0013, for the English catalogue. */
+const BANNED_ENGLISH_TERMS: ReadonlyArray<{ readonly pattern: RegExp; readonly use: string }> = [
+  // "safe" as an adjective is fine; only the noun names the vault.
+  {
+    pattern: /\b(?:a|the|this|that|your|each|every|new|another) safes?\b|\bsafes\b/iu,
+    use: 'vault',
+  },
+  {
+    pattern: /\bmaster[- ]?key\b|\bmaster-password\b|\bmasterpassword\b/iu,
+    use: 'master password',
+  },
+  { pattern: /\brecovery (?:code|phrase)\b/iu, use: 'recovery key' },
+  { pattern: /\b(?:hardware|FIDO2?) key\b|\bsecurity token\b/iu, use: 'security key' },
+  { pattern: /\bdirect unlock\b/iu, use: 'key unlock' },
+  { pattern: /\brecycle bin\b|\bwaste ?basket\b/iu, use: 'trash' },
+  { pattern: /\b(?:integrity|consistency) test\b|\bconsistency check\b/iu, use: 'integrity check' },
+  { pattern: /\bleak(?:ed)? (?:list|check)\b/iu, use: 'breach list, breach check' },
+  { pattern: /\bdoublets?\b/iu, use: 'duplicates' },
+  { pattern: /\b(?:plain|clear)[- ]?text export\b/iu, use: 'unencrypted export' },
+  { pattern: /\baudit (?:log|trail)\b|\bactivity (?:history|protocol)\b/iu, use: 'activity log' },
+  { pattern: /\b(?:system )?tray\b/iu, use: 'notification area' },
+  { pattern: /\bStrg\b/u, use: 'Ctrl' },
+];
+
+const WORD_START = '(?<![\\p{L}\\p{N}_])';
+const WORD_END = '(?![\\p{L}\\p{N}_])';
+/** Frequent German words that English text does not use; each also with a capital letter. */
+const GERMAN_WORDS = `
+  der die das den dem des und oder nicht ist sind ein eine einen einem einer eines kein keine
+  keinen keinem wird werden wurde wurden mit von vom auf bitte noch du dich dir dein deine deinen
+  deinem deiner zu zum zur im beim bei nach aus kann konnte wenn auch nur jetzt schon alle alles
+  diese dieser dieses hier neu neue neuer neues haben sich wie als bereits erneut gibt bis
+`
+  .trim()
+  .split(/\s+/u);
+/** German nouns and adjectives of the interface that English does not share. */
+const GERMAN_TERMS = `
+  Eintrag Tresor Tresore Passwort Ordner Datei Notiz Benutzername Webseite Fehler Weiter Kopieren
+  Speichern Abbrechen Einstellungen Sicherheit Anzeigen Ausblenden Ja Nein Titel Zahl Datum
+  Geheimnis Sperren Entsperren Suchen Suche Typ Ansicht Bericht Protokoll Zugang Faktoren Sprache
+  Vorlage Vorlagen Anhang Feld Felder Wert Kennwort Konto Anmeldung Erinnerung Ablauf Hinweis
+  Unbekannt Importiert Offen Andere Privat Gleiche Gleicher Gleiches Automatisch Automatische
+  Lokal Lokale Lokaler Lokales Sehr Strg Weitere Leer Leere Gut Gute Aktiv Aktive Sicher Anzahl
+  Auswahl Lizenz Farbe Adresse Favoriten Treffer Quelle Gruppe Befunde Befehle Werkzeuge
+  Papierkorb Dubletten Vorname Nachname Anrede Hersteller Herausgeber Telefon Produkt Zeichen
+  Sonderzeichen fehlt gilt
+`
+  .trim()
+  .split(/\s+/u);
+const GERMAN_VOCABULARY = [
+  ...GERMAN_WORDS,
+  ...GERMAN_WORDS.map((word) => word.charAt(0).toUpperCase() + word.slice(1)),
+  ...GERMAN_TERMS,
+].join('|');
+/**
+ * A heuristic for German text: umlauts, ß, „, German words, and word shapes English rarely has
+ * (suffixes such as -ung or -keit, verb prefixes such as ent- or ver-, participles with ge-).
+ */
+const GERMAN_LOOKING = new RegExp(
+  [
+    '[äöüÄÖÜß„]',
+    `${WORD_START}(?:${GERMAN_VOCABULARY})${WORD_END}`,
+    `\\p{Ll}(?:ung|ungen|keit|heit|lich|liche[nmrs]?|ieren|iert|ierte[nmrs]?)${WORD_END}`,
+    `sch(?:[aiulnrtw]|${WORD_END})`,
+    '\\p{L}tz',
+    `${WORD_START}\\p{Lu}\\p{Ll}{5,}[^e]en${WORD_END}`,
+    `${WORD_START}(?:ent|ver(?!sion)|zer|auf|aus|ein|vor|wieder|hinzu|durch|er(?!r)|be(?!tween)|ge)\\p{Ll}{3,}(?:en|t)${WORD_END}`,
+    `${WORD_START}(?:an(?:zeig|ge|wend|leg|meld|pass)|sperr)\\p{Ll}*`,
+    `\\p{Ll}(?:nummer|datum|adresse|daten|preis|typ|inhaber|liste|schlüssel)${WORD_END}`,
+  ].join('|'),
+  'u',
+);
 
 interface Literal {
   readonly file: string;
@@ -121,7 +196,18 @@ const LEGACY_FOLDER_HINT =
   'Kryptris verwendet deinen Datenordner unter %APPDATA%\\Kryptris. Unter %APPDATA%\\Vaulta liegt noch ein älterer Datenordner mit einem Tresor aus einer früheren Version. Kryptris hat ihn nicht verändert und wird ihn auch nicht verändern. Wenn du ihn nicht mehr brauchst, kannst du ihn selbst sichern oder löschen.';
 
 function isLegacyFolderHint(literal: Literal): boolean {
-  return literal.file === 'src/main/data-folder-note.ts' && literal.text === LEGACY_FOLDER_HINT;
+  return (
+    (literal.file === 'src/main/data-folder-note.ts' && literal.text === LEGACY_FOLDER_HINT) ||
+    (CATALOGUES.includes(literal.file) && isInsideProperty(literal.node, 'legacyFolderHint'))
+  );
+}
+
+/** Whether the node is the value of, or inside the value of, a property with this name. */
+function isInsideProperty(node: ts.Node, name: string): boolean {
+  for (let current = node.parent as ts.Node | undefined; current; current = current.parent) {
+    if (ts.isPropertyAssignment(current) && current.name.getText() === name) return true;
+  }
+  return false;
 }
 
 function allLiterals(): Literal[] {
@@ -134,15 +220,18 @@ function describeHit(literal: Literal): string {
 
 describe('Texte in der Oberfläche und in Meldungen', () => {
   const all = allLiterals();
+  const german = all.filter((literal) => literal.file !== ENGLISH_CATALOGUE);
+  const english = all.filter((literal) => literal.file === ENGLISH_CATALOGUE);
 
   it('findet die Texte der Quelldateien', () => {
     // Guards the scan itself: a broken walk would make every check below pass.
     expect(all.length).toBeGreaterThan(1_000);
-    expect(all.some((literal) => literal.text.includes('Einträge'))).toBe(true);
+    expect(german.some((literal) => literal.text.includes('Einträge'))).toBe(true);
+    expect(english.some((literal) => literal.text === 'Cancel')).toBe(true);
   });
 
   it('schreiben Umlaute und ß aus', () => {
-    const offending = all
+    const offending = german
       .filter((literal) => !isIdentifierToken(literal.text))
       .filter((literal) => TRANSLITERATION.test(literal.text))
       .map(describeHit);
@@ -165,11 +254,53 @@ describe('Texte in der Oberfläche und in Meldungen', () => {
 
   it('verwenden je Begriff nur das Wort aus dem Glossar', () => {
     const offending = BANNED_TERMS.flatMap(({ pattern, use }) =>
-      all
+      german
         .filter((literal) => pattern.test(literal.text))
         .map((literal) => `${describeHit(literal)} (verwende „${use}“)`),
     );
 
     expect(offending).toEqual([]);
+  });
+
+  it('verwenden im englischen Katalog je Begriff nur das Wort aus dem Glossar', () => {
+    const offending = BANNED_ENGLISH_TERMS.flatMap(({ pattern, use }) =>
+      english
+        .filter((literal) => pattern.test(literal.text))
+        .map((literal) => `${describeHit(literal)} (verwende „${use}“)`),
+    );
+
+    expect(offending).toEqual([]);
+  });
+
+  it('enthalten im englischen Katalog kein Deutsch', () => {
+    const offending = english
+      .filter((literal) => !isIdentifierToken(literal.text))
+      .filter((literal) => GERMAN_LOOKING.test(literal.text))
+      .map(describeHit);
+
+    expect(offending).toEqual([]);
+  });
+
+  it('erkennen deutschen Text am Wortbild', () => {
+    // Guards the heuristic: German copy of the app is found, English copy is not.
+    for (const text of [
+      'Backup erstellen',
+      'Faktor entfernt',
+      'Die Aktion konnte nicht abgeschlossen werden.',
+      'Lizenztext anzeigen',
+      'Zugangsdaten',
+    ]) {
+      expect(GERMAN_LOOKING.test(text), text).toBe(true);
+    }
+    for (const text of [
+      'Create a backup',
+      'Factor removed',
+      'The action could not be completed.',
+      'Show the licence text',
+      'Unlock the vault with your security key between two sessions.',
+      'Version 2.0',
+    ]) {
+      expect(GERMAN_LOOKING.test(text), text).toBe(false);
+    }
   });
 });

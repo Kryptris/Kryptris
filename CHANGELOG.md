@@ -68,6 +68,11 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   Sicherheitsprüfung, Fälle der Security-Testmatrix, Grenzen und Datenschutz im README, Hinweise in
   `SECURITY.md` und die Signatur des nativen Moduls in der Release-Anleitung. Freigeschaltet wird die
   Funktion erst nach dieser Abnahme.
+- Protokoll für die geplante Browser-Anbindung an Chrome und Edge (ADR 0012), noch ohne Wirkung:
+  Rahmen mit Längengrenze, strikt geprüfte Nachrichten, die zweiseitige Kopplung mit einem Code, den
+  man in die Erweiterung tippt, verschlüsselte Sitzungen mit Zählern gegen Wiederholung und die
+  Regel, dass nur für exakt dieselbe `https`-Adresse ausgefüllt wird. Kryptris nutzt es noch nicht;
+  die Tests prüfen es gegen eine zweite, unabhängige Umsetzung.
 
 ## [2.0.0] – 2026-12-17
 

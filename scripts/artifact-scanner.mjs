@@ -59,6 +59,13 @@ const UUID_V4 = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const BREACH_IMPORT_STAGING_FILE = new RegExp(`^\\.breach-import-${UUID_V4}\\.tmp$`, 'iu');
 const VAULTA_ATOMIC_TEMPORARY = new RegExp(`^\\..+\\.vaulta-tmp-${UUID_V4}$`, 'iu');
 const ROLLBACK_FILE = /^rollback-[0-9]{6}\.bin$/u;
+/**
+ * The Windows Hello device file of a profile and its previous generation (ADR 0011). It lives in
+ * %LOCALAPPDATA% only and holds a wrapped key: no build, backup or other artifact may carry it.
+ */
+const WINDOWS_HELLO_DEVICE_FILE = /^windows-hello-[A-Za-z0-9-]{1,64}\.json(?:\.previous)?$/u;
+/** The only Node-API module Kryptris ships (ADR 0010), outside app.asar. */
+const NATIVE_MODULE_PATH = ['resources', 'native', 'kryptris_native.node'];
 const MULTI_FILE_TECHNICAL_TEMPORARY = new RegExp(
   `^\\.(?:journal|terminal)\\.json\\.tmp-${UUID_V4}$`,
   'iu',
@@ -143,6 +150,11 @@ function runtimePathContext(virtualPath) {
   const dryRunDirectory = parts.find(isDryRunDirectory);
   if (dryRunDirectory !== undefined) return { kind: 'forbidden-dry-run', dryRunDirectory };
 
+  const windowsHelloDevice = parts.find((part) => WINDOWS_HELLO_DEVICE_FILE.test(part));
+  if (windowsHelloDevice !== undefined) {
+    return { kind: 'forbidden-windows-hello-device', windowsHelloDevice };
+  }
+
   const breachImportStaging = parts.find((part) => BREACH_IMPORT_STAGING_FILE.test(part));
   if (breachImportStaging !== undefined) {
     return { kind: 'forbidden-breach-import-staging', breachImportStaging };
@@ -202,6 +214,11 @@ function assertRuntimePathAllowed(virtualPath) {
   if (context.kind === 'forbidden-breach-import-staging') {
     throw new ArtifactScanError(
       `Unbereinigtes Datenlecklisten-Staging darf nicht als Artefakt verbleiben: ${virtualPath}`,
+    );
+  }
+  if (context.kind === 'forbidden-windows-hello-device') {
+    throw new ArtifactScanError(
+      `Windows-Hello-Gerätedatei darf in keinem Artefakt liegen: ${virtualPath}`,
     );
   }
   if (context.kind === 'technical-transaction' && context.remaining.length > 1) {
@@ -479,12 +496,29 @@ function consumeBytes(state, amount, virtualPath) {
   }
 }
 
+/** A Node-API module is allowed only as resources/native/kryptris_native.node of a package. */
+function assertNativeModuleAllowed(virtualPath) {
+  if (extensionFor(virtualPath) !== '.node') return;
+  const parts = virtualPathParts(virtualPath);
+  const tail = parts.slice(-NATIVE_MODULE_PATH.length);
+  if (
+    tail.length === NATIVE_MODULE_PATH.length &&
+    tail.every((part, index) => part === NATIVE_MODULE_PATH[index])
+  ) {
+    return;
+  }
+  throw new ArtifactScanError(
+    `Node-API-Modul außerhalb von resources/native/kryptris_native.node: ${virtualPath}`,
+  );
+}
+
 function registerFile(state, virtualPath) {
   state.filesScanned += 1;
   if (state.filesScanned > state.limits.maxFiles) {
     throw new ArtifactScanError(`Dateianzahl überschreitet das Scan-Limit bei ${virtualPath}.`);
   }
   scanVirtualPath(state, virtualPath);
+  assertNativeModuleAllowed(virtualPath);
 }
 
 function scanBufferContents(state, buffer, virtualPath, countBytes = true) {

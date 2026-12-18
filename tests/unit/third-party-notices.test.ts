@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 const GENERATOR = path.resolve('scripts/generate-third-party-notices.mjs');
 const SHIPPED_PACKAGES = path.resolve('scripts/shipped-packages.mjs');
+const CARGO_PACKAGES = path.resolve('scripts/cargo-packages.mjs');
 const NOTICES = readFileSync('THIRD_PARTY_NOTICES.txt', 'utf8');
 
 /** The name@version lines of the ÜBERSICHT section. */
@@ -26,9 +27,11 @@ afterEach(async () => {
 });
 
 describe('THIRD_PARTY_NOTICES.txt', () => {
-  it('ist aktuell und listet jedes ausgelieferte Paket', () => {
-    // vitest runs with NODE_ENV=test; the notices must still model the production bundle.
-    const result = spawnSync(process.execPath, [GENERATOR, '--check'], {
+  it('ist aktuell und listet jedes ausgelieferte Paket und jede Crate des nativen Moduls', () => {
+    // vitest runs with NODE_ENV=test; the notices must still model the production bundle. Since
+    // stage 7-4 the package carries resources/native/, so the notices include the native module
+    // (cargo metadata needs the pinned Rust toolchain).
+    const result = spawnSync(process.execPath, [GENERATOR, '--include-native', '--check'], {
       encoding: 'utf8',
       env: { ...process.env, NODE_ENV: 'test' },
     });
@@ -48,8 +51,32 @@ describe('THIRD_PARTY_NOTICES.txt', () => {
       { encoding: 'utf8' },
     );
     expect(shipped.status).toBe(0);
-    expect(listed.sort()).toEqual((JSON.parse(shipped.stdout) as string[]).sort());
-    expect(listed).toEqual(expect.arrayContaining(['react@19.3.1', 'zod@4.6.7']));
+    const crates = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `const { cargoPackages } = await import(${JSON.stringify(pathToFileURL(CARGO_PACKAGES).href)});
+         console.log(JSON.stringify([...cargoPackages('native').keys()]));`,
+      ],
+      { encoding: 'utf8' },
+    );
+    expect(crates.status).toBe(0);
+    const std = (
+      JSON.parse(readFileSync('native/rust-std-licenses.json', 'utf8')) as {
+        packages: Array<{ name: string; version: string }>;
+      }
+    ).packages.map((pkg) => `${pkg.name}@${pkg.version}`);
+    expect(listed.sort()).toEqual(
+      [
+        ...(JSON.parse(shipped.stdout) as string[]),
+        ...(JSON.parse(crates.stdout) as string[]),
+        ...std,
+      ].sort(),
+    );
+    expect(listed).toEqual(
+      expect.arrayContaining(['react@19.3.1', 'zod@4.6.7', 'napi@3.8.5', 'std@0.0.0']),
+    );
   }, 60_000);
 
   it('enthält Electron, die zxcvbn-Datenhinweise und die C-Kopfkommentare von hash-wasm', () => {
@@ -72,12 +99,14 @@ describe('THIRD_PARTY_NOTICES.txt', () => {
     directories.push(dir);
     const stale = path.join(dir, 'THIRD_PARTY_NOTICES.txt');
     await writeFile(stale, NOTICES.replace(/^zod@\S+.*\n/mu, ''));
-    const result = spawnSync(process.execPath, [GENERATOR, '--check', `--file=${stale}`], {
-      encoding: 'utf8',
-    });
+    const result = spawnSync(
+      process.execPath,
+      [GENERATOR, '--include-native', '--check', `--file=${stale}`],
+      { encoding: 'utf8' },
+    );
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(
-      'THIRD_PARTY_NOTICES.txt ist veraltet. Neu erzeugen mit: node scripts/generate-third-party-notices.mjs',
+      'THIRD_PARTY_NOTICES.txt ist veraltet. Neu erzeugen mit: node scripts/generate-third-party-notices.mjs --include-native',
     );
   }, 60_000);
 });

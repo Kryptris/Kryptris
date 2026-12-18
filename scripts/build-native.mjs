@@ -8,8 +8,8 @@
 // type of the arch, a DLL, and no import (normal or delay-loaded) of the dynamic C runtime
 // (VCRUNTIME*, MSVCP*, MSVCR*, ucrtbase, api-ms-win-crt-*: native/.cargo/config.toml links the CRT
 // statically) or of node.exe/node.dll (Node-API symbols are resolved at runtime, so the same file
-// loads in Node and in Electron). Nothing here is packaged yet: native/dist/ is ignored by git
-// and by electron-builder's file set.
+// loads in Node and in Electron). native/dist/ is ignored by git; electron-builder copies
+// native/dist/<arch>/kryptris_native.node to resources/native/ of the package (build.extraResources).
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

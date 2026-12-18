@@ -75,7 +75,9 @@ describe('release workflows', () => {
     expect(release).toContain('- run: pnpm security:check-fuses');
     expect(release).toContain('- run: pnpm security:check-asar');
     expect(release).toContain('- run: pnpm security:check-notices');
-    expect(release).toContain('node scripts/check-shipped-notices.mjs $installDir');
+    expect(release).toContain(
+      'node scripts/check-shipped-notices.mjs --include-native $installDir',
+    );
     const metadata = step(release, 'Windows-Metadaten, WER-Hilfsdatei und NSIS-Nutzlast prüfen');
     expect(metadata).toContain("'Kryptris_wer.dll'");
     expect(metadata).toContain("'electron_wer.dll'");
@@ -112,7 +114,8 @@ describe('release workflows', () => {
 
   it('uploads kryptris-windows-<tag> and publishes only a draft with curated notes', () => {
     expect(release).not.toContain('vaulta-windows-');
-    expect(release.match(/name: kryptris-windows-\$\{\{/gu)).toHaveLength(2);
+    // Upload, the arm64 packaged smoke and the publish job.
+    expect(release.match(/name: kryptris-windows-\$\{\{/gu)).toHaveLength(3);
     const publish = step(release, 'Release-Entwurf mit kuratierten Release Notes anlegen');
     expect(publish).toContain('--verify-tag');
     expect(publish).toContain('--draft');
@@ -165,10 +168,12 @@ describe('release workflows', () => {
       'run: node scripts/check-build-variant.cjs --variant=release dist release/win-unpacked/resources/app.asar release/win-arm64-unpacked/resources/app.asar',
     );
     expect(build.indexOf('- run: pnpm make')).toBeLessThan(build.indexOf(variant));
-    // The publish job only ever sees the build job's artefact.
+    // The publish job only ever sees the build job's artefact, after the arm64 packaged smoke.
     const publish = job(release, 'publish');
-    expect(publish).toContain('needs: build\n');
-    expect(publish).toContain("if: needs.build.result == 'success' &&");
+    expect(publish).toContain('needs: [build, packaged-smoke-arm64]\n');
+    expect(publish).toContain(
+      "if: needs.build.result == 'success' && needs.packaged-smoke-arm64.result == 'success' &&",
+    );
   });
 
   it('build an experimental test build as ZIP only, never from a tag and never published', () => {
@@ -188,11 +193,15 @@ describe('release workflows', () => {
       'pnpm exec electron-builder --win --publish never --config electron-builder.experimental.cjs',
     );
     expect(release.match(/KRYPTRIS_BUILD_VARIANT/gu)).toHaveLength(1);
-    const checks = step(experimental, 'Testbuild-Variante, Fuses, app.asar und Hinweise prüfen');
+    const checks = step(
+      experimental,
+      'Testbuild-Variante, Fuses, app.asar, natives Modul und Hinweise prüfen',
+    );
     expect(checks).toContain(
       'node scripts/check-build-variant.cjs --variant=experimental dist release/win-unpacked/resources/app.asar release/win-arm64-unpacked/resources/app.asar',
     );
     expect(checks).toContain("'release/win-unpacked/Kryptris Experimentell.exe'");
+    expect(checks).toContain('node scripts/check-shipped-notices.mjs --include-native $tree');
 
     const seed = step(
       experimental,
@@ -214,7 +223,9 @@ describe('release workflows', () => {
     );
     expect(experimental).toContain('name: kryptris-windows-experimentell-${{ github.sha }}');
     expect(experimental).toContain('retention-days: 3');
-    expect(release.match(/retention-days:/gu)).toHaveLength(1);
+    // The other one keeps the arm64 module of native-arm64 for a day.
+    expect(release.match(/retention-days:/gu)).toHaveLength(2);
+    expect(job(release, 'native-arm64')).toContain('retention-days: 1');
     expect(experimental).not.toMatch(/gh release|contents: write|pnpm make/u);
   });
 
@@ -288,12 +299,11 @@ describe('release workflows', () => {
     expect(x64).toContain('run: pnpm install --frozen-lockfile');
     const licenses = step(x64, 'Lizenz-Allowlist einschließlich der Rust-Crates');
     expect(licenses).toContain('run: node scripts/check-licenses.mjs --include-native');
-    const notices = step(x64, 'Drittanbieterhinweise mit nativem Modul erzeugen');
+    const notices = step(x64, 'Drittanbieterhinweise mit nativem Modul prüfen');
     expect(notices).toContain(
-      'node scripts/generate-third-party-notices.mjs --include-native "--file=$notices"',
+      'node scripts/generate-third-party-notices.mjs --include-native --check',
     );
-    expect(notices).toContain("Join-Path $env:RUNNER_TEMP 'THIRD_PARTY_NOTICES-native.txt'");
-    expect(notices).toContain('node scripts/generate-third-party-notices.mjs --check');
+    expect(notices).toContain("Get-Content -LiteralPath 'THIRD_PARTY_NOTICES.txt' -Raw");
     expect(x64.indexOf(notices)).toBeLessThan(x64.indexOf('Natives Modul für x64 bauen'));
     expect(arm64).not.toContain('pnpm');
 
@@ -303,5 +313,100 @@ describe('release workflows', () => {
         expect(action).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/u);
       }
     }
+  });
+
+  it('packt das native Modul beider Architekturen und lädt es im Paket (Stufe 7-4)', () => {
+    const scripts = (
+      JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> }
+    ).scripts;
+    expect(scripts['licenses:prod']).toBe(
+      'node scripts/check-licenses.mjs --include-native && node scripts/generate-third-party-notices.mjs --include-native --check',
+    );
+    expect(scripts['security:check-notices']).toBe(
+      'node scripts/check-shipped-notices.mjs --include-native release/win-unpacked && node scripts/check-shipped-notices.mjs --include-native release/win-arm64-unpacked',
+    );
+
+    // CI: vitest and licenses:prod read the crates with cargo metadata.
+    const verify = job(ci, 'verify');
+    expect(verify).toContain("RUSTUP_AUTO_INSTALL: '0'");
+    const ciToolchain = step(verify, 'Rust-Toolchain aus native/rust-toolchain.toml installieren');
+    expect(ciToolchain).toContain('rustup toolchain install\n');
+    expect(verify.indexOf(ciToolchain)).toBeLessThan(verify.indexOf('- run: pnpm test'));
+
+    // The arm64 module is built and loaded natively, then handed over for a day.
+    const native = job(release, 'native-arm64');
+    expect(native).toContain('runs-on: windows-11-arm\n');
+    expect(native).toContain("RUSTUP_AUTO_INSTALL: '0'");
+    expect(native).toContain('run: node scripts/build-native.mjs --arch=arm64');
+    const nativeSmoke = step(native, 'Natives Modul in Node 24 arm64 laden');
+    expect(nativeSmoke).toContain('node scripts/native-smoke.mjs --arch=arm64 $module\n');
+    expect(nativeSmoke).toContain('timeout-minutes: 5\n');
+    expect(native).toContain('name: kryptris-native-arm64-${{ github.sha }}');
+    expect(native).toContain('native/dist/arm64/SHA256SUMS');
+
+    for (const [name, before] of [
+      ['build', '- run: pnpm make'],
+      ['experimental', 'Experimentellen Testbuild bauen'],
+    ] as const) {
+      const packaging = job(release, name);
+      expect(packaging).toContain('needs: native-arm64\n');
+      expect(packaging).toContain("RUSTUP_AUTO_INSTALL: '0'");
+      const toolchain = step(
+        packaging,
+        'Rust-Toolchain aus native/rust-toolchain.toml installieren',
+      );
+      const x64 = step(packaging, 'Natives Modul für x64 bauen und prüfen');
+      expect(x64).toContain('run: node scripts/build-native.mjs --arch=x64');
+      const arm64 = step(packaging, 'Natives Modul für arm64 aus dem Job native-arm64 übernehmen');
+      expect(arm64).toContain('name: kryptris-native-arm64-${{ github.sha }}');
+      expect(arm64).toContain('path: native/dist/arm64');
+      const checks = step(packaging, 'Native Module vor dem Verpacken prüfen');
+      expect(checks).toContain("foreach ($arch in @('x64', 'arm64'))");
+      expect(checks).toContain('native/dist/$arch/SHA256SUMS');
+      expect(checks).toContain('node scripts/build-native.mjs "--check=$module" "--arch=$arch"');
+      expect(checks).toContain("FileDescription = 'Kryptris (natives Modul)'");
+      expect(checks).toContain('throw "VERSIONINFO von $module weicht ab');
+      const order = [toolchain, x64, arm64, checks, '- run: pnpm verify', before].map((part) =>
+        packaging.indexOf(part),
+      );
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+    }
+
+    const build = job(release, 'build');
+    const trees = step(build, 'Natives Modul in beiden Paketbäumen prüfen');
+    expect(trees).toContain('$tree/resources/native/kryptris_native.node');
+    expect(build.indexOf('- run: pnpm make')).toBeLessThan(build.indexOf(trees));
+    const install = step(
+      build,
+      'NSIS installieren, installierte App prüfen und E2E-Kopie vorbereiten',
+    );
+    expect(install).toContain("Join-Path $installDir 'resources\\native\\kryptris_native.node'");
+    // R4 on x64: the marked e2e copy of the installed package, after the offline flow.
+    const x64Smoke = step(build, 'Natives Modul im installierten x64-Paket laden');
+    expect(x64Smoke).toContain('timeout-minutes: 5\n');
+    expect(x64Smoke).toContain('VAULTA_E2E_MODE: packaged');
+    expect(x64Smoke).toContain('run: pnpm exec playwright test tests/e2e/packaged-native.spec.ts');
+    expect(build.indexOf('Installiertes x64-Paket offline durchtesten')).toBeLessThan(
+      build.indexOf(x64Smoke),
+    );
+
+    // R4/R9 on arm64: the arm64 ZIP of this run, fuses as shipped except the copy's inspector.
+    const arm64Smoke = job(release, 'packaged-smoke-arm64');
+    expect(arm64Smoke).toContain('needs: build\n');
+    expect(arm64Smoke).toContain('runs-on: windows-11-arm\n');
+    expect(arm64Smoke).toContain('architecture: arm64');
+    const prepare = step(arm64Smoke, 'arm64-ZIP prüfen, entpacken und E2E-Kopie vorbereiten');
+    expect(prepare).toContain("Get-Content -LiteralPath 'release/SHA256SUMS.txt'");
+    expect(prepare).toContain("node scripts/check-fuses.cjs (Join-Path $unpacked 'Kryptris.exe')");
+    expect(prepare).toContain('--arch=arm64');
+    expect(prepare).toContain(
+      "New-Item -ItemType File -Path (Join-Path $e2eCopy '.vaulta-e2e-copy')",
+    );
+    expect(prepare).toContain('node scripts/enable-e2e-inspect.cjs $e2eExecutable');
+    const load = step(arm64Smoke, 'Natives Modul im arm64-Paket laden');
+    expect(load).toContain('timeout-minutes: 5\n');
+    expect(load).toContain('VAULTA_E2E_MODE: packaged');
+    expect(load).toContain('run: pnpm exec playwright test tests/e2e/packaged-native.spec.ts');
+    expect(arm64Smoke).not.toMatch(/gh release|contents: write|upload-artifact/u);
   });
 });

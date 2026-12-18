@@ -120,11 +120,11 @@ Neu geprüft wird ein Umschreiben erst, wenn einer dieser Auslöser eintritt:
   dem Abschluss von `std` in `library/Cargo.lock`, beschränkt auf Crates, die `rust-std` für beide
   Windows-Ziele als Bibliothek mitbringt. `pnpm licenses:prod` prüft die Datei bei jedem Lauf gegen
   `native/rust-toolchain.toml`, die CI erzeugt sie zusätzlich neu und vergleicht.
-- **Hinweise erst mit der Auslieferung.** Mit `--include-native` nimmt
+- **Hinweise mit der Auslieferung.** Mit `--include-native` nimmt
   `scripts/generate-third-party-notices.mjs` die Crates und die Standardbibliothek in die Hinweise
-  auf. Die CI probiert das in eine temporäre Datei; `THIRD_PARTY_NOTICES.txt` im Repository
-  bleibt bis zur Auslieferung des Moduls ohne native Teile. Liegt `resources/native/` im Paket,
-  verlangt `scripts/check-shipped-notices.mjs` den Schalter `--include-native`.
+  auf. Seit Stufe 7-4 liegt das Modul im Paket; `THIRD_PARTY_NOTICES.txt` wird seitdem mit
+  `--include-native` erzeugt und von `pnpm licenses:prod` so geprüft. Liegt `resources/native/`
+  im Paket, verlangt `scripts/check-shipped-notices.mjs` den Schalter `--include-native`.
 - **Versionsangaben.** Das Modul trägt eine VERSIONINFO mit Produktname, Version und Copyright von
   Kryptris; `tests/unit/native-workspace.test.ts` und die CI halten die Werte gleich mit
   `package.json`.
@@ -138,8 +138,17 @@ Neu geprüft wird ein Umschreiben erst, wenn einer dieser Auslöser eintritt:
   `process.dlopen` aus `resources/native/`, nur unter Windows und nur bei eingeschaltetem
   `WINDOWS_HELLO_AVAILABLE`. Einen Import aus `native/` gibt es weiterhin nicht;
   `tests/unit/native-workspace.test.ts` hält das fest.
-- Der erste Commit, der das Modul verpackt (Stufe 7-4 oder 7-5), legt es per `extraResources` je
-  Architektur nach `resources/native/`, schaltet `--include-native` für Lizenzprüfung und Hinweise
-  ein und erweitert die Release-Prüfungen (Versionsangaben, Artefakt-Scan, SHA-256).
+- Stufe 7-4 verpackt das Modul: `extraResources` legt es je Architektur nach `resources/native/`,
+  Lizenzprüfung und Hinweise laufen mit `--include-native`, und die Release-Prüfungen decken es ab
+  (SHA-256 gegen `SHA256SUMS`, PE-Prüfung und Versionsangaben vor dem Verpacken, dieselbe Datei in
+  beiden Paketbäumen und im Installationsordner, `check-asar` verlangt genau diese Datei, der
+  Artefakt-Scan duldet ein Node-API-Modul nur dort). `windows-release.yml` lädt es im verpackten
+  Kryptris unter den ausgelieferten Fuses auf x64 und arm64 (`tests/e2e/packaged-native.spec.ts`).
+- **Auch das Release trägt das Modul, solange `WINDOWS_HELLO_AVAILABLE` aus ist** (Entscheidung
+  Stufe 7-4). Die Paketprüfung braucht die Inspector-Kopie der installierten App, die nur der
+  Release-Job erzeugt; Installer-Nutzlast, Scan, Hinweise und Prüfsummen sind damit vor dem
+  Einschalten erprobt, und das Einschalten ändert nur den Schalter. Bei ausgeschaltetem Schalter
+  lädt der Release-Main das Modul nie (`tests/unit/windows-hello-release-main.test.ts`); im
+  Programmordner liegt dann eine ungenutzte DLL ([Release-Ablauf](../release.md)).
 - Die Kryptris-eigenen Binärdateien werden mit der späteren Signatur über die SignPath Foundation
   mitsigniert ([Release-Ablauf](../release.md)).

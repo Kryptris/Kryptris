@@ -1,8 +1,10 @@
 // Release gate for a packaged app.asar (node scripts/check-asar.cjs <app.asar> [...]). It fails
 // when a file the app needs at runtime is missing, when renderer-only packages (already bundled
 // by vite) or source maps, TypeScript or C sources were packed, or when a packed package has
-// neither a licence file nor a reviewed supplement. The asar header is read directly, so the
-// check needs no dependency.
+// neither a licence file nor a reviewed supplement. It also checks the folder next to the
+// archive: since stage 7-4 resources/native/ holds exactly kryptris_native.node (ADR-0010), and
+// no Node-API module lies inside app.asar. The asar header is read directly, so the check needs
+// no dependency.
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -30,6 +32,10 @@ const RENDERER_ONLY = new Set([
 /** Keep in step with the exclusions in package.json build.files. */
 const FORBIDDEN_FILE = /\.(?:map|[cm]?ts|c|h)$/u;
 
+/** build.extraResources copies native/dist/<arch>/ here; electron-builder skips a missing file. */
+const NATIVE_DIR = 'native';
+const NATIVE_MODULE = 'kryptris_native.node';
+
 const LICENCE_FILE =
   /^(?:licen[cs]e|copying|notice|third[_-]party[_-]licen[cs]es|copyrightnotice)(?:[._-].*)?$/iu;
 
@@ -39,6 +45,39 @@ const LICENCE_FILE =
  */
 const LICENCE_SUPPLEMENTS = new Map([['@zxcvbn-ts/core@4.3.0', 'zxcvbn-ts-LICENSE.txt']]);
 const SUPPLEMENT_DIR = path.join(__dirname, 'third-party-notices');
+
+/** Problems of resources/native/ next to the archive: exactly the module, a PE file. */
+function nativeProblems(file) {
+  const dir = path.join(path.dirname(file), NATIVE_DIR);
+  let names;
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return [`Natives Modul fehlt: resources/${NATIVE_DIR}/${NATIVE_MODULE}`];
+  }
+  const problems = names
+    .filter((name) => name !== NATIVE_MODULE)
+    .map((name) => `Unerwartete Datei in resources/${NATIVE_DIR}: ${name}`);
+  if (!names.includes(NATIVE_MODULE)) {
+    problems.push(`Natives Modul fehlt: resources/${NATIVE_DIR}/${NATIVE_MODULE}`);
+    return problems;
+  }
+  const module = path.join(dir, NATIVE_MODULE);
+  const info = fs.lstatSync(module);
+  const head = Buffer.alloc(2);
+  if (info.isFile()) {
+    const fd = fs.openSync(module, 'r');
+    try {
+      fs.readSync(fd, head, 0, 2, 0);
+    } finally {
+      fs.closeSync(fd);
+    }
+  }
+  if (!info.isFile() || head.toString('latin1') !== 'MZ') {
+    problems.push(`resources/${NATIVE_DIR}/${NATIVE_MODULE} ist keine Windows-DLL.`);
+  }
+  return problems;
+}
 
 /** Reads the asar header: a pickle with the header size, then a pickle with the JSON string. */
 function openArchive(file) {
@@ -123,6 +162,12 @@ function check(file) {
         `${forbidden.length} Quell- oder Map-Datei(en), z. B. ${forbidden.slice(0, 3).join(', ')}`,
       );
     }
+
+    const packedModules = [...archive.files.keys()].filter((entry) => entry.endsWith('.node'));
+    if (packedModules.length > 0) {
+      problems.push(`Node-API-Modul in app.asar: ${packedModules.slice(0, 3).join(', ')}`);
+    }
+    problems.push(...nativeProblems(file));
 
     if (problems.length > 0) {
       throw new Error(`${file}:\n  ${problems.join('\n  ')}`);

@@ -11,8 +11,9 @@ Verteilungsweg: Kryptris hat keine Update-Prüfung und baut keine Netzwerkverbin
 - Ausgeliefert werden genau fünf Dateien: `Kryptris-<v>-x64-Setup.exe`,
   `Kryptris-<v>-arm64-Setup.exe`, `Kryptris-<v>-x64.zip`, `Kryptris-<v>-arm64.zip` und
   `SHA256SUMS.txt`. Der Workflow lehnt jede Abweichung ab.
-- Gebaut wird ausschließlich von `.github/workflows/windows-release.yml` auf einem von GitHub
-  gehosteten `windows-2025`-Runner, nie lokal.
+- Gebaut wird ausschließlich von `.github/workflows/windows-release.yml` auf von GitHub gehosteten
+  Runnern, nie lokal: `windows-2025` verpackt, `windows-11-arm` baut das arm64-Modul und prüft das
+  arm64-Paket.
 - Die Dateien sind bis auf Weiteres **nicht signiert** (`"signExecutable": false`). Die spätere
   Signatur über die SignPath Foundation ist unten vorbereitet.
 - Der Tag heißt `v<version>` und muss exakt zur Version in `package.json` passen; der Workflow
@@ -24,18 +25,28 @@ Verteilungsweg: Kryptris hat keine Update-Prüfung und baut keine Netzwerkverbin
 
 Auslöser: ein Push eines Tags `v*` oder ein manueller Start („Run workflow“) mit den Eingaben
 `publish` (Standard aus), `release_tag` (Standard `v<package.json-Version>`) und `variant`
-(Standard `release`). Mit `variant` = `experimental` läuft statt der beiden Jobs unten nur der Job
-`experimental` (siehe „Experimentelle Testbuilds“).
+(Standard `release`). Mit `variant` = `experimental` läuft statt `build`,
+`packaged-smoke-arm64` und `publish` nur der Job `experimental` (siehe „Experimentelle
+Testbuilds“).
 
-Job `build` (Windows, nur Leserechte):
+Job `native-arm64` (`windows-11-arm`, nur Leserechte, läuft für beide Varianten): baut das native
+Modul für arm64 auf der eigenen Architektur, prüft es, lädt es in Node 24 arm64
+(`scripts/native-smoke.mjs`) und übergibt `kryptris_native.node` mit `SHA256SUMS` als
+Workflow-Artefakt (einen Tag aufbewahrt) an den Job, der verpackt.
+
+Job `build` (Windows, nur Leserechte, nach `native-arm64`):
 
 1. „Release-Tag und Paketversion abgleichen“: Tag beziehungsweise `release_tag` muss
    `v<package.json-Version>` sein.
 2. pnpm, Node 24 und die Abhängigkeiten mit `--frozen-lockfile`. „Veröffentlichungsdatum im
    CHANGELOG prüfen“: Bei einem Tag-Push oder mit `publish` bricht der Lauf ab, solange der
    Abschnitt der Version noch `JJJJ-MM-TT` trägt; im Probebau ist das nur eine Warnung.
-   Dann `pnpm verify`, `pnpm audit:prod`,
-   `pnpm licenses:prod` und `pnpm test:e2e`.
+   Danach die gepinnte Rust-Toolchain, das native Modul für x64 (`build-native.mjs --arch=x64`)
+   und das arm64-Modul aus `native-arm64`. „Native Module vor dem Verpacken prüfen“: für beide
+   Architekturen SHA-256 gegen `SHA256SUMS`, Maschinentyp und Importe (`--check`) und die
+   VERSIONINFO gegen `package.json`. Dann `pnpm verify`, `pnpm audit:prod`,
+   `pnpm licenses:prod` (Lizenzen und Hinweise einschließlich der Rust-Crates) und
+   `pnpm test:e2e`.
 3. „Echten AppData-Ordner prüfen und Datenordner einer 1.x anlegen“: Im echten Roaming-AppData des
    Runners darf noch kein Ordner `Vaulta` oder `Kryptris` liegen (das belegt zugleich, dass die
    Tests isoliert liefen). Danach legt der Schritt `%APPDATA%\Vaulta` mit einer Kontrolldatei an,
@@ -44,7 +55,10 @@ Job `build` (Windows, nur Leserechte):
    `pnpm security:check-asar` und `pnpm security:check-notices`. „Release-Variante ohne
    Testattrappen prüfen“: `dist/` und beide `app.asar` sind als Variante `release` gebaut und
    enthalten weder die Markierung `KRYPTRIS_FAKE_ADAPTER_DO_NOT_SHIP` der Testattrappen noch eine
-   Datei aus `src/e2e-support`.
+   Datei aus `src/e2e-support`. „Natives Modul in beiden Paketbäumen prüfen“: In
+   `resources/native/` beider Bäume liegt genau die zuvor geprüfte Datei (electron-builder
+   überspringt eine fehlende Quelle von `extraResources` nur mit einer Warnung; `check-asar`
+   verlangt das Modul zusätzlich).
 5. „Windows-Metadaten, WER-Hilfsdatei und NSIS-Nutzlast prüfen“: Produktname, Firmenname,
    Dateibeschreibung, Copyright und Version von `Kryptris.exe` (x64 und ARM64) und beiden
    Installern; `Kryptris_wer.dll` statt `electron_wer.dll`; das App-Paket im Installer ist nur mit
@@ -52,7 +66,8 @@ Job `build` (Windows, nur Leserechte):
 6. „NSIS installieren, installierte App prüfen und E2E-Kopie vorbereiten“: stille Installation des
    x64-Installers „nur für mich“ in ein temporäres Verzeichnis. Der Installer darf den Datenordner
    nicht anfassen. Fuses, Artefakt-Scan sowie Lizenz- und Drittanbieter-Hinweise im
-   Installationsordner werden geprüft.
+   Installationsordner werden geprüft, ebenso, dass der Installer das native Modul unverändert
+   ausgepackt hat.
 7. „Umzug des Datenordners mit der installierten App prüfen“, mit der installierten `Kryptris.exe`
    ohne Testvariablen:
    - B1: Eine offen gehaltene Datei in `%APPDATA%\Vaulta` verhindert das Umbenennen. Kryptris muss
@@ -62,13 +77,22 @@ Job `build` (Windows, nur Leserechte):
      unverändert an, das Protokoll enthält genau eine Zeile `moved` und keinen Pfad, und der Ordner
      heißt exakt `Kryptris` (Groß- und Kleinschreibung).
 8. „Installiertes x64-Paket offline durchtesten“: `tests/e2e/electron-vault-flow.spec.ts` mit
-   `VAULTA_E2E_MODE=packaged` gegen eine Kopie der installierten App.
+   `VAULTA_E2E_MODE=packaged` gegen eine Kopie der installierten App. „Natives Modul im
+   installierten x64-Paket laden“: `tests/e2e/packaged-native.spec.ts` lädt in derselben Kopie
+   (nur die Inspector-Fuse ist an) `resources/native/kryptris_native.node` direkt im Main-Prozess,
+   unabhängig vom Schalter `WINDOWS_HELLO_AVAILABLE`, und ruft `isSupported()` und
+   `helloOpen('kryptris-ci-missing')` mit 10 Sekunden Frist auf; der Schritt hat 5 Minuten.
 9. „NSIS deinstallieren und Datenerhalt prüfen“: Der Uninstaller entfernt das Programmverzeichnis,
    `%APPDATA%\Kryptris` mit der Kontrolldatei bleibt.
 10. `pnpm security:scan-artifacts`, `SHA256SUMS.txt` erzeugen und die fünf Dateien als
     Workflow-Artefakt `kryptris-windows-<tag>` hochladen.
 
-Job `publish` (Linux, Schreibrecht nur hier): läuft nur nach einem grünen `build` und nur bei einem
+Job `packaged-smoke-arm64` (`windows-11-arm`, nach `build`): prüft das arm64-ZIP aus dem Artefakt
+gegen `SHA256SUMS.txt`, entpackt es, prüft die Fuses und das native Modul, schaltet in einer
+markierten Kopie nur die Inspector-Fuse ein und führt dort `tests/e2e/packaged-native.spec.ts` aus.
+
+Job `publish` (Linux, Schreibrecht nur hier): läuft nur nach grünem `build` und
+`packaged-smoke-arm64` und nur bei einem
 Tag-Push `v*` oder einem manuellen Start mit `publish` an. Er lädt das Artefakt, prüft die fünf
 Dateien und die Prüfsummen mit `sha256sum --check`, verlangt eine nicht leere Datei
 `docs/release-notes/v<version>.md` im gebauten Commit, prüft, dass der Tag auf GitHub existiert und
@@ -231,9 +255,10 @@ So entsteht ein Testbuild:
 
 1. GitHub › Actions › „Windows Release“ › „Run workflow“: einen Branch wählen (nie einen Tag),
    `publish` aus, `variant` = `experimental`.
-2. Der Job `experimental` bricht bei einem Tag oder mit `publish` sofort ab. Sonst: `pnpm verify`,
+2. Der Job `experimental` bricht bei einem Tag oder mit `publish` sofort ab. Sonst: die nativen
+   Module wie im Job `build` (x64 selbst gebaut, arm64 aus `native-arm64`), `pnpm verify`,
    Build mit `KRYPTRIS_BUILD_VARIANT=experimental` und `electron-builder.experimental.cjs`, Prüfung
-   von Variante, Fuses, `app.asar` und Hinweisen. Dann startet er die `Kryptris Experimentell.exe`
+   von Variante, Fuses, `app.asar`, nativem Modul und Hinweisen. Dann startet er die `Kryptris Experimentell.exe`
    aus dem x64-ZIP: Sie muss in `%APPDATA%\Kryptris-Experimentell` laufen, und die vorher
    angelegten Ordner `Vaulta` und `Kryptris` bleiben unverändert.
 3. Das Artefakt `kryptris-windows-experimentell-<commit>` enthält die beiden ZIPs und
@@ -259,9 +284,23 @@ nie bündelt); in allen anderen Varianten exportiert diese `null`.
 ## Native Komponenten (Rust)
 
 Ab Stufe 7-4 bringt Kryptris eigenen nativen Code mit ([ADR 0010](architecture/adr-0010-native-rust-components.md)).
-Stufe 7-3 legt nur das Fundament: Der Workspace in `native/` wird gebaut und geprüft, aber weder
-verpackt noch von der App geladen. Installer, ZIP und `THIRD_PARTY_NOTICES.txt` ändern sich dadurch
-nicht.
+`package.json` legt per `build.extraResources` das Modul der jeweiligen Architektur
+(`native/dist/<arch>/kryptris_native.node`) nach `resources/native/`, außerhalb von `app.asar`.
+
+- **Entscheidung (Stufe 7-4): Auch die Release-Pakete tragen das Modul, solange
+  `WINDOWS_HELLO_AVAILABLE` aus ist.** Gründe: Die Paketprüfung (R4) läuft auf der
+  Inspector-Kopie der installierten App, und die gibt es nur im Job `build`. Installer-Nutzlast,
+  Artefakt-Scan, Hinweise und Prüfsummen decken das Modul damit in jedem Release-Lauf ab, nicht
+  erst mit dem Einschalten; Stufe 7-4 Schritt 7 ändert dann nur den Schalter. Das Verhalten bleibt
+  gleich: Bei ausgeschaltetem Schalter kehrt der Lader zurück, bevor er den Pfad anfasst, und
+  `tests/unit/windows-hello-release-main.test.ts` belegt, dass der Release-Main das Modul nie
+  lädt. Der Preis: eine ungenutzte, wie `Kryptris.exe` noch unsignierte DLL im Programmordner und
+  die Rust-Crates in `THIRD_PARTY_NOTICES.txt`. Der Testbuild `experimental` braucht das Modul
+  ohnehin, weil Windows Hello darin eingeschaltet ist.
+- Folge für lokale Builds: `pnpm licenses:prod` und die Vitest-Suite lesen die Crates mit
+  `cargo metadata` und brauchen die gepinnte Toolchain. `pnpm make` braucht vorher
+  `native/dist/x64/` und `native/dist/arm64/`; fehlt ein Modul, lehnt `pnpm security:check-asar`
+  das Paket ab.
 
 - **Werkzeugkette:** `native/rust-toolchain.toml` pinnt Rust 1.100.1 (Profil `minimal` mit `clippy`,
   `rustfmt` und `rust-src`; Ziele x64 und arm64). `native/.cargo/config.toml` linkt die C-Laufzeit
@@ -286,12 +325,15 @@ nicht.
   Runner-Architektur im Actions-Cache abgelegt.
 - **Lizenzen:** `pnpm licenses:prod` prüft bei jedem Lauf auch
   `native/rust-std-licenses.json` (Lizenzen der Rust-Standardbibliothek) und schlägt fehl, wenn sie
-  nicht zur Toolchain in `native/rust-toolchain.toml` passt. Nach jedem Wechsel der Rust-Version
+  nicht zur Toolchain in `native/rust-toolchain.toml` passt; seit Stufe 7-4 prüft es mit
+  `--include-native` auch die gelinkten Crates und die Hinweise auf das Modul. Nach einer Änderung
+  an Crates neu erzeugen mit `node scripts/generate-third-party-notices.mjs --include-native`. Nach jedem Wechsel der Rust-Version
   die Datei neu erzeugen und committen: `node scripts/rust-std-notices.mjs` (braucht die gepinnte
-  Toolchain mit `rust-src`; `--check` vergleicht nur). `native-x64` prüft zusätzlich die gelinkten
-  Crates (`node scripts/check-licenses.mjs --include-native`) und erzeugt die Hinweise mit nativem
-  Modul probeweise in eine temporäre Datei. Beide Jobs prüfen die VERSIONINFO der gebauten Datei
-  gegen `package.json`.
+  Toolchain mit `rust-src`; `--check` vergleicht nur). `native-x64` prüft ebenfalls die gelinkten
+  Crates (`node scripts/check-licenses.mjs --include-native`) und, dass
+  `THIRD_PARTY_NOTICES.txt` mit `--include-native` aktuell ist und das Modul nennt. Beide Jobs
+  prüfen die VERSIONINFO der gebauten Datei gegen `package.json`. Die Module im Paket baut
+  `windows-release.yml` selbst (siehe oben).
 
 ## Repository-Einstellungen (einmalig, von Hand)
 

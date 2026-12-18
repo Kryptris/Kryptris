@@ -36,14 +36,14 @@
     "package": "npm run build && node scripts/check-build-variant.cjs --variant=release dist && electron-builder --dir",
     "make": "node scripts/clean-release.mjs && npm run build && node scripts/check-build-variant.cjs --variant=release dist && electron-builder --win --publish never",
     "audit:prod": "node scripts/audit-shipped.mjs",
-    "licenses:prod": "node scripts/check-licenses.mjs && node scripts/generate-third-party-notices.mjs --check",
+    "licenses:prod": "node scripts/check-licenses.mjs --include-native && node scripts/generate-third-party-notices.mjs --include-native --check",
     "benchmark:performance": "npm run build && node scripts/performance-benchmark.mjs",
     "security:scan-artifacts": "node scripts/scan-artifacts.mjs",
     "security:check-preload": "node scripts/check-preload-bundle.mjs",
     "security:check-key-derivation-worker": "node scripts/check-key-derivation-worker.mjs",
     "security:check-fuses": "node scripts/check-fuses.cjs release/win-unpacked/Kryptris.exe release/win-arm64-unpacked/Kryptris.exe",
     "security:check-asar": "node scripts/check-asar.cjs release/win-unpacked/resources/app.asar release/win-arm64-unpacked/resources/app.asar",
-    "security:check-notices": "node scripts/check-shipped-notices.mjs release/win-unpacked && node scripts/check-shipped-notices.mjs release/win-arm64-unpacked",
+    "security:check-notices": "node scripts/check-shipped-notices.mjs --include-native release/win-unpacked && node scripts/check-shipped-notices.mjs --include-native release/win-arm64-unpacked",
     "verify": "node scripts/write-features.mjs && prettier --check . && eslint . --max-warnings 0 && npm run typecheck && vitest run",
     "postinstall": "node scripts/write-features.mjs && electron-builder install-app-deps"
   },
@@ -118,6 +118,12 @@
     "electronLanguages": [
       "de",
       "en-US"
+    ],
+    "extraResources": [
+      {
+        "from": "native/dist/${arch}/kryptris_native.node",
+        "to": "native/kryptris_native.node"
+      }
     ],
     "extraFiles": [
       {

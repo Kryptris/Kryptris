@@ -365,4 +365,62 @@ describe('Artefakt-Scanner', () => {
 
     await expect(scanner.scanArtifacts([root])).rejects.toThrow('Klartext-Geheimnisfeld');
   });
+
+  it('lehnt Windows-Hello-Gerätedateien in jedem Artefakt ab (ADR 0011)', async () => {
+    const scanner = await loadScanner();
+    for (const name of ['windows-hello-profil-1.json', 'windows-hello-profil-1.json.previous']) {
+      const root = await temporaryRoot();
+      await mkdir(path.join(root, 'Kryptris'), { recursive: true });
+      await writeFile(path.join(root, 'Kryptris', name), '{"version":1}');
+      await expect(scanner.scanArtifacts([root])).rejects.toThrow(
+        'Windows-Hello-Gerätedatei darf in keinem Artefakt liegen',
+      );
+    }
+    const zipRoot = await temporaryRoot();
+    const target = path.join(zipRoot, 'backup.zip');
+    await createZip(target, [
+      { name: 'device/windows-hello-profil-1.json', contents: Buffer.from('{}') },
+    ]);
+    await expect(scanner.scanArtifacts([target])).rejects.toThrow('Windows-Hello-Gerätedatei');
+  });
+
+  it('erlaubt ein Node-API-Modul nur unter resources/native/kryptris_native.node', async () => {
+    const scanner = await loadScanner();
+    const root = await temporaryRoot();
+    for (const tree of ['win-unpacked', 'win-arm64-unpacked']) {
+      await mkdir(path.join(root, tree, 'resources', 'native'), { recursive: true });
+      await writeFile(
+        path.join(root, tree, 'resources', 'native', 'kryptris_native.node'),
+        Buffer.from('MZ'),
+      );
+    }
+    const zip = path.join(root, 'Kryptris-2.0.0-x64.zip');
+    await createZip(zip, [
+      { name: 'resources/native/kryptris_native.node', contents: Buffer.from('MZ') },
+    ]);
+    await expect(scanner.scanArtifacts([root])).resolves.toMatchObject({ findings: [] });
+
+    for (const entry of [
+      ['resources', 'native', 'other.node'],
+      ['resources', 'kryptris_native.node'],
+      ['dist', 'main', 'kryptris_native.node'],
+      ['resources', 'native', 'kryptris_native.NODE'],
+    ]) {
+      const stray = await temporaryRoot();
+      await mkdir(path.join(stray, ...entry.slice(0, -1)), { recursive: true });
+      await writeFile(path.join(stray, ...entry), Buffer.from('MZ'));
+      await expect(scanner.scanArtifacts([stray])).rejects.toThrow(
+        'Node-API-Modul außerhalb von resources/native/kryptris_native.node',
+      );
+    }
+    const packed = await temporaryRoot();
+    const asarZip = path.join(packed, 'app.zip');
+    await createZip(asarZip, [
+      {
+        name: 'resources/app.asar',
+        contents: createAsar('node_modules/x/x.node', Buffer.from('MZ')),
+      },
+    ]);
+    await expect(scanner.scanArtifacts([asarZip])).rejects.toThrow('Node-API-Modul außerhalb');
+  });
 });

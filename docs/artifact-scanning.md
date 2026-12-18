@@ -20,7 +20,11 @@ Der Scan behandelt Container inhaltlich:
   Release-EXE bleibt unverändert.
 
 Symbolische Verknüpfungen, verschlüsselte oder unsichere Archiveinträge sowie
-Traversal-Pfade werden abgelehnt. Grenzen für Datei- und Headergröße,
+Traversal-Pfade werden abgelehnt. Seit Stufe 7-4 lehnt der Scan außerdem jede
+Windows-Hello-Gerätedatei (`windows-hello-<id>.json` und ihre Vorgängerin `.previous`,
+[ADR 0011](architecture/adr-0011-quick-unlock.md)) in jedem Artefakt ab und duldet ein
+Node-API-Modul (`.node`) nur als `resources/native/kryptris_native.node`, nie in `app.asar` oder
+anderswo. Grenzen für Datei- und Headergröße,
 Eintragszahl, Kompressionsrate, gesamte entpackte Datenmenge und
 Verschachtelungstiefe verhindern, dass der Release-Check selbst zur
 Zip-Bomb-Senke wird.
@@ -36,9 +40,9 @@ lässt sie einen angelegten Ordner `%APPDATA%\Vaulta` mit Sentinel nach `%APPDAT
 umziehen (ADR-0009), deinstalliert Kryptris anschließend still und prüft über das Sentinel im
 echten `%APPDATA%\Kryptris`, dass lokale Nutzerdaten gemäß Produktentscheidung erhalten bleiben.
 
-`scripts/build-native.mjs` prüft das native Modul aus `native/` (Stufe 7-3, noch nicht verpackt;
-[ADR 0010](architecture/adr-0010-native-rust-components.md)), bevor es nach `native/dist/<arch>/`
-gelangt. Ein kleiner PE-Leser ohne Abhängigkeiten prüft den Maschinentyp (0x8664 für x64, 0xAA64
+`scripts/build-native.mjs` prüft das native Modul aus `native/`
+([ADR 0010](architecture/adr-0010-native-rust-components.md)), bevor es nach `native/dist/<arch>/`
+und von dort per `extraResources` nach `resources/native/` des Pakets gelangt. Ein kleiner PE-Leser ohne Abhängigkeiten prüft den Maschinentyp (0x8664 für x64, 0xAA64
 für arm64), dass es eine 64-Bit-DLL ist, und die Namen aller importierten und verzögert geladenen
 DLLs. Abgelehnt werden die dynamische C-Laufzeit (`VCRUNTIME*`, `MSVCP*`, `MSVCR*`, `ucrtbase`,
 `api-ms-win-crt-*`) und `node.exe`/`node.dll`. Fehlerhafte Tabellen, Verweise außerhalb der Datei

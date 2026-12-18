@@ -3,8 +3,9 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-// The native workspace (ADR-0010) stays in step with the app and stays out of the package until a
-// later stage wires it in on purpose; main may only load it through the Windows Hello loader.
+// The native workspace (ADR-0010) stays in step with the app. Since stage 7-4 the package carries
+// the module in resources/native/ (build.extraResources) and nowhere else; main may only load it
+// through the Windows Hello loader.
 const read = (file: string): string => readFileSync(file, 'utf8');
 const project = JSON.parse(read('package.json')) as {
   version: string;
@@ -74,11 +75,13 @@ describe('native workspace', () => {
       ]);
   });
 
-  it('bleibt außerhalb des Pakets und des App-Codes', () => {
+  it('liegt im Paket nur in resources/native/ und im App-Code nur beim Lader', () => {
+    expect(project.build.extraResources).toEqual([
+      { from: 'native/dist/${arch}/kryptris_native.node', to: 'native/kryptris_native.node' },
+    ]);
     const packaging = JSON.stringify({
       files: project.build.files,
       extraFiles: project.build.extraFiles,
-      extraResources: project.build.extraResources,
       asarUnpack: project.build.asarUnpack,
     });
     expect(packaging).not.toMatch(/native|\.node\b/iu);

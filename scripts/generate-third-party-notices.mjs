@@ -7,7 +7,8 @@
 //   add --file=<path> to check or write another copy
 //   add --include-native to add the native module (ADR-0010): the Rust crates linked into it
 //   (scripts/cargo-packages.mjs, needs cargo) and the Rust standard library
-//   (native/rust-std-licenses.json). Off until the first commit that packages the module.
+//   (native/rust-std-licenses.json). Since stage 7-4 the package carries the module
+//   (resources/native/), so the committed file is written and checked with it.
 //
 // Licence, NOTICE and third-party files are copied verbatim. Packages without a licence file get
 // a reviewed supplement from scripts/third-party-notices, pinned per exact version, so an update
@@ -40,7 +41,8 @@ const SUPPLEMENT_DIR = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   'third-party-notices',
 );
-const REGENERATE = 'Neu erzeugen mit: node scripts/generate-third-party-notices.mjs';
+const REGENERATE =
+  'Neu erzeugen mit: node scripts/generate-third-party-notices.mjs --include-native';
 
 /** Package licences compatible with Kryptris' GPL-3.0-or-later (manifest "license" field). */
 const ALLOWED = new Set([

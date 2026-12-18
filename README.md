@@ -306,6 +306,9 @@ Dateiendungen und Kanalnamen heißen aus historischen Gründen weiterhin `vaulta
 ### Entwickeln
 
 Voraussetzungen: Windows 10/11, Node.js 24 und Corepack (die pnpm-Version steht in `package.json`).
+Für die Vitest-Suite, `licenses:prod` und `make` zusätzlich rustup mit der Toolchain aus
+`native/rust-toolchain.toml` (`rustup toolchain install` im Ordner `native`) und, zum Bauen des
+nativen Moduls, die MSVC-Build-Tools ([Release-Ablauf](docs/release.md#native-komponenten-rust)).
 
 ```powershell
 $env:COREPACK_HOME = Join-Path (Get-Location) '.corepack'
@@ -324,6 +327,7 @@ corepack pnpm test:e2e               # baut und testet den Workspace mit Playwri
 corepack pnpm test:e2e-flags         # Specs mit eingeschalteten Stufe-7-Schaltern in der Testvariante
 corepack pnpm audit:prod             # Sicherheitsmeldungen zu allen ausgelieferten Paketen und Electron
 corepack pnpm licenses:prod          # Lizenz-Allowlist und aktuelle THIRD_PARTY_NOTICES.txt
+node scripts/build-native.mjs --arch=x64   # und --arch=arm64: native Module für make
 corepack pnpm make                   # NSIS-Installer und ZIPs für x64 und ARM64 unter release\
 corepack pnpm security:check-fuses
 corepack pnpm security:check-asar
@@ -333,7 +337,8 @@ corepack pnpm benchmark:performance -- --output docs\performance-benchmark-YYYY-
 ```
 
 `THIRD_PARTY_NOTICES.txt` wird aus den ausgelieferten Paketen erzeugt. Ändert sich eine Abhängigkeit,
-erzeuge die Datei neu mit `node scripts/generate-third-party-notices.mjs` und committe sie;
+erzeuge die Datei neu mit `node scripts/generate-third-party-notices.mjs --include-native` und
+committe sie;
 `pnpm licenses:prod` schlägt sonst fehl. Dasselbe gilt für `native/rust-std-licenses.json` nach
 einem Wechsel der Rust-Version in `native/rust-toolchain.toml`: neu erzeugen mit
 `node scripts/rust-std-notices.mjs` ([ADR 0010](docs/architecture/adr-0010-native-rust-components.md)).

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -38,11 +38,23 @@ afterEach(async () => {
   await Promise.all(directories.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
 
-async function checkAsar(contents: Record<string, string>) {
+/** resources/native/ as build.extraResources fills it; null leaves the folder out. */
+const NATIVE_MODULE: Record<string, string> = { 'kryptris_native.node': 'MZ module' };
+
+async function checkAsar(
+  contents: Record<string, string>,
+  native: Record<string, string> | null = NATIVE_MODULE,
+) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'kryptris-asar-'));
   directories.push(dir);
   const file = path.join(dir, 'app.asar');
   await writeAsar(file, contents);
+  if (native !== null) {
+    await mkdir(path.join(dir, 'native'));
+    for (const [name, body] of Object.entries(native)) {
+      await writeFile(path.join(dir, 'native', name), body);
+    }
+  }
   return spawnSync(process.execPath, [CHECK_ASAR, file], { encoding: 'utf8' });
 }
 
@@ -134,5 +146,36 @@ describe('check-asar.cjs', () => {
     });
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
+  });
+
+  it('verlangt das native Modul neben app.asar (Stufe 7-4)', async () => {
+    for (const native of [null, {}]) {
+      const result = await checkAsar(releaseContents(), native);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('Natives Modul fehlt: resources/native/kryptris_native.node');
+    }
+  });
+
+  it('lehnt weitere Dateien in resources/native und ein Modul ohne PE-Kopf ab', async () => {
+    const extra = await checkAsar(releaseContents(), {
+      ...NATIVE_MODULE,
+      'kryptris_native.pdb': 'symbols',
+    });
+    expect(extra.status).toBe(1);
+    expect(extra.stderr).toContain('Unerwartete Datei in resources/native: kryptris_native.pdb');
+    const text = await checkAsar(releaseContents(), { 'kryptris_native.node': 'text' });
+    expect(text.status).toBe(1);
+    expect(text.stderr).toContain('resources/native/kryptris_native.node ist keine Windows-DLL.');
+  });
+
+  it('lehnt ein Node-API-Modul in app.asar ab', async () => {
+    const result = await checkAsar({
+      ...releaseContents(),
+      'dist/main/native/kryptris_native.node': 'MZ',
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      'Node-API-Modul in app.asar: dist/main/native/kryptris_native.node',
+    );
   });
 });

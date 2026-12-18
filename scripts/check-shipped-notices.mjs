@@ -4,9 +4,9 @@
 // notices default to the repository's. It fails unless LICENSE.txt (the canonical GPL-3.0 text),
 // THIRD_PARTY_NOTICES.txt (identical to those notices), LICENSE.electron.txt and LICENSES.chromium.html lie next to the executable,
 // and unless the notices list every package packed in resources/app.asar and every package vite
-// bundles into the renderer and preload. --include-native (ADR-0010; off until the first commit
-// that packages the native module) also requires every Rust crate linked into it and every crate
-// of native/rust-std-licenses.json; without it, a package that contains resources/native fails.
+// bundles into the renderer and preload. --include-native (ADR-0010; every package carries the
+// native module since stage 7-4) also requires every Rust crate linked into it and every crate of
+// native/rust-std-licenses.json; without it, a package that contains resources/native fails.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';

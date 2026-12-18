@@ -12,10 +12,26 @@ jobs:
   verify:
     runs-on: windows-2025
     timeout-minutes: 30
+    env:
+      # Only the explicit install below may install a toolchain.
+      RUSTUP_AUTO_INSTALL: '0'
+      CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Rust-Toolchain aus native/rust-toolchain.toml installieren
+        # Stage 7-4: the package carries the native module, so the licence gate and the notices
+        # (vitest and licenses:prod) read its crates with cargo metadata.
+        working-directory: native
+        shell: pwsh
+        run: |
+          rustup --version
+          if ($LASTEXITCODE -ne 0) { throw 'rustup fehlt auf dem Runner.' }
+          rustup toolchain install
+          if ($LASTEXITCODE -ne 0) { throw 'Die Toolchain aus rust-toolchain.toml ließ sich nicht installieren.' }
+          cargo -V
+          if ($LASTEXITCODE -ne 0) { throw 'cargo fehlt.' }
       - name: pnpm 11.29.1 installieren
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -78,8 +94,8 @@ jobs:
             throw "Die E2E-Läufe haben im echten AppData-Ordner angelegt: $($found.Name -join ', ')"
           }
 
-  # Stage 7-3: the Rust workspace in native/ (ADR-0010). Built, linted and smoke-loaded only;
-  # nothing packages the module yet. Stage 7-4 adds the Windows Hello exports to the smoke test.
+  # The Rust workspace in native/ (ADR-0010): built, linted and smoke-loaded with every Windows
+  # Hello export on both architectures. windows-release.yml builds the modules it packages itself.
   native-x64:
     runs-on: windows-2025
     timeout-minutes: 45
@@ -146,19 +162,16 @@ jobs:
         run: node scripts/rust-std-notices.mjs --check
       - name: Lizenz-Allowlist einschließlich der Rust-Crates
         run: node scripts/check-licenses.mjs --include-native
-      - name: Drittanbieterhinweise mit nativem Modul erzeugen
+      - name: Drittanbieterhinweise mit nativem Modul prüfen
         shell: pwsh
         run: |
-          # Not shipped yet: written to the runner's temp folder, THIRD_PARTY_NOTICES.txt stays as it is.
-          $notices = Join-Path $env:RUNNER_TEMP 'THIRD_PARTY_NOTICES-native.txt'
-          node scripts/generate-third-party-notices.mjs --include-native "--file=$notices"
-          if ($LASTEXITCODE -ne 0) { throw 'Die Drittanbieterhinweise ließen sich nicht erzeugen.' }
-          $text = Get-Content -LiteralPath $notices -Raw
+          # Since stage 7-4 the committed THIRD_PARTY_NOTICES.txt includes the native module.
+          node scripts/generate-third-party-notices.mjs --include-native --check
+          if ($LASTEXITCODE -ne 0) { throw 'THIRD_PARTY_NOTICES.txt ist nicht mehr aktuell.' }
+          $text = Get-Content -LiteralPath 'THIRD_PARTY_NOTICES.txt' -Raw
           foreach ($needle in @('NATIVES MODUL (RUST)', 'napi@3.8.5', 'windows@0.62.2', 'compiler_builtins@', 'std@0.0.0')) {
             if (-not $text.Contains($needle)) { throw "Die Hinweise nennen $needle nicht." }
           }
-          node scripts/generate-third-party-notices.mjs --check
-          if ($LASTEXITCODE -ne 0) { throw 'THIRD_PARTY_NOTICES.txt ist nicht mehr aktuell.' }
       - name: Natives Modul für x64 bauen und prüfen
         run: node scripts/build-native.mjs --arch=x64
       - name: VERSIONINFO des nativen Moduls (x64) prüfen

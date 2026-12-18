@@ -172,6 +172,6 @@ erweitert die Grenze nicht:
   Master-Passwort und Sicherheitsschlüssel.
 - Der Renderer erfährt nur Ergebnisse wie beim Entsperren mit Passwort und deutsche Fehlertexte.
   Öffentlicher Schlüssel, Signatur, Abfrage und Fensterhandle bleiben im Main-Prozess.
-- Die Fuses bleiben unverändert. Das Modul liegt später außerhalb von `app.asar`
-  (`extraResources`); seine Unversehrtheit sichern die SHA-256-Prüfung der Release-Pipeline und
-  später die Signatur.
+- Die Fuses bleiben unverändert. Das Modul liegt außerhalb von `app.asar` (`extraResources`,
+  seit Stufe 7-4 in jedem Paket, auch bei ausgeschaltetem Schalter); seine Unversehrtheit sichern
+  die SHA-256-Prüfung der Release-Pipeline und später die Signatur.

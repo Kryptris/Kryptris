@@ -31,13 +31,11 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
 - Fundament für native Rust-Komponenten (ADR 0010, kein Umschreiben der App): ein Cargo-Workspace
   mit gepinnter Rust-Version, den die CI unter Windows für x64 und arm64 baut, mit `cargo-deny`
   prüft, auf statisch gelinkte C-Laufzeit untersucht und in Node lädt. Die Lizenzprüfung deckt die
-  Rust-Crates und die Rust-Standardbibliothek mit ab. Es wird noch nichts davon ausgeliefert;
-  Kryptris selbst und `THIRD_PARTY_NOTICES.txt` ändern sich nicht.
+  Rust-Crates und die Rust-Standardbibliothek mit ab.
 - Natives Modul mit den Windows-Hello-Aufrufen für die geplante Schnellentsperrung (ADR 0011):
   Verfügbarkeit, Remotedesktop-Erkennung, Schlüssel anlegen, öffnen, signieren und löschen sowie
   offene Abfragen abbrechen, damit Beenden und Sperren nicht auf sie warten. Das Modul liefert nur Rohdaten und Fehlercodes, die Kryptografie bleibt in TypeScript. Die CI ruft in
-  x64 und arm64 jede Funktion auf, die ohne Nutzer auskommt, mit festen Zeitlimits. Noch nicht
-  ausgeliefert.
+  x64 und arm64 jede Funktion auf, die ohne Nutzer auskommt, mit festen Zeitlimits.
 - Schnellentsperrung mit Windows Hello im Hauptprozess, in Release-Builds noch nicht vorhanden:
   Eine Hello-Geste ersetzt das Master-Passwort, ein Authenticator-Code und ein registrierter
   Sicherheitsschlüssel werden weiter abgefragt. Sie gilt 7 Tage ab der letzten Entsperrung mit dem
@@ -49,6 +47,13 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   Schalter „Schnell entsperren mit Windows Hello“ in den Faktor-Einstellungen, eingeschaltet mit
   dem Master-Passwort, ausgeschaltet ohne. Die automatischen Tests nutzen ein nachgebildetes
   Windows Hello; echtes Windows Hello prüft erst die Abnahme auf Hardware.
+- Das native Modul liegt jetzt in jedem Paket unter `resources\native\kryptris_native.node` (x64
+  und arm64, noch unsigniert wie `Kryptris.exe`), auch in Release-Builds, die es bei
+  ausgeschalteter Schnellentsperrung nie laden. `THIRD_PARTY_NOTICES.txt` nennt dafür die
+  Rust-Crates und die Rust-Standardbibliothek. Der Release-Workflow baut das arm64-Modul auf einem
+  ARM64-Runner, prüft Prüfsummen, Importe und Versionsangaben beider Module vor dem Verpacken und
+  lädt das Modul im verpackten Kryptris auf x64 und arm64. Der Artefakt-Scan lehnt
+  Windows-Hello-Gerätedateien und jedes andere Node-API-Modul ab.
 
 ## [2.0.0] – 2026-12-17
 

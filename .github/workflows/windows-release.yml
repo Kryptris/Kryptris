@@ -25,11 +25,79 @@ permissions:
   contents: read
 
 jobs:
+  native-arm64:
+    # Stage 7-4: the arm64 module that both variants package (ADR-0010), built and loaded natively
+    # on GitHub's Windows 11 ARM64 runner; the packaging job checks it again before packing it.
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    env:
+      RUSTUP_AUTO_INSTALL: '0'
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: rustup installieren, falls das Runner-Image keines mitbringt
+        shell: pwsh
+        run: |
+          if (Get-Command rustup -ErrorAction SilentlyContinue) {
+            rustup --version
+            exit 0
+          }
+          # Pinned rustup-init 1.29.3 (2026-11-03); the hash lives here, not on the download host.
+          $version = '1.29.3'
+          $expected = '407e0d72f81d26a01f9d032b8317908cbb2917ba22765474b682b41390792ad9'
+          $init = Join-Path $env:RUNNER_TEMP 'rustup-init.exe'
+          $url = "https://static.rust-lang.org/rustup/archive/$version/aarch64-pc-windows-msvc/rustup-init.exe"
+          Invoke-WebRequest -Uri $url -OutFile $init
+          $actual = (Get-FileHash -LiteralPath $init -Algorithm SHA256).Hash
+          if ($actual -ne $expected) { throw "rustup-init.exe: SHA-256 $actual, erwartet $expected." }
+          & $init -y --no-modify-path --profile minimal --default-toolchain none
+          if ($LASTEXITCODE -ne 0) { throw 'rustup-init ist fehlgeschlagen.' }
+          Join-Path $env:USERPROFILE '.cargo\bin' | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Rust-Toolchain aus native/rust-toolchain.toml installieren
+        working-directory: native
+        shell: pwsh
+        run: |
+          rustup --version
+          if ($LASTEXITCODE -ne 0) { throw 'rustup fehlt auf dem Runner.' }
+          rustup toolchain install
+          if ($LASTEXITCODE -ne 0) { throw 'Die Toolchain aus rust-toolchain.toml ließ sich nicht installieren.' }
+          cargo -V
+          if ($LASTEXITCODE -ne 0) { throw 'cargo fehlt.' }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          architecture: arm64
+      - name: Natives Modul für arm64 bauen und prüfen
+        run: node scripts/build-native.mjs --arch=arm64
+      - name: Natives Modul in Node 24 arm64 laden
+        # Each call has 10 s, the script ends its child process after 60 s, the step after 5 minutes.
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $module = (Resolve-Path 'native/dist/arm64/kryptris_native.node').Path
+          node scripts/native-smoke.mjs --arch=arm64 $module
+          if ($LASTEXITCODE -ne 0) { throw 'Das native Modul ließ sich nicht laden oder eine Prüfung ist fehlgeschlagen.' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kryptris-native-arm64-${{ github.sha }}
+          path: |
+            native/dist/arm64/kryptris_native.node
+            native/dist/arm64/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 1
+
   build:
     # A tag push has no inputs and always builds the release variant.
     if: inputs.variant != 'experimental'
+    needs: native-arm64
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 75
+    env:
+      # Only the explicit install below may install a toolchain.
+      RUSTUP_AUTO_INSTALL: '0'
+      CARGO_TERM_COLOR: never
     outputs:
       release_tag: ${{ steps.release-tag.outputs.release_tag }}
     steps:
@@ -74,6 +142,48 @@ jobs:
           $mode = if ($env:RELEASE_PUBLISH -eq 'true') { '--strict' } else { '--warn' }
           node scripts/check-release-changelog.mjs $mode
           if ($LASTEXITCODE -ne 0) { throw 'CHANGELOG.md ist nicht bereit für die Veröffentlichung.' }
+      - name: Rust-Toolchain aus native/rust-toolchain.toml installieren
+        working-directory: native
+        shell: pwsh
+        run: |
+          rustup --version
+          if ($LASTEXITCODE -ne 0) { throw 'rustup fehlt auf dem Runner.' }
+          rustup toolchain install
+          if ($LASTEXITCODE -ne 0) { throw 'Die Toolchain aus rust-toolchain.toml ließ sich nicht installieren.' }
+          cargo -V
+          if ($LASTEXITCODE -ne 0) { throw 'cargo fehlt.' }
+      - name: Natives Modul für x64 bauen und prüfen
+        run: node scripts/build-native.mjs --arch=x64
+      - name: Natives Modul für arm64 aus dem Job native-arm64 übernehmen
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kryptris-native-arm64-${{ github.sha }}
+          path: native/dist/arm64
+      - name: Native Module vor dem Verpacken prüfen
+        shell: pwsh
+        run: |
+          # SHA256SUMS from build-native.mjs, machine type and imports, and the same VERSIONINFO as
+          # Kryptris.exe (SignPath checks it); package.json build.extraResources packs these files.
+          $package = Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json
+          foreach ($arch in @('x64', 'arm64')) {
+            $module = "native/dist/$arch/kryptris_native.node"
+            $sum = (Get-Content -LiteralPath "native/dist/$arch/SHA256SUMS" -Raw).Trim()
+            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $module).Hash.ToLowerInvariant()
+            if ($sum -cne "$hash  kryptris_native.node") { throw "${module}: SHA-256 $hash passt nicht zu SHA256SUMS ($sum)." }
+            node scripts/build-native.mjs "--check=$module" "--arch=$arch"
+            if ($LASTEXITCODE -ne 0) { throw "$module besteht die PE-Prüfung nicht." }
+            $info = (Get-Item -LiteralPath $module).VersionInfo
+            $numeric = '{0}.{1}.{2}' -f $info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart
+            $expected = [ordered]@{
+              ProductName = 'Kryptris'; CompanyName = 'Kryptris'; FileDescription = 'Kryptris (natives Modul)'
+              LegalCopyright = $package.build.copyright; OriginalFilename = 'kryptris_native.node'
+              FileVersion = $package.version; ProductVersion = $package.version
+            }
+            $wrong = @($expected.Keys | Where-Object { $info.$_ -cne $expected[$_] })
+            if ($numeric -ne $package.version) { $wrong += "FILEVERSION $numeric" }
+            if ($wrong.Count -ne 0) { $info | Format-List | Out-String | Write-Host; throw "VERSIONINFO von $module weicht ab: $($wrong -join ', ')" }
+            "${module}: $hash"
+          }
       - name: Playwright-Chromium installieren
         run: pnpm exec playwright install chromium
       - run: pnpm verify
@@ -103,6 +213,18 @@ jobs:
       - run: pnpm security:check-notices
       - name: Release-Variante ohne Testattrappen prüfen
         run: node scripts/check-build-variant.cjs --variant=release dist release/win-unpacked/resources/app.asar release/win-arm64-unpacked/resources/app.asar
+      - name: Natives Modul in beiden Paketbäumen prüfen
+        shell: pwsh
+        run: |
+          # electron-builder skips a missing extraResources file without failing; check-asar requires
+          # the module, this step requires exactly the file that was checked before packaging.
+          $trees = [ordered]@{ x64 = 'release/win-unpacked'; arm64 = 'release/win-arm64-unpacked' }
+          foreach ($arch in $trees.Keys) {
+            $tree = $trees[$arch]
+            $expected = (Get-FileHash -Algorithm SHA256 -LiteralPath "native/dist/$arch/kryptris_native.node").Hash
+            $packed = (Get-FileHash -Algorithm SHA256 -LiteralPath "$tree/resources/native/kryptris_native.node").Hash
+            if ($packed -ne $expected) { throw "$tree enthält ein anderes natives Modul als native/dist/$arch." }
+          }
       - name: Windows-Metadaten, WER-Hilfsdatei und NSIS-Nutzlast prüfen
         shell: pwsh
         run: |
@@ -189,8 +311,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Die Fuses der installierten Kryptris.exe stimmen nicht.' }
           node scripts/scan-artifacts.mjs $installDir
           if ($LASTEXITCODE -ne 0) { throw 'Der Artefakt-Scan des Installationsordners ist fehlgeschlagen.' }
-          node scripts/check-shipped-notices.mjs $installDir
+          node scripts/check-shipped-notices.mjs --include-native $installDir
           if ($LASTEXITCODE -ne 0) { throw 'Lizenz- und Drittanbieter-Hinweise im Installationsordner sind unvollständig.' }
+          # The NSIS payload must carry the native module unchanged (electron-builder #9983).
+          $installedModule = Join-Path $installDir 'resources\native\kryptris_native.node'
+          $expectedModule = (Get-FileHash -Algorithm SHA256 -LiteralPath 'native/dist/x64/kryptris_native.node').Hash
+          if (!(Test-Path -LiteralPath $installedModule -PathType Leaf) -or (Get-FileHash -Algorithm SHA256 -LiteralPath $installedModule).Hash -ne $expectedModule) {
+            throw 'Der Installationsordner enthält nicht das geprüfte native Modul.'
+          }
           Copy-Item -Path (Join-Path $installDir '*') -Destination $e2eCopy -Recurse -Force
           New-Item -ItemType File -Path (Join-Path $e2eCopy '.vaulta-e2e-copy') -Force | Out-Null
           $e2eExecutable = Join-Path $e2eCopy 'Kryptris.exe'
@@ -272,6 +400,15 @@ jobs:
         env:
           VAULTA_E2E_MODE: packaged
         run: pnpm exec playwright test tests/e2e/electron-vault-flow.spec.ts
+      - name: Natives Modul im installierten x64-Paket laden
+        # R4: the packaged main process of the marked e2e copy (only its inspector fuse differs)
+        # loads resources/native/kryptris_native.node directly, whatever WINDOWS_HELLO_AVAILABLE
+        # says, and calls isSupported() and helloOpen() with a 10-second limit.
+        timeout-minutes: 5
+        shell: pwsh
+        env:
+          VAULTA_E2E_MODE: packaged
+        run: pnpm exec playwright test tests/e2e/packaged-native.spec.ts
       - name: NSIS deinstallieren und Datenerhalt prüfen
         if: always()
         shell: pwsh
@@ -330,8 +467,12 @@ jobs:
     # "Experimentelle Testbuilds"). Own identity and data folder, ZIP only, kept for three days,
     # never attached to a release: the publish job needs the build job, which this run skips.
     if: github.event_name == 'workflow_dispatch' && inputs.variant == 'experimental'
+    needs: native-arm64
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: 60
+    env:
+      RUSTUP_AUTO_INSTALL: '0'
+      CARGO_TERM_COLOR: never
     steps:
       - name: Testbuild weder aus einem Tag noch zur Veröffentlichung
         shell: pwsh
@@ -357,6 +498,48 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Rust-Toolchain aus native/rust-toolchain.toml installieren
+        working-directory: native
+        shell: pwsh
+        run: |
+          rustup --version
+          if ($LASTEXITCODE -ne 0) { throw 'rustup fehlt auf dem Runner.' }
+          rustup toolchain install
+          if ($LASTEXITCODE -ne 0) { throw 'Die Toolchain aus rust-toolchain.toml ließ sich nicht installieren.' }
+          cargo -V
+          if ($LASTEXITCODE -ne 0) { throw 'cargo fehlt.' }
+      - name: Natives Modul für x64 bauen und prüfen
+        run: node scripts/build-native.mjs --arch=x64
+      - name: Natives Modul für arm64 aus dem Job native-arm64 übernehmen
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kryptris-native-arm64-${{ github.sha }}
+          path: native/dist/arm64
+      - name: Native Module vor dem Verpacken prüfen
+        shell: pwsh
+        run: |
+          # SHA256SUMS from build-native.mjs, machine type and imports, and the same VERSIONINFO as
+          # Kryptris.exe (SignPath checks it); package.json build.extraResources packs these files.
+          $package = Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json
+          foreach ($arch in @('x64', 'arm64')) {
+            $module = "native/dist/$arch/kryptris_native.node"
+            $sum = (Get-Content -LiteralPath "native/dist/$arch/SHA256SUMS" -Raw).Trim()
+            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $module).Hash.ToLowerInvariant()
+            if ($sum -cne "$hash  kryptris_native.node") { throw "${module}: SHA-256 $hash passt nicht zu SHA256SUMS ($sum)." }
+            node scripts/build-native.mjs "--check=$module" "--arch=$arch"
+            if ($LASTEXITCODE -ne 0) { throw "$module besteht die PE-Prüfung nicht." }
+            $info = (Get-Item -LiteralPath $module).VersionInfo
+            $numeric = '{0}.{1}.{2}' -f $info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart
+            $expected = [ordered]@{
+              ProductName = 'Kryptris'; CompanyName = 'Kryptris'; FileDescription = 'Kryptris (natives Modul)'
+              LegalCopyright = $package.build.copyright; OriginalFilename = 'kryptris_native.node'
+              FileVersion = $package.version; ProductVersion = $package.version
+            }
+            $wrong = @($expected.Keys | Where-Object { $info.$_ -cne $expected[$_] })
+            if ($numeric -ne $package.version) { $wrong += "FILEVERSION $numeric" }
+            if ($wrong.Count -ne 0) { $info | Format-List | Out-String | Write-Host; throw "VERSIONINFO von $module weicht ab: $($wrong -join ', ')" }
+            "${module}: $hash"
+          }
       - run: pnpm verify
       - name: Echten AppData-Ordner prüfen und Datenordner einer installierten Version anlegen
         shell: pwsh
@@ -385,7 +568,7 @@ jobs:
           # Identity and ZIP-only target: electron-builder.experimental.cjs, never package.json alone.
           pnpm exec electron-builder --win --publish never --config electron-builder.experimental.cjs
           if ($LASTEXITCODE -ne 0) { throw 'electron-builder ist für den Testbuild fehlgeschlagen.' }
-      - name: Testbuild-Variante, Fuses, app.asar und Hinweise prüfen
+      - name: Testbuild-Variante, Fuses, app.asar, natives Modul und Hinweise prüfen
         shell: pwsh
         run: |
           node scripts/check-build-variant.cjs --variant=experimental dist release/win-unpacked/resources/app.asar release/win-arm64-unpacked/resources/app.asar
@@ -394,9 +577,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Die Fuses des Testbuilds stimmen nicht.' }
           node scripts/check-asar.cjs release/win-unpacked/resources/app.asar release/win-arm64-unpacked/resources/app.asar
           if ($LASTEXITCODE -ne 0) { throw 'Die app.asar des Testbuilds ist unvollständig.' }
-          foreach ($tree in @('release/win-unpacked', 'release/win-arm64-unpacked')) {
-            node scripts/check-shipped-notices.mjs $tree
+          $trees = [ordered]@{ x64 = 'release/win-unpacked'; arm64 = 'release/win-arm64-unpacked' }
+          foreach ($arch in $trees.Keys) {
+            $tree = $trees[$arch]
+            node scripts/check-shipped-notices.mjs --include-native $tree
             if ($LASTEXITCODE -ne 0) { throw "Lizenz- und Drittanbieter-Hinweise in $tree sind unvollständig." }
+            $expected = (Get-FileHash -Algorithm SHA256 -LiteralPath "native/dist/$arch/kryptris_native.node").Hash
+            $packed = (Get-FileHash -Algorithm SHA256 -LiteralPath "$tree/resources/native/kryptris_native.node").Hash
+            if ($packed -ne $expected) { throw "$tree enthält ein anderes natives Modul als native/dist/$arch." }
           }
       - name: Testbuild aus dem ZIP starten und Datenordner prüfen
         shell: pwsh
@@ -458,9 +646,67 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  publish:
-    if: needs.build.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish))
+  packaged-smoke-arm64:
+    # Stage 7-4 (R4, R9): the arm64 ZIP of the build job on GitHub's Windows 11 ARM64 runner. A
+    # marked copy with only the inspector fuse switched on loads resources/native/ like the x64 step.
     needs: build
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: pnpm 11.29.1 installieren
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.29.1
+          run_install: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          architecture: arm64
+          cache: pnpm
+      - name: Abhängigkeiten installieren (ohne eigenes Electron)
+        # Playwright starts the packaged Kryptris.exe; the electron package's binary is not needed.
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kryptris-windows-${{ needs.build.outputs.release_tag }}
+          path: release
+      - name: arm64-ZIP prüfen, entpacken und E2E-Kopie vorbereiten
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $zip = "Kryptris-$version-arm64.zip"
+          $line = @(Get-Content -LiteralPath 'release/SHA256SUMS.txt' | Where-Object { $_ -like "*  $zip" })
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath "release/$zip").Hash.ToLowerInvariant()
+          if ($line.Count -ne 1 -or $line[0] -cne "$hash  $zip") { throw "$zip passt nicht zu SHA256SUMS.txt." }
+          $unpacked = Join-Path $env:RUNNER_TEMP 'kryptris-arm64'
+          Expand-Archive -LiteralPath "release/$zip" -DestinationPath $unpacked -Force
+          node scripts/check-fuses.cjs (Join-Path $unpacked 'Kryptris.exe')
+          if ($LASTEXITCODE -ne 0) { throw 'Die Fuses der arm64-Kryptris.exe stimmen nicht.' }
+          node scripts/build-native.mjs "--check=$(Join-Path $unpacked 'resources\native\kryptris_native.node')" --arch=arm64
+          if ($LASTEXITCODE -ne 0) { throw 'Das native Modul im arm64-ZIP besteht die PE-Prüfung nicht.' }
+          $e2eCopy = Join-Path $env:RUNNER_TEMP 'kryptris-arm64-e2e-copy'
+          New-Item -ItemType Directory -Path $e2eCopy -Force | Out-Null
+          Copy-Item -Path (Join-Path $unpacked '*') -Destination $e2eCopy -Recurse -Force
+          New-Item -ItemType File -Path (Join-Path $e2eCopy '.vaulta-e2e-copy') -Force | Out-Null
+          $e2eExecutable = Join-Path $e2eCopy 'Kryptris.exe'
+          node scripts/enable-e2e-inspect.cjs $e2eExecutable
+          if ($LASTEXITCODE -ne 0) { throw 'Die E2E-Kopie ließ sich nicht vorbereiten.' }
+          "VAULTA_E2E_EXECUTABLE=$e2eExecutable" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Natives Modul im arm64-Paket laden
+        timeout-minutes: 5
+        shell: pwsh
+        env:
+          VAULTA_E2E_MODE: packaged
+        run: pnpm exec playwright test tests/e2e/packaged-native.spec.ts
+
+  publish:
+    if: needs.build.result == 'success' && needs.packaged-smoke-arm64.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish))
+    needs: [build, packaged-smoke-arm64]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

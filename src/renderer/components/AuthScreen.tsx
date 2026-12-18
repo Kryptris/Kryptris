@@ -26,6 +26,7 @@ import {
   type StartupProblem,
   type UnlockResult,
 } from '../../shared/models';
+import type { Messages } from '../../shared/i18n';
 import { useMessages } from '../i18n';
 import { richText } from '../rich-text';
 import type { Notify } from '../types';
@@ -54,6 +55,15 @@ type UnlockStage = 'password' | 'totp' | 'security-key' | 'key-unlock' | 'hello'
 
 /** The key derivation normally takes about a second; after this long the user is told why. */
 const SLOW_UNLOCK_MS = 5_000;
+
+/**
+ * A failure as the screen keeps it. A check of the screen's own keeps its catalogue lookup, so that
+ * a language switch while it is shown changes it too; main's failures are kept as they came.
+ */
+type AuthError = ErrorDetail | { readonly text: (m: Messages) => string };
+
+const shownError = (error: AuthError | null, m: Messages): string | ErrorDetail | null =>
+  error !== null && 'text' in error ? error.text(m) : error;
 
 interface PendingSetup {
   pendingId: string;
@@ -118,7 +128,8 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
   const [pending, setPending] = useState<PendingSetup | null>(null);
   const [groupAnswers, setGroupAnswers] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | ErrorDetail | null>(null);
+  const [errorState, setError] = useState<AuthError | null>(null);
+  const error = shownError(errorState, m);
   const [restoreOpen, setRestoreOpen] = useState(false);
 
   useEffect(
@@ -141,11 +152,11 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
     event.preventDefault();
     setError(null);
     if (password !== confirmation) {
-      setError(m.setup.passwordsDiffer);
+      setError({ text: (lang) => lang.setup.passwordsDiffer });
       return;
     }
     if (password.length < MASTER_PASSWORD_MIN_LENGTH) {
-      setError(m.setup.tooShort(MASTER_PASSWORD_MIN_LENGTH));
+      setError({ text: (lang) => lang.setup.tooShort(MASTER_PASSWORD_MIN_LENGTH) });
       return;
     }
     setBusy(true);
@@ -181,7 +192,7 @@ function SetupFlow({ onStateChange, notify }: Pick<AuthScreenProps, 'onStateChan
       (index) => !groupAnswers[String(index)]?.trim(),
     );
     if (missing) {
-      setError(m.setup.recovery.missingGroups);
+      setError({ text: (lang) => lang.setup.recovery.missingGroups });
       return;
     }
     setBusy(true);
@@ -382,7 +393,8 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
   const [newPasswordConfirmation, setNewPasswordConfirmation] = useState('');
   const [securityResult, setSecurityResult] = useState<UnlockResult | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | ErrorDetail | null>(null);
+  const [errorState, setError] = useState<AuthError | null>(null);
+  const error = shownError(errorState, m);
   // The refused password keeps a danger border until the next input.
   const [passwordRefused, setPasswordRefused] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -657,11 +669,11 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
     event.preventDefault();
     setError(null);
     if (newPassword !== newPasswordConfirmation) {
-      setError(m.unlock.recovery.passwordsDiffer);
+      setError({ text: (lang) => lang.unlock.recovery.passwordsDiffer });
       return;
     }
     if (newPassword.length < MASTER_PASSWORD_MIN_LENGTH) {
-      setError(m.unlock.recovery.tooShort(MASTER_PASSWORD_MIN_LENGTH));
+      setError({ text: (lang) => lang.unlock.recovery.tooShort(MASTER_PASSWORD_MIN_LENGTH) });
       return;
     }
     setBusy(true);

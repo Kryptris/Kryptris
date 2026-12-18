@@ -227,6 +227,57 @@ describe('Sprachauswahl auf dem ersten Bildschirm', () => {
   });
 });
 
+describe('Eigene Prüfungen des ersten Bildschirms beim Umschalten', () => {
+  it('zeigt die Prüfung des Master-Passworts nach dem Wechsel in der neuen Sprache', async () => {
+    window.vaulta = createApi(setupState);
+    render(<App />);
+    await vaultNameField();
+    fireEvent.change(screen.getByLabelText('Master-Passwort'), { target: { value: 'kurz' } });
+    fireEvent.change(screen.getByLabelText('Master-Passwort wiederholen'), {
+      target: { value: 'kurz' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Profil sicher einrichten' }));
+    expect(
+      await screen.findByText('Verwende mindestens 12 Zeichen für dein Master-Passwort.'),
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole('combobox', { name: PICKER }), { target: { value: 'en' } });
+
+    expect(
+      await screen.findByText('Use at least 12 characters for your master password.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Verwende mindestens/u)).not.toBeInTheDocument();
+  });
+
+  it('zeigt die Prüfung der neuen Passwörter beim Wiederherstellungsschlüssel in der neuen Sprache', async () => {
+    window.vaulta = createApi(lockedState);
+    render(<App />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Wiederherstellungsschlüssel verwenden' }),
+    );
+    fireEvent.change(screen.getByLabelText('Wiederherstellungsschlüssel'), {
+      target: { value: 'ABCD-EFGH' },
+    });
+    fireEvent.change(screen.getByLabelText('Neues Master-Passwort'), {
+      target: { value: 'ein langes Passwort eins' },
+    });
+    fireEvent.change(screen.getByLabelText('Neues Master-Passwort wiederholen'), {
+      target: { value: 'ein langes Passwort zwei' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Wiederherstellen und neues Passwort setzen' }),
+    );
+    expect(
+      await screen.findByText('Die neuen Passwörter stimmen nicht überein.'),
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole('combobox', { name: PICKER }), { target: { value: 'en' } });
+
+    expect(await screen.findByText('The new passwords do not match.')).toBeInTheDocument();
+    expect(screen.queryByText(/stimmen nicht überein/u)).not.toBeInTheDocument();
+  });
+});
+
 describe('Sprache in den Einstellungen', () => {
   function renderAdvanced() {
     const api = createApi(unlockedState);

@@ -1,12 +1,14 @@
-import { startRegistration } from '@simplewebauthn/browser';
+import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { Check, FileText, Fingerprint, CircleAlert, Plus, Trash2 } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 
+import { KEY_UNLOCK_AVAILABLE } from '../../shared/features.generated';
 import {
   DEFAULT_SETTINGS,
   type AppState,
   type FactorStatus,
+  type KeyUnlockEnrolmentStarted,
   type RecoveryRotationStarted,
   type VaultaSettings,
 } from '../../shared/models';
@@ -94,6 +96,7 @@ export function SettingsView({
   const [totpCode, setTotpCode] = useState('');
   const [keySetupOpen, setKeySetupOpen] = useState(false);
   const [keyRemoveId, setKeyRemoveId] = useState<string | null>(null);
+  const [keyUnlockKeyId, setKeyUnlockKeyId] = useState<string | null>(null);
   const [recoveryPasswordOpen, setRecoveryPasswordOpen] = useState(false);
   const [recovery, setRecovery] = useState<RecoveryRotationStarted | null>(null);
   const tabRefs = useRef(new Map<SettingsTab, HTMLButtonElement>());
@@ -227,6 +230,18 @@ export function SettingsView({
                 onRemoveTotp={() => setTotpRemoveOpen(true)}
                 onAddKey={() => setKeySetupOpen(true)}
                 onRemoveKey={setKeyRemoveId}
+                onEnableKeyUnlock={setKeyUnlockKeyId}
+                onDisableKeyUnlock={(keyId) =>
+                  runDetached(
+                    async () => {
+                      await window.vaulta.factors.disableKeyUnlock({ keyId });
+                      notify('success', 'Direktentsperrung ausgeschaltet');
+                      await refreshFactors();
+                    },
+                    notify,
+                    'Direktentsperrung konnte nicht ausgeschaltet werden',
+                  )
+                }
                 onRotateRecovery={() => setRecoveryPasswordOpen(true)}
               />
             </>
@@ -335,6 +350,16 @@ export function SettingsView({
         onClose={() => setKeySetupOpen(false)}
         onComplete={async () => {
           setKeySetupOpen(false);
+          await refreshFactors();
+        }}
+      />
+      <KeyUnlockSetup
+        key={keyUnlockKeyId ?? 'no-key-unlock'}
+        keyId={keyUnlockKeyId}
+        onClose={() => setKeyUnlockKeyId(null)}
+        onComplete={async () => {
+          setKeyUnlockKeyId(null);
+          notify('success', 'Direktentsperrung eingerichtet');
           await refreshFactors();
         }}
       />
@@ -813,6 +838,8 @@ function FactorsSettings({
   onRemoveTotp,
   onAddKey,
   onRemoveKey,
+  onEnableKeyUnlock,
+  onDisableKeyUnlock,
   onRotateRecovery,
 }: {
   factors: FactorStatus;
@@ -820,8 +847,11 @@ function FactorsSettings({
   onRemoveTotp: () => void;
   onAddKey: () => void;
   onRemoveKey: (id: string) => void;
+  onEnableKeyUnlock: (keyId: string) => void;
+  onDisableKeyUnlock: (keyId: string) => void;
   onRotateRecovery: () => void;
 }) {
+  const keyUnlock = KEY_UNLOCK_AVAILABLE && factors.securityKeys.some((key) => key.mode === 'prf');
   return (
     <section
       className="settings-section"
@@ -897,9 +927,26 @@ function FactorsSettings({
               <IconButton label={`${key.name} entfernen`} onClick={() => onRemoveKey(key.id)}>
                 <Trash2 />
               </IconButton>
+              {KEY_UNLOCK_AVAILABLE && key.mode === 'prf' && (
+                <div className="security-key-direct">
+                  <Toggle
+                    label="Mit diesem Schlüssel direkt entsperren"
+                    description={KEY_UNLOCK_DESCRIPTION}
+                    checked={key.directUnlock === true}
+                    onChange={(enabled) =>
+                      enabled ? onEnableKeyUnlock(key.id) : onDisableKeyUnlock(key.id)
+                    }
+                  />
+                </div>
+              )}
             </article>
           ))}
         </div>
+      )}
+      {keyUnlock && (
+        <InlineNotice kind="warning" title="Was die Direktentsperrung freigibt">
+          {KEY_UNLOCK_REACH} {KEY_UNLOCK_COPIES}
+        </InlineNotice>
       )}
       <InlineNotice kind="warning">
         Ein Schlüssel im Modus „Nur Anwesenheitsprüfung“ ist sichtbar schwächer und bindet keinen
@@ -1515,6 +1562,115 @@ function SecurityKeySetup({
             disabled={!name.trim() || !password}
           >
             Registrierung starten
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+const KEY_UNLOCK_DESCRIPTION =
+  'Dieser Sicherheitsschlüssel entsperrt Kryptris zusammen mit seiner eigenen PIN (oder seinem Fingerabdruck) ohne Master-Passwort – auf jedem PC, auf dem dieses Profil oder ein Backup davon liegt. Bewahre den Schlüssel sicher auf. Das Master-Passwort funktioniert weiterhin.';
+// ADR 0011, "Ehrliche Einordnung" and "Wann ein Slot ungültig wird".
+const KEY_UNLOCK_REACH =
+  'Wer die Direktentsperrung einmal erfolgreich nutzt, kann alle Daten dieses Profils lesen – auch Backups. Ein späterer Passwortwechsel macht das nicht rückgängig.';
+const KEY_UNLOCK_COPIES =
+  'Ausschalten oder Entfernen des Schlüssels wirkt nur auf das aktuelle Profil: Kopien des Datenordners und Backups aus der Zeit davor öffnen sich weiter mit Schlüssel und PIN.';
+const KEY_WITHOUT_PIN =
+  'Der Sicherheitsschlüssel hat keine PIN. Bitte richte zuerst eine PIN für den Schlüssel ein.';
+
+/** One assertion of the enrolment, with UV and PRF; the PRF output's bytes land in `outputs`. */
+async function assertKeyWithPrf(
+  step: KeyUnlockEnrolmentStarted['first'],
+  outputs: Uint8Array[],
+): Promise<{ response: unknown; prfResult?: string }> {
+  const options = addPrfExtension(step.options, decodeBase64Url(step.prfSalt).slice().buffer);
+  const response = await startAuthentication({ optionsJSON: options as never });
+  const extracted = extractPrfResult(response);
+  if (typeof extracted === 'string') return { response, prfResult: extracted };
+  if (extracted === null) return { response };
+  const bytes = new Uint8Array(extracted);
+  outputs.push(bytes);
+  return { response, prfResult: encodeBase64Url(bytes) };
+}
+
+/**
+ * Enabling direct unlock (ADR 0011): the master password again, then two touches of the key with
+ * its PIN. Turning it off needs neither and happens in the list.
+ */
+function KeyUnlockSetup({
+  keyId,
+  onClose,
+  onComplete,
+}: {
+  keyId: string | null;
+  onClose: () => void;
+  onComplete: () => Promise<void>;
+}) {
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ErrorDetail | null>(null);
+  const enrol = async (event: FormEvent) => {
+    event.preventDefault();
+    if (keyId === null) return;
+    setBusy(true);
+    setError(null);
+    const outputs: Uint8Array[] = [];
+    try {
+      const begun = await window.vaulta.factors.beginKeyUnlock({ keyId, masterPassword: password });
+      setPassword('');
+      const first = await assertKeyWithPrf(begun.first, outputs);
+      const second = await assertKeyWithPrf(begun.second, outputs);
+      await window.vaulta.factors.completeKeyUnlock({
+        enrolmentId: begun.enrolmentId,
+        first,
+        second,
+      });
+    } catch (caught: unknown) {
+      // Windows refuses a request that requires the PIN of a key without one.
+      setError(
+        isRecord(caught) && caught.name === 'ConstraintError'
+          ? { message: KEY_WITHOUT_PIN, action: null, code: null }
+          : describeError(caught),
+      );
+      return;
+    } finally {
+      for (const bytes of outputs) bytes.fill(0);
+      setBusy(false);
+    }
+    await onComplete();
+  };
+  return (
+    <Modal
+      open={keyId !== null}
+      title="Direktentsperrung einrichten"
+      description={KEY_UNLOCK_DESCRIPTION}
+      onClose={onClose}
+    >
+      <form className="stack" onSubmit={(event) => void enrol(event)}>
+        <InlineNotice kind="warning">
+          {KEY_UNLOCK_REACH} {KEY_UNLOCK_COPIES}
+        </InlineNotice>
+        <Field label="Master-Passwort">
+          <PasswordInput value={password} autoComplete="current-password" onChange={setPassword} />
+        </Field>
+        <InlineNotice kind="info">
+          Windows fragt danach zweimal nach dem Schlüssel: Berühre ihn jedes Mal und gib seine PIN
+          ein. Ein späterer Wechsel des Master-Passworts lässt die Direktentsperrung bestehen.
+        </InlineNotice>
+        {error && <InlineNotice kind="error" detail={error} />}
+        <div className="modal__inline-actions">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Abbrechen
+          </Button>
+          <Button
+            type="submit"
+            variant="primary"
+            icon={<Fingerprint />}
+            busy={busy}
+            disabled={!password}
+          >
+            Direktentsperrung einrichten
           </Button>
         </div>
       </form>

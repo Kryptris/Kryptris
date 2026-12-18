@@ -951,8 +951,16 @@ export interface FactorStatus {
     name: string;
     mode: 'prf' | 'presence';
     createdAt: string;
+    /** Unlocked only: this key opens Kryptris directly (ADR 0011). */
+    directUnlock?: true;
   }>;
   recoveryEnabled: boolean;
+  /**
+   * At least one key opens Kryptris directly (ADR 0011), so the lock screen offers it. Locked,
+   * this is all the status says about the slots. Both fields are absent while
+   * KEY_UNLOCK_AVAILABLE is off.
+   */
+  keyUnlock?: true;
 }
 
 /** Platforms Kryptris runs on; the renderer shows Windows-only options only on win32. */

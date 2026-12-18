@@ -703,7 +703,8 @@ export class ProfileService {
   /**
    * The public factor data of the current header WITHOUT checking its MAC, to find the
    * quick-unlock slots while locked. A slot that releases the gate key is checked against the
-   * authenticated data afterwards (`openMasterGateWithKey`); nothing else may rely on this.
+   * authenticated data afterwards (`openMasterGateWithKey`). Apart from the lock screen's hint
+   * that a slot exists, nothing else may rely on this.
    */
   public async readUnverifiedPublicFactorData(): Promise<{
     profileId: string;

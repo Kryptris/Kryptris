@@ -241,9 +241,13 @@ So entsteht ein Testbuild:
    und nie weitergegeben.
 4. Nach dem Test den Ordner der ZIP-Version und `%APPDATA%\Kryptris-Experimentell` löschen.
 
-Für spätere Tests in der CI (ab Stufe 7-2) gibt es die Variante `e2e-flags` mit Testattrappen aus
-`src/e2e-support`. Sie entsteht nur mit `pnpm build:e2e-flags` in `dist-e2e-flags/`. Die CI baut
-sie schon jetzt und belegt damit, dass die Suche nach der Markierung die Attrappen findet.
+Für Tests in der CI gibt es die Variante `e2e-flags` mit allen Stufe-7-Schaltern an und den
+Testattrappen aus `src/e2e-support`. Sie entsteht nur mit `pnpm build:e2e-flags` in
+`dist-e2e-flags/`. Der Job `verify` baut sie und belegt damit, dass die Suche nach der Markierung
+die Attrappen findet. Der Job `e2e` führt nach `pnpm test:e2e` (Release-Build, Schalter aus) noch
+`pnpm test:e2e-flags` aus: Das baut `dist-e2e-flags/` und startet die Specs, die einen
+eingeschalteten Schalter brauchen (seit Stufe 7-2 `tests/e2e/key-unlock.spec.ts` mit dem virtuellen
+Sicherheitsschlüssel von Chromium über CDP).
 `pnpm build` und `windows-release.yml` lehnen jeden Build ab, der die Markierung der Attrappen oder
 eine Datei aus `src/e2e-support` enthält. ESLint lässt Importe aus diesem Ordner nur in der
 generierten Datei zu.

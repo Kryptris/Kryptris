@@ -13,6 +13,7 @@ import {
 import type { FormEvent } from 'react';
 import { useEffect, useRef, useState } from 'react';
 
+import { KEY_UNLOCK_AVAILABLE } from '../../shared/features.generated';
 import type { AppState, RecoverySetup, StartupProblem, UnlockResult } from '../../shared/models';
 import type { Notify } from '../types';
 import { type ErrorDetail, describeError } from '../utils';
@@ -35,7 +36,7 @@ interface AuthScreenProps {
   notify: Notify;
 }
 
-type UnlockStage = 'password' | 'totp' | 'security-key' | 'recovery';
+type UnlockStage = 'password' | 'totp' | 'security-key' | 'key-unlock' | 'recovery';
 
 /** The key derivation normally takes about a second; after this long the user is told why. */
 const SLOW_UNLOCK_MS = 5_000;
@@ -372,6 +373,8 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
   const [restoreOpen, setRestoreOpen] = useState(false);
   // Damaged local data does not open with any password; a backup is the way back.
   const damaged = typeof error === 'object' && error?.code === 'CORRUPT_DATA';
+  // Locked, main only says whether any key opens Kryptris directly (ADR 0011).
+  const keyUnlockOffered = KEY_UNLOCK_AVAILABLE && state.factorStatus.keyUnlock === true;
 
   /** Runs an unlock call and says so when its key derivation takes longer than usual. */
   const whileDeriving = async <Result,>(call: () => Promise<Result>): Promise<Result> => {
@@ -522,6 +525,50 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
     }
   };
 
+  /** Direct unlock (ADR 0011): key touch and key PIN, no master password and no code. */
+  const unlockWithKey = async () => {
+    setStage('key-unlock');
+    setPassword('');
+    setPasswordRefused(false);
+    setBusy(true);
+    setError(null);
+    let challengeId: string | null = null;
+    let resultBytes: Uint8Array | null = null;
+    try {
+      const challenge = await window.vaulta.auth.beginKeyUnlock();
+      challengeId = challenge.challengeId;
+      const options = addKeyUnlockPrf(challenge.options, challenge.prfSalts);
+      const response = await startAuthentication({ optionsJSON: options as never });
+      const extracted = extractPrfResult(response);
+      let prfResult: string | undefined;
+      if (typeof extracted === 'string') {
+        prfResult = extracted;
+      } else if (extracted) {
+        resultBytes = new Uint8Array(extracted);
+        prfResult = encodeBase64Url(resultBytes);
+      }
+      // Main answers with the unlocked session or a refusal; either way the challenge is over.
+      const pending = challengeId;
+      challengeId = null;
+      await window.vaulta.auth.completeKeyUnlock(
+        prfResult
+          ? { challengeId: pending, response, prfResult }
+          : { challengeId: pending, response },
+      );
+      await refreshState();
+      notify('success', 'Tresor entsperrt');
+    } catch (caught: unknown) {
+      // A prompt the user closed leaves the challenge waiting in main; it ends here.
+      if (challengeId !== null) {
+        await window.vaulta.auth.cancelSecurityKey({ challengeId }).catch(() => undefined);
+      }
+      setError(describeError(caught));
+    } finally {
+      resultBytes?.fill(0);
+      setBusy(false);
+    }
+  };
+
   const cancelSecurityKey = async () => {
     const challengeId = securityResult?.challengeId;
     if (challengeId !== undefined) {
@@ -570,6 +617,7 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
         {stage === 'password' && 'Willkommen zurück'}
         {stage === 'totp' && 'Zusätzlichen Code eingeben'}
         {stage === 'security-key' && 'Sicherheitsschlüssel verwenden'}
+        {stage === 'key-unlock' && 'Mit Sicherheitsschlüssel entsperren'}
         {stage === 'recovery' && 'Profil wiederherstellen'}
       </h1>
       <p className="auth-card__lead">
@@ -577,6 +625,8 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
         {stage === 'totp' && 'Öffne deine TOTP-App und bestätige den aktuellen Code.'}
         {stage === 'security-key' &&
           'Verbinde deinen registrierten Schlüssel und bestätige die Windows-Abfrage.'}
+        {stage === 'key-unlock' &&
+          'Verbinde deinen Sicherheitsschlüssel, berühre ihn und gib seine PIN ein. Das Master-Passwort brauchst du dafür nicht.'}
         {stage === 'recovery' &&
           'Der Wiederherstellungsschlüssel ersetzt das bisherige Master-Passwort und entfernt zusätzliche Faktoren.'}
       </p>
@@ -624,6 +674,17 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
             <InlineNotice kind="info">
               Die Schlüsselableitung dauert länger als üblich …
             </InlineNotice>
+          )}
+          {keyUnlockOffered && (
+            <Button
+              type="button"
+              variant="secondary"
+              icon={<Fingerprint />}
+              disabled={busy}
+              onClick={() => void unlockWithKey()}
+            >
+              Mit Sicherheitsschlüssel entsperren
+            </Button>
           )}
           {state.factorStatus.recoveryEnabled && (
             <Button type="button" variant="ghost" onClick={() => setStage('recovery')}>
@@ -699,6 +760,36 @@ function UnlockFlow({ state, onStateChange, onRefreshState, notify }: AuthScreen
         </div>
       )}
 
+      {stage === 'key-unlock' && (
+        <div className="stack">
+          <div className="security-key-illustration" aria-hidden="true">
+            <Fingerprint />
+            <span />
+            <ShieldCheck />
+          </div>
+          {error && <InlineNotice kind="error" detail={error} />}
+          <Button
+            type="button"
+            variant="primary"
+            busy={busy}
+            icon={<RotateCcw />}
+            onClick={() => void unlockWithKey()}
+          >
+            Erneut versuchen
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              setError(null);
+              setStage('password');
+            }}
+          >
+            Mit Master-Passwort entsperren
+          </Button>
+        </div>
+      )}
+
       {stage === 'recovery' && (
         <form className="stack" onSubmit={(event) => void recover(event)}>
           <InlineNotice kind="warning" title="Sicherheitsfaktoren werden zurückgesetzt">
@@ -763,6 +854,24 @@ function addPrfExtension(options: unknown, first: ArrayBuffer): unknown {
   if (!isRecord(options)) throw new Error('Ungültige WebAuthn-Optionen.');
   const extensions = isRecord(options.extensions) ? options.extensions : {};
   return { ...options, extensions: { ...extensions, prf: { eval: { first } } } };
+}
+
+/**
+ * Each slot has its own PRF input (public, like the header it comes from). With one slot `eval`
+ * suffices; with several the key that answers picks its own through `evalByCredential`.
+ */
+function addKeyUnlockPrf(options: unknown, prfSalts: Record<string, string>): unknown {
+  if (!isRecord(options)) throw new Error('Ungültige WebAuthn-Optionen.');
+  const inputs = Object.entries(prfSalts).map(
+    ([credentialId, salt]) => [credentialId, { first: decodeBase64Url(salt).buffer }] as const,
+  );
+  const [only] = inputs;
+  const prf =
+    inputs.length === 1 && only !== undefined
+      ? { eval: only[1] }
+      : { evalByCredential: Object.fromEntries(inputs) };
+  const extensions = isRecord(options.extensions) ? options.extensions : {};
+  return { ...options, extensions: { ...extensions, prf } };
 }
 
 function extractPrfResult(response: unknown): string | ArrayBuffer | null {

@@ -307,6 +307,7 @@ freigegebene Installationsskripte aus.
 ```powershell
 corepack pnpm verify                 # Prettier, ESLint, Typecheck, alle Vitest-Suiten
 corepack pnpm test:e2e               # baut und testet den Workspace mit Playwright
+corepack pnpm test:e2e-flags         # dasselbe für die Testvariante mit allen Stufe-7-Schaltern an
 corepack pnpm audit:prod             # Sicherheitsmeldungen zu allen ausgelieferten Paketen und Electron
 corepack pnpm licenses:prod          # Lizenz-Allowlist und aktuelle THIRD_PARTY_NOTICES.txt
 corepack pnpm make                   # NSIS-Installer und ZIPs für x64 und ARM64 unter release\

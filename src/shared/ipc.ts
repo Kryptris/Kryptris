@@ -36,6 +36,8 @@ import type {
   ImportPreview,
   ImportSummary,
   IntegrityReportDto,
+  KeyUnlockChallenge,
+  KeyUnlockEnrolmentStarted,
   LocalReport,
   LocalJobProgressEvent,
   PasswordGeneratorOptions,
@@ -77,6 +79,8 @@ export const IPC_CHANNELS = {
   authTotpCancel: 'vaulta:auth:totp-cancel',
   authSecurityKeyComplete: 'vaulta:auth:security-key-complete',
   authSecurityKeyCancel: 'vaulta:auth:security-key-cancel',
+  authKeyUnlockBegin: 'vaulta:auth:key-unlock-begin',
+  authKeyUnlockComplete: 'vaulta:auth:key-unlock-complete',
   authRecover: 'vaulta:auth:recover',
   authChangeMasterPassword: 'vaulta:auth:change-master-password',
   vaultList: 'vaulta:vault:list',
@@ -146,6 +150,9 @@ export const IPC_CHANNELS = {
   factorSecurityKeyBegin: 'vaulta:factor:security-key-begin',
   factorSecurityKeyComplete: 'vaulta:factor:security-key-complete',
   factorSecurityKeyRemove: 'vaulta:factor:security-key-remove',
+  factorKeyUnlockBegin: 'vaulta:factor:key-unlock-begin',
+  factorKeyUnlockComplete: 'vaulta:factor:key-unlock-complete',
+  factorKeyUnlockDisable: 'vaulta:factor:key-unlock-disable',
   recoveryRotate: 'vaulta:recovery:rotate',
   recoveryRotateComplete: 'vaulta:recovery:rotate-complete',
   templateList: 'vaulta:template:list',
@@ -205,7 +212,15 @@ export interface VaultaApi {
       response: unknown;
       prfResult?: string;
     }): Promise<WebAuthnAuthenticationResult>;
+    /** Also ends a direct-unlock challenge from `beginKeyUnlock`. */
     cancelSecurityKey(input: { challengeId: string }): Promise<void>;
+    /** Direct unlock with a security key (ADR 0011); FEATURE_DISABLED while the switch is off. */
+    beginKeyUnlock(): Promise<KeyUnlockChallenge>;
+    completeKeyUnlock(input: {
+      challengeId: string;
+      response: unknown;
+      prfResult?: string;
+    }): Promise<WebAuthnAuthenticationResult>;
     recover(input: { recoveryKey: string; newMasterPassword: string }): Promise<AppState>;
     changeMasterPassword(input: { currentPassword: string; newPassword: string }): Promise<void>;
   };
@@ -379,6 +394,18 @@ export interface VaultaApi {
       prfResult?: string;
     }): Promise<WebAuthnRegistrationResult>;
     removeSecurityKey(input: { id: string; masterPassword: string }): Promise<void>;
+    /** Enabling direct unlock for a PRF key: master password again, then two touches. */
+    beginKeyUnlock(input: {
+      keyId: string;
+      masterPassword: string;
+    }): Promise<KeyUnlockEnrolmentStarted>;
+    completeKeyUnlock(input: {
+      enrolmentId: string;
+      first: { response: unknown; prfResult?: string };
+      second: { response: unknown; prfResult?: string };
+    }): Promise<void>;
+    /** Needs no master password: turning it off only strengthens protection. */
+    disableKeyUnlock(input: { keyId: string }): Promise<void>;
     rotateRecovery(input: { masterPassword: string }): Promise<RecoveryRotationStarted>;
     completeRecoveryRotation(input: {
       pendingId: string;

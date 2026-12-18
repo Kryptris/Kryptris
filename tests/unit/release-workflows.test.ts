@@ -127,6 +127,22 @@ describe('release workflows', () => {
     );
   });
 
+  it('run the e2e specs in CI once switched off and once with every switch on', () => {
+    const e2e = job(ci, 'e2e');
+    const flags = step(e2e, 'E2E mit eingeschalteten Stufe-7-Funktionen (e2e-flags)');
+    expect(flags).toContain('run: pnpm test:e2e-flags');
+    expect(e2e.indexOf('- run: pnpm test:e2e\n')).toBeLessThan(e2e.indexOf(flags));
+    // The real AppData folder is checked after both runs.
+    expect(e2e.indexOf(flags)).toBeLessThan(
+      e2e.indexOf('E2E-Läufe ließen den echten AppData-Ordner unberührt'),
+    );
+    const scripts = (
+      JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> }
+    ).scripts;
+    expect(scripts['test:e2e-flags']).toContain('npm run build:e2e-flags');
+    expect(scripts['test:e2e-flags']).toContain('KRYPTRIS_E2E_BUILD=e2e-flags');
+  });
+
   it('build the release variant only, without fakes, from a tag push or a release dispatch', () => {
     expect(release).toMatch(
       /variant:\n {8}description: .+\n {8}required: true\n {8}default: release\n {8}type: choice\n {8}options: \[release, experimental\]\n/u,

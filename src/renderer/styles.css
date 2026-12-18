@@ -4854,6 +4854,17 @@ body:has(.modal-backdrop) .toast-region {
   color: var(--color-accent);
 }
 
+/* Direct unlock (ADR 0011): a toggle across the whole row of a PRF key. */
+.security-key-list article > .security-key-direct {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.security-key-direct .toggle-row {
+  min-height: 0;
+  padding: 10px 0 0;
+}
+
 .totp-setup {
   align-items: center;
 }

@@ -670,6 +670,15 @@ const webauthnResponseSchema = z
   })
   .strict();
 
+/** An assertion only (navigator.credentials.get), for the direct unlock and its enrolment. */
+const webauthnAssertionSchema = webauthnResponseSchema.extend({
+  response: webauthnAuthenticationResponseSchema,
+});
+
+const keyAssertionSchema = z
+  .object({ response: webauthnAssertionSchema, prfResult: z.string().max(512).optional() })
+  .strict();
+
 export const IPC_REQUEST_SCHEMAS: Record<string, z.ZodType> = {
   'vaulta:system:state': z.undefined(),
   'vaulta:system:lock': z.undefined(),
@@ -705,6 +714,8 @@ export const IPC_REQUEST_SCHEMAS: Record<string, z.ZodType> = {
     })
     .strict(),
   'vaulta:auth:security-key-cancel': z.object({ challengeId: idSchema }).strict(),
+  'vaulta:auth:key-unlock-begin': z.undefined(),
+  'vaulta:auth:key-unlock-complete': keyAssertionSchema.extend({ challengeId: idSchema }),
   'vaulta:auth:recover': z
     .object({ recoveryKey: recoveryKeySchema, newMasterPassword: passwordSchema })
     .strict(),
@@ -929,6 +940,13 @@ export const IPC_REQUEST_SCHEMAS: Record<string, z.ZodType> = {
   'vaulta:factor:security-key-remove': z
     .object({ id: idSchema, masterPassword: z.string().min(1).max(1_024) })
     .strict(),
+  'vaulta:factor:key-unlock-begin': z
+    .object({ keyId: idSchema, masterPassword: z.string().min(1).max(1_024) })
+    .strict(),
+  'vaulta:factor:key-unlock-complete': z
+    .object({ enrolmentId: idSchema, first: keyAssertionSchema, second: keyAssertionSchema })
+    .strict(),
+  'vaulta:factor:key-unlock-disable': z.object({ keyId: idSchema }).strict(),
   'vaulta:recovery:rotate': z.object({ masterPassword: z.string().min(1).max(1_024) }).strict(),
   'vaulta:recovery:rotate-complete': z
     .object({

@@ -14,6 +14,7 @@ import QRCode from 'qrcode';
 import { z } from 'zod';
 
 import { VaultaError } from '../../shared/errors';
+import { KEY_UNLOCK_AVAILABLE } from '../../shared/features.generated';
 import type {
   FactorStatus,
   KeyUnlockChallenge,
@@ -307,11 +308,18 @@ export class FactorService {
           createdAt: '',
         })),
         recoveryEnabled: policy.recoveryEnabled,
+        // Locked, only whether any key opens directly: the lock screen needs no more.
+        ...(KEY_UNLOCK_AVAILABLE && (await this.hasUnverifiedKeySlot())
+          ? { keyUnlock: true as const }
+          : {}),
       };
     }
     const publicData = await this.readPublic();
     let names: Record<string, string> = {};
     if (this.profile.isUnlocked()) names = (await this.readProtected()).keyNames;
+    const slotKeyIds = new Set(
+      KEY_UNLOCK_AVAILABLE ? keySlotsOf(publicData).map((slot) => slot.keyId) : [],
+    );
     return {
       totpEnabled: publicData.totpEnabled,
       securityKeys: publicData.securityKeys.map((key, index) => ({
@@ -319,9 +327,22 @@ export class FactorService {
         name: names[key.keyId] ?? `Sicherheitsschlüssel ${index + 1}`,
         mode: key.mode,
         createdAt: key.createdAt,
+        ...(slotKeyIds.has(key.keyId) ? { directUnlock: true as const } : {}),
       })),
       recoveryEnabled: policy.recoveryEnabled,
+      ...(slotKeyIds.size > 0 ? { keyUnlock: true as const } : {}),
     };
+  }
+
+  /** Whether the header names a slot, before its MAC can be checked: only a lock-screen hint. */
+  private async hasUnverifiedKeySlot(): Promise<boolean> {
+    try {
+      const unverified = await this.profile.readUnverifiedPublicFactorData();
+      return keySlotsOf(this.parsePublic(unverified.publicFactorData)).length > 0;
+    } catch {
+      // No hint then; the unlock itself reports unreadable factor data.
+      return false;
+    }
   }
 
   public async beginUnlock(masterPassword: string, totpCode?: string): Promise<UnlockResult> {

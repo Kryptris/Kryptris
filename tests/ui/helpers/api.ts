@@ -240,6 +240,12 @@ export function createApi(state: AppState): VaultaApi {
       cancelTotp: vi.fn(async () => undefined),
       completeSecurityKey: vi.fn(async () => ({ verified: true, unlocked: true })),
       cancelSecurityKey: vi.fn(async () => undefined),
+      beginKeyUnlock: vi.fn(async () => ({
+        challengeId: 'key-unlock-1',
+        options: { challenge: 'AA', allowCredentials: [] },
+        prfSalts: {},
+      })),
+      completeKeyUnlock: vi.fn(async () => ({ verified: true, unlocked: true })),
       recover: vi.fn(async () => unlockedState),
       changeMasterPassword: vi.fn(async () => undefined),
     },
@@ -461,6 +467,13 @@ export function createApi(state: AppState): VaultaApi {
         warning: null,
       })),
       removeSecurityKey: vi.fn(async () => undefined),
+      beginKeyUnlock: vi.fn(async () => ({
+        enrolmentId: 'key-unlock-enrolment-1',
+        first: { options: { challenge: 'AA', allowCredentials: [] }, prfSalt: 'AA' },
+        second: { options: { challenge: 'AQ', allowCredentials: [] }, prfSalt: 'AQ' },
+      })),
+      completeKeyUnlock: vi.fn(async () => undefined),
+      disableKeyUnlock: vi.fn(async () => undefined),
       rotateRecovery: vi.fn(async () => ({
         pendingId: 'recovery-rotation-1',
         recovery: {

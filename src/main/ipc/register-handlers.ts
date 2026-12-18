@@ -94,6 +94,20 @@ export function registerIpcHandlers(options: RegisterHandlersOptions): void {
   );
   registerSafeHandler(
     context,
+    IPC_CHANNELS.authKeyUnlockBegin,
+    requestSchema<undefined>(IPC_CHANNELS.authKeyUnlockBegin),
+    () => controller.beginKeyUnlock(),
+  );
+  registerSafeHandler(
+    context,
+    IPC_CHANNELS.authKeyUnlockComplete,
+    requestSchema<Parameters<VaultaApi['auth']['completeKeyUnlock']>[0]>(
+      IPC_CHANNELS.authKeyUnlockComplete,
+    ),
+    (input) => controller.completeKeyUnlock(input),
+  );
+  registerSafeHandler(
+    context,
     IPC_CHANNELS.authRecover,
     requestSchema<Parameters<VaultaApi['auth']['recover']>[0]>(IPC_CHANNELS.authRecover),
     (input) => controller.recover(input),
@@ -563,6 +577,30 @@ export function registerIpcHandlers(options: RegisterHandlersOptions): void {
       IPC_CHANNELS.factorSecurityKeyRemove,
     ),
     (input) => controller.removeSecurityKey(input),
+  );
+  registerSafeHandler(
+    context,
+    IPC_CHANNELS.factorKeyUnlockBegin,
+    requestSchema<Parameters<VaultaApi['factors']['beginKeyUnlock']>[0]>(
+      IPC_CHANNELS.factorKeyUnlockBegin,
+    ),
+    (input) => controller.beginKeyUnlockEnrolment(input),
+  );
+  registerSafeHandler(
+    context,
+    IPC_CHANNELS.factorKeyUnlockComplete,
+    requestSchema<Parameters<VaultaApi['factors']['completeKeyUnlock']>[0]>(
+      IPC_CHANNELS.factorKeyUnlockComplete,
+    ),
+    (input) => controller.completeKeyUnlockEnrolment(input),
+  );
+  registerSafeHandler(
+    context,
+    IPC_CHANNELS.factorKeyUnlockDisable,
+    requestSchema<Parameters<VaultaApi['factors']['disableKeyUnlock']>[0]>(
+      IPC_CHANNELS.factorKeyUnlockDisable,
+    ),
+    (input) => controller.disableKeyUnlock(input),
   );
   registerSafeHandler(
     context,

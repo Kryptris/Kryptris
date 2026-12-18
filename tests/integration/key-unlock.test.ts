@@ -469,6 +469,36 @@ describe('Direktentsperrung mit Sicherheitsschlüssel (ADR 0011)', () => {
   });
 });
 
+describe('Direktentsperrung im Faktorstatus', () => {
+  it('nennt gesperrt nur, ob ein Schlüssel direkt entsperrt, entsperrt auch welcher', async () => {
+    const harness = await createProfile({ totp: true });
+    const second = new FakeSecurityKey('credential-identifier-direkt-5678');
+    await registerPrfKey(harness, second);
+    expect(await harness.controller.getFactorStatus()).not.toHaveProperty('keyUnlock');
+    const id = await keyId(harness);
+    await enrol(harness);
+
+    const unlocked = await harness.controller.getFactorStatus();
+    expect(unlocked.keyUnlock).toBe(true);
+    expect(unlocked.securityKeys.map((key) => key.directUnlock)).toEqual([true, undefined]);
+    expect(unlocked.securityKeys[0]?.id).toBe(id);
+
+    await harness.controller.lock();
+    const locked = (await harness.controller.getState()).factorStatus;
+    expect(locked.keyUnlock).toBe(true);
+    // Locked, nothing says which key, nor that TOTP is set up.
+    expect(locked.totpEnabled).toBe(false);
+    expect(locked.securityKeys.every((key) => key.directUnlock === undefined)).toBe(true);
+    expect(JSON.stringify(locked)).not.toContain('credential-identifier');
+
+    await unlockWithKey(harness);
+    await harness.controller.disableKeyUnlock({ keyId: id });
+    expect(await harness.controller.getFactorStatus()).not.toHaveProperty('keyUnlock');
+    await harness.controller.lock();
+    expect((await harness.controller.getState()).factorStatus).not.toHaveProperty('keyUnlock');
+  });
+});
+
 describe('Direktentsperrung: wann der Slot entfällt', () => {
   it('entfällt beim Ausschalten ohne Master-Passwort und schreibt wieder Version 1', async () => {
     const harness = await createProfile();
@@ -663,6 +693,12 @@ describe('Direktentsperrung bei ausgeschaltetem Schalter', () => {
     });
     expect(Reflect.get(harness.controller, 'failedUnlocks')).toBe(0);
     expect(await readFile(path.join(harness.root, 'profile.json'), 'utf8')).toBe(before);
+    // Nor does the status mention the slot, locked or unlocked.
+    expect((await harness.controller.getState()).factorStatus).not.toHaveProperty('keyUnlock');
+    await harness.controller.unlock({ masterPassword: MASTER_PASSWORD });
+    const status = await harness.controller.getFactorStatus();
+    expect(status).not.toHaveProperty('keyUnlock');
+    expect(status.securityKeys[0]).not.toHaveProperty('directUnlock');
   });
 });
 

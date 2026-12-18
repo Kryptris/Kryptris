@@ -73,7 +73,7 @@
   "src/renderer/components/SecretGenerator.tsx": 25,
   "src/renderer/components/SecurityView.tsx": 224,
   "src/renderer/components/SettingsView.tsx": 224,
-  "src/renderer/components/Sidebar.tsx": 20,
+  "src/renderer/components/Sidebar.tsx": 18,
   "src/renderer/components/ToolsView.tsx": 27,
   "src/renderer/components/TransferViews.tsx": 153,
   "src/renderer/components/VaultManager.tsx": 25,

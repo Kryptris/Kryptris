@@ -4,6 +4,19 @@ const LOCALE = 'de-DE';
 const plural = pluralFor<'one'>(LOCALE);
 const number = (value: number): string => new Intl.NumberFormat(LOCALE).format(value);
 
+/** What of the sidebar's own data could not be loaded. */
+export type LoadFailure = 'folders' | 'tags' | 'savedViews';
+const LOAD_FAILURE_NAMES: Readonly<Record<LoadFailure, string>> = {
+  folders: 'Ordner',
+  tags: 'Tags',
+  savedViews: 'Ansichten',
+};
+/** "Ordner, Tags und Ansichten". */
+const listOf = (names: readonly string[]): string =>
+  names.length < 2
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} und ${names[names.length - 1] ?? ''}`;
+
 /** The German catalogue. It defines the keys and parameters every other language must have. */
 export const de = {
   meta: { endonym: 'Deutsch', locale: LOCALE, chromiumLang: 'de' },
@@ -107,8 +120,9 @@ export const de = {
     Offen: 'Offen',
     Andere: 'Andere',
   },
-  /** What of the sidebar could not be loaded, as one sentence lists it. */
-  loadFailures: { folders: 'Ordner', tags: 'Tags', savedViews: 'Ansichten' },
+  /** The one sentence naming what of the sidebar could not be loaded, in the sidebar's order. */
+  loadFailures: (failures: readonly LoadFailure[]) =>
+    `${listOf(failures.map((failure) => LOAD_FAILURE_NAMES[failure]))} konnten nicht geladen werden.`,
   loadFailed: {
     folders: 'Ordner konnten nicht geladen werden',
     tags: 'Tags konnten nicht geladen werden',

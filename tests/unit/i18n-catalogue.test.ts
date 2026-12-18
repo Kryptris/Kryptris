@@ -121,6 +121,20 @@ describe('Sprachkataloge', () => {
       '1,000 entries',
     ]);
   });
+
+  it('nennen in einem ganzen Satz, was die Seitenleiste nicht laden konnte', () => {
+    const cases = [['tags'], ['folders', 'savedViews'], ['folders', 'tags', 'savedViews']] as const;
+    expect(cases.map((failures) => catalogue('de').loadFailures(failures))).toEqual([
+      'Tags konnten nicht geladen werden.',
+      'Ordner und Ansichten konnten nicht geladen werden.',
+      'Ordner, Tags und Ansichten konnten nicht geladen werden.',
+    ]);
+    expect(cases.map((failures) => catalogue('en').loadFailures(failures))).toEqual([
+      'Tags could not be loaded.',
+      'Folders and views could not be loaded.',
+      'Folders, tags and views could not be loaded.',
+    ]);
+  });
 });
 
 describe('aktuelle Sprache', () => {

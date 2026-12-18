@@ -13,7 +13,7 @@ import {
 import type { ReactNode, Ref } from 'react';
 import { useEffect, useId, useState } from 'react';
 
-import type { Messages } from '../../shared/i18n';
+import type { LoadFailure } from '../../shared/i18n';
 import type { AppState, Folder } from '../../shared/models';
 import { useMessages } from '../i18n';
 import type { WorkspaceSection } from '../types';
@@ -35,7 +35,7 @@ const TOOL_SECTIONS: readonly WorkspaceSection[] = [
 const SECURITY_SECTIONS: readonly WorkspaceSection[] = ['security', 'quality', 'reports'];
 
 /** What of the sidebar's own data could not be loaded. */
-export type LoadFailure = keyof Messages['loadFailures'];
+export type { LoadFailure };
 
 interface SidebarProps {
   state: AppState;
@@ -145,8 +145,7 @@ export function Sidebar({
           </div>
           {loadFailures.length > 0 && (
             <p className="sidebar__load-error" role="alert">
-              {joinNames(loadFailures.map((failure) => m.loadFailures[failure]))} konnten nicht
-              geladen werden.{' '}
+              {m.loadFailures(loadFailures)}{' '}
               <button type="button" onClick={onRetryLoad}>
                 Erneut versuchen
               </button>
@@ -318,11 +317,4 @@ function formatCountdown(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
   const remaining = seconds % 60;
   return `${String(minutes).padStart(2, '0')}:${String(remaining).padStart(2, '0')}`;
-}
-
-/** 'Ordner', 'Tags' und 'Ansichten' as one German list. */
-function joinNames(names: readonly string[]): string {
-  return names.length < 2
-    ? (names[0] ?? '')
-    : `${names.slice(0, -1).join(', ')} und ${names[names.length - 1] ?? ''}`;
 }

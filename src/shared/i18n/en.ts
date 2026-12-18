@@ -27,7 +27,7 @@
  * Windows settings are named by their English names ("Settings > Accounts > Sign-in options").
  * Spelling is British, like the date format (en-GB): "minimise", "licence", "colour".
  */
-import type { Messages } from './de';
+import type { LoadFailure, Messages } from './de';
 import { pluralFor } from './shape';
 
 const LOCALE = 'en-GB';
@@ -36,6 +36,18 @@ const number = (value: number): string => new Intl.NumberFormat(LOCALE).format(v
 /** "1 character", "12 characters": the minimum length of a password. */
 const characters = (count: number): string =>
   plural(count, { one: `${number(count)} character`, other: `${number(count)} characters` });
+/** Lower case: they stand inside the sentence, whose first letter is capitalised. */
+const LOAD_FAILURE_NAMES: Readonly<Record<LoadFailure, string>> = {
+  folders: 'folders',
+  tags: 'tags',
+  savedViews: 'views',
+};
+/** "folders, tags and views" (British: no comma before "and"). */
+const listOf = (names: readonly string[]): string =>
+  names.length < 2
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1] ?? ''}`;
+const capitalise = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 export const en: Messages = {
   meta: { endonym: 'English', locale: LOCALE, chromiumLang: 'en-US' },
@@ -135,7 +147,10 @@ export const en: Messages = {
     Offen: 'Open',
     Andere: 'Other',
   },
-  loadFailures: { folders: 'Folders', tags: 'Tags', savedViews: 'Views' },
+  loadFailures: (failures: readonly LoadFailure[]) =>
+    capitalise(
+      `${listOf(failures.map((failure) => LOAD_FAILURE_NAMES[failure]))} could not be loaded.`,
+    ),
   loadFailed: {
     folders: 'Folders could not be loaded',
     tags: 'Tags could not be loaded',

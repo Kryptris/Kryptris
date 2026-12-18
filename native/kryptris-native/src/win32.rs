@@ -3,12 +3,13 @@
 //! pointer beyond the call.
 
 use std::marker::PhantomData;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use windows::Win32::Foundation::HWND;
+use windows::Win32::System::Com::CoIncrementMTAUsage;
 use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize};
 use windows::Win32::UI::WindowsAndMessaging::{
     ASFW_ANY, AllowSetForegroundWindow, FindWindowW, GetForegroundWindow, GetSystemMetrics,
@@ -27,10 +28,27 @@ pub fn is_remote_session() -> bool {
 /// pointer marker keeps it on the thread that entered (not Send).
 pub struct Apartment(PhantomData<*const ()>);
 
+/// The process-wide hold on the multithreaded apartment, taken once and never released.
+static MTA_USAGE: OnceLock<Result<(), HRESULT>> = OnceLock::new();
+
 impl Apartment {
     /// `RoInitialize(RO_INIT_MULTITHREADED)`. A libuv worker thread is never single-threaded;
     /// if it were, the call fails with `RPC_E_CHANGED_MODE` and nothing is initialised.
+    ///
+    /// The first call also takes `CoIncrementMTAUsage` for the rest of the process. windows-core
+    /// caches agile activation factories (KeyCredentialManager) in a process-wide static; if the
+    /// last thread left the apartment with RoUninitialize, the apartment would be torn down and
+    /// the next call through the cached factory would crash (0xC0000005 in the native CI smoke).
     pub fn enter() -> Result<Self, HRESULT> {
+        let held = *MTA_USAGE.get_or_init(|| {
+            // SAFETY: CoIncrementMTAUsage takes no caller memory except the returned cookie.
+            // The cookie is deliberately never passed to CoDecrementMTAUsage: the apartment
+            // must outlive every cached factory, i.e. the process.
+            unsafe { CoIncrementMTAUsage() }
+                .map(|_cookie| ())
+                .map_err(|error| error.code())
+        });
+        held?;
         // SAFETY: RoInitialize only initialises COM/WinRT for the calling thread. Every success
         // (S_OK or S_FALSE) is balanced by exactly one RoUninitialize in Drop on the same thread:
         // Apartment is neither Send nor Clone.

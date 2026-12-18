@@ -481,7 +481,9 @@ auch im Dialog „Windows Hello einrichten“):
 ### Natives Modul und Fenster
 
 Die Aufrufe liegen im Modul `kryptris-native` ([ADR 0010](adr-0010-native-rust-components.md)): je
-Aufruf eine napi-`AsyncTask` auf einem Thread des libuv-Pools, WinRT im Multithread-Apartment,
+Aufruf eine napi-`AsyncTask` auf einem Thread des libuv-Pools, WinRT im Multithread-Apartment
+(das Modul hält es ab dem ersten Aufruf bis zum Prozessende offen, weil windows-core die
+WinRT-Klassenfabriken prozessweit zwischenspeichert),
 Rückgabe nur Rohdaten (SPKI, Signatur) oder ein Fehlercode, keine Kryptografie. Jeder Aufruf hat eine
 Zeitgrenze im Modul (Abfragen mit Hello-Geste zwei Minuten, der Nachweis des Sicherheitschips
 30 Sekunden, alle anderen zehn Sekunden) und bricht die WinRT-Operation danach ab. Electron beendet

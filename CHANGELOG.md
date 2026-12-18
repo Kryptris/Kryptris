@@ -24,6 +24,10 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   oder die Einrichtung erscheinen, obwohl das Profil entsperrt war. In seltenen Fällen ging dabei
   eine gerade gespeicherte Änderung am Profil, am Tresor oder am Aktivitätsprotokoll wieder
   verloren. Kryptris liest diese Dateien jetzt erst, wenn das Speichern sie vollständig ersetzt hat.
+- Ein Eintrag ohne Passwort zeigte in der Detailansicht trotzdem Punkte und ein Auge, und nach dem
+  Anzeigen blieben die Punkte stehen. Ein leeres Passwort und andere leere geheime Felder, etwa PIN
+  oder geheime Zusatzfelder, zeigen jetzt einen Strich ohne Anzeigen- und Kopierknopf; Screenreader
+  lesen „Nicht gespeichert“ vor.
 
 ### Intern
 

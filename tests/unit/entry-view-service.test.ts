@@ -73,6 +73,38 @@ describe('EntryViewService', () => {
     expect(JSON.stringify(detail)).not.toContain('JBSWY3DPEHPK3PXP');
   });
 
+  it('sagt bei geheimen Feldern nur, ob etwas gespeichert ist, nie den Wert', () => {
+    const secretCustom = {
+      id: 'pin',
+      label: 'PIN',
+      type: 'text' as const,
+      secret: true,
+      searchable: false,
+      order: 1,
+    };
+    const empty = new EntryViewService().detail(
+      credentialEntry({ password: '', customFields: [{ ...secretCustom, value: '' }] }),
+    );
+    const stored = new EntryViewService().detail(
+      credentialEntry({ customFields: [{ ...secretCustom, value: '4711' }] }),
+    );
+
+    for (const path of ['data.password', 'custom.pin']) {
+      const emptyField = empty.fields.find((field) => field.path === path);
+      const storedField = stored.fields.find((field) => field.path === path);
+      expect(emptyField).toMatchObject({ secret: true, empty: true, copyable: false });
+      expect(emptyField).not.toHaveProperty('value');
+      expect(storedField).toMatchObject({ secret: true, empty: false, copyable: true });
+      expect(storedField).not.toHaveProperty('value');
+    }
+    expect(JSON.stringify(stored)).not.toContain('wL8@N3!yR7#qP2$zK9');
+    expect(JSON.stringify(stored)).not.toContain('4711');
+    // Fields that are not secret carry their value and no emptiness bit.
+    expect(empty.fields.find((field) => field.path === 'data.username')).not.toHaveProperty(
+      'empty',
+    );
+  });
+
   it('kennzeichnet den Inhalt sicherer Notizen als Markdown', () => {
     const note: VaultEntry = {
       ...credentialEntry({ id: 'note-1' }),

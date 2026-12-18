@@ -281,6 +281,8 @@ export interface DisplayField {
   kind: DisplayFieldKind;
   secret: boolean;
   value?: string;
+  /** Only on a secret field, whose value stays in main: true when nothing is stored. */
+  empty?: boolean;
   copyable: boolean;
   openable: boolean;
 }

@@ -60,7 +60,8 @@ function text(
     copyable: options.copyable ?? serialized.length > 0,
     openable: options.openable ?? false,
   };
-  if (!secret) field.value = serialized;
+  if (secret) field.empty = serialized.length === 0;
+  else field.value = serialized;
   return field;
 }
 

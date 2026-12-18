@@ -15,6 +15,7 @@ import {
   fillInitialSetup,
   launchVaulta,
   openSidebarNavigation,
+  setUpProfile,
   type VaultaElectronApp,
   waitForSetupScreen,
 } from './electron-app';
@@ -631,6 +632,51 @@ test('entsperrt mit Master-Passwort und TOTP-Code ohne zweite Passworteingabe', 
     await codeField.fill(totp.getCode(config).code);
     await page.getByRole('button', { name: 'Code bestätigen' }).click();
     await expect(page.getByLabel('Tresor durchsuchen')).toBeVisible({ timeout: 30_000 });
+  } finally {
+    if (app) await closeVaulta(app);
+    await rm(testRoot, { recursive: true, force: true });
+  }
+});
+
+test('zeigt ein leeres Passwort als Strich, ohne Anzeigen und Kopieren', async () => {
+  test.setTimeout(120_000);
+  const testRoot = await mkdtemp(path.join(os.tmpdir(), 'kryptris-empty-secret-e2e-'));
+  const masterPassword = `Kryptris-E2E-Master-${randomUUID()}!Aa1`;
+  const entryPassword = `Kryptris-E2E-Entry-${randomUUID()}!Aa1`;
+  let app: VaultaElectronApp | undefined;
+  try {
+    app = await launchVaulta(path.join(testRoot, 'user-data'));
+    const page = await app.firstWindow();
+    await setUpProfile(page, masterPassword);
+    const passwordRow = page.locator('.display-field').filter({
+      has: page.locator('.display-field__label', { hasText: /^Passwort$/u }),
+    });
+
+    for (const [title, password] of [
+      ['Ohne Passwort', ''],
+      ['Mit Passwort', entryPassword],
+    ] as const) {
+      await page.getByRole('button', { name: 'Neuer Eintrag', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'Neuen Eintrag anlegen' });
+      await dialog.getByLabel('Typ', { exact: true }).selectOption('credential');
+      await dialog.getByLabel('Titel', { exact: true }).fill(title);
+      await dialog.locator('input[name="username"]').fill('e2e@example.test');
+      if (password) await dialog.locator('input[name="password"]').fill(password);
+      await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+      await expect(page.getByRole('heading', { name: title })).toBeVisible();
+
+      if (password) {
+        await expect(passwordRow.getByLabel('Maskierter Wert')).toBeVisible();
+        await expect(passwordRow.getByRole('button', { name: 'Passwort kopieren' })).toBeVisible();
+        await passwordRow.getByRole('button', { name: 'Passwort anzeigen' }).click();
+        await expect(passwordRow.getByText(entryPassword, { exact: true })).toBeVisible();
+      } else {
+        await expect(passwordRow.getByText('—', { exact: true })).toBeVisible();
+        await expect(passwordRow).toContainText('Nicht gespeichert');
+        await expect(passwordRow.getByLabel('Maskierter Wert')).toHaveCount(0);
+        await expect(passwordRow.getByRole('button')).toHaveCount(0);
+      }
+    }
   } finally {
     if (app) await closeVaulta(app);
     await rm(testRoot, { recursive: true, force: true });

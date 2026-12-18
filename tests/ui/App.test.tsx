@@ -415,6 +415,73 @@ describe('Vaulta Renderer', () => {
     expect(await screen.findByText('Sicherheit konnte nicht geprüft werden')).toBeInTheDocument();
   });
 
+  it.each([false, true])(
+    'zeigt ein leeres Geheimnis als Strich ohne Anzeigen und Kopieren (Master-Passwort verlangt: %s)',
+    async (requireMasterForReveal) => {
+      const api = createApi({
+        ...unlockedState,
+        settings: { ...EXISTING_PROFILE_SETTINGS, requireMasterForReveal },
+      });
+      vi.mocked(api.entries.getDetail).mockResolvedValue({
+        ...entryDetail,
+        fields: [
+          {
+            path: 'data.password',
+            label: 'Passwort',
+            kind: 'secret',
+            secret: true,
+            empty: true,
+            copyable: false,
+            openable: false,
+          },
+          {
+            path: 'custom.pin',
+            label: 'PIN',
+            kind: 'secret',
+            secret: true,
+            empty: false,
+            copyable: true,
+            openable: false,
+          },
+        ],
+      });
+      vi.mocked(api.entries.reveal).mockResolvedValue('4711');
+      window.vaulta = api;
+      render(<App />);
+
+      const panel = await screen.findByLabelText('Details für GitHub');
+      const row = (label: string) =>
+        within(panel)
+          .getByText(label, { selector: '.display-field__label' })
+          .closest<HTMLElement>('.display-field')!;
+      const password = row('Passwort');
+      expect(within(password).getByText('—')).toBeInTheDocument();
+      expect(within(password).getByText('Nicht gespeichert')).toHaveClass('sr-only');
+      expect(within(password).queryByLabelText('Maskierter Wert')).toBeNull();
+      expect(within(password).queryByRole('button')).toBeNull();
+
+      const pin = row('PIN');
+      expect(within(pin).getByLabelText('Maskierter Wert')).toBeInTheDocument();
+      expect(within(pin).getByRole('button', { name: 'PIN kopieren' })).toBeInTheDocument();
+      fireEvent.click(within(pin).getByRole('button', { name: 'PIN anzeigen' }));
+      if (requireMasterForReveal) {
+        const confirm = await screen.findByRole('dialog', { name: 'Geheimnis anzeigen' });
+        fireEvent.change(within(confirm).getByLabelText('Master-Passwort'), {
+          target: { value: 'master-passwort' },
+        });
+        fireEvent.click(within(confirm).getByRole('button', { name: 'Bestätigen' }));
+      }
+      expect(await within(pin).findByText('4711')).toHaveClass('secret-value');
+      expect(api.entries.reveal).toHaveBeenCalledTimes(1);
+      expect(api.entries.reveal).toHaveBeenCalledWith({
+        vaultId: 'vault-1',
+        entryId: 'entry-1',
+        fieldPath: 'custom.pin',
+        ...(requireMasterForReveal ? { masterPassword: 'master-passwort' } : {}),
+      });
+    },
+  );
+
   it('maskiert Geheimnisse und kopiert sie ohne Wert-Rückgabe', async () => {
     const api = createApi(unlockedState);
     window.vaulta = api;

@@ -132,11 +132,50 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'cargo-deny fehlt.' }
           & $deny --locked check
           if ($LASTEXITCODE -ne 0) { throw 'cargo-deny ist fehlgeschlagen.' }
+      - name: pnpm 11.29.1 installieren
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.29.1
+          run_install: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Lizenzergänzung der Rust-Standardbibliothek passt zur Toolchain
+        run: node scripts/rust-std-notices.mjs --check
+      - name: Lizenz-Allowlist einschließlich der Rust-Crates
+        run: node scripts/check-licenses.mjs --include-native
+      - name: Drittanbieterhinweise mit nativem Modul erzeugen
+        shell: pwsh
+        run: |
+          # Not shipped yet: written to the runner's temp folder, THIRD_PARTY_NOTICES.txt stays as it is.
+          $notices = Join-Path $env:RUNNER_TEMP 'THIRD_PARTY_NOTICES-native.txt'
+          node scripts/generate-third-party-notices.mjs --include-native "--file=$notices"
+          if ($LASTEXITCODE -ne 0) { throw 'Die Drittanbieterhinweise ließen sich nicht erzeugen.' }
+          $text = Get-Content -LiteralPath $notices -Raw
+          foreach ($needle in @('NATIVES MODUL (RUST)', 'napi@3.8.5', 'compiler_builtins@', 'std@0.0.0')) {
+            if (-not $text.Contains($needle)) { throw "Die Hinweise nennen $needle nicht." }
+          }
+          node scripts/generate-third-party-notices.mjs --check
+          if ($LASTEXITCODE -ne 0) { throw 'THIRD_PARTY_NOTICES.txt ist nicht mehr aktuell.' }
       - name: Natives Modul für x64 bauen und prüfen
         run: node scripts/build-native.mjs --arch=x64
+      - name: VERSIONINFO des nativen Moduls (x64) prüfen
+        shell: pwsh
+        run: |
+          # The same product name, version and copyright as Kryptris.exe (SignPath checks them).
+          $package = Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json
+          $info = (Get-Item -LiteralPath 'native/dist/x64/kryptris_native.node').VersionInfo
+          $numeric = '{0}.{1}.{2}' -f $info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart
+          $expected = [ordered]@{
+            ProductName = 'Kryptris'; CompanyName = 'Kryptris'; FileDescription = 'Kryptris (natives Modul)'
+            LegalCopyright = $package.build.copyright; OriginalFilename = 'kryptris_native.node'
+            FileVersion = $package.version; ProductVersion = $package.version
+          }
+          $wrong = @($expected.Keys | Where-Object { $info.$_ -cne $expected[$_] })
+          if ($numeric -ne $package.version) { $wrong += "FILEVERSION $numeric" }
+          if ($wrong.Count -ne 0) { $info | Format-List | Out-String | Write-Host; throw "VERSIONINFO weicht ab: $($wrong -join ', ')" }
       - name: Natives Modul in Node 24 x64 laden
         shell: pwsh
         run: |
@@ -191,8 +230,25 @@ jobs:
         with:
           node-version: 24
           architecture: arm64
+      - name: Lizenzergänzung der Rust-Standardbibliothek passt zur Toolchain
+        run: node scripts/rust-std-notices.mjs --check
       - name: Natives Modul für arm64 bauen und prüfen
         run: node scripts/build-native.mjs --arch=arm64
+      - name: VERSIONINFO des nativen Moduls (arm64) prüfen
+        shell: pwsh
+        run: |
+          # The same product name, version and copyright as Kryptris.exe (SignPath checks them).
+          $package = Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json
+          $info = (Get-Item -LiteralPath 'native/dist/arm64/kryptris_native.node').VersionInfo
+          $numeric = '{0}.{1}.{2}' -f $info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart
+          $expected = [ordered]@{
+            ProductName = 'Kryptris'; CompanyName = 'Kryptris'; FileDescription = 'Kryptris (natives Modul)'
+            LegalCopyright = $package.build.copyright; OriginalFilename = 'kryptris_native.node'
+            FileVersion = $package.version; ProductVersion = $package.version
+          }
+          $wrong = @($expected.Keys | Where-Object { $info.$_ -cne $expected[$_] })
+          if ($numeric -ne $package.version) { $wrong += "FILEVERSION $numeric" }
+          if ($wrong.Count -ne 0) { $info | Format-List | Out-String | Write-Host; throw "VERSIONINFO weicht ab: $($wrong -join ', ')" }
       - name: Natives Modul in Node 24 arm64 laden
         shell: pwsh
         run: |

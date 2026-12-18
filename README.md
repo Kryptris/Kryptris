@@ -334,7 +334,9 @@ corepack pnpm benchmark:performance -- --output docs\performance-benchmark-YYYY-
 
 `THIRD_PARTY_NOTICES.txt` wird aus den ausgelieferten Paketen erzeugt. Ändert sich eine Abhängigkeit,
 erzeuge die Datei neu mit `node scripts/generate-third-party-notices.mjs` und committe sie;
-`pnpm licenses:prod` schlägt sonst fehl.
+`pnpm licenses:prod` schlägt sonst fehl. Dasselbe gilt für `native/rust-std-licenses.json` nach
+einem Wechsel der Rust-Version in `native/rust-toolchain.toml`: neu erzeugen mit
+`node scripts/rust-std-notices.mjs` ([ADR 0010](docs/architecture/adr-0010-native-rust-components.md)).
 
 `pnpm test:e2e` testet immer den unmittelbar zuvor gebauten Workspace. Der Windows-Release-Workflow
 startet den Paket-Test direkt über Playwright mit `VAULTA_E2E_MODE=packaged` und

@@ -31,6 +31,14 @@ executables = "deny"
 interpreted = "deny"
 include-dependencies = true
 
+# Reviewed: a test script for winresource's own CI (checks an example's VERSIONINFO with exiftool).
+# The build script never runs it. Pinned by version and SHA-256, so any change fails again.
+[[bans.build.bypass]]
+crate = "winresource@0.1.34"
+allow = [
+  { path = ".github/workflows/verify-example-resources-linux.sh", checksum = "bae4376e28c3be1224e09991fbe91e44fbf04c4d657818692074100919fe21cc" },
+]
+
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"

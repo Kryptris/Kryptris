@@ -4,6 +4,7 @@ src/shared/features.generated.ts
 release
 native/target
 native/dist
+native/rust-std-licenses.json
 coverage
 node_modules
 .npm-cache

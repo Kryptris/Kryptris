@@ -67,7 +67,9 @@ Neu geprüft wird ein Umschreiben erst, wenn einer dieser Auslöser eintritt:
   `@node-rs/argon2`) und kein `cargo-xwin`; gebaut wird nur aus eigenem Quellcode auf
   GitHub-gehosteten Windows-Runnern mit dem MSVC-Linker. `cargo-deny` lehnt Crates ab, die zur
   Bauzeit laufen (Build-Skripte, Proc-Makros) oder von solchen abhängen und dabei ausführbare
-  Dateien oder Skripte mitbringen.
+  Dateien oder Skripte mitbringen. Ausnahmen stehen einzeln mit Version und SHA-256 in
+  `native/deny.toml`; zurzeit ist das nur ein CI-Testskript von `winresource`, das beim Bauen nicht
+  läuft.
 - **Gleiche Datei für Node und Electron.** napi-rs löst die Node-API-Symbole zur Laufzeit im
   laufenden Prozess auf; das Modul importiert weder `node.exe` noch `node.dll`. Die CI lädt es in
   Node 24; Electron lädt dieselbe Datei.
@@ -87,13 +89,41 @@ Neu geprüft wird ein Umschreiben erst, wenn einer dieser Auslöser eintritt:
 - Die CI baut und lädt das Modul auf `windows-2025` (x64) und `windows-11-arm` (arm64), jeweils
   nativ auf der eigenen Architektur.
 
+## Lizenzen und Hinweise
+
+- **Gleiche Allowlist wie für npm.** `scripts/check-licenses.mjs` prüft die Crates mit derselben
+  Allowlist (0BSD, Apache-2.0, BSD-3-Clause, ISC, MIT) und denselben Regeln
+  (`scripts/license-expression.mjs`): Ein SPDX-`OR` oder das alte `/` gilt, wenn eine Alternative
+  erlaubt ist. `AND`, `WITH`, Klammern und `+` schlagen fehl, außer bei einer einzeln geprüften
+  Ausnahme mit exakt festgelegtem Ausdruck. Zurzeit gibt es genau eine: `compiler_builtins`
+  (`MIT AND Apache-2.0 WITH LLVM-exception AND (MIT OR Apache-2.0)`, enthält Code aus LLVM
+  compiler-rt; alle Teile sind GPL-3.0-kompatibel).
+- **Gelinkte Crates.** Gezählt werden nur Crates, die normal in das Modul gelinkt werden
+  (`cargo metadata` für beide Ziele). Build-Skripte, Proc-Makros und ihre Abhängigkeiten sowie
+  Entwicklungsabhängigkeiten landen nicht in der Datei und stehen nicht in den Hinweisen.
+- **Rust-Standardbibliothek.** Das Modul enthält Teile von `std`, `core`, `alloc` und weiteren
+  Crates der Standardbibliothek, die `cargo metadata` nicht nennt.
+  `native/rust-std-licenses.json` hält sie mit Lizenzausdruck und Lizenztexten fest. Das Skript
+  `scripts/rust-std-notices.mjs` erzeugt die Datei aus `rust-src` der gepinnten Toolchain: aus
+  dem Abschluss von `std` in `library/Cargo.lock`, beschränkt auf Crates, die `rust-std` für beide
+  Windows-Ziele als Bibliothek mitbringt. `pnpm licenses:prod` prüft die Datei bei jedem Lauf gegen
+  `native/rust-toolchain.toml`, die CI erzeugt sie zusätzlich neu und vergleicht.
+- **Hinweise erst mit der Auslieferung.** Mit `--include-native` nimmt
+  `scripts/generate-third-party-notices.mjs` die Crates und die Standardbibliothek in die Hinweise
+  auf. Die CI probiert das in eine temporäre Datei; `THIRD_PARTY_NOTICES.txt` im Repository
+  bleibt bis zur Auslieferung des Moduls ohne native Teile. Liegt `resources/native/` im Paket,
+  verlangt `scripts/check-shipped-notices.mjs` den Schalter `--include-native`.
+- **Versionsangaben.** Das Modul trägt eine VERSIONINFO mit Produktname, Version und Copyright von
+  Kryptris; `tests/unit/native-workspace.test.ts` und die CI halten die Werte gleich mit
+  `package.json`.
+
 ## Folgen
 
 - Stufe 7-3 liefert nichts aus: `native/dist/` und `native/target/` stehen nicht im Git und nicht
   im Dateisatz von electron-builder, `src/` importiert nichts aus `native/`. App, Installer und
   `THIRD_PARTY_NOTICES.txt` bleiben unverändert.
 - Der erste Commit, der das Modul verpackt (Stufe 7-4 oder 7-5), legt es per `extraResources` je
-  Architektur nach `resources/native/`, nimmt es in die Hinweise auf und erweitert die
-  Release-Prüfungen (Versionsangaben, Artefakt-Scan, SHA-256).
+  Architektur nach `resources/native/`, schaltet `--include-native` für Lizenzprüfung und Hinweise
+  ein und erweitert die Release-Prüfungen (Versionsangaben, Artefakt-Scan, SHA-256).
 - Die Kryptris-eigenen Binärdateien werden mit der späteren Signatur über die SignPath Foundation
   mitsigniert ([Release-Ablauf](../release.md)).

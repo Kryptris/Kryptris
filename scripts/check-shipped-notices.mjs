@@ -1,15 +1,18 @@
 // Release gate for the legal files of a packaged Kryptris:
-//   node scripts/check-shipped-notices.mjs <app-dir> [<THIRD_PARTY_NOTICES.txt>]
+//   node scripts/check-shipped-notices.mjs [--include-native] <app-dir> [<THIRD_PARTY_NOTICES.txt>]
 // <app-dir> is release/win-unpacked, release/win-arm64-unpacked or the NSIS install folder; the
 // notices default to the repository's. It fails unless LICENSE.txt (the canonical GPL-3.0 text),
 // THIRD_PARTY_NOTICES.txt (identical to those notices), LICENSE.electron.txt and LICENSES.chromium.html lie next to the executable,
 // and unless the notices list every package packed in resources/app.asar and every package vite
-// bundles into the renderer and preload.
+// bundles into the renderer and preload. --include-native (ADR-0010; off until the first commit
+// that packages the native module) also requires every Rust crate linked into it and every crate
+// of native/rust-std-licenses.json; without it, a package that contains resources/native fails.
 import { createHash } from 'node:crypto';
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { cargoPackages } from './cargo-packages.mjs';
 import { bundledPackages } from './shipped-packages.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -70,7 +73,7 @@ function asarPackages(file) {
   return packages;
 }
 
-function check(appDir, notices, bundled) {
+function check(appDir, notices, bundled, native) {
   const problems = [];
   for (const file of LEGAL_FILES) {
     try {
@@ -104,6 +107,14 @@ function check(appDir, notices, bundled) {
   for (const key of [...bundled].sort()) {
     if (!listed.has(key)) problems.push(`${key} ist gebündelt, fehlt aber in den Hinweisen.`);
   }
+  if (native === null && existsSync(path.join(appDir, 'resources', 'native'))) {
+    problems.push('resources/native liegt im Paket; die Prüfung braucht dann --include-native.');
+  }
+  for (const key of [...(native ?? [])].sort()) {
+    if (!listed.has(key)) {
+      problems.push(`${key} ist im nativen Modul, fehlt aber in den Hinweisen.`);
+    }
+  }
 
   if (problems.length > 0) throw new Error(`${appDir}:\n  ${problems.join('\n  ')}`);
   process.stdout.write(
@@ -111,12 +122,26 @@ function check(appDir, notices, bundled) {
   );
 }
 
-const [appDir, noticesFile = path.join(root, 'THIRD_PARTY_NOTICES.txt')] = process.argv.slice(2);
+/** name@version of the linked Rust crates and of the Rust standard library supplement. */
+function nativePackages() {
+  const nativeDir = path.join(root, 'native');
+  const std = JSON.parse(readFileSync(path.join(nativeDir, 'rust-std-licenses.json'), 'utf8'));
+  return new Set([
+    ...cargoPackages(nativeDir).keys(),
+    ...std.packages.map((pkg) => `${pkg.name}@${pkg.version}`),
+  ]);
+}
+
+const args = process.argv.slice(2);
+const includeNative = args.includes('--include-native');
+const [appDir, noticesFile = path.join(root, 'THIRD_PARTY_NOTICES.txt')] = args.filter(
+  (arg) => arg !== '--include-native',
+);
 try {
   if (appDir === undefined) throw new Error('Ein Programmordner ist erforderlich.');
   const notices = lf(readFileSync(path.resolve(noticesFile), 'utf8'));
   const bundled = new Set((await bundledPackages(root)).map((pkg) => `${pkg.name}@${pkg.version}`));
-  check(path.resolve(appDir), notices, bundled);
+  check(path.resolve(appDir), notices, bundled, includeNative ? nativePackages() : null);
 } catch (error) {
   process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
   process.exitCode = 1;

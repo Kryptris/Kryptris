@@ -105,4 +105,17 @@ describe('check-shipped-notices.mjs', () => {
     expect(result.stderr).toMatch(/react@\S+ ist gebündelt, fehlt aber in den Hinweisen\./u);
     expect(result.stderr).not.toContain('liegt in app.asar');
   }, 60_000);
+
+  it('lehnt ein natives Modul im Paket ab, solange die Hinweise es nicht abdecken', async () => {
+    const result = check(
+      await programFolder(async (dir) => {
+        await mkdir(path.join(dir, 'resources', 'native'));
+        await writeFile(path.join(dir, 'resources', 'native', 'kryptris_native.node'), 'MZ');
+      }),
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      'resources/native liegt im Paket; die Prüfung braucht dann --include-native.',
+    );
+  }, 60_000);
 });

@@ -30,8 +30,9 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   sie an; freigeschaltet wird sie erst nach der Abnahme mit echten Schlüsseln unter Windows.
 - Fundament für native Rust-Komponenten (ADR 0010, kein Umschreiben der App): ein Cargo-Workspace
   mit gepinnter Rust-Version, den die CI unter Windows für x64 und arm64 baut, mit `cargo-deny`
-  prüft, auf statisch gelinkte C-Laufzeit untersucht und in Node lädt. Es wird noch nichts davon
-  ausgeliefert; Kryptris selbst ändert sich nicht.
+  prüft, auf statisch gelinkte C-Laufzeit untersucht und in Node lädt. Die Lizenzprüfung deckt die
+  Rust-Crates und die Rust-Standardbibliothek mit ab. Es wird noch nichts davon ausgeliefert;
+  Kryptris selbst und `THIRD_PARTY_NOTICES.txt` ändern sich nicht.
 
 ## [2.0.0] – 2026-12-17
 

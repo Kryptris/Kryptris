@@ -246,7 +246,18 @@ describe('release workflows', () => {
       expect(load).toContain('keys !== `isSupported` || m.isSupported() !== true');
       expect(load).toContain(`process.arch !== \`${arch}\``);
       expect(load).toContain('$LASTEXITCODE');
-      const order = [toolchain, fmt, build, load].map((part) => native.indexOf(part));
+      const std = step(native, 'Lizenzergänzung der Rust-Standardbibliothek passt zur Toolchain');
+      expect(std).toContain('run: node scripts/rust-std-notices.mjs --check');
+      const versionInfo = step(native, `VERSIONINFO des nativen Moduls (${arch}) prüfen`);
+      expect(versionInfo).toContain(`native/dist/${arch}/kryptris_native.node`);
+      expect(versionInfo).toContain('$package.build.copyright');
+      expect(versionInfo).toContain(
+        'FileVersion = $package.version; ProductVersion = $package.version',
+      );
+      expect(versionInfo).toContain('throw "VERSIONINFO weicht ab');
+      const order = [toolchain, fmt, std, build, versionInfo, load].map((part) =>
+        native.indexOf(part),
+      );
       expect(order).toEqual([...order].sort((a, b) => a - b));
       expect(native).not.toMatch(/pnpm make|electron-builder|upload-artifact|cargo-xwin/u);
     }
@@ -262,6 +273,19 @@ describe('release workflows', () => {
     const toml = readFileSync('native/rust-toolchain.toml', 'utf8');
     expect(toml).toMatch(/^channel = "1\.100\.1"$/mu);
     expect(x64).toContain('rust-1.100.1');
+
+    // Licence gate and notices with the native crates, on the x64 runner only (pnpm, cargo).
+    expect(x64).toContain('run: pnpm install --frozen-lockfile');
+    const licenses = step(x64, 'Lizenz-Allowlist einschließlich der Rust-Crates');
+    expect(licenses).toContain('run: node scripts/check-licenses.mjs --include-native');
+    const notices = step(x64, 'Drittanbieterhinweise mit nativem Modul erzeugen');
+    expect(notices).toContain(
+      'node scripts/generate-third-party-notices.mjs --include-native "--file=$notices"',
+    );
+    expect(notices).toContain("Join-Path $env:RUNNER_TEMP 'THIRD_PARTY_NOTICES-native.txt'");
+    expect(notices).toContain('node scripts/generate-third-party-notices.mjs --check');
+    expect(x64.indexOf(notices)).toBeLessThan(x64.indexOf('Natives Modul für x64 bauen'));
+    expect(arm64).not.toContain('pnpm');
 
     // Every action is pinned to a commit.
     for (const workflow of [ci, release]) {

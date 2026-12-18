@@ -5,6 +5,9 @@
 //   node scripts/generate-third-party-notices.mjs            writes THIRD_PARTY_NOTICES.txt
 //   node scripts/generate-third-party-notices.mjs --check    fails if the file is stale
 //   add --file=<path> to check or write another copy
+//   add --include-native to add the native module (ADR-0010): the Rust crates linked into it
+//   (scripts/cargo-packages.mjs, needs cargo) and the Rust standard library
+//   (native/rust-std-licenses.json). Off until the first commit that packages the module.
 //
 // Licence, NOTICE and third-party files are copied verbatim. Packages without a licence file get
 // a reviewed supplement from scripts/third-party-notices, pinned per exact version, so an update
@@ -15,6 +18,8 @@ import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { cargoPackages } from './cargo-packages.mjs';
+import { packageLicense } from './license-expression.mjs';
 import {
   bundledPackages,
   packageInfo,
@@ -24,6 +29,8 @@ import {
 
 const root = process.cwd();
 const check = process.argv.slice(2).includes('--check');
+const includeNative = process.argv.slice(2).includes('--include-native');
+const NATIVE_PLACE = 'kryptris_native.node';
 // --file=<path> checks or writes another copy (used by the tests); default is the repo's file.
 const fileArgument = process.argv.slice(2).find((argument) => argument.startsWith('--file='));
 const OUTPUT = fileArgument
@@ -96,6 +103,22 @@ const SUPPLEMENTS_BY_PACKAGE = new Map([
     },
   ],
 ]);
+
+/** The same for Rust crates of the native module; used only with --include-native. */
+const NATIVE_SUPPLEMENTS = new Map(
+  [
+    ['napi@3.8.5', '78eb068d0a6a9664831c7f031318af11b990f1ac'],
+    ['napi-sys@3.4.1', 'd9cb526c15e63ba30e06b4d169068c9854180595'],
+  ].map(([key, commit]) => [
+    key,
+    {
+      files: ['napi-rs-LICENSE.txt'],
+      note:
+        'Der Crate enthält keine Lizenzdatei; Cargo.toml nennt "MIT". Die Lizenz folgt aus LICENSE ' +
+        `des Repositorys https://github.com/napi-rs/napi-rs (Stand Commit ${commit}).`,
+    },
+  ]),
+);
 
 class NoticesError extends Error {}
 
@@ -182,6 +205,59 @@ function copyrightLines(texts) {
   return [...lines];
 }
 
+/** The crates of the native module (both targets) and of the Rust standard library. */
+function nativePackages() {
+  const nativeDir = path.join(root, 'native');
+  const std = JSON.parse(readFileSync(path.join(nativeDir, 'rust-std-licenses.json'), 'utf8'));
+  const packages = [];
+  const crates = cargoPackages(nativeDir);
+  for (const [key, pkg] of crates) {
+    const supplement = NATIVE_SUPPLEMENTS.get(key);
+    const texts = readdirSync(pkg.dir)
+      .filter((file) => NOTICE_FILE.test(file) && statSync(path.join(pkg.dir, file)).isFile())
+      .sort()
+      .map((file) => ({ title: file, body: text(path.join(pkg.dir, file)) }));
+    for (const file of supplement?.files ?? []) {
+      texts.push({
+        title: `${file} (Ergänzung, siehe Hinweis)`,
+        body: text(path.join(SUPPLEMENT_DIR, file)),
+      });
+    }
+    if (texts.length === 0) {
+      throw new NoticesError(
+        `${key} (Rust-Crate) hat keine Lizenzdatei und keine geprüfte Ergänzung in NATIVE_SUPPLEMENTS.`,
+      );
+    }
+    packages.push({
+      name: pkg.name,
+      version: pkg.version,
+      place: `${NATIVE_PLACE} (Rust-Crate)`,
+      native: { license: pkg.license, texts, repository: pkg.repository, note: supplement?.note },
+    });
+  }
+  for (const key of NATIVE_SUPPLEMENTS.keys()) {
+    if (!crates.has(key)) {
+      throw new NoticesError(
+        `Ergänzung für ${key} passt zu keinem Rust-Crate (Version geändert? Angaben neu prüfen).`,
+      );
+    }
+  }
+  for (const pkg of std.packages) {
+    packages.push({
+      name: pkg.name,
+      version: pkg.version,
+      place: `${NATIVE_PLACE} (Rust-Standardbibliothek ${std.toolchain})`,
+      native: {
+        license: pkg.license,
+        texts: pkg.texts.map(({ title, id }) => ({ title, body: std.texts[id].body })),
+        repository: pkg.repository,
+        note: pkg.note,
+      },
+    });
+  }
+  return { toolchain: std.toolchain, packages };
+}
+
 async function render() {
   const all = new Map();
   const places = new Map();
@@ -192,12 +268,35 @@ async function render() {
   };
   for (const pkg of productionPackages(root)) add(pkg, 'app.asar');
   for (const pkg of await bundledPackages(root)) add(pkg, 'Oberfläche (gebündelt)');
+  const native = includeNative ? nativePackages() : null;
+  for (const pkg of native?.packages ?? []) {
+    const key = `${pkg.name}@${pkg.version}`;
+    if (all.has(key) && all.get(key).native?.license !== pkg.native.license) {
+      throw new NoticesError(`${key} kommt mit verschiedenen Lizenzangaben mehrfach vor.`);
+    }
+    add(pkg, pkg.place);
+  }
 
   const problems = [];
   const entries = [...all.keys()]
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     .map((key) => {
       const pkg = all.get(key);
+      if (pkg.native !== undefined) {
+        const accepted = packageLicense(pkg.name, pkg.native.license, ALLOWED);
+        if (accepted === null) {
+          problems.push(`${key}: Lizenz "${pkg.native.license}" ist nicht freigegeben.`);
+        }
+        const note = [pkg.native.note, accepted?.note].filter(Boolean).join(' ') || undefined;
+        return {
+          key,
+          spdx: pkg.native.license,
+          texts: pkg.native.texts,
+          note,
+          repository: pkg.native.repository,
+          places: [...places.get(key)].sort(),
+        };
+      }
       const spdx = typeof pkg.manifest.license === 'string' ? pkg.manifest.license : 'UNBEKANNT';
       if (!ALLOWED.has(spdx)) problems.push(`${key}: Lizenz "${spdx}" ist nicht freigegeben.`);
       const { texts, note } = noticesFor(pkg);
@@ -256,6 +355,18 @@ async function render() {
     '',
     text(path.join(electron.dir, 'LICENSE')),
     '',
+    ...(native === null
+      ? []
+      : [
+          thin,
+          'NATIVES MODUL (RUST)',
+          thin,
+          `${NATIVE_PLACE} ist in Rust geschrieben (Rust ${native.toolchain}). Es enthält die unten mit`,
+          `„${NATIVE_PLACE}“ gekennzeichneten Crates und Teile der Rust-Standardbibliothek.`,
+          'Die C-Laufzeit von Microsoft Visual C++ ist statisch gelinkt. Sie gehört als',
+          'Systembibliothek zum Compiler (GPL-3.0, Abschnitt 1) und wird hier nicht aufgeführt.',
+          '',
+        ]),
     thin,
     `ÜBERSICHT (${entries.length} Pakete)`,
     thin,

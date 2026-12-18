@@ -16,3 +16,5 @@ napi-derive = "=3.5.4"
 
 [build-dependencies]
 napi-build = "=2.3.1"
+# VERSIONINFO; without the default "toml" feature (it only reads package.metadata).
+winresource = { version = "=0.1.34", default-features = false }

@@ -278,6 +278,14 @@ nicht.
   (`native/deny.toml`: RustSec-Meldungen, zurückgezogene Versionen, Lizenzen, Binärdateien in
   Crates der Bauzeit, nur crates.io). cargo-deny wird mit `cargo install --locked` aus dem Quellcode
   gebaut und je Runner-Architektur im Actions-Cache abgelegt.
+- **Lizenzen:** `pnpm licenses:prod` prüft bei jedem Lauf auch
+  `native/rust-std-licenses.json` (Lizenzen der Rust-Standardbibliothek) und schlägt fehl, wenn sie
+  nicht zur Toolchain in `native/rust-toolchain.toml` passt. Nach jedem Wechsel der Rust-Version
+  die Datei neu erzeugen und committen: `node scripts/rust-std-notices.mjs` (braucht die gepinnte
+  Toolchain mit `rust-src`; `--check` vergleicht nur). `native-x64` prüft zusätzlich die gelinkten
+  Crates (`node scripts/check-licenses.mjs --include-native`) und erzeugt die Hinweise mit nativem
+  Modul probeweise in eine temporäre Datei. Beide Jobs prüfen die VERSIONINFO der gebauten Datei
+  gegen `package.json`.
 
 ## Repository-Einstellungen (einmalig, von Hand)
 

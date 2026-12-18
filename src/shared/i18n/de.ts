@@ -258,6 +258,7 @@ export const de = {
     securityKeyConfirmed: 'Sicherheitsschlüssel bestätigt',
     totp: {
       label: '6- oder 8-stelliger TOTP-Code',
+      // Sicherheitsaussage
       noticeTitle: 'Lokale Zusatzsperre',
       // Sicherheitsaussage
       notice:
@@ -291,6 +292,7 @@ export const de = {
     // Sicherheitsaussage
     description:
       'Wähle eine .vaulta-backup-Datei. Version und Integrität werden vollständig geprüft, bevor Daten ersetzt werden.',
+    // Sicherheitsaussage
     freshDescription:
       'Stelle auf diesem frischen System ein vollständiges Kryptris-Profil aus einer .vaulta-backup-Datei wieder her.',
     // Sicherheitsaussage
@@ -306,9 +308,11 @@ export const de = {
     dryRunNotice:
       'Nach der Dateiauswahl wird das Backup in einem getrennten Bereich entschlüsselt und semantisch geprüft. Es werden keine Tresore, Anhänge oder Profile wiederhergestellt.',
     passwordsDiffer: 'Die beiden neuen Master-Passwörter stimmen nicht überein.',
+    // Sicherheitsaussage
     restoredTitle: 'Backup vollständig wiederhergestellt',
     restoredWithMasterPassword:
       'Entsperre das wiederhergestellte Profil mit seinem Master-Passwort.',
+    // Sicherheitsaussage
     restoredWithRecoveryKey: 'Das Profil verwendet jetzt dein neues Master-Passwort.',
     submit: 'Backup auswählen und prüfen',
     dryRunSubmit: 'Backup auswählen und probeweise prüfen',
@@ -339,6 +343,7 @@ export const de = {
       preparing: 'Lokaler Probelauf wird vorbereitet',
       /** The phases main reports, by their names in LocalJobProgressEvent. */
       phases: {
+        // Sicherheitsaussage
         entschluesseln: 'Backup wird in einem getrennten Bereich entschlüsselt',
         'semantisch-pruefen': 'Profil, Tresore, Anhänge und Protokoll werden geprüft',
         abgeschlossen: 'Backup-Probelauf wurde abgeschlossen',

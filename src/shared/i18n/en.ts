@@ -280,6 +280,7 @@ export const en: Messages = {
     securityKeyConfirmed: 'Security key confirmed',
     totp: {
       label: '6- or 8-digit TOTP code',
+      // Sicherheitsaussage
       noticeTitle: 'Additional local lock',
       // Sicherheitsaussage
       notice:
@@ -310,6 +311,7 @@ export const en: Messages = {
     // Sicherheitsaussage
     description:
       'Choose a .vaulta-backup file. Its version and integrity are checked completely before any data is replaced.',
+    // Sicherheitsaussage
     freshDescription:
       'Restore a complete Kryptris profile on this fresh system from a .vaulta-backup file.',
     // Sicherheitsaussage
@@ -325,8 +327,10 @@ export const en: Messages = {
     dryRunNotice:
       'After you choose the file, the backup is decrypted in a separate area and its content is checked for consistency. No vaults, attachments or profiles are restored.',
     passwordsDiffer: 'The two new master passwords do not match.',
+    // Sicherheitsaussage
     restoredTitle: 'Backup fully restored',
     restoredWithMasterPassword: 'Unlock the restored profile with its master password.',
+    // Sicherheitsaussage
     restoredWithRecoveryKey: 'The profile now uses your new master password.',
     submit: 'Choose backup and check it',
     dryRunSubmit: 'Choose backup and check it in a dry run',
@@ -356,6 +360,7 @@ export const en: Messages = {
       cancelling: 'Requesting to cancel',
       preparing: 'Preparing the local dry run',
       phases: {
+        // Sicherheitsaussage
         entschluesseln: 'Decrypting the backup in a separate area',
         'semantisch-pruefen': 'Checking profile, vaults, attachments and activity log',
         abgeschlossen: 'Backup dry run completed',

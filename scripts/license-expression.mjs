@@ -18,6 +18,7 @@ export const LICENSE_EXCEPTIONS = new Map([
 ]);
 
 const LICENSE_ID = /^[A-Za-z0-9][A-Za-z0-9.-]*$/u;
+const OPERATOR = /^(?:AND|OR|WITH)$/iu;
 
 /** The first allowed alternative, or null if none is allowed or the expression is no plain OR. */
 export function chooseLicense(expression, allowed) {
@@ -29,7 +30,8 @@ export function chooseLicense(expression, allowed) {
     if (tokens[index] !== 'OR') return null;
   }
   const alternatives = tokens.filter((_, index) => index % 2 === 0);
-  if (!alternatives.every((id) => LICENSE_ID.test(id))) return null;
+  // An operator keyword in an operand position ("MIT OR AND") is no SPDX expression.
+  if (!alternatives.every((id) => LICENSE_ID.test(id) && !OPERATOR.test(id))) return null;
   return alternatives.find((id) => allowed.has(id)) ?? null;
 }
 

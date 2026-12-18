@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 
 import {
   generateAuthenticationOptions,
@@ -15,19 +16,37 @@ import { z } from 'zod';
 import { VaultaError } from '../../shared/errors';
 import type {
   FactorStatus,
+  KeyUnlockChallenge,
+  KeyUnlockEnrolmentStarted,
   TotpConfiguration,
   UnlockResult,
   WebAuthnAuthenticationResult,
   WebAuthnRegistrationResult,
 } from '../../shared/models';
 import { storedTimestampSchema } from '../../shared/schemas';
-import type { MasterGate, ProfileFactorStateUpdate } from './profile-service';
+import { CryptoService } from '../security/crypto-service';
+import {
+  deriveKeyUnlockKek,
+  unwrapForKeyUnlock,
+  wrapForKeyUnlock,
+  type KeyUnlockSlotBinding,
+} from '../security/key-unlock-wrap';
+import type {
+  AdditionalUnlockKey,
+  MasterGate,
+  ProfileFactorStateUpdate,
+  ProtectedMetadataValue,
+} from './profile-service';
 import { TotpService } from './totp-service';
 
 const FACTOR_NAMESPACE = 'factors';
 const RP_ID = 'localhost';
 const PENDING_LIFETIME_MS = 2 * 60 * 1_000;
 const MAX_TOTP_ATTEMPTS = 5;
+const KEY_UNLOCK_NOT_SET_UP =
+  'Dieser Schlüssel ist nicht für die direkte Entsperrung eingerichtet.';
+const KEY_WITHOUT_PIN =
+  'Der Sicherheitsschlüssel hat keine PIN. Bitte richte zuerst eine PIN für den Schlüssel ein.';
 
 const securityKeySchema = z
   .object({
@@ -105,6 +124,7 @@ const publicFactorSchema = z
   });
 
 type PublicFactorData = z.infer<typeof publicFactorSchema>;
+type SecurityKey = PublicFactorData['securityKeys'][number];
 type KeySlot = z.infer<typeof keySlotSchema>;
 
 function keySlotsOf(data: { version: 1 } | { version: 2; quickUnlock: { keySlots: KeySlot[] } }) {
@@ -139,6 +159,18 @@ export interface FactorProfileAdapter {
   isUnlocked(): boolean;
   verifyMasterPassword(masterPassword: string): Promise<boolean>;
   openMasterGate(masterPassword: string): Promise<MasterGate>;
+  openMasterGateWithKey(
+    masterGateKey: Buffer,
+    assertSlot: (publicFactorData: ProtectedMetadataValue, profileId: string) => void,
+  ): Promise<MasterGate>;
+  readUnverifiedPublicFactorData(): Promise<{
+    profileId: string;
+    publicFactorData: ProtectedMetadataValue;
+  }>;
+  withMasterGateKey<T>(
+    operation: (masterGateKey: Buffer, profileId: string) => Promise<T> | T,
+  ): Promise<T>;
+  verifyAdditionalKeySecret(keyId: string, secret: Buffer): Promise<boolean>;
   lock(): void;
   getAccessPolicy(): Promise<AccessPolicy>;
   getProtectedMetadata<T>(namespace: string): Promise<T | null>;
@@ -160,10 +192,37 @@ interface PendingAuthentication {
   challenge: string;
   publicData: PublicFactorData;
   allowedKeyIds: string[];
-  gate: MasterGate;
+  /** The gate the master password opened; null for a direct unlock, where the key opens it. */
+  gate: MasterGate | null;
+  /** Direct unlock only: the profile the slots were read from, not yet authenticated. */
+  directUnlockProfileId: string | null;
   totpCode: Buffer | null;
   expiresAt: number;
   timer: NodeJS.Timeout | null;
+}
+
+/** Enabling direct unlock: two assertions of the same key with UV (ADR 0011). */
+interface PendingKeyUnlockEnrolment {
+  id: string;
+  keyId: string;
+  challenges: [first: string, second: string];
+  directSalt: string;
+  expiresAt: number;
+}
+
+export interface KeyAssertionInput {
+  response: unknown;
+  prfResult?: string;
+}
+
+export interface CompleteKeyUnlockInput extends KeyAssertionInput {
+  challengeId: string;
+}
+
+export interface CompleteKeyUnlockEnrolmentInput {
+  enrolmentId: string;
+  first: KeyAssertionInput;
+  second: KeyAssertionInput;
 }
 
 interface PendingTotp {
@@ -216,7 +275,9 @@ export class FactorService {
   private readonly registrations = new Map<string, PendingRegistration>();
   private readonly authentications = new Map<string, PendingAuthentication>();
   private readonly totpSetups = new Map<string, PendingTotp>();
+  private readonly keyUnlockEnrolments = new Map<string, PendingKeyUnlockEnrolment>();
   private pendingTotpUnlock: PendingTotpUnlock | null = null;
+  private readonly crypto = new CryptoService();
 
   public constructor(options: FactorServiceOptions) {
     this.profile = options.profile;
@@ -372,6 +433,9 @@ export class FactorService {
     pending.timer = null;
 
     try {
+      const gate = pending.gate;
+      if (gate === null)
+        throw new VaultaError('AUTH_FAILED', 'Die Sicherheitsabfrage ist abgelaufen.');
       const response = input.response as AuthenticationResponseJSON;
       const key = pending.publicData.securityKeys.find(
         (candidate) =>
@@ -380,31 +444,7 @@ export class FactorService {
       if (key === undefined)
         throw new VaultaError('AUTH_FAILED', 'Dieser Sicherheitsschlüssel ist nicht registriert.');
 
-      const credential: WebAuthnCredential = {
-        id: key.credentialId,
-        publicKey: Buffer.from(key.publicKey, 'base64url'),
-        counter: key.counter,
-        transports: key.transports,
-      };
-      // The library throws for an answer it cannot verify (malformed signature, wrong challenge
-      // or origin). That is a failed attempt like a rejected signature, not an internal error.
-      const verification = await verifyAuthenticationResponse({
-        response,
-        expectedChallenge: pending.challenge,
-        expectedOrigin: this.getOrigin(),
-        expectedRPID: RP_ID,
-        credential,
-        requireUserVerification: false,
-      }).catch((error: unknown) => {
-        throw new VaultaError(
-          'AUTH_FAILED',
-          'Der Sicherheitsschlüssel wurde nicht bestätigt.',
-          null,
-          { cause: error },
-        );
-      });
-      if (!verification.verified)
-        throw new VaultaError('AUTH_FAILED', 'Der Sicherheitsschlüssel wurde nicht bestätigt.');
+      const newCounter = await this.verifyAssertion(response, pending.challenge, key, false);
 
       if (key.mode === 'prf') {
         if (input.prfResult === undefined) {
@@ -415,34 +455,306 @@ export class FactorService {
         }
         const secret = decodePrf(input.prfResult);
         try {
-          await pending.gate.unlock({ keyId: key.keyId, secret });
+          await gate.unlock({ keyId: key.keyId, secret });
         } finally {
           secret.fill(0);
         }
       } else {
-        await pending.gate.unlock();
+        await gate.unlock();
       }
       await this.verifyTotpGate(pending.publicData, pending.totpCode?.toString('utf8'));
-
-      const { newCounter } = verification.authenticationInfo;
-      // Many passkeys report the same signature counter every time (0): nothing to store then.
-      if (newCounter !== key.counter) {
-        const publicData = await this.readPublic();
-        const updated: PublicFactorData = {
-          ...publicData,
-          securityKeys: publicData.securityKeys.map((candidate) =>
-            candidate.keyId === key.keyId ? { ...candidate, counter: newCounter } : candidate,
-          ),
-        };
-        await this.profile.setPublicFactorData(updated);
-      }
+      await this.storeCounter(key, newCounter);
       return { verified: true, unlocked: true };
     } catch (error) {
       this.profile.lock();
       throw error;
     } finally {
-      pending.gate.close();
+      pending.gate?.close();
       pending.totpCode?.fill(0);
+    }
+  }
+
+  /**
+   * Starts a direct unlock with a security key (ADR 0011): one challenge for every key with a
+   * slot, UV required, each credential with its own PRF salt. The slots come from the header
+   * before its MAC can be checked; `completeKeyUnlock` checks them against the authenticated data.
+   */
+  public async beginKeyUnlock(): Promise<KeyUnlockChallenge> {
+    this.pruneExpired();
+    this.cancelAuthentications();
+    const unverified = await this.profile.readUnverifiedPublicFactorData();
+    const publicData = this.parsePublic(unverified.publicFactorData);
+    const slots = keySlotsOf(publicData);
+    if (slots.length === 0) throw new VaultaError('NOT_FOUND', KEY_UNLOCK_NOT_SET_UP);
+    const keys = slots.map((slot) => requireSlotKey(publicData, slot));
+    const expiresAt = this.now() + PENDING_LIFETIME_MS;
+    const options = await generateAuthenticationOptions({
+      rpID: RP_ID,
+      allowCredentials: keys.map((key) => ({ id: key.credentialId, transports: key.transports })),
+      userVerification: 'required',
+      timeout: 60_000,
+    });
+    const id = randomUUID();
+    this.trackAuthentication({
+      id,
+      challenge: options.challenge,
+      publicData: structuredClone(publicData),
+      allowedKeyIds: keys.map((key) => key.keyId),
+      gate: null,
+      directUnlockProfileId: unverified.profileId,
+      totpCode: null,
+      expiresAt,
+      timer: null,
+    });
+    return {
+      challengeId: id,
+      options,
+      prfSalts: Object.fromEntries(slots.map((slot) => [slot.credentialId, slot.directSalt])),
+    };
+  }
+
+  /**
+   * Finishes a direct unlock: the assertion with UV releases the slot's kek, the slot the gate
+   * key. No master password, no Argon2id, no TOTP (F1). Every failure is AUTH_FAILED and leaves
+   * the slot in place.
+   */
+  public async completeKeyUnlock(
+    input: CompleteKeyUnlockInput,
+  ): Promise<WebAuthnAuthenticationResult> {
+    this.pruneExpired();
+    const pending = this.authentications.get(input.challengeId);
+    if (pending === undefined)
+      throw new VaultaError('AUTH_FAILED', 'Die Sicherheitsabfrage ist abgelaufen.');
+    this.authentications.delete(input.challengeId);
+    if (pending.timer !== null) this.clearTimer(pending.timer);
+    pending.timer = null;
+
+    let directPrf: Buffer | null = null;
+    let kek: Buffer | null = null;
+    let additionalSecret: Buffer | null = null;
+    let gate: MasterGate | null = null;
+    try {
+      const profileId = pending.directUnlockProfileId;
+      if (profileId === null || pending.gate !== null)
+        throw new VaultaError('AUTH_FAILED', 'Die Sicherheitsabfrage ist abgelaufen.');
+      const response = input.response as AuthenticationResponseJSON;
+      const slot = keySlotsOf(pending.publicData).find(
+        (candidate) => candidate.credentialId === response.id,
+      );
+      if (slot === undefined) throw new VaultaError('AUTH_FAILED', KEY_UNLOCK_NOT_SET_UP);
+      const key = requireSlotKey(pending.publicData, slot);
+      const newCounter = await this.verifyAssertion(response, pending.challenge, key, true);
+      if (input.prfResult === undefined)
+        throw new VaultaError(
+          'AUTH_FAILED',
+          'Der Sicherheitsschlüssel liefert kein PRF-Geheimnis.',
+        );
+
+      directPrf = decodePrf(input.prfResult);
+      const binding = slotBinding(profileId, slot);
+      kek = deriveKeyUnlockKek(directPrf, Buffer.from(slot.directSalt, 'base64url'), binding);
+      const released = unwrapForKeyUnlock(this.crypto, kek, slot.wrapped, binding);
+      additionalSecret = released.additionalSecret;
+      // The gate owns the released gate key from here on and erases it, also when it refuses.
+      gate = await this.profile.openMasterGateWithKey(released.gateKey, (verified, current) => {
+        const data = this.parsePublic(verified);
+        if (
+          current !== profileId ||
+          !isDeepStrictEqual(
+            keySlotsOf(data).find((candidate) => candidate.slotId === slot.slotId),
+            slot,
+          ) ||
+          !isDeepStrictEqual(
+            data.securityKeys.find((candidate) => candidate.keyId === key.keyId),
+            key,
+          )
+        ) {
+          throw new VaultaError('AUTH_FAILED', KEY_UNLOCK_NOT_SET_UP);
+        }
+      });
+      await this.continueWithGate(
+        gate,
+        additionalSecret === null ? undefined : { keyId: key.keyId, secret: additionalSecret },
+      );
+      await this.storeCounter(key, newCounter);
+      return { verified: true, unlocked: true };
+    } catch (error) {
+      this.profile.lock();
+      throw error;
+    } finally {
+      this.crypto.erase(directPrf);
+      this.crypto.erase(kek);
+      this.crypto.erase(additionalSecret);
+      gate?.close();
+      // A password gate sent here by mistake is discarded like the challenge it belonged to.
+      pending.gate?.close();
+    }
+  }
+
+  /**
+   * Enabling direct unlock for a registered PRF key, step 1: master password again, then two
+   * challenges for this key with UV required. The first evaluates PRF with the existing prfSalt,
+   * the second with a new directSalt for the slot.
+   */
+  public async beginKeyUnlockEnrolment(input: {
+    keyId: string;
+    masterPassword: string;
+  }): Promise<KeyUnlockEnrolmentStarted> {
+    this.requireUnlocked();
+    this.pruneExpired();
+    if (!(await this.profile.verifyMasterPassword(input.masterPassword))) {
+      throw new VaultaError('AUTH_FAILED', 'Das Master-Passwort ist ungültig.');
+    }
+    const publicData = await this.readPublic();
+    const key = requireEnrolableKey(publicData, input.keyId);
+    const allowCredentials = [{ id: key.credentialId, transports: key.transports }];
+    const challengeOptions = () =>
+      generateAuthenticationOptions({
+        rpID: RP_ID,
+        allowCredentials,
+        userVerification: 'required',
+        timeout: 60_000,
+      });
+    const first = await challengeOptions();
+    const second = await challengeOptions();
+    const directSalt = randomBytes(32).toString('base64url');
+    const enrolmentId = randomUUID();
+    this.keyUnlockEnrolments.set(enrolmentId, {
+      id: enrolmentId,
+      keyId: key.keyId,
+      challenges: [first.challenge, second.challenge],
+      directSalt,
+      expiresAt: this.now() + PENDING_LIFETIME_MS,
+    });
+    return {
+      enrolmentId,
+      first: { options: first, prfSalt: publicData.prfSalt },
+      second: { options: second, prfSalt: directSalt },
+    };
+  }
+
+  /**
+   * Step 2: both assertions must carry UV. The first PRF output must be the secret the key was
+   * registered with, so the slot can satisfy the mandatory PRF wrap; the second derives the kek
+   * that wraps the gate key and that secret. Intermediates are erased on every path.
+   */
+  public async completeKeyUnlockEnrolment(input: CompleteKeyUnlockEnrolmentInput): Promise<void> {
+    this.requireUnlocked();
+    this.pruneExpired();
+    const pending = this.keyUnlockEnrolments.get(input.enrolmentId);
+    if (pending === undefined)
+      throw new VaultaError('AUTH_FAILED', 'Die Einrichtung ist abgelaufen.');
+    this.keyUnlockEnrolments.delete(input.enrolmentId);
+
+    const publicData = await this.readPublic();
+    const key = requireEnrolableKey(publicData, pending.keyId);
+    let additionalSecret: Buffer | null = null;
+    let directPrf: Buffer | null = null;
+    try {
+      const firstCounter = await this.verifyAssertion(
+        input.first.response as AuthenticationResponseJSON,
+        pending.challenges[0],
+        key,
+        true,
+        KEY_WITHOUT_PIN,
+      );
+      const secondCounter = await this.verifyAssertion(
+        input.second.response as AuthenticationResponseJSON,
+        pending.challenges[1],
+        { ...key, counter: firstCounter },
+        true,
+        KEY_WITHOUT_PIN,
+      );
+      if (input.first.prfResult === undefined || input.second.prfResult === undefined)
+        throw new VaultaError(
+          'AUTH_FAILED',
+          'Der Sicherheitsschlüssel liefert kein PRF-Geheimnis.',
+        );
+      additionalSecret = decodePrf(input.first.prfResult);
+      directPrf = decodePrf(input.second.prfResult);
+      if (!(await this.profile.verifyAdditionalKeySecret(key.keyId, additionalSecret))) {
+        // A key registered before it had a PIN answers with UV from its other PRF secret.
+        throw new VaultaError(
+          'AUTH_FAILED',
+          'Dieser Sicherheitsschlüssel wurde ohne PIN registriert. Entferne ihn und registriere ihn nach dem Einrichten einer PIN erneut.',
+        );
+      }
+      // Always embedded: it opens this key's PRF wrap, which every unlock with a PRF key needs.
+      const embedded = additionalSecret;
+      const prf = directPrf;
+      const slots = keySlotsOf(publicData);
+      const slot = await this.profile.withMasterGateKey((gateKey, profileId): KeySlot => {
+        const partial = {
+          slotId: randomUUID(),
+          keyId: key.keyId,
+          credentialId: key.credentialId,
+          directSalt: pending.directSalt,
+          epoch: Math.max(0, ...slots.map((candidate) => candidate.epoch)) + 1,
+        };
+        const binding = slotBinding(profileId, partial);
+        const kek = deriveKeyUnlockKek(prf, Buffer.from(pending.directSalt, 'base64url'), binding);
+        try {
+          return {
+            ...partial,
+            wrapped: wrapForKeyUnlock(this.crypto, kek, gateKey, embedded, binding),
+          };
+        } finally {
+          this.crypto.erase(kek);
+        }
+      });
+      await this.profile.commitFactorState({
+        namespace: FACTOR_NAMESPACE,
+        expectedPublicFactorData: publicData,
+        publicFactorData: withKeySlots(withCounter(publicData, key.keyId, secondCounter), [
+          ...slots,
+          slot,
+        ]),
+        protectedMetadata: await this.readProtected(),
+      });
+    } finally {
+      this.crypto.erase(additionalSecret);
+      this.crypto.erase(directPrf);
+    }
+  }
+
+  /** Turns direct unlock off for one key. No master password: it only strengthens protection. */
+  public async disableKeyUnlock(keyId: string): Promise<void> {
+    this.requireUnlocked();
+    const publicData = await this.readPublic();
+    const slots = keySlotsOf(publicData);
+    if (!slots.some((slot) => slot.keyId === keyId))
+      throw new VaultaError('NOT_FOUND', KEY_UNLOCK_NOT_SET_UP);
+    await this.profile.commitFactorState({
+      namespace: FACTOR_NAMESPACE,
+      expectedPublicFactorData: publicData,
+      publicFactorData: withKeySlots(
+        publicData,
+        slots.filter((slot) => slot.keyId !== keyId),
+      ),
+      protectedMetadata: await this.readProtected(),
+    });
+  }
+
+  /**
+   * A restored backup brings back the slots it had when it was made; they end with the restore
+   * (ADR 0011). Only a restored header that has any costs one Argon2id run to open its gate.
+   */
+  public async removeKeyUnlockAfterRestore(masterPassword: string): Promise<void> {
+    const unverified = await this.profile.readUnverifiedPublicFactorData();
+    let hasSlots = true;
+    try {
+      hasSlots = keySlotsOf(this.parsePublic(unverified.publicFactorData)).length > 0;
+    } catch {
+      // Unreadable: decide on the authenticated data below.
+    }
+    if (!hasSlots) return;
+    const gate = await this.profile.openMasterGate(masterPassword);
+    try {
+      const publicData = this.parsePublic(gate.publicFactorData);
+      if (keySlotsOf(publicData).length > 0)
+        await gate.replacePublicFactorData(withKeySlots(publicData, []));
+    } finally {
+      gate.close();
     }
   }
 
@@ -670,6 +982,7 @@ export class FactorService {
     this.cancelAuthentications();
     this.registrations.clear();
     this.totpSetups.clear();
+    this.keyUnlockEnrolments.clear();
     this.profile.lock();
   }
 
@@ -736,22 +1049,17 @@ export class FactorService {
       timeout: Math.min(60_000, expiresAt - this.now()),
     });
     const id = randomUUID();
-    const pending: PendingAuthentication = {
+    this.trackAuthentication({
       id,
       challenge: options.challenge,
       publicData: structuredClone(publicData),
       allowedKeyIds: keys.map((key) => key.keyId),
       gate,
+      directUnlockProfileId: null,
       totpCode: totpCode === null || totpCode === undefined ? null : Buffer.from(totpCode, 'utf8'),
       expiresAt,
       timer: null,
-    };
-    pending.timer = this.setTimer(
-      () => this.expireAuthentication(id),
-      Math.max(0, expiresAt - this.now()),
-    );
-    pending.timer.unref?.();
-    this.authentications.set(id, pending);
+    });
     return {
       status: 'security-key-required',
       challengeId: id,
@@ -760,6 +1068,79 @@ export class FactorService {
         prfSalt: keys.some((key) => key.mode === 'prf') ? publicData.prfSalt : null,
       },
     };
+  }
+
+  /** Arms the expiry of a key challenge; lock, standby and a new unlock cancel it as well. */
+  private trackAuthentication(pending: PendingAuthentication): void {
+    pending.timer = this.setTimer(
+      () => this.expireAuthentication(pending.id),
+      Math.max(0, pending.expiresAt - this.now()),
+    );
+    pending.timer.unref?.();
+    this.authentications.set(pending.id, pending);
+  }
+
+  /**
+   * Verifies a key's assertion (origin, RP ID, signature, counter) and returns the new counter.
+   * With `requireUserVerification` the UV flag of the signed authenticatorData must be set.
+   */
+  private async verifyAssertion(
+    response: AuthenticationResponseJSON,
+    expectedChallenge: string,
+    key: SecurityKey,
+    requireUserVerification: boolean,
+    withoutPinMessage = 'Der Sicherheitsschlüssel wurde ohne seine PIN bestätigt.',
+  ): Promise<number> {
+    if (response.id !== key.credentialId)
+      throw new VaultaError('AUTH_FAILED', 'Dieser Sicherheitsschlüssel ist nicht registriert.');
+    if (requireUserVerification && !userVerified(response))
+      throw new VaultaError('AUTH_FAILED', withoutPinMessage);
+    const credential: WebAuthnCredential = {
+      id: key.credentialId,
+      publicKey: Buffer.from(key.publicKey, 'base64url'),
+      counter: key.counter,
+      transports: key.transports,
+    };
+    // The library throws for an answer it cannot verify (malformed signature, wrong challenge
+    // or origin). That is a failed attempt like a rejected signature, not an internal error.
+    const verification = await verifyAuthenticationResponse({
+      response,
+      expectedChallenge,
+      expectedOrigin: this.getOrigin(),
+      expectedRPID: RP_ID,
+      credential,
+      requireUserVerification,
+    }).catch((error: unknown) => {
+      throw new VaultaError(
+        'AUTH_FAILED',
+        'Der Sicherheitsschlüssel wurde nicht bestätigt.',
+        null,
+        { cause: error },
+      );
+    });
+    if (!verification.verified)
+      throw new VaultaError('AUTH_FAILED', 'Der Sicherheitsschlüssel wurde nicht bestätigt.');
+    return verification.authenticationInfo.newCounter;
+  }
+
+  /** Many passkeys report the same signature counter every time (0): nothing to store then. */
+  private async storeCounter(key: SecurityKey, newCounter: number): Promise<void> {
+    if (newCounter === key.counter) return;
+    await this.profile.setPublicFactorData(
+      withCounter(await this.readPublic(), key.keyId, newCounter),
+    );
+  }
+
+  /**
+   * Opens the session from a gate a quick-unlock slot released (ADR 0011). A mandatory PRF wrap
+   * opens only with the secret embedded in the slot; without it the profile refuses with
+   * AUTH_FACTOR_REQUIRED. TOTP is not asked on this path (owner decision F1).
+   */
+  private async continueWithGate(
+    gate: MasterGate,
+    additionalKey: AdditionalUnlockKey | undefined,
+  ): Promise<void> {
+    await gate.unlock(additionalKey);
   }
 
   private async verifyTotpGate(publicData: PublicFactorData, code?: string): Promise<void> {
@@ -818,6 +1199,8 @@ export class FactorService {
       if (pending.expiresAt <= now) this.registrations.delete(id);
     for (const [id, pending] of this.totpSetups)
       if (pending.expiresAt <= now) this.totpSetups.delete(id);
+    for (const [id, pending] of this.keyUnlockEnrolments)
+      if (pending.expiresAt <= now) this.keyUnlockEnrolments.delete(id);
     for (const [id, pending] of this.authentications) {
       if (pending.expiresAt > now) continue;
       this.expireAuthentication(id);
@@ -845,9 +1228,66 @@ export class FactorService {
   private clearAuthentication(pending: PendingAuthentication): void {
     if (pending.timer !== null) this.clearTimer(pending.timer);
     pending.timer = null;
-    pending.gate.close();
+    pending.gate?.close();
     pending.totpCode?.fill(0);
   }
+}
+
+function withCounter(data: PublicFactorData, keyId: string, counter: number): PublicFactorData {
+  return {
+    ...data,
+    securityKeys: data.securityKeys.map((candidate) =>
+      candidate.keyId === keyId ? { ...candidate, counter } : candidate,
+    ),
+  };
+}
+
+/** The schema guarantees a registered PRF key for every slot. */
+function requireSlotKey(data: PublicFactorData, slot: KeySlot): SecurityKey {
+  const key = data.securityKeys.find((candidate) => candidate.keyId === slot.keyId);
+  if (key === undefined)
+    throw new VaultaError('CORRUPT_DATA', 'Die Daten der Zusatzfaktoren wurden manipuliert.');
+  return key;
+}
+
+function requireEnrolableKey(data: PublicFactorData, keyId: string): SecurityKey {
+  const key = data.securityKeys.find((candidate) => candidate.keyId === keyId);
+  if (key === undefined)
+    throw new VaultaError('NOT_FOUND', 'Der Sicherheitsschlüssel wurde nicht gefunden.');
+  if (key.mode !== 'prf')
+    throw new VaultaError(
+      'INVALID_INPUT',
+      'Nur ein Sicherheitsschlüssel mit PRF-Erweiterung kann Kryptris direkt entsperren.',
+    );
+  if (keySlotsOf(data).some((slot) => slot.keyId === keyId))
+    throw new VaultaError(
+      'CONFLICT',
+      'Dieser Sicherheitsschlüssel entsperrt Kryptris bereits direkt.',
+    );
+  return key;
+}
+
+function slotBinding(
+  profileId: string,
+  slot: Pick<KeySlot, 'keyId' | 'credentialId' | 'slotId' | 'epoch'>,
+): KeyUnlockSlotBinding {
+  return {
+    profileId,
+    keyId: slot.keyId,
+    credentialId: slot.credentialId,
+    slotId: slot.slotId,
+    epoch: slot.epoch,
+  };
+}
+
+/** The UV flag (bit 2) of the authenticatorData; the signature over it is checked separately. */
+function userVerified(response: AuthenticationResponseJSON): boolean {
+  const inner: unknown = (response as { response?: unknown }).response;
+  if (typeof inner !== 'object' || inner === null) return false;
+  const encoded: unknown = (inner as { authenticatorData?: unknown }).authenticatorData;
+  if (typeof encoded !== 'string') return false;
+  const flags = Buffer.from(encoded, 'base64url')[32];
+  return flags !== undefined && (flags & 0x04) !== 0;
 }
 
 function decodePrf(encoded: string): Buffer {

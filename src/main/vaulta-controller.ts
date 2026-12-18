@@ -15,6 +15,7 @@ import jsQR from 'jsqr';
 import QRCode from 'qrcode';
 
 import { toVaultaError, VaultaError } from '../shared/errors';
+import { KEY_UNLOCK_AVAILABLE } from '../shared/features.generated';
 import { IPC_CHANNELS, type VaultaApi } from '../shared/ipc';
 import {
   createDefaultEntryLifecycleMetadata,
@@ -50,6 +51,8 @@ import {
   type EntryTemplate,
   type FactorStatus,
   type Folder,
+  type KeyUnlockChallenge,
+  type KeyUnlockEnrolmentStarted,
   type IntegrityReportDto,
   type LocalReport,
   type LocalJobKind,
@@ -69,6 +72,7 @@ import {
   type VaultPackageImportResult,
   type VaultPackagePreviewDto,
   type VaultSummary,
+  type WebAuthnAuthenticationResult,
 } from '../shared/models';
 import {
   entryTemplateSchema,
@@ -127,7 +131,11 @@ import { EntryLifecycleService } from './services/entry-lifecycle-service';
 import { entrySubtitle } from './services/entry-utils';
 import { EntryViewService } from './services/entry-view-service';
 import { ExportService } from './services/export-service';
-import { FactorService } from './services/factor-service';
+import {
+  FactorService,
+  type CompleteKeyUnlockEnrolmentInput,
+  type CompleteKeyUnlockInput,
+} from './services/factor-service';
 import { ImportMappingProfileService } from './services/import-mapping-profile-service';
 import { ImportService, type ImportPreparedEntry } from './services/import-service';
 import { IntegrityCheckService } from './services/integrity-check-service';
@@ -859,7 +867,8 @@ export class VaultaController {
   private missingAttachmentsAfterRestore = 0;
   /** The one open question "Backup ohne unbrauchbare Anhänge erstellen?". */
   private pendingSkippingBackup: PendingSkippingBackup | null = null;
-  private pendingUnlockedAuditEvents = 0;
+  /** 'unlocked' events in unlock order; a direct unlock with a security key has its own type. */
+  private readonly pendingUnlockedAuditEvents: Array<'unlocked' | 'unlocked-with-key'> = [];
   private pendingAuditFlush: Promise<void> | null = null;
   private backupTimer: NodeJS.Timeout | null = null;
   private authorizedBackupFolder: string | null = null;
@@ -1479,6 +1488,64 @@ export class VaultaController {
     this.factors.cancelAuthentication(input.challengeId);
     this.profile.lock();
     await this.emitState();
+  }
+
+  /**
+   * Direct unlock with a security key (ADR 0011), step 1: one challenge for every key with a slot.
+   * It waits like the key step after the password; `cancelSecurityKey` ends it as well.
+   */
+  public async beginKeyUnlock(): Promise<KeyUnlockChallenge> {
+    this.assertKeyUnlockAvailable();
+    return this.authenticationOperations.run(async () => {
+      this.assertNoStartupProblem();
+      this.assertNotRateLimited();
+      await this.transactions.completePendingRecovery();
+      const epoch = this.authentication.begin();
+      try {
+        const result = await this.factors.beginKeyUnlock();
+        this.authentication.awaitChallenge(result.challengeId, epoch);
+        return result;
+      } catch (error) {
+        this.authentication.reset();
+        this.factors.cancelAuthentication();
+        this.profile.lock();
+        throw error;
+      }
+    });
+  }
+
+  /** Step 2: key, key PIN and slot open the session; no master password, no TOTP (F1). */
+  public async completeKeyUnlock(
+    input: CompleteKeyUnlockInput,
+  ): Promise<WebAuthnAuthenticationResult> {
+    this.assertKeyUnlockAvailable();
+    return this.authenticationOperations.run(async () => {
+      this.assertNotRateLimited();
+      const epoch = this.authentication.assertChallenge(input.challengeId);
+      try {
+        const result = await this.factors.completeKeyUnlock(input);
+        this.authentication.assertEpoch(epoch);
+        await this.finishUnlock(epoch, 'unlocked-with-key');
+        return result;
+      } catch (error) {
+        this.authentication.reset();
+        this.factors.cancelAuthentication();
+        this.profile.lock();
+        // A wrong key, a key without its PIN or a changed slot counts like a wrong password.
+        this.registerUnlockFailure(error);
+        throw error;
+      }
+    });
+  }
+
+  /** Not in release builds until the owner has accepted the feature (KEY_UNLOCK_AVAILABLE). */
+  private assertKeyUnlockAvailable(): void {
+    if (!KEY_UNLOCK_AVAILABLE) {
+      throw new VaultaError(
+        'FEATURE_DISABLED',
+        'Die Direktentsperrung mit Sicherheitsschlüssel ist in dieser Version nicht verfügbar.',
+      );
+    }
   }
 
   public async recover(input: RecoverInput): Promise<AppState> {
@@ -2935,6 +3002,14 @@ export class VaultaController {
             credential: input.credential,
             replaceExisting: true,
           });
+          // The restored profile brings back the direct-unlock slots of the backup; they end
+          // with the restore (ADR 0011). If that fails, the previous profile comes back.
+          await this.factors
+            .removeKeyUnlockAfterRestore(input.credential.value)
+            .catch(async (error: unknown) => {
+              await this.backups.recoverInterruptedRestore();
+              throw error;
+            });
           this.startupProblem = null;
           this.restoreRolledBack = false;
           this.pendingRestoredAuditEvent = true;
@@ -3778,6 +3853,45 @@ export class VaultaController {
     await this.emitState();
   }
 
+  /** Enabling direct unlock for a registered PRF key: master password again, then two touches. */
+  public async beginKeyUnlockEnrolment(input: {
+    keyId: string;
+    masterPassword: string;
+  }): Promise<KeyUnlockEnrolmentStarted> {
+    this.assertKeyUnlockAvailable();
+    const epoch = this.requireUnlocked();
+    try {
+      const result = await this.factors.beginKeyUnlockEnrolment(input);
+      this.assertAuthenticated(epoch);
+      return result;
+    } catch (error) {
+      if (!this.authentication.isAuthenticated(this.profile.isUnlocked()))
+        this.factors.clearPending();
+      throw error;
+    }
+  }
+
+  public async completeKeyUnlockEnrolment(input: CompleteKeyUnlockEnrolmentInput): Promise<void> {
+    this.assertKeyUnlockAvailable();
+    const epoch = this.requireUnlocked();
+    await this.factorOperations.run(() => this.factors.completeKeyUnlockEnrolment(input));
+    this.assertAuthenticated(epoch);
+    await this.recordAfterSave({ type: 'key-unlock-enabled' });
+    this.assertAuthenticated(epoch);
+    await this.emitState();
+  }
+
+  /** Turning direct unlock off needs no master password: it only strengthens protection. */
+  public async disableKeyUnlock(input: { keyId: string }): Promise<void> {
+    this.assertKeyUnlockAvailable();
+    const epoch = this.requireUnlocked();
+    await this.factorOperations.run(() => this.factors.disableKeyUnlock(input.keyId));
+    this.assertAuthenticated(epoch);
+    await this.recordAfterSave({ type: 'key-unlock-disabled' });
+    this.assertAuthenticated(epoch);
+    await this.emitState();
+  }
+
   public async rotateRecovery(input: { masterPassword: string }) {
     const epoch = this.requireUnlocked();
     try {
@@ -4594,9 +4708,12 @@ export class VaultaController {
     this.requireWindow().setContentProtection(this.settings.contentProtection);
   }
 
-  private async finishUnlock(epoch: number): Promise<void> {
+  private async finishUnlock(
+    epoch: number,
+    auditType: 'unlocked' | 'unlocked-with-key' = 'unlocked',
+  ): Promise<void> {
     await this.loadUnlockedData(epoch);
-    this.pendingUnlockedAuditEvents += 1;
+    this.pendingUnlockedAuditEvents.push(auditType);
     let auditFailure: unknown;
     try {
       auditFailure = await this.writePendingAuditEvents(() =>
@@ -4606,7 +4723,7 @@ export class VaultaController {
     } catch (error) {
       // The unlock was abandoned. Waiting 'unlocked' records are written oldest first, so one
       // that still waits is this unlock's own.
-      if (this.pendingUnlockedAuditEvents > 0) this.pendingUnlockedAuditEvents -= 1;
+      this.pendingUnlockedAuditEvents.pop();
       throw error;
     }
     this.startAuthenticatedServices();
@@ -4630,9 +4747,7 @@ export class VaultaController {
             ? 'unlock-failed'
             : this.pendingRestoredAuditEvent
               ? 'backup-restored'
-              : this.pendingUnlockedAuditEvents > 0
-                ? 'unlocked'
-                : null;
+              : (this.pendingUnlockedAuditEvents[0] ?? null);
       if (type === null) return null;
       try {
         await this.audit.record({ type });
@@ -4642,7 +4757,7 @@ export class VaultaController {
       if (type === 'locked') this.pendingLockAuditEvents -= 1;
       else if (type === 'unlock-failed') this.pendingFailedAuditEvents -= 1;
       else if (type === 'backup-restored') this.pendingRestoredAuditEvent = false;
-      else this.pendingUnlockedAuditEvents -= 1;
+      else this.pendingUnlockedAuditEvents.shift();
       assertCurrent();
     }
   }
@@ -4685,7 +4800,7 @@ export class VaultaController {
       this.pendingLockAuditEvents > 0 ||
       this.pendingFailedAuditEvents > 0 ||
       this.pendingRestoredAuditEvent ||
-      this.pendingUnlockedAuditEvents > 0;
+      this.pendingUnlockedAuditEvents.length > 0;
     if (!pending || this.pendingAuditFlush !== null) return;
     const epoch = this.requireUnlocked();
     this.pendingAuditFlush = this.writePendingAuditEvents(() => this.assertAuthenticated(epoch))

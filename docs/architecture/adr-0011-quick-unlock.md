@@ -94,9 +94,9 @@ Sicherheitsschlüssel hat keine PIN. Bitte richte zuerst eine PIN für den Schl�
    dem noch nicht authentifizierten Header und erstellt eine Abfrage mit `allowCredentials` = alle
    Slot-Schlüssel, `userVerification: 'required'` und je Credential dem eigenen `directSalt`
    (`evalByCredential`). Die Abfrage nutzt dieselbe Verwaltung wie die Schlüsselabfrage nach dem
-   Master-Passwort: zwei Minuten, einmalig, eine Entsperrung zugleich, verworfen bei Sperre,
-   Windows-Sitzungssperre, Standby, neuem Entsperren und Programmende, Reihenfolge über
-   `authenticationOperations`.
+   Master-Passwort: zwei Minuten, einmalig, eine Entsperrung zugleich, verworfen bei Sperre, neuem
+   Entsperren und Programmende, Reihenfolge über `authenticationOperations`. Anders als dort hält
+   die wartende Abfrage keinen Schlüssel; der Gate-Key entsteht erst beim Abschluss.
 2. Abschluss: Der Main-Prozess prüft die Assertion (Origin, RP-ID `localhost`, Signatur, Zähler,
    UV-Bit, `requireUserVerification: true`), leitet `kek` ab und öffnet `wrapped`.
 3. `ProfileService.openMasterGateWithKey(gateKey, …)` prüft den HMAC der Faktordaten mit dem

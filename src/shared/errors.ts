@@ -11,6 +11,8 @@ export type VaultaErrorCode =
   | 'FILE_TOO_LARGE'
   | 'UNSUPPORTED_FORMAT'
   | 'UNSAFE_PATH'
+  /** A stage-7 feature whose switch is off in this build (src/shared/features.generated.ts). */
+  | 'FEATURE_DISABLED'
   | 'INTERNAL';
 
 /** What the user can do about a vault whose file is damaged or missing (main and renderer). */

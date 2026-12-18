@@ -96,9 +96,9 @@ nur einen mit einem PRF-Ergebnis des Schlüssels verpackten Gate-Key; ohne das i
 Schlüssels ist sie offline nicht angreifbar. Wer Schlüssel und PIN hat, kommt dagegen auf jedem PC
 in das Profil, auf dem das Profil oder ein Backup davon liegt.
 
-- Der Weg leitet das Master-Passwort nicht ab und hält den Gate-Key nur so lange wie die
-  Schlüsselabfrage nach dem Master-Passwort: höchstens zwei Minuten, verworfen bei jeder Sperre,
-  Windows-Sitzungssperre, Standby, neuem Entsperren und Programmende.
+- Der Weg leitet das Master-Passwort nicht ab. Solange die Abfrage auf den Schlüssel wartet
+  (höchstens zwei Minuten), hält der Main-Prozess keinen Schlüssel. Der Gate-Key entsteht erst beim
+  Abschluss und wird dort an die Sitzung übergeben oder überschrieben.
 - Ein Fehlversuch (falscher Schlüssel, falsches PRF-Ergebnis, veränderter Header) zählt wie ein
   falsches Master-Passwort für Fehlversuchsgrenze und Wartezeit.
 - Invariante 8 gilt auch hier: Die Wiederherstellung entfernt jede Direktentsperrung. Ein Wechsel

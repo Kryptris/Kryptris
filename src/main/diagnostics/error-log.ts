@@ -100,6 +100,7 @@ const VAULTA_CODES: Record<VaultaErrorCode, true> = {
   FILE_TOO_LARGE: true,
   UNSUPPORTED_FORMAT: true,
   UNSAFE_PATH: true,
+  FEATURE_DISABLED: true,
   INTERNAL: true,
 };
 /** "    at fn (file:line:col)" or "    at file:line:col"; fn is limited to identifier-like text. */

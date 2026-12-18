@@ -43,6 +43,7 @@ const BACKUP_FAILURE_COPY: Record<BackupHealthFailureCode, string> = {
   FILE_TOO_LARGE: 'Das Backup überschreitet eine Sicherheitsgrenze',
   UNSUPPORTED_FORMAT: 'Das Backup-Format wird nicht unterstützt',
   UNSAFE_PATH: 'Das Backup-Ziel wurde aus Sicherheitsgründen abgelehnt',
+  FEATURE_DISABLED: 'Eine Funktion ist in dieser Version nicht verfügbar',
   INTERNAL: 'Der Backup-Vorgang konnte nicht abgeschlossen werden',
 };
 
@@ -511,6 +512,9 @@ const AUDIT_LABELS: Record<AuditEvent['type'], string> = {
   'settings-updated': 'Einstellungen geändert',
   'factor-added': 'Faktor hinzugefügt',
   'factor-removed': 'Faktor entfernt',
+  'key-unlock-enabled': 'Direktentsperrung eingerichtet',
+  'key-unlock-disabled': 'Direktentsperrung entfernt',
+  'unlocked-with-key': 'Mit Sicherheitsschlüssel entsperrt',
   'recovery-rotated': 'Wiederherstellungsschlüssel ersetzt',
   'recovery-used': 'Wiederherstellung verwendet',
   'recovery-readiness-succeeded': 'Recovery-Bereitschaft bestätigt',

@@ -107,6 +107,7 @@ function isVaultaErrorCode(value: string): value is VaultaErrorCode {
     'FILE_TOO_LARGE',
     'UNSUPPORTED_FORMAT',
     'UNSAFE_PATH',
+    'FEATURE_DISABLED',
     'INTERNAL',
   ].includes(value);
 }

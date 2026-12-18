@@ -68,10 +68,38 @@ class MemoryFactorProfile implements FactorProfileAdapter {
         this.unlocked = true;
         return Promise.resolve();
       },
+      replacePublicFactorData: (value) => {
+        if (state.closed) return Promise.reject(new Error('Schluessel bereits geloescht'));
+        this.publicData = structuredClone(value);
+        return Promise.resolve();
+      },
       close: () => {
         state.closed = true;
       },
     });
+  }
+
+  // Direct unlock with a security key is covered with the real profile in tests/integration.
+  public openMasterGateWithKey(): Promise<MasterGate> {
+    return Promise.reject(new Error('nicht nachgebildet'));
+  }
+
+  public readUnverifiedPublicFactorData(): Promise<{
+    profileId: string;
+    publicFactorData: MasterGate['publicFactorData'];
+  }> {
+    return Promise.resolve({
+      profileId: 'profil',
+      publicFactorData: structuredClone(this.publicData) as MasterGate['publicFactorData'],
+    });
+  }
+
+  public withMasterGateKey<T>(): Promise<T> {
+    return Promise.reject(new Error('nicht nachgebildet'));
+  }
+
+  public verifyAdditionalKeySecret(): Promise<boolean> {
+    return Promise.reject(new Error('nicht nachgebildet'));
   }
 
   public lock(): void {

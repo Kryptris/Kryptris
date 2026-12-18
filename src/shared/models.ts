@@ -856,6 +856,9 @@ export type AuditEventType =
   | 'settings-updated'
   | 'factor-added'
   | 'factor-removed'
+  | 'key-unlock-enabled'
+  | 'key-unlock-disabled'
+  | 'unlocked-with-key'
   | 'recovery-rotated'
   | 'recovery-used'
   | 'recovery-readiness-succeeded'
@@ -1000,6 +1003,23 @@ export interface UnlockResult {
   pendingId?: string;
 }
 
+/** Direct unlock with a security key (ADR 0011): one challenge for every key with a slot. */
+export interface KeyUnlockChallenge {
+  challengeId: string;
+  options: unknown;
+  /** Per credential ID the slot's own PRF input (base64url), for `evalByCredential`. */
+  prfSalts: Record<string, string>;
+}
+
+/** Enabling direct unlock: two assertions of the same key, each with user verification. */
+export interface KeyUnlockEnrolmentStarted {
+  enrolmentId: string;
+  /** PRF with the key's existing salt: re-derives the secret it was registered with. */
+  first: { options: unknown; prfSalt: string };
+  /** PRF with the new slot salt. */
+  second: { options: unknown; prfSalt: string };
+}
+
 export type ImportFormat =
   | 'bitwarden-json'
   | 'onepassword-csv'
@@ -1125,6 +1145,7 @@ export type BackupHealthFailureCode =
   | 'FILE_TOO_LARGE'
   | 'UNSUPPORTED_FORMAT'
   | 'UNSAFE_PATH'
+  | 'FEATURE_DISABLED'
   | 'INTERNAL';
 
 /** Path-free backup status. File names and target locations stay Main-only. */

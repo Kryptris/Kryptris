@@ -120,6 +120,11 @@ export interface MasterGate {
    * AUTH_FAILED when the header's password fields are no longer the ones this gate was opened from.
    */
   unlock(additionalKey?: AdditionalUnlockKey): Promise<void>;
+  /**
+   * Replaces the public factor data of the current header, authenticated with the held gate key,
+   * while the session stays locked. Same checks as `unlock`.
+   */
+  replacePublicFactorData(value: unknown): Promise<void>;
   /** Erases the held gate key. Idempotent; `unlock` fails with LOCKED afterwards. */
   close(): void;
 }
@@ -448,7 +453,7 @@ export class ProfileService {
    */
   public async openMasterGate(masterPassword: string): Promise<MasterGate> {
     const header = await this.readPublicHeader();
-    let masterGateKey: Buffer | null = await this.unwrapMasterGateKey(header, masterPassword);
+    const masterGateKey = await this.unwrapMasterGateKey(header, masterPassword);
     let publicFactorData: ProtectedMetadataValue;
     try {
       publicFactorData = this.verifyPublicFactorData(header, masterGateKey);
@@ -457,26 +462,52 @@ export class ProfileService {
       throw error;
     }
     const verifiedAccess = passwordAccess(header);
-    return {
-      publicFactorData,
-      unlock: async (additionalKey) => {
-        const current = await this.readPublicHeader();
-        // Checked after the read: a close() while it was pending must win.
-        if (masterGateKey === null) {
-          throw new VaultaError('LOCKED', 'Die Entsperrung wurde abgebrochen.');
-        }
-        // The password was verified against the header read at opening. A master-password
-        // change committed since keeps the gate key, so the key alone would still unlock.
-        if (passwordAccess(current) !== verifiedAccess) {
-          throw new VaultaError('AUTH_FAILED', 'Das Master-Passwort ist falsch.');
-        }
-        this.activateWithMasterGateKey(current, masterGateKey, additionalKey);
-      },
-      close: () => {
-        this.crypto.erase(masterGateKey);
-        masterGateKey = null;
-      },
+    return this.createMasterGate(masterGateKey, publicFactorData, (current) => {
+      // The password was verified against the header read at opening. A master-password
+      // change committed since keeps the gate key, so the key alone would still unlock.
+      if (passwordAccess(current) !== verifiedAccess) {
+        throw new VaultaError('AUTH_FAILED', 'Das Master-Passwort ist falsch.');
+      }
+    });
+  }
+
+  /**
+   * Opens the gate from a master gate key that a quick-unlock slot released (ADR 0011), without
+   * Argon2id. The key must authenticate the public factor data of the current header: a key that
+   * does not means a replaced or changed header and is a failed unlock (AUTH_FAILED).
+   * `assertSlot` gets the authenticated data and must throw unless the slot used is part of it;
+   * it runs at opening and again before `unlock`. The gate takes over `masterGateKey` and erases
+   * it on `close()`, or at once when opening fails.
+   */
+  public async openMasterGateWithKey(
+    masterGateKey: Buffer,
+    assertSlot: (publicFactorData: ProtectedMetadataValue, profileId: string) => void,
+  ): Promise<MasterGate> {
+    const authenticate = (current: StoredProfileHeader): ProtectedMetadataValue => {
+      let verified: ProtectedMetadataValue;
+      try {
+        verified = this.verifyPublicFactorData(current, masterGateKey);
+      } catch (error) {
+        throw new VaultaError(
+          'AUTH_FAILED',
+          'Der Sicherheitsschlüssel passt nicht zu diesem Profil.',
+          null,
+          { cause: error },
+        );
+      }
+      assertSlot(verified, current.profileId);
+      return verified;
     };
+    let publicFactorData: ProtectedMetadataValue;
+    try {
+      publicFactorData = authenticate(await this.readPublicHeader());
+    } catch (error) {
+      this.crypto.erase(masterGateKey);
+      throw error;
+    }
+    return this.createMasterGate(masterGateKey, publicFactorData, (current) => {
+      authenticate(current);
+    });
   }
 
   public async unlock(masterPassword: string, additionalKey?: AdditionalUnlockKey): Promise<void> {
@@ -487,6 +518,49 @@ export class ProfileService {
     } finally {
       this.crypto.erase(masterGateKey);
     }
+  }
+
+  /** `assertCurrent` must throw when the current header no longer belongs to this gate. */
+  private createMasterGate(
+    key: Buffer,
+    publicFactorData: ProtectedMetadataValue,
+    assertCurrent: (current: StoredProfileHeader) => void,
+  ): MasterGate {
+    let masterGateKey: Buffer | null = key;
+    const requireKey = (): Buffer => {
+      if (masterGateKey === null) {
+        throw new VaultaError('LOCKED', 'Die Entsperrung wurde abgebrochen.');
+      }
+      return masterGateKey;
+    };
+    return {
+      publicFactorData,
+      unlock: async (additionalKey) => {
+        const current = await this.readPublicHeader();
+        // Checked after the read: a close() while it was pending must win.
+        const gateKey = requireKey();
+        assertCurrent(current);
+        this.activateWithMasterGateKey(current, gateKey, additionalKey);
+      },
+      replacePublicFactorData: (value) =>
+        this.writes.run(async () => {
+          const current = await this.readPublicHeader();
+          const gateKey = requireKey();
+          assertCurrent(current);
+          this.verifyPublicFactorData(current, gateKey);
+          current.publicFactorData = this.authenticatePublicFactorData(
+            value,
+            gateKey,
+            current.profileId,
+          );
+          current.updatedAt = this.now().toISOString();
+          await this.writeHeader(current);
+        }),
+      close: () => {
+        this.crypto.erase(masterGateKey);
+        masterGateKey = null;
+      },
+    };
   }
 
   private activateWithMasterGateKey(
@@ -570,6 +644,78 @@ export class ProfileService {
     } finally {
       this.crypto.erase(gate);
     }
+  }
+
+  /**
+   * True when `secret` opens the additional key wrap of `keyId` to the session's profile key, so
+   * it is the PRF secret that key was registered with.
+   */
+  public async verifyAdditionalKeySecret(keyId: string, secret: Buffer): Promise<boolean> {
+    const header = await this.readPublicHeader();
+    const slot = header.access.additionalKeyWraps.find((item) => item.keyId === keyId);
+    if (slot === undefined) return false;
+    let profileKey: Buffer | null = null;
+    let gate: Buffer | null = null;
+    let slotKey: Buffer | null = null;
+    let unwrapped: Buffer | null = null;
+    try {
+      profileKey = this.copyActiveKey(this.activeProfileKey);
+      gate = this.copyActiveKey(this.activeMasterGateKey);
+      slotKey = this.deriveAdditionalKey(
+        gate,
+        secret,
+        header.profileId,
+        keyId,
+        Buffer.from(slot.salt, 'base64'),
+      );
+      try {
+        unwrapped = this.crypto.unwrapKey(
+          slot.wrappedProfileKey,
+          slotKey,
+          `profile:${header.profileId}:additional:${keyId}`,
+        );
+      } catch (error) {
+        if (error instanceof VaultaError && error.code !== 'INTERNAL') return false;
+        throw error;
+      }
+      return this.crypto.equals(unwrapped, profileKey);
+    } finally {
+      this.crypto.erase(profileKey);
+      this.crypto.erase(gate);
+      this.crypto.erase(slotKey);
+      this.crypto.erase(unwrapped);
+    }
+  }
+
+  /** Runs `operation` with a copy of the session's master gate key, erased afterwards. */
+  public async withMasterGateKey<T>(
+    operation: (masterGateKey: Buffer, profileId: string) => Promise<T> | T,
+  ): Promise<T> {
+    const gate = this.copyActiveKey(this.activeMasterGateKey);
+    try {
+      const header = await this.readPublicHeader();
+      return await operation(gate, header.profileId);
+    } finally {
+      this.crypto.erase(gate);
+    }
+  }
+
+  /**
+   * The public factor data of the current header WITHOUT checking its MAC, to find the
+   * quick-unlock slots while locked. A slot that releases the gate key is checked against the
+   * authenticated data afterwards (`openMasterGateWithKey`); nothing else may rely on this.
+   */
+  public async readUnverifiedPublicFactorData(): Promise<{
+    profileId: string;
+    publicFactorData: ProtectedMetadataValue;
+  }> {
+    const header = await this.readPublicHeader();
+    return {
+      profileId: header.profileId,
+      publicFactorData: parseJsonValue(
+        Buffer.from(header.publicFactorData.payload, 'base64').toString('utf8'),
+      ),
+    };
   }
 
   public lock(): void {

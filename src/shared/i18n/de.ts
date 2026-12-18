@@ -368,7 +368,10 @@ export const de = {
     // Sicherheitsaussage
     privacyHint:
       'Fokusmodus und Inhaltsschutz reduzieren Sichtbarkeit, ersetzen aber keine Sperre.',
-    /** {privacy} is the name of the settings tab (settingsTabs.privacy). */
+    /**
+     * {privacy} is the name of the settings tab (settingsTabs.privacy). The navigation path is
+     * still text here: plan commits 8 and 15 add those labels and must pass them in the same way.
+     */
     later: (privacy: string) =>
       `Du kannst diese Hinweise später unter Werkzeuge › Hilfe & Datenschutz und die Optionen unter Einstellungen › ${privacy} erneut aufrufen.`,
   },

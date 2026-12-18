@@ -234,6 +234,9 @@ deutschen Texten und ein englisches auf `en.ts`; dieselbe Tabelle steht oben in 
 Englische Texte nennen Windows-Einstellungen mit ihren englischen Namen („Settings > Accounts >
 Sign-in options“). Die Rechtschreibung ist britisch wie das Datumsformat („minimise“, „licence“,
 „colour“).
+„Wiederherstellen“ heißt englisch „restore“, wenn ein Backup eingespielt wird, und „recover“
+(„recovery“), wenn der Wiederherstellungsschlüssel das Profil mit einem neuen Master-Passwort
+öffnet. So unterscheiden sich die beiden Wege auf dem Sperrbildschirm.
 
 ### Sicherheitsaussagen
 

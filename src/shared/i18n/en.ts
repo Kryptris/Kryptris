@@ -12,6 +12,7 @@
  *   sperren, entsperren = lock, unlock
  *   Papierkorb = trash
  *   Backup, wiederherstellen = backup, restore
+ *   Wiederherstellung mit dem Wiederherstellungsschlüssel = recovery, recover
  *   Integritätsprüfung = integrity check
  *   Datenleckliste, Datenleckabgleich = breach list, breach check
  *   Datenqualität, Dubletten = data quality, duplicates
@@ -223,7 +224,7 @@ export const en: Messages = {
     recovery: {
       title: 'Save your recovery key',
       // Sicherheitsaussage
-      lead: 'This key is the only second way into your data. Kryptris never stores it in plain text.',
+      lead: 'Apart from your master password, this key is the only way into your data. Kryptris never stores it in plain text.',
       keepTitle: 'Keep it in a safe place now',
       // Sicherheitsaussage
       keepHint:
@@ -251,7 +252,7 @@ export const en: Messages = {
       'security-key': 'Use your security key',
       'key-unlock': 'Unlock with a security key',
       hello: 'Unlock with Windows Hello',
-      recovery: 'Restore profile',
+      recovery: 'Recover profile',
     },
     leads: {
       password: 'Unlock Kryptris with your master password.',
@@ -291,16 +292,16 @@ export const en: Messages = {
       // Sicherheitsaussage
       noticeTitle: 'Security factors will be reset',
       // Sicherheitsaussage
-      notice: 'After a successful restore, you need to set up TOTP and security keys again.',
+      notice: 'After a successful recovery, you need to set up TOTP and security keys again.',
       newPassword: 'New master password',
       repeatNewPassword: 'Repeat new master password',
-      submit: 'Restore and set new password',
+      submit: 'Recover and set new password',
       back: 'Back to sign-in',
       passwordsDiffer: 'The new passwords do not match.',
       // Sicherheitsaussage
       tooShort: (minimum: number) =>
         `The new master password must contain at least ${characters(minimum)}.`,
-      doneTitle: 'Restore complete',
+      doneTitle: 'Recovery complete',
       // Sicherheitsaussage
       doneMessage: 'Set up additional factors again.',
     },
@@ -342,7 +343,7 @@ export const en: Messages = {
       failed:
         'The backup dry run could not be completed. The current state of the profile was not changed.',
       failedShort: 'The backup dry run could not be completed.',
-      cancelling: 'Requesting to cancel the backup dry run.',
+      cancelling: 'Requesting cancellation of the backup dry run.',
       cancelRequested: 'Cancelling the backup dry run has been requested.',
       alreadyEnded: 'The backup dry run had already completed or ended.',
       cancelFailed: 'The backup dry run could not be cancelled. Try again.',
@@ -357,7 +358,7 @@ export const en: Messages = {
           one: `${number(completed)} of ${number(total)} step completed`,
           other: `${number(completed)} of ${number(total)} steps completed`,
         }),
-      cancelling: 'Requesting to cancel',
+      cancelling: 'Requesting cancellation',
       preparing: 'Preparing the local dry run',
       phases: {
         // Sicherheitsaussage
@@ -379,7 +380,7 @@ export const en: Messages = {
     lockHint: (shortcut: string) => `${shortcut} locks at once and closes secret views.`,
     recoveryTitle: 'Prepare for recovery',
     // Sicherheitsaussage
-    recoveryHint: 'Keep a recovery key apart from the device.',
+    recoveryHint: 'Keep a recovery key separate from this device.',
     privacyTitle: 'Choose your privacy screen deliberately',
     // Sicherheitsaussage
     privacyHint:

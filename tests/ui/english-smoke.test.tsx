@@ -380,7 +380,7 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Unlock with the master password' }));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Use the recovery key' }));
-    await screen.findByRole('heading', { name: 'Restore profile' });
+    await screen.findByRole('heading', { name: 'Recover profile' });
     fireEvent.change(screen.getByLabelText('Recovery key'), { target: { value: 'KEY' } });
     fireEvent.change(screen.getByLabelText('New master password'), {
       target: { value: 'short' },
@@ -388,7 +388,7 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
     fireEvent.change(screen.getByLabelText('Repeat new master password'), {
       target: { value: 'short' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Restore and set new password' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Recover and set new password' }));
     expect(
       await screen.findByText('The new master password must contain at least 12 characters.'),
     ).toBeInTheDocument();

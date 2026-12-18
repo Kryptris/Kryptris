@@ -23,6 +23,8 @@ Kryptris ist freie Software unter der GNU General Public License Version 3 oder 
   Dashlane, NordPass, RoboForm, Chrome, Edge, Firefox sowie aus beliebigem CSV/JSON; verschlüsselter
   Export als Tresor-Paket, Klartext-Export nur nach ausdrücklicher Bestätigung
 - optional: Symbol im Infobereich, Autostart, lokale Erinnerungen
+- in Arbeit, nur in experimentellen Testbuilds: Entsperren allein mit Sicherheitsschlüssel und
+  dessen PIN (siehe [Grenzen](#grenzen))
 
 ## Herunterladen
 
@@ -223,6 +225,14 @@ veränderte Dateien. Es kann ein bereits kompromittiertes Windows, Schadsoftware
 oder Administratorrechten, Keylogger oder eine manipulierte Zwischenablage nicht zuverlässig
 abwehren. Sperre Kryptris, wenn du deinen Platz verlässt. Kryptris hat keine Browser-Erweiterung und
 füllt Passwörter nicht automatisch aus.
+
+Die Direktentsperrung mit Sicherheitsschlüssel ist experimentell und in der veröffentlichten Version
+noch nicht enthalten ([ADR 0011](docs/architecture/adr-0011-quick-unlock.md)). Ist sie eingerichtet,
+öffnen Schlüssel und Schlüssel-PIN das Profil ohne Master-Passwort und ohne Authenticator-Code, auf
+jedem PC, auf dem das Profil oder ein Backup davon liegt. Wer so einmal entsperrt, kann alle Daten
+des Profils lesen, auch Backups; ein späterer Passwortwechsel macht das nicht rückgängig. Geht der
+Schlüssel verloren, entsperre mit dem Master-Passwort und entferne den Schlüssel unter Faktoren.
+Kopien des Datenordners und Backups von vorher öffnen sich weiter mit Schlüssel und PIN.
 
 ## Hilfe, Fehler und Sicherheitslücken
 

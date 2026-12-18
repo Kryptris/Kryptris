@@ -364,6 +364,56 @@ Nichts aus Stufe 6 wurde unter Windows ausgeführt. Vor dem Release prüfen `ci.
 5. die Zwischenablage mit Electron 45 unter Windows, auch mit Zwischenablageverlauf;
 6. die echte Sandbox, SmartScreen, Smart App Control und der Start auf ARM64.
 
+## Stufe 7-2 – Direktentsperrung mit Sicherheitsschlüssel
+
+Stand: 18. Dezember 2026
+
+**Experimentell, in Release-Builds ausgeschaltet.** Ein registrierter FIDO2-Sicherheitsschlüssel
+mit PRF und eigener PIN kann Kryptris ohne Master-Passwort und ohne Authenticator-Code entsperren
+([ADR 0011](architecture/adr-0011-quick-unlock.md)). Der Schalter `KEY_UNLOCK_AVAILABLE` ist nur in
+den Varianten `experimental` und `e2e-flags` an. In der Release-Variante zeigt Kryptris weder die
+Schaltfläche noch den Schalter, und alle fünf neuen Kanäle antworten mit `FEATURE_DISABLED`.
+Freigeschaltet wird die Funktion erst mit einem eigenen Commit nach der Handabnahme unten.
+
+### Lokale Prüfungen
+
+- `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm build` und
+  `node scripts/check-build-variant.cjs --features-off dist` bestanden.
+- `pnpm test`: 169 Testdateien bestanden, 1 übersprungen; 1.790 Tests bestanden, 4 übersprungen.
+- Playwright in Electron 45.8.0 unter Linux mit dem virtuellen Authenticator des Chrome DevTools
+  Protocol (CTAP 2.1, PRF, Benutzerverifikation):
+  - Release-Build: keine Schaltfläche und kein Schalter, `FEATURE_DISABLED` auf allen fünf Kanälen,
+    Entsperren mit Master-Passwort und Schlüssel unverändert (1/1);
+  - `dist-e2e-flags`: Einrichtung mit Master-Passwort und zwei Berührungen, gesperrter Status nur
+    mit `keyUnlock`, Antwort ohne UV-Bit abgelehnt, Entsperren ohne Master-Passwort, Ausschalten
+    ohne Passwort, danach keine Schaltfläche mehr (1/1).
+- Nicht belegt ist, ob der virtuelle Authenticator mit und ohne PIN verschiedene PRF-Ergebnisse
+  liefert. Die kryptografische Bindung an die PIN prüft deshalb nur die Integration `key-unlock` mit
+  einem nachgebildeten Schlüssel.
+
+### Handabnahme mit echtem Schlüssel unter Windows
+
+Mit einem experimentellen Build auf Windows 11 und einem FIDO2-Schlüssel mit PRF (zum Beispiel
+YubiKey 5), dessen PIN gesetzt ist. Für die Zeile „ohne PIN“ ein zweiter Schlüssel ohne PIN oder ein
+zurückgesetzter Schlüssel. Etwa 30 Minuten.
+
+| Nr. | Schritt                                                                                                     | Erwartung                                                                                                                       | Ergebnis |
+| --- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| 1   | Schlüssel unter Einstellungen › Faktoren registrieren, „Mit diesem Schlüssel direkt entsperren“ einschalten | Rückfrage mit Master-Passwort, danach zweimal Berührung und PIN; Meldung „Direktentsperrung eingerichtet“, Schalter an          | offen    |
+| 2   | Sperren                                                                                                     | Sperrbildschirm zeigt „Mit Sicherheitsschlüssel entsperren“, aber keinen Schlüsselnamen                                         | offen    |
+| 3   | „Mit Sicherheitsschlüssel entsperren“, berühren, PIN eingeben                                               | Tresor offen ohne Master-Passwort und ohne Authenticator-Code; im Protokoll „Mit Sicherheitsschlüssel entsperrt“                | offen    |
+| 4   | Erneut sperren, falsche PIN eingeben                                                                        | Windows meldet die falsche PIN, Kryptris bleibt gesperrt; nach dem Abbrechen „Erneut versuchen“ und das Master-Passwort möglich | offen    |
+| 5   | Einrichtung mit einem Schlüssel ohne PIN                                                                    | „Der Sicherheitsschlüssel hat keine PIN. Bitte richte zuerst eine PIN für den Schlüssel ein.“; kein Slot, Faktordaten Version 1 | offen    |
+| 6   | Schlüssel unter Faktoren entfernen, sperren                                                                 | keine Schaltfläche mehr; Entsperren nur mit Master-Passwort                                                                     | offen    |
+| 7   | Neu einrichten, Master-Passwort ändern, sperren, mit Schlüssel entsperren                                   | Direktentsperrung funktioniert weiter                                                                                           | offen    |
+| 8   | Wiederherstellung mit dem Wiederherstellungsschlüssel                                                       | Slot entfernt, keine Schaltfläche; der Schlüssel muss neu registriert werden                                                    | offen    |
+| 9   | Ausschalten in den Einstellungen                                                                            | keine Passwortabfrage; Meldung „Direktentsperrung ausgeschaltet“                                                                | offen    |
+| 10  | Ein vor Schritt 6 angelegtes Backup oder eine Kopie des Datenordners mit dem Schlüssel öffnen               | öffnet weiter mit Schlüssel und PIN (bekannte Grenze, ADR 0011); in den Einstellungen so beschrieben                            | offen    |
+
+Bei verlorenem Schlüssel: Master-Passwort verwenden und den Schlüssel unter Faktoren entfernen.
+Ältere Kopien und Backups bleiben mit diesem Schlüssel zu öffnen, bis eine spätere Stufe den
+Profilschlüssel austauscht.
+
 ## Festgelegte Produktentscheidungen
 
 Alle Entscheidungen aus Abschnitt 16 des Konzepts sind eingehalten: Kryptris ist eine deutsche,

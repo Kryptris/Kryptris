@@ -65,6 +65,43 @@ Scope: Architektur und Quellcode einschließlich Welle 12; finale Paketnachweise
 - [x] isolierter packaged Electron-CRUD-/Restore-Flow (1/1) und stille NSIS-Deinstallation mit
       erhaltenem Userdata-Sentinel
 
+## Nachtrag Stufe 7-2: Direktentsperrung mit Sicherheitsschlüssel
+
+Stand: 18. Dezember 2026. Experimentell; in Release-Builds ist `KEY_UNLOCK_AVAILABLE` aus. Entwurf
+und Bedrohungsmodell stehen in [ADR 0011](architecture/adr-0011-quick-unlock.md).
+
+- [x] Release-Variante inert: keine Schaltfläche, kein Schalter, `FEATURE_DISABLED` auf allen fünf
+      Kanälen vor jeder anderen Prüfung; `check-build-variant --features-off` und E2E belegen das
+- [x] fünf neue Kanäle in der Allowlist mit strikten zod-Schemas (unbekannte Felder abgelehnt,
+      Größen begrenzt); der Renderer übergibt nur Assertion, PRF-Ergebnis und Kennungen
+- [x] Einrichten verlangt eine entsperrte Sitzung und das Master-Passwort; Ausschalten verlangt
+      keines, weil es den Schutz erhöht
+- [x] Benutzerverifikation doppelt gebunden: `requireUserVerification: true` plus UV-Bit in den
+      signierten Authenticator-Daten, und kryptografisch über das PRF-Ergebnis mit PIN (CTAP 2.1
+      `CredRandomWithUV`); ein Schlüssel ohne PIN lässt sich nicht einrichten
+- [x] der gesperrte Faktorstatus nennt nur `keyUnlock: true`; Schlüsselname, Anzahl, Credential-IDs
+      und Salts erreichen den Renderer erst mit der Abfrage und nur als WebAuthn-Optionen
+- [x] ein falscher Schlüssel oder ein manipulierter Slot zählt als normaler Fehlversuch mit
+      denselben Wartezeiten; der Slot bleibt
+- [x] kek, Gate-Key, Schlüsselgeheimnis und PRF-Ergebnisse werden im Main-Prozess überschrieben;
+      der Renderer nullt seine PRF-Bytes nach dem Senden; Protokolle enthalten keine Werte
+
+Bewusst angenommene Restrisiken, in den Einstellungen und in ADR 0011 benannt:
+
+- Schlüssel und Schlüssel-PIN ersetzen Master-Passwort und Authenticator-Code, auf jedem PC, auf
+  dem das Profil oder ein Backup davon liegt.
+- Wer einmal so entsperrt, kann alle Daten des Profils lesen, auch Backups; ein späterer
+  Passwortwechsel macht das nicht rückgängig.
+- Ausschalten, Entfernen des Schlüssels und Wiederherstellung wirken nur auf das aktuelle Profil.
+  Kopien des Datenordners und Backups aus der Zeit davor öffnen sich weiter mit Schlüssel und PIN,
+  bis eine spätere Stufe den Profilschlüssel austauscht.
+- Schadsoftware im selben Benutzerkonto kann eine eigene Abfrage an den Schlüssel stellen; sie
+  erhält das Geheimnis nur, wenn die Person den Schlüssel berührt und die PIN eingibt (ADR 0005).
+
+Offen bis zur Handabnahme unter Windows ([docs/acceptance.md](acceptance.md)): PRF über
+`webauthn.dll` mit `eval` und `evalByCredential`, die Meldung für Schlüssel ohne PIN, eine falsche
+PIN und der virtuelle Authenticator in der echten Windows-Sandbox.
+
 ## Befundklassen
 
 - kritisch: Entschlüsselung, Codeausführung oder Secret-Leak ohne gültigen Zugang

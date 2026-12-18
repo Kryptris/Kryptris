@@ -98,10 +98,15 @@ Sicherheitsschlüssel hat keine PIN. Bitte richte zuerst eine PIN für den Schl�
 1. Beginn (gesperrt, `assertNoStartupProblem`, Fehlversuchsgrenze): Kryptris liest die Slots aus
    dem noch nicht authentifizierten Header und erstellt eine Abfrage mit `allowCredentials` = alle
    Slot-Schlüssel, `userVerification: 'required'` und je Credential dem eigenen `directSalt`
-   (`evalByCredential`). Die Abfrage nutzt dieselbe Verwaltung wie die Schlüsselabfrage nach dem
+   (`evalByCredential`; bei genau einem Slot setzt die Oberfläche denselben Salt als `eval`). Die
+   Abfrage nutzt dieselbe Verwaltung wie die Schlüsselabfrage nach dem
    Master-Passwort: zwei Minuten, einmalig, eine Entsperrung zugleich, verworfen bei Sperre, neuem
    Entsperren und Programmende, Reihenfolge über `authenticationOperations`. Anders als dort hält
-   die wartende Abfrage keinen Schlüssel; der Gate-Key entsteht erst beim Abschluss.
+   die wartende Abfrage keinen Schlüssel; der Gate-Key entsteht erst beim Abschluss. Der
+   Sperrbildschirm erfährt aus demselben Header nur, ob es mindestens einen Slot gibt
+   (`keyUnlock: true` im Faktorstatus); welcher Schlüssel, wie viele Slots, Credential-IDs und Salts
+   gelangen erst mit der Abfrage und nur als WebAuthn-Optionen in den Renderer. Abgebrochen wird
+   die Abfrage über denselben Kanal wie die Schlüsselabfrage nach dem Master-Passwort.
 2. Abschluss: Der Main-Prozess prüft die Assertion (Origin, RP-ID `localhost`, Signatur, Zähler,
    UV-Bit, `requireUserVerification: true`), leitet `kek` ab und öffnet `wrapped`.
 3. `ProfileService.openMasterGateWithKey(gateKey, …)` prüft den HMAC der Faktordaten mit dem
@@ -197,9 +202,10 @@ jedes Backups ab. Eine echte Lösung ersetzt Profil-Hauptschlüssel und Gate-Key
 alle Tresore, künftige Backups und den Wiederherstellungs-Wrap neu. Das ist eine eigene Aufgabe
 außerhalb von Stufe 7 und als nächste Stufe danach empfohlen.
 
-Text für Einstellungen und Rückfragen: „Wer die Schnellentsperrung einmal erfolgreich nutzt, kann
-alle Daten dieses Profils lesen – auch Sicherungen. Ein späterer Passwortwechsel macht das nicht
-rückgängig.“
+Text für Einstellungen und Rückfragen: „Wer die Direktentsperrung einmal erfolgreich nutzt, kann
+alle Daten dieses Profils lesen – auch Backups. Ein späterer Passwortwechsel macht das nicht
+rückgängig.“ Dazu steht dort, dass Ausschalten oder Entfernen des Schlüssels nur auf das aktuelle
+Profil wirkt und ältere Kopien und Backups sich weiter mit Schlüssel und PIN öffnen.
 
 ### Protokoll und Fehlerprotokoll
 
@@ -223,5 +229,14 @@ gelangen in Aktivitäts- oder Fehlerprotokoll.
 Integration `key-unlock` (Wrap und AAD, UV-Bindung mit nachgebildetem Schlüssel, alle
 Ungültigkeitspunkte samt der Grenze älterer Kopien, höchstens 16 Slots, PRF-Pflicht,
 TOTP-Verhalten, keine Argon2id-Ableitung, überschriebene Puffer, Protokoll-Canary,
-`FEATURE_DISABLED`), Unit `key-unlock-wrap` und `factor-service` (Faktordaten Version 1 und 2,
-keine Faktordaten, die der Parser ablehnt).
+`FEATURE_DISABLED`, Faktorstatus gesperrt und entsperrt), Unit `key-unlock-wrap` und
+`factor-service` (Faktordaten Version 1 und 2, keine Faktordaten, die der Parser ablehnt), Unit
+`ipc-key-unlock-schemas` und `ipc-channel-coverage` (fünf Kanäle, strikte Schemas), UI
+`key-unlock` (Sperrbildschirm und Einstellungen mit nachgebildetem Funktionsmodul) sowie E2E
+`key-unlock` in Electron mit dem virtuellen Authenticator des Chrome DevTools Protocol (CTAP 2.1,
+`hasPrf`, `hasUserVerification`): in der Release-Variante unsichtbar mit `FEATURE_DISABLED` auf allen
+Kanälen, in `dist-e2e-flags` Einrichtung, Entsperren ohne Master-Passwort, Ablehnung einer Antwort
+ohne UV-Bit und Ausschalten. Ob der virtuelle Authenticator für Antworten mit und ohne UV
+verschiedene PRF-Ergebnisse liefert, ist nicht belegt; die kryptografische UV-Bindung prüft deshalb
+nur die Integration mit nachgebildetem Schlüssel. Echte Schlüssel über `webauthn.dll` prüft die
+Handmatrix in [docs/acceptance.md](../acceptance.md).

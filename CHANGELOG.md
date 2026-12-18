@@ -23,6 +23,11 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   Experimentell“ (auch im Fenstertitel), nutzt den eigenen Datenordner
   `%APPDATA%\Kryptris-Experimentell`, zeigt das Banner „EXPERIMENTELL – nicht für echte Daten“,
   entsteht nur als ZIP und wird nie veröffentlicht. Die Release-Version ändert sich dadurch nicht.
+- Direktentsperrung mit Sicherheitsschlüssel, in Release-Builds noch nicht sichtbar: Ein
+  registrierter FIDO2-Schlüssel mit PRF und eigener PIN kann Kryptris ohne Master-Passwort und ohne
+  Authenticator-Code entsperren. Eingerichtet wird sie in den Faktor-Einstellungen mit dem
+  Master-Passwort, ausgeschaltet ohne. Experimentelle Testbuilds und die automatischen Tests haben
+  sie an; freigeschaltet wird sie erst nach der Abnahme mit echten Schlüsseln unter Windows.
 
 ## [2.0.0] – 2026-12-17
 

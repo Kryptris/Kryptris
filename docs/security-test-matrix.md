@@ -1,6 +1,6 @@
 # Kryptris Security-Testmatrix
 
-Stand: 16. Dezember 2026
+Stand: 18. Dezember 2026
 
 Diese Matrix ist Bestandteil der Abnahme. Automatisierte Fälle laufen in CI;
 Hardware-/Windows-Integrationsfälle werden vor einem öffentlichen Tag auf frischen Windows-10- und
@@ -52,6 +52,16 @@ Windows-11-Benutzerprofilen wiederholt.
 | WebAuthn        | Signatur/Challenge/Origin/RP-ID/Counter manipuliert       | abgelehnt und ggf. Profil erneut gesperrt                                                | Unit mit virtuellen Antworten                               |
 | WebAuthn        | PRF vorhanden                                             | Master alleine kann Profil-Key nicht öffnen                                              | Integration `factor-wrap`                                   |
 | WebAuthn        | PRF fehlt                                                 | nur Presence-Modus mit sichtbarer Warnung                                                | UI-/Service-Test                                            |
+| Schlüssel-Login | Schalter aus (Release-Build)                              | keine Schaltfläche, kein Schalter; alle fünf Kanäle `FEATURE_DISABLED`                   | Integration, UI und E2E `key-unlock`                        |
+| Schlüssel-Login | Schlüssel mit PIN, gesperrt                               | entsperrt ohne Master-Passwort, TOTP und Argon2id                                        | Integration und E2E `key-unlock` (`dist-e2e-flags`)         |
+| Schlüssel-Login | PRF-Ergebnis ohne PIN oder Antwort ohne UV-Bit            | kein Entsperren; Fehlversuch; Slot bleibt                                                | Integration `key-unlock`; E2E `key-unlock`                  |
+| Schlüssel-Login | Einrichtung ohne PIN oder ohne Master-Passwort            | abgelehnt; Faktordaten bleiben Version 1                                                 | Integration `key-unlock`; UI `key-unlock`                   |
+| Schlüssel-Login | Wrap, AAD, kek-Bindung manipuliert                        | Auspacken scheitert                                                                      | Unit `key-unlock-wrap`                                      |
+| Schlüssel-Login | Ausschalten, Schlüssel entfernt, Recovery, Backup-Restore | Slot entfernt; Passwortwechsel behält ihn                                                | Integration `key-unlock`                                    |
+| Schlüssel-Login | ältere Kopie von `profile.json`                           | öffnet weiter mit Schlüssel und PIN (bekannte Grenze)                                    | Integration `key-unlock`                                    |
+| Schlüssel-Login | gesperrter Faktorstatus                                   | nur `keyUnlock`; keine Schlüsselnamen oder Credential-IDs                                | Integration `key-unlock`                                    |
+| Schlüssel-Login | Kanäle mit unbekannten oder übergroßen Feldern            | Schema-Ablehnung                                                                         | Unit `ipc-key-unlock-schemas`, `ipc-channel-coverage`       |
+| Schlüssel-Login | echter Schlüssel über `webauthn.dll`                      | Handmatrix Stufe 7-2 bestanden                                                           | manuelle Abnahme (offen)                                    |
 | Faktor-State    | Crash/Parallelität beim Hinzufügen oder Entfernen         | Wrap, Public- und Protected-State atomar in einer Generation                             | Integration `profile-factor-transaction`                    |
 | Import          | alle benannten Formate                                    | Vorschau, Mapping, Fehler und Dubletten nachvollziehbar                                  | Fixture-/Property-Tests                                     |
 | Import          | Formeln/HTML/überlange Felder                             | neutralisiert/abgelehnt; keine Ausführung                                                | Property-/UI-Test                                           |

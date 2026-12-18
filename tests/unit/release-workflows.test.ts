@@ -37,7 +37,16 @@ describe('release workflows', () => {
     expect(release).not.toContain('vaulta-nsis-appdata');
     const isolation = step(ci, 'E2E-Läufe ließen den echten AppData-Ordner unberührt');
     expect(isolation).toContain("[Environment]::GetFolderPath('ApplicationData')");
-    expect(isolation).toContain("@('Vaulta', 'Kryptris')");
+    // The e2e-flags run names its folders 'Kryptris E2E' and 'Kryptris-E2E'.
+    expect(isolation).toContain("$_.Name -like 'Vaulta' -or $_.Name -like 'Kryptris*'");
+    expect(isolation).not.toContain("-in @('Vaulta', 'Kryptris')");
+    const variantNames = [
+      ...readFileSync('scripts/write-features.mjs', 'utf8').matchAll(
+        /(?:PRODUCT_NAME|DATA_DIR_NAME): '([^']+)'/gu,
+      ),
+    ].map((match) => match[1]);
+    expect(variantNames.length).toBeGreaterThanOrEqual(6);
+    for (const name of variantNames) expect(name).toMatch(/^Kryptris/u);
     const seed = step(release, 'Echten AppData-Ordner prüfen und Datenordner einer 1.x anlegen');
     expect(seed).toContain("[Environment]::GetFolderPath('ApplicationData')");
     expect(seed).toContain("@('Vaulta', 'Kryptris')");

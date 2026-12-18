@@ -69,10 +69,11 @@ jobs:
         shell: pwsh
         run: |
           # Electron resolves AppData through the shell folder API, not through $env:APPDATA.
-          # The e2e runs use KRYPTRIS_E2E_DATA_DIR and must never create or move a real data folder
-          # (NTFS compares case-insensitively, so -in also covers 'kryptris').
+          # The e2e runs use KRYPTRIS_E2E_DATA_DIR and must never create or move a real data folder.
+          # 'Kryptris*' also covers the e2e-flags names ('Kryptris E2E', 'Kryptris-E2E'); -like
+          # compares case-insensitively, as NTFS does.
           $realAppData = [Environment]::GetFolderPath('ApplicationData')
-          $found = @(Get-ChildItem -LiteralPath $realAppData -Directory -Force | Where-Object { $_.Name -in @('Vaulta', 'Kryptris') })
+          $found = @(Get-ChildItem -LiteralPath $realAppData -Directory -Force | Where-Object { $_.Name -like 'Vaulta' -or $_.Name -like 'Kryptris*' })
           if ($found.Count -ne 0) {
             throw "Die E2E-Läufe haben im echten AppData-Ordner angelegt: $($found.Name -join ', ')"
           }

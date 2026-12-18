@@ -30,8 +30,9 @@ entschieden:
 Je Sprache gibt es einen typisierten TypeScript-Katalog in `src/shared/i18n/`:
 
 - `de.ts` legt die Form fest (`as const satisfies CatalogueTree`), `en.ts` ist als `Messages`
-  typisiert. Ein fehlender oder zusätzlicher englischer Schlüssel und eine andere Parameterliste
-  sind Fehler von `pnpm typecheck`.
+  typisiert. Ein fehlender oder zusätzlicher englischer Schlüssel, ein Parameter mit anderem Typ
+  und ein zusätzlicher Parameter sind Fehler von `pnpm typecheck`. Eine Funktion mit weniger
+  Parametern kompiliert; sie findet der Katalogtest, der die Zahl der Parameter vergleicht.
 - Werte sind Zeichenketten oder einfache Funktionen `(parameter) => string`. Es gibt keine
   Nachrichtensyntax, keinen Parser, kein `eval` und keine neue Abhängigkeit.
 - Jeder Katalog trägt `meta` mit `endonym` (Name der Sprache in ihr selbst), `locale` (Formate)
@@ -42,7 +43,8 @@ Je Sprache gibt es einen typisierten TypeScript-Katalog in `src/shared/i18n/`:
   Ebene.
 - Kataloge enthalten keine Arrays. Was über eine Zahl ausgewählt wird, etwa die Stufen der
   Passwortstärke, ist ein Objekt mit den Schlüsseln `0` bis `4`.
-- Mehrzahl über `Intl.PluralRules` (`pluralFor` in `shape.ts`). Unterschiedliche Fälle im
+- Mehrzahl über `Intl.PluralRules` (`pluralFor` in `shape.ts`). Deutsch und Englisch verlangen
+  die Formen `one` und `other`; fehlt eine, kompiliert der Katalog nicht. Unterschiedliche Fälle im
   Deutschen („nach 3 Tagen“, „3 Tage“) sind getrennte Schlüssel.
 - Zahlen in Sätzen formatiert der Katalog mit seinem eigenen Gebietsschema.
 - Anführungszeichen gehören in den Text („…“ im Deutschen, “…” im Englischen), nie in den Code.
@@ -206,7 +208,7 @@ deutschen Texten und ein englisches auf `en.ts`; dieselbe Tabelle steht oben in 
 | Klartextexport                              | unencrypted export         |
 | Zwischenablage                              | clipboard                  |
 | Aktivitätsprotokoll, Fehlerprotokoll        | activity log, error log    |
-| Benachrichtigungsbereich                    | notification area          |
+| Infobereich                                 | notification area          |
 | Strg                                        | Ctrl                       |
 | EXPORTIEREN, PRIVATEN SCHLÜSSEL EXPORTIEREN | EXPORT, EXPORT PRIVATE KEY |
 | du                                          | you                        |

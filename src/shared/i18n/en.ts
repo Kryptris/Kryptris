@@ -18,7 +18,7 @@
  *   Klartextexport = unencrypted export
  *   Zwischenablage = clipboard
  *   Aktivitätsprotokoll, Fehlerprotokoll = activity log, error log
- *   Benachrichtigungsbereich = notification area
+ *   Infobereich = notification area
  *   Strg = Ctrl
  *   EXPORTIEREN = EXPORT
  *   PRIVATEN SCHLÜSSEL EXPORTIEREN = EXPORT PRIVATE KEY
@@ -30,7 +30,7 @@ import type { Messages } from './de';
 import { pluralFor } from './shape';
 
 const LOCALE = 'en-GB';
-const plural = pluralFor(LOCALE);
+const plural = pluralFor<'one'>(LOCALE);
 const number = (value: number): string => new Intl.NumberFormat(LOCALE).format(value);
 
 export const en: Messages = {

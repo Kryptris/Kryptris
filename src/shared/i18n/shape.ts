@@ -16,11 +16,18 @@ export type Shape<T> = T extends string
     ? (...args: A) => string
     : { readonly [K in keyof T]: Shape<T[K]> };
 
-/** The forms of one plural; `other` is required because every language has it. */
-export type PluralForms = Partial<Record<Intl.LDMLPluralRule, string>> & { readonly other: string };
+/**
+ * The forms of one plural: `other`, which every language has, and the forms that the language
+ * of the catalogue needs, so that a missing form does not compile.
+ */
+export type PluralForms<Needed extends Intl.LDMLPluralRule = never> = Partial<
+  Record<Intl.LDMLPluralRule, string>
+> & { readonly other: string } & Readonly<Record<Needed, string>>;
 
 /** Picks the plural form for a count by the rules of the given locale. */
-export function pluralFor(locale: string): (count: number, forms: PluralForms) => string {
+export function pluralFor<Needed extends Intl.LDMLPluralRule = never>(
+  locale: string,
+): (count: number, forms: PluralForms<Needed>) => string {
   const rules = new Intl.PluralRules(locale);
   return (count, forms) => forms[rules.select(count)] ?? forms.other;
 }

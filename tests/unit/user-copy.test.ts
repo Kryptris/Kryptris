@@ -34,6 +34,8 @@ const BANNED_TERMS: ReadonlyArray<{ readonly pattern: RegExp; readonly use: stri
   { pattern: /Master ?passwort|Master Passwort/iu, use: 'Master-Passwort' },
   { pattern: /Wiederherstellungscode/u, use: 'Wiederherstellungsschlüssel' },
   { pattern: /Testlauf|Trockenlauf/u, use: 'Probelauf' },
+  // Windows and Kryptris say "Infobereich" for the notification area.
+  { pattern: /Benachrichtigungsbereich/u, use: 'Infobereich' },
 ];
 /** The English glossary of ADR 0013, for the English catalogue. */
 const BANNED_ENGLISH_TERMS: ReadonlyArray<{ readonly pattern: RegExp; readonly use: string }> = [

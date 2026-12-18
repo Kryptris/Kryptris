@@ -11,6 +11,7 @@ import {
   setLanguage,
   subscribeLanguage,
 } from '../../src/shared/i18n';
+import { pluralFor } from '../../src/shared/i18n/shape';
 
 type Tree = string | ((...args: never[]) => string) | { readonly [key: string]: Tree };
 
@@ -78,6 +79,8 @@ describe('Sprachkataloge', () => {
     const parameter: Messages = { meta, common: otherParameter };
     // @ts-expect-error A parameter of the German text has the wrong type at the call site.
     expect(() => messages().common.entryCount('2')).not.toThrow();
+    // @ts-expect-error German and English need the singular form "one".
+    expect(pluralFor<'one'>('en-GB')(1, { other: 'entries' })).toBe('entries');
     expect([missing, extra, parameter]).toHaveLength(3);
   });
 

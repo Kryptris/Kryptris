@@ -1,7 +1,7 @@
 import { type CatalogueTree, pluralFor, type Shape } from './shape';
 
 const LOCALE = 'de-DE';
-const plural = pluralFor(LOCALE);
+const plural = pluralFor<'one'>(LOCALE);
 const number = (value: number): string => new Intl.NumberFormat(LOCALE).format(value);
 
 /** The German catalogue. It defines the keys and parameters every other language must have. */

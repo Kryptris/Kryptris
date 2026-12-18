@@ -24,19 +24,23 @@ export async function fillInitialSetup(page: Page, masterPassword: string): Prom
   await page.getByLabel('Master-Passwort wiederholen').fill(masterPassword);
 }
 
-export async function waitForSetupScreen(page: Page): Promise<void> {
+/** The headings waitForSetupScreen expects. Only language.spec.ts starts in English (ADR 0013). */
+const SETUP_HEADINGS = {
+  de: { setup: 'Dein sicherer, lokaler Tresor', fatal: 'Kryptris konnte nicht gestartet werden' },
+  en: { setup: 'Your secure, local vault', fatal: 'Kryptris could not be started' },
+} as const;
+
+export async function waitForSetupScreen(
+  page: Page,
+  language: keyof typeof SETUP_HEADINGS = 'de',
+): Promise<void> {
   try {
     await page.waitForURL((url) => url.protocol === 'http:' && url.hostname === 'localhost', {
       timeout: 30_000,
       waitUntil: 'domcontentloaded',
     });
-    // In either language: language.spec.ts starts with a stored English interface (ADR 0013).
-    const setupHeading = page.getByRole('heading', {
-      name: /^(?:Dein sicherer, lokaler Tresor|Your secure, local vault)$/u,
-    });
-    const fatalHeading = page.getByRole('heading', {
-      name: /^(?:Kryptris konnte nicht gestartet werden|Kryptris could not be started)$/u,
-    });
+    const setupHeading = page.getByRole('heading', { name: SETUP_HEADINGS[language].setup });
+    const fatalHeading = page.getByRole('heading', { name: SETUP_HEADINGS[language].fatal });
     await expect(setupHeading.or(fatalHeading)).toBeVisible({ timeout: 30_000 });
     if (await fatalHeading.isVisible()) {
       throw new Error(await page.locator('main').innerText());

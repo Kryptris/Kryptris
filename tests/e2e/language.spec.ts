@@ -92,7 +92,7 @@ test('wählt die Sprache auf dem ersten Bildschirm und in den Einstellungen und 
     await storeLanguage(userData, 'en');
     app = await launchVaulta(userData);
     let page = await app.firstWindow();
-    await waitForSetupScreen(page);
+    await waitForSetupScreen(page, 'en');
 
     // The stored language holds before the first state: the page and the prefilled name.
     const picker = page.getByRole('combobox', { name: PICKER });

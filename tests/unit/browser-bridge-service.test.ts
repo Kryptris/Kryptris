@@ -5,7 +5,11 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { FakeBrowserPipe, FakePipeClient } from '../../src/e2e-support/fake-browser-pipe';
+import {
+  FakeBrowserPipe,
+  FakePipeClient,
+  fakePipeName,
+} from '../../src/e2e-support/fake-browser-pipe';
 import { createBrowserPipeLoader } from '../../src/main/native/browser-pipe';
 import {
   BROWSER_PAIRINGS_NAMESPACE,
@@ -123,7 +127,7 @@ describe('BrowserBridgeService', () => {
 
   beforeEach(async () => {
     directory = await mkdtemp(path.join(tmpdir(), 'kryptris-bridge-'));
-    socketPath = path.join(directory, 'pipe.sock');
+    socketPath = fakePipeName(directory);
     pipe = new FakeBrowserPipe();
     unlocked = true;
     clock = START;

@@ -25,7 +25,7 @@ import type { PipeHandler, PipeTransport } from '../native/browser-pipe';
 
 /**
  * The browser bridge in main (ADR 0012): pairing, sessions and the requests find and get of the
- * protocol kryptris-browser/1, over a PipeTransport (the native pipe on Windows, the unix-socket
+ * protocol kryptris-browser/1, over a PipeTransport (the native pipe on Windows, the node:net
  * fake in tests). It listens only while the bridge is switched on and Kryptris is unlocked; the
  * caller says when (`sync` after unlocking, `stop` on lock, suspend and quit).
  *

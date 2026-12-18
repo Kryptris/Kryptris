@@ -20,10 +20,11 @@ import {
   encodeFrame,
   FakeBrowserPipe,
   FakePipeClient,
+  fakePipeName,
 } from '../../src/e2e-support/fake-browser-pipe';
 
 // ADR 0012: the pipe of the browser bridge. The native server exists only on Windows (CI smoke:
-// scripts/pipe-smoke.mjs); here the adapter, the loader, the name and the unix-socket fake.
+// scripts/pipe-smoke.mjs); here the adapter, the loader, the name and the node:net fake.
 
 type NativeEvent = { kind: string; connId: number; data: Buffer; reason: string };
 
@@ -254,7 +255,7 @@ describe('adaptNativePipe', () => {
   });
 });
 
-describe('FakeBrowserPipe (Unix-Socket)', () => {
+describe('FakeBrowserPipe (node:net)', () => {
   let directory: string;
   let socketPath: string;
   let pipe: FakeBrowserPipe;
@@ -262,7 +263,7 @@ describe('FakeBrowserPipe (Unix-Socket)', () => {
 
   beforeEach(async () => {
     directory = await mkdtemp(path.join(tmpdir(), 'kryptris-pipe-'));
-    socketPath = path.join(directory, 'pipe.sock');
+    socketPath = fakePipeName(directory);
     pipe = new FakeBrowserPipe();
   });
 
@@ -353,7 +354,10 @@ describe('FakeBrowserPipe (Unix-Socket)', () => {
     pipe.send(1, Buffer.from('antwort'));
     pipe.close(1);
     await vi.waitFor(() => expect(pipe.openConnections).toBe(0), { timeout: 4_000 });
-    expect(Date.now() - started).toBeGreaterThanOrEqual(1_900);
+    // Named pipes have no half-close: on Windows libuv closes the pipe itself soon after end(),
+    // once the client has read everything. The native server's two seconds are checked by
+    // scripts/pipe-smoke.mjs on the Windows runners.
+    if (process.platform !== 'win32') expect(Date.now() - started).toBeGreaterThanOrEqual(1_900);
     expect(events).toContain('close 1 local');
     expect(Buffer.concat(received).equals(encodeFrame(Buffer.from('antwort')))).toBe(true);
     socket.destroy();
@@ -382,6 +386,13 @@ describe('FakeBrowserPipe (Unix-Socket)', () => {
     expect(events).toEqual(['open 1', 'frame 1 1']);
     expect(() => pipe.send(1, Buffer.from('x'))).toThrow(new PipeError('not-running'));
     await expect(FakePipeClient.connect(socketPath)).rejects.toThrow();
+  });
+
+  it('nimmt unter Windows eine Named Pipe, weil node:net dort keine Unix-Sockets kennt', () => {
+    expect(fakePipeName('/tmp/x', 'linux')).toBe(path.join('/tmp/x', 'pipe.sock'));
+    const name = fakePipeName('C:\\x', 'win32');
+    expect(name).toMatch(/^\\\\\.\\pipe\\kryptris-fake-[0-9a-f]{16}$/u);
+    expect(fakePipeName('C:\\x', 'win32')).not.toBe(name);
   });
 
   it('rahmt wie das Relay: 4 Byte Länge (little-endian) plus Nutzdaten', () => {

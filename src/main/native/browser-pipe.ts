@@ -7,7 +7,7 @@ import { loadNativeModule, type NativeDlopen } from './native-module';
 /**
  * The pipe of the browser bridge (ADR 0012): the pipe server of the native module behind the
  * PipeTransport interface. BrowserBridgeService speaks the protocol over it; tests and the e2e
- * build use the unix-socket fake in src/e2e-support instead. main loads the module only when
+ * build use the node:net fake in src/e2e-support instead. main loads the module only when
  * BROWSER_BRIDGE_AVAILABLE is on, Kryptris runs on Windows and the bridge is about to listen.
  */
 

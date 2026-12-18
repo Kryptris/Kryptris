@@ -1,4 +1,6 @@
+import { randomBytes } from 'node:crypto';
 import net from 'node:net';
+import path from 'node:path';
 
 import {
   MAX_PIPE_FRAME_BYTES,
@@ -9,13 +11,14 @@ import {
 import { FAKE_ADAPTER_MARKER } from './index';
 
 /**
- * The pipe of the browser bridge over a unix socket, for tests and the e2e-flags build on Linux
- * (ADR 0012). It keeps the rules of the native server: frames of a 4-byte little-endian length
- * plus 1 to 64 KiB, one answer per frame (a frame before the answer closes the connection with
- * `out-of-turn`), at most four connections, a closed connection ends two seconds later at the
- * latest even if the client keeps its end open, and a name somebody else listens on already is
- * `squatted`. It has no DACL and no remote-client check; those exist only in the native server.
- * Never part of a release build (FAKE_ADAPTER_MARKER).
+ * The pipe of the browser bridge over node:net, for tests and the e2e-flags build (ADR 0012): a
+ * unix socket, on Windows a named pipe of libuv (see fakePipeName). It keeps the rules of the
+ * native server: frames of a 4-byte little-endian length plus 1 to 64 KiB, one answer per frame (a
+ * frame before the answer closes the connection with `out-of-turn`), at most four connections, a
+ * closed connection ends two seconds later at the latest even if the client keeps its end open
+ * (on Windows libuv closes it sooner, once the client has read everything), and a name somebody
+ * else listens on already is `squatted`. It has no DACL and no remote-client check; those exist
+ * only in the native server. Never part of a release build (FAKE_ADAPTER_MARKER).
  */
 
 const HEADER_BYTES = 4;
@@ -29,6 +32,19 @@ interface Connection {
   awaitingAnswer: boolean;
   /** Set when this side ends the connection, so its close reason is not `remote`. */
   reason: string | null;
+}
+
+/**
+ * A fresh name for the fake: a unix socket in `directory`, on Windows a named pipe with a random
+ * suffix, because node:net listens on nothing else there.
+ */
+export function fakePipeName(
+  directory: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  return platform === 'win32'
+    ? `\\\\.\\pipe\\kryptris-fake-${randomBytes(8).toString('hex')}`
+    : path.join(directory, 'pipe.sock');
 }
 
 export function encodeFrame(payload: Buffer): Buffer {

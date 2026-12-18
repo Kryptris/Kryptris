@@ -146,7 +146,8 @@ Das ist dieselbe Grenze wie beim Master-Passwort, das solche Software ohnehin mi
   Codes (`squatted`, `already-running`, `not-connected`, `out-of-turn`, `windows-error:0x…` und
   andere). In Main kapselt `src/main/native/browser-pipe.ts` das hinter der Schnittstelle
   `PipeTransport` und lädt das Modul erst, wenn die Anbindung lauschen soll; Tests nutzen eine
-  nachgebildete Pipe über Unix-Sockets mit denselben Regeln (`src/e2e-support`).
+  nachgebildete Pipe über `node:net` mit denselben Regeln (`src/e2e-support`): einen Unix-Socket,
+  unter Windows eine Named Pipe von libuv ohne die Schutzmaßnahmen des nativen Servers.
 
 ## Relay
 
@@ -529,8 +530,8 @@ dass eine getrennte Kopplung mit einem älteren Backup zurückkehrt.
   Handle nach dem Trennen offen lassen, halten weder Instanzen noch den Namen, und der Pipe-Server
   übersteht Stoppen bei blockiertem Lesen und Prozessende mit offener Pipe, jeweils mit Zeitgrenze
   in einem eigenen Prozess.
-- Integration `browser-bridge` mit einer nachgebildeten Pipe über Unix-Sockets
-  (`src/e2e-support`): gesperrt, unbekannte und pausierte Kopplung, falsche Origin, Subdomain,
+- Integration `browser-bridge` mit einer nachgebildeten Pipe über `node:net`
+  (`src/e2e-support`, Unix-Socket, unter Windows eine Named Pipe): gesperrt, unbekannte und pausierte Kopplung, falsche Origin, Subdomain,
   `http`, abgelaufenes `find`-Fenster und überschrittene Grenzen liefern nie Anmeldedaten;
   `FEATURE_DISABLED` bei ausgeschaltetem Schalter.
 - Playwright unter Linux mit Chromium, der entpackten Erweiterung und einem Host-Ersatz, dazu ein

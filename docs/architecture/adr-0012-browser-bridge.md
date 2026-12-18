@@ -135,8 +135,12 @@ Das ist dieselbe Grenze wie beim Master-Passwort, das solche Software ohnehin mi
 - **Stoppen:** `pipeStop` bricht laufende E/A ab, wartet, bis Windows Puffer und `OVERLAPPED`
   freigegeben hat, schließt alle Handles und wartet auf jeden Thread, bevor es zurückkehrt, auch
   wenn gerade ein Client auf eine Antwort wartet. Endet der Prozess ohne `pipeStop`, schließt
-  Windows die Pipe. `pipeClose` trennt eine Verbindung, nachdem die Antwort geschrieben ist
-  (höchstens zwei Sekunden).
+  Windows die Pipe. `pipeClose` trennt eine Verbindung, sobald der Client seine Antwort hatte:
+  Die Antwort ist geschrieben und der Client hat sein Ende geschlossen, spätestens nach zwei
+  Sekunden. Jede Instanz wird vor dem Schließen getrennt (`DisconnectNamedPipe`). Sonst hielte ein
+  Client, der sein Handle offen lässt (das Relay wartet zwischen zwei Rahmen auf den Browser), die
+  Instanz und den Namen weiter: Sie zählte zur Grenze von vier Instanzen, und der nächste Start
+  hielte den eigenen Namen für besetzt.
 - **Schnittstelle:** `pipeStart(name, onEvent)`, `pipeSend(connId, bytes)`, `pipeClose(connId)`,
   `pipeStop()`; Ereignisse `open`, `frame`, `close` (mit Grund) und `error`. Fehler sind nur
   Codes (`squatted`, `already-running`, `not-connected`, `out-of-turn`, `windows-error:0x…` und
@@ -510,9 +514,11 @@ dass eine getrennte Kopplung mit einem älteren Backup zurückkehrt.
   die Pipe nur mit Identifikationsstufe (`ImpersonateNamedPipeClient` liefert
   `SecurityIdentification`, ein Client ohne diese Angabe zum Vergleich `SecurityImpersonation`),
   reicht im Wechsel durch und endet mit den Exit-Codes oben; der
-  Pfad `\\localhost\pipe\…` wird abgelehnt, ein zweiter Server mit demselben Namen scheitert, und
-  der Pipe-Server übersteht Stoppen bei blockiertem Lesen und Prozessende mit offener Pipe, jeweils
-  mit Zeitgrenze in einem eigenen Prozess.
+  Pfad `\\localhost\pipe\…` wird abgelehnt (zum Vergleich öffnet derselbe Pfad eine Pipe ohne
+  `PIPE_REJECT_REMOTE_CLIENTS`), ein zweiter Server mit demselben Namen scheitert, Clients, die ihr
+  Handle nach dem Trennen offen lassen, halten weder Instanzen noch den Namen, und der Pipe-Server
+  übersteht Stoppen bei blockiertem Lesen und Prozessende mit offener Pipe, jeweils mit Zeitgrenze
+  in einem eigenen Prozess.
 - Integration `browser-bridge` mit einer nachgebildeten Pipe über Unix-Sockets
   (`src/e2e-support`): gesperrt, unbekannte und pausierte Kopplung, falsche Origin, Subdomain,
   `http`, abgelaufenes `find`-Fenster und überschrittene Grenzen liefern nie Anmeldedaten;

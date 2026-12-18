@@ -1,4 +1,5 @@
 import { mkdtemp, rm } from 'node:fs/promises';
+import net from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -334,6 +335,29 @@ describe('FakeBrowserPipe (Unix-Socket)', () => {
     await waitFor(events, 'open 2');
     other.end();
     await waitFor(events, 'close 2 remote');
+  });
+
+  it('beendet eine geschlossene Verbindung nach zwei Sekunden, auch wenn der Client offen bleibt', async () => {
+    // Like the native server, which disconnects the instance: a client that keeps its end open
+    // after the answer must not hold a connection for good.
+    const { events, handler } = recorder();
+    await pipe.start(socketPath, handler);
+    const socket = net.connect({ path: socketPath, allowHalfOpen: true });
+    const received: Buffer[] = [];
+    socket.on('data', (chunk: Buffer) => received.push(chunk));
+    const closed = new Promise<void>((resolve) => socket.on('close', () => resolve()));
+    await waitFor(events, 'open 1');
+    socket.write(encodeFrame(Buffer.from('frage')));
+    await waitFor(events, 'frame 1 5');
+    const started = Date.now();
+    pipe.send(1, Buffer.from('antwort'));
+    pipe.close(1);
+    await vi.waitFor(() => expect(pipe.openConnections).toBe(0), { timeout: 4_000 });
+    expect(Date.now() - started).toBeGreaterThanOrEqual(1_900);
+    expect(events).toContain('close 1 local');
+    expect(Buffer.concat(received).equals(encodeFrame(Buffer.from('antwort')))).toBe(true);
+    socket.destroy();
+    await closed;
   });
 
   it('erkennt einen belegten Namen als squatted', async () => {

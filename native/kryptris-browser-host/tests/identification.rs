@@ -294,12 +294,13 @@ fn a_busy_pipe_is_retried_for_two_seconds_only() {
     let server = Server::create(&name, 1);
     let first = thread::spawn({
         let name = name.clone();
-        move || open_pipe(&name).map(|_pipe| ())
+        move || open_pipe(&name)
     });
     server.accept();
-    assert_eq!(first.join().expect("first"), Ok(()));
-    // The only instance is taken (the first client has closed, but the server has not
-    // disconnected it), so a second client finds the pipe busy.
+    // The first client keeps its handle until the end of the test: had it closed before
+    // ConnectNamedPipe, the instance would be closing and ConnectNamedPipe would fail.
+    let _first = first.join().expect("first").expect("first client");
+    // The only instance is taken, so a second client finds the pipe busy.
     let started = Instant::now();
     assert_eq!(open_pipe(&name).map(|_pipe| ()), Err(Exit::PipeBusy));
     let waited = started.elapsed();

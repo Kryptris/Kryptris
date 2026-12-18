@@ -80,9 +80,11 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   Test-Pipe-Server, dass ein fremder Server den Benutzer nicht vertreten kann.
 - Pipe-Server der Browser-Anbindung im nativen Modul, noch ohne Wirkung: Named Pipe nur für den
   eigenen Windows-Benutzer und SYSTEM, ohne Netzwerk-Clients, und ein schon belegter Name gilt als
-  besetzt statt geteilt. In Main liegt er hinter einer Schnittstelle, die Tests unter Linux durch
-  eine nachgebildete Pipe über Unix-Sockets ersetzen; die Windows-CI prüft ihn mit dem echten
-  Relay. Main lädt das native Modul jetzt über eine gemeinsame Datei höchstens einmal.
+  besetzt statt geteilt. Eine getrennte Verbindung belegt weder eine Instanz noch den Namen, auch
+  wenn der Client sein Ende offen lässt. In Main liegt er hinter einer Schnittstelle, die Tests
+  unter Linux durch eine nachgebildete Pipe über Unix-Sockets ersetzen; die Windows-CI prüft ihn
+  mit dem echten Relay. Main lädt das native Modul jetzt über eine gemeinsame Datei höchstens
+  einmal.
 - Dienst der Browser-Anbindung in Main, noch an nichts angeschlossen: Kopplung mit Bestätigung in
   Kryptris, Suche nur nach exakter https-Origin, Übergabe nur kurz nach einer Suche, Grenzen mit
   Pause, Windows-Hinweis und Eintrag „Anmeldedaten an Browser übergeben“ im Aktivitätsprotokoll.

@@ -12,13 +12,16 @@ import { FAKE_ADAPTER_MARKER } from './index';
  * The pipe of the browser bridge over a unix socket, for tests and the e2e-flags build on Linux
  * (ADR 0012). It keeps the rules of the native server: frames of a 4-byte little-endian length
  * plus 1 to 64 KiB, one answer per frame (a frame before the answer closes the connection with
- * `out-of-turn`), at most four connections, and a name somebody else listens on already is
+ * `out-of-turn`), at most four connections, a closed connection ends two seconds later at the
+ * latest even if the client keeps its end open, and a name somebody else listens on already is
  * `squatted`. It has no DACL and no remote-client check; those exist only in the native server.
  * Never part of a release build (FAKE_ADAPTER_MARKER).
  */
 
 const HEADER_BYTES = 4;
 const MAX_CONNECTIONS = 4;
+/** Like the native server: after `close` the client has two seconds to read and hang up. */
+const CLOSE_LINGER_MS = 2_000;
 
 interface Connection {
   socket: net.Socket;
@@ -94,6 +97,7 @@ export class FakeBrowserPipe implements PipeTransport {
     if (connection === undefined || connection.reason !== null) return;
     connection.reason = 'local';
     connection.socket.end();
+    setTimeout(() => connection.socket.destroy(), CLOSE_LINGER_MS).unref();
   }
 
   public async stop(): Promise<void> {

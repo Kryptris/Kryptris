@@ -11,9 +11,12 @@
 //! - Turns (ADR 0012): Kryptris answers each frame with exactly one `pipeSend` and sends nothing
 //!   unsolicited. A frame that arrives before the answer to the previous one closes the
 //!   connection (`out-of-turn`), so at most one frame per connection waits for JavaScript.
-//! - `pipeClose` ends a connection after its answer is written (at most two seconds);
+//! - `pipeClose` ends a connection once the client has had its answer: the write finishes and
+//!   the client closes its end, or two seconds pass; then the instance is disconnected.
 //!   `pipeStop` cancels all I/O, waits for every thread and returns promptly, also while a
 //!   client waits for an answer.
+//! - Every instance is disconnected before it is closed (win32/pipe.rs), so a client that keeps
+//!   its handle holds neither an instance nor the name.
 //!
 //! Errors are codes only: `invalid-argument`, `already-running`, `squatted`, `not-running`,
 //! `not-connected`, `out-of-turn`, `thread-failed` or `windows-error:0x<code>`. Close reasons:
@@ -37,8 +40,12 @@ const MAX_FRAME_BYTES: usize = 65_536;
 const HEADER_BYTES: usize = 4;
 /// The pipe's buffer quota in each direction: one whole frame.
 const BUFFER_BYTES: u32 = (MAX_FRAME_BYTES + HEADER_BYTES) as u32;
-/// How long `pipeClose` waits for the answer to be written before it cancels the write.
-const CLOSE_FLUSH_LIMIT: Duration = Duration::from_secs(2);
+/// How long `pipeClose` waits for the answer to be written and for the client to close its end
+/// before it disconnects the instance.
+const CLOSE_LINGER_LIMIT: Duration = Duration::from_secs(2);
+/// How long the accept thread waits before it tries again when Windows still counts four
+/// instances of the name.
+const BUSY_RETRY: Duration = Duration::from_millis(250);
 const NAME_PREFIX: &str = r"\\.\pipe\";
 const MAX_NAME_SUFFIX: usize = 100;
 
@@ -377,19 +384,25 @@ fn next_instance(shared: &Shared) -> Result<Option<Instance>, String> {
         if shared.stopping() {
             return Ok(None);
         }
+        let mut retry = None;
         {
             let mut state = lock(&shared.state);
             if state.instances < MAX_INSTANCES {
-                return match shared.create_instance(&mut state) {
-                    Ok(instance) => Ok(Some(instance)),
-                    Err((ERROR_ACCESS_DENIED | ERROR_PIPE_BUSY, true)) => Err("squatted".into()),
-                    Err((code, _)) => Err(windows_code(code)),
-                };
+                match shared.create_instance(&mut state) {
+                    Ok(instance) => return Ok(Some(instance)),
+                    Err((ERROR_ACCESS_DENIED | ERROR_PIPE_BUSY, true)) => {
+                        return Err("squatted".into());
+                    }
+                    // Windows counts more instances than we do (one of ours is not gone yet,
+                    // or another process of this user made one): not fatal, try again.
+                    Err((ERROR_PIPE_BUSY, false)) => retry = Some(BUSY_RETRY),
+                    Err((code, _)) => return Err(windows_code(code)),
+                }
             }
         }
-        match wait_any(&[&shared.stop, &shared.instance_closed], None) {
-            Ok(Some(1)) => {}
-            Ok(_) => return Ok(None),
+        match wait_any(&[&shared.stop, &shared.instance_closed], retry) {
+            Ok(Some(0)) => return Ok(None),
+            Ok(_) => {}
             Err(code) => return Err(windows_code(code)),
         }
     }
@@ -597,13 +610,23 @@ fn start_answer(control: &Control, instance: &mut Instance) -> Result<(), Code> 
     instance.begin_write(frame).map_err(|(code, _)| code)
 }
 
-/// `pipeClose`: lets a running write finish (at most CLOSE_FLUSH_LIMIT), then ends.
+/// `pipeClose`: lets a running write finish, then waits until the client has closed its end or
+/// sent anything more (the read ends), all within CLOSE_LINGER_LIMIT. Disconnecting at once
+/// would drop an answer the client has not read yet. Afterwards the caller disconnects and
+/// closes the instance.
 fn finish_close(shared: &Shared, instance: &mut Instance) -> String {
-    let deadline = Instant::now() + CLOSE_FLUSH_LIMIT;
-    while instance.writing() {
+    let deadline = Instant::now() + CLOSE_LINGER_LIMIT;
+    loop {
         let left = deadline.saturating_duration_since(Instant::now());
-        match wait_any(&[&shared.stop, instance.write_event()], Some(left)) {
-            Ok(Some(1)) => {
+        let writing = instance.writing();
+        let signalled = if writing {
+            wait_any(&[&shared.stop, instance.write_event()], Some(left))
+        } else {
+            wait_any(&[&shared.stop, instance.read_event()], Some(left))
+        };
+        match signalled {
+            Ok(Some(0)) => return "stopped".into(),
+            Ok(Some(_)) if writing => {
                 if let Some(Completion {
                     result: Err(code), ..
                 }) = instance.finish_write()
@@ -611,8 +634,12 @@ fn finish_close(shared: &Shared, instance: &mut Instance) -> String {
                     return close_reason(code);
                 }
             }
-            Ok(Some(_)) => return "stopped".into(),
-            // Time is up or the wait failed: dropping the instance cancels the write.
+            Ok(Some(_)) => {
+                if instance.finish_read().is_some() {
+                    break;
+                }
+            }
+            // Time is up or the wait failed: dropping the instance cancels what still runs.
             Ok(None) | Err(_) => break,
         }
     }

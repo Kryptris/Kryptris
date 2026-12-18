@@ -7,10 +7,13 @@
 // native call that never returns can keep a Node process from exiting:
 //
 // - serve: a name held by another server is reported as squatted; a second server on our name
-//   fails; \\localhost\pipe\<name> (the remote path) is refused; two turns through the relay, one
-//   of them 60,000 bytes; a frame out of turn and an invalid length close the connection;
-//   pipeStop while the relay waits for an answer returns promptly and the relay ends with exit
-//   code 1; the server starts again afterwards.
+//   fails; \\localhost\pipe\<name> (the remote path) is refused, while the same path reaches a
+//   pipe without PIPE_REJECT_REMOTE_CLIENTS; two turns through the relay, one of them 60,000
+//   bytes; a frame out of turn and an invalid length close the connection; clients that keep
+//   their handle after pipeClose hold neither an instance nor the name (a fifth client is
+//   accepted next to four of them, and the server starts again next to an idle relay, which
+//   then ends with exit code 1); pipeStop while the relay waits for an answer returns promptly
+//   and the relay ends with exit code 1; the server starts again afterwards.
 // - exit-connected: process.exit() while the relay waits for an answer.
 // - exit-idle: Node ends on its own with the server running and a client connected.
 import { spawn, spawnSync } from 'node:child_process';
@@ -126,16 +129,57 @@ function startRelay(relay, appData) {
   };
 }
 
-async function expectRefused(what, promise) {
+/** The promise must fail; with `codes`, with one of these error codes. */
+async function expectRefused(what, promise, codes = null) {
   try {
     const handle = await withLimit(promise, what);
     await handle.close?.();
   } catch (error) {
     if (error instanceof SmokeError) throw error;
-    console.log(`${what} -> abgelehnt (${error.code ?? error.message})`);
+    const code = error.code ?? error.message;
+    if (codes !== null && !codes.includes(code)) {
+      throw new SmokeError(`${what}: abgelehnt mit ${code}, erwartet ${codes.join(' oder ')}.`);
+    }
+    console.log(`${what} -> abgelehnt (${code})`);
     return;
   }
   throw new SmokeError(`${what} wurde angenommen.`);
+}
+
+/** The same pipe over SMB loopback, as a client on another computer would open it. */
+function remotePath(name) {
+  return `\\\\localhost\\pipe\\${name.slice('\\\\.\\pipe\\'.length)}`;
+}
+
+async function readExactly(handle, length, what) {
+  const buffer = Buffer.alloc(length);
+  let filled = 0;
+  while (filled < length) {
+    const { bytesRead } = await withLimit(handle.read(buffer, filled, length - filled, null), what);
+    if (bytesRead === 0) throw new SmokeError(`${what}: Die Pipe endete vorzeitig.`);
+    filled += bytesRead;
+  }
+  return buffer;
+}
+
+/**
+ * A raw client that gets its answer, is closed by the server (pipeClose) and keeps its handle.
+ * The server waits up to two seconds for the client to hang up, then disconnects it.
+ */
+async function answeredAndKept(native, events, name) {
+  const handle = await withLimit(open(name, 'r+'), 'Öffnen der Pipe');
+  await events.next('open');
+  await handle.write(frame(Buffer.from('frage')));
+  const asked = await events.next('frame');
+  native.pipeSend(asked.connId, Buffer.from('antwort'));
+  native.pipeClose(asked.connId);
+  const expected = frame(Buffer.from('antwort'));
+  const answer = await readExactly(handle, expected.length, 'Antwort vor dem Trennen');
+  if (!answer.equals(expected))
+    throw new SmokeError('Die Antwort vor dem Trennen kam verändert an.');
+  const closed = await events.next('close');
+  if (closed.reason !== 'local') throw new SmokeError(`Schließgrund "${closed.reason}".`);
+  return handle;
 }
 
 function listen(name) {
@@ -171,10 +215,33 @@ async function serve(native, relay, appData) {
     'already-running',
   );
   await expectRefused('zweiter Pipe-Server mit demselben Namen', listen(name));
-  const suffix = name.slice('\\\\.\\pipe\\'.length);
+
+  // The remote path must reach a pipe without PIPE_REJECT_REMOTE_CLIENTS (libuv's); otherwise
+  // SMB loopback is missing on this runner and the refusal below would prove nothing. Both open
+  // for reading only, which libuv's default DACL grants everyone.
+  const control = await listen(pipeName(`${appData}-vergleich`));
+  control.on('connection', (socket) => socket.destroy());
+  try {
+    const handle = await withLimit(
+      open(remotePath(pipeName(`${appData}-vergleich`)), 'r'),
+      'Vergleich über \\\\localhost\\pipe\\',
+    );
+    await handle.close();
+    console.log('Vergleich: \\\\localhost\\pipe\\ erreicht eine Pipe ohne die Ablehnung');
+  } catch (error) {
+    if (error instanceof SmokeError) throw error;
+    throw new SmokeError(
+      `\\\\localhost\\pipe\\ erreicht auch eine Pipe ohne PIPE_REJECT_REMOTE_CLIENTS nicht ` +
+        `(${error.code ?? error.message}): SMB-Loopback fehlt, die Ablehnung wäre nicht prüfbar.`,
+    );
+  } finally {
+    await new Promise((resolve) => control.close(resolve));
+  }
+  // PIPE_REJECT_REMOTE_CLIENTS answers ERROR_ACCESS_DENIED, which libuv maps to EPERM.
   await expectRefused(
     'Öffnen über \\\\localhost\\pipe\\ (entfernter Pfad)',
-    open(`\\\\localhost\\pipe\\${suffix}`, 'r+'),
+    open(remotePath(name), 'r'),
+    ['EPERM', 'EACCES'],
   );
 
   // Two turns through the real relay.
@@ -226,6 +293,37 @@ async function serve(native, relay, appData) {
       throw new SmokeError(`${what}: "${ended.reason}", erwartet "${reason}".`);
     console.log(`${what} -> ${reason}`);
   }
+
+  // Clients that keep their handle after pipeClose hold neither an instance nor the name.
+  const kept = [];
+  for (let index = 0; index < 4; index += 1) {
+    kept.push(await answeredAndKept(native, events, name));
+  }
+  const fifth = await withLimit(open(name, 'r+'), 'Fünfter Client neben vier getrennten');
+  await events.next('open');
+  await fifth.close();
+  await events.next('close');
+  console.log('Vier getrennte Clients mit offenem Handle: fünfter Client angenommen');
+  const idle = startRelay(relay, appData);
+  await events.next('open');
+  idle.send(Buffer.from('frage'));
+  const asked = await events.next('frame');
+  native.pipeSend(asked.connId, Buffer.from('antwort'));
+  native.pipeClose(asked.connId);
+  if ((await idle.next()).toString() !== 'antwort') {
+    throw new SmokeError('Die Antwort vor dem Trennen kam verändert über das Relay an.');
+  }
+  const idleClosed = await events.next('close');
+  if (idleClosed.reason !== 'local') throw new SmokeError(`Schließgrund "${idleClosed.reason}".`);
+  native.pipeStop();
+  // Throws `squatted` if a closed instance still held the name.
+  native.pipeStart(name, events.listener);
+  console.log('Neustart neben wartendem Relay und getrennten Clients: in Ordnung');
+  idle.send(Buffer.from('nochmal'));
+  const idleCode = await idle.exited();
+  if (idleCode !== 1) throw new SmokeError(`Das Relay endete mit ${idleCode}, erwartet 1.`);
+  console.log('Getrenntes Relay beim nächsten Rahmen: Exitcode 1');
+  for (const handle of kept) await handle.close();
 
   // pipeStop while the relay waits for an answer.
   const waiting = startRelay(relay, appData);

@@ -21,8 +21,8 @@ use windows::Win32::Storage::FileSystem::{
 };
 use windows::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows::Win32::System::Pipes::{
-    ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS,
-    PIPE_TYPE_BYTE, PIPE_WAIT,
+    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE,
+    PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
 };
 use windows::Win32::System::Threading::{
     CreateEventW, GetCurrentProcess, INFINITE, OpenProcessToken, ResetEvent, SetEvent,
@@ -467,10 +467,19 @@ impl Instance {
 }
 
 impl Drop for Instance {
+    /// Cancels, disconnects and closes. Without the disconnect, a client that keeps its handle
+    /// would keep the instance alive (closing): it would still count toward the instance limit
+    /// and hold the name, so the next first instance would fail as if squatted. Disconnecting
+    /// forces the client's end closed (its next call fails), and the instance is deleted with
+    /// the server handle. Data the client has not read yet is lost, which is why `pipeClose` lets
+    /// the client read its answer first (pipe.rs).
     fn drop(&mut self) {
         self.cancel();
-        // SAFETY: no operation is pending any more (cancel waited for them); the handle is closed
-        // exactly once, here, before the slots' events are closed.
+        // SAFETY: no operation is pending any more (cancel waited for them). The call only
+        // fails, harmlessly, for an instance that is not connected (listening or already
+        // disconnected).
+        let _ = unsafe { DisconnectNamedPipe(self.handle) };
+        // SAFETY: the handle is closed exactly once, here, before the slots' events are closed.
         let _ = unsafe { CloseHandle(self.handle) };
     }
 }

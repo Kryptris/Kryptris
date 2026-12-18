@@ -134,9 +134,13 @@ Testbuild `%APPDATA%\Kryptris-Experimentell`), `KRYPTRIS_E2E_DATA_DIR` in E2E-L�
 - Umgeschaltet wird sofort, ohne Neustart, über `system.setLanguage({ language })`. Das geht auch
   gesperrt und ohne Profil, verlangt kein Master-Passwort und schreibt nichts ins
   Aktivitätsprotokoll. Scheitert das Schreiben der Datei, bleibt die Sprache unverändert.
+  Scheitert nach dem Speichern nur die Antwort, fragt der Renderer `system.getLanguage()` und
+  folgt Main, denn das Menü im Infobereich und der nächste Start tun das auch.
 - Ein Wechsel verwirft in Main die Caches mit Anzeigetexten. Eine lokale Auswertung, die beim
   Wechsel noch läuft, wird nicht abgebrochen: Sie liefert ihr Ergebnis an die Anfragen von vor dem
   Wechsel, landet aber nicht im Cache, und eine Anfrage danach rechnet neu.
+- Die Auswahl bleibt bedienbar, während Main speichert, damit der Fokus der Tastatur und des
+  Screenreaders auf ihr bleibt. Ein weiterer Wechsel in dieser Zeit wird ignoriert.
 - Die Sprachauswahl steht in der Titelleiste jeder Anmeldeseite (Einrichtung, Entsperren,
   beschädigte Daten, Wiederherstellung), damit keine Karte höher wird, und in den Einstellungen
   unter „Erweitert“ direkt nach dem Fehlerprotokoll. Ihre Einträge nennen jede Sprache in ihr selbst

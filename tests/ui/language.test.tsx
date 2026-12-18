@@ -143,9 +143,17 @@ describe('Sprachauswahl auf dem ersten Bildschirm', () => {
     render(<App />);
     const picker = await screen.findByRole('combobox', { name: PICKER });
 
+    picker.focus();
     fireEvent.change(picker, { target: { value: 'en' } });
-    await waitFor(() => expect(picker).toBeDisabled());
+    // Busy, but enabled: a disabled select would lose the keyboard focus in Chromium.
+    await waitFor(() => expect(picker).toHaveAttribute('aria-busy', 'true'));
+    expect(picker).toBeEnabled();
+    expect(picker).toHaveFocus();
     expect(document.documentElement.lang).toBe('de');
+    // A second change while main saves is ignored, and the select shows the language again.
+    fireEvent.change(picker, { target: { value: 'en' } });
+    expect(api.system.setLanguage).toHaveBeenCalledOnce();
+    expect(picker).toHaveValue('de');
     reply.reject(
       mainError(
         'Die Sprache konnte nicht gespeichert werden.',
@@ -155,10 +163,29 @@ describe('Sprachauswahl auf dem ersten Bildschirm', () => {
 
     expect(await screen.findByText('Sprache nicht geändert')).toBeInTheDocument();
     expect(screen.getByText('Die Sprache konnte nicht gespeichert werden.')).toBeInTheDocument();
-    expect(picker).toBeEnabled();
+    expect(picker).toHaveAttribute('aria-busy', 'false');
+    expect(picker).toHaveFocus();
     expect(picker).toHaveValue('de');
     expect(getLanguage()).toBe('de');
     expect(await vaultNameField()).toHaveValue('Privat');
+  });
+
+  it('folgt Main, wenn der Wechsel gespeichert ist, die Antwort aber scheitert', async () => {
+    const api = createApi(setupState);
+    // Main stored and switched; only building the state for the answer failed.
+    vi.mocked(api.system.setLanguage).mockRejectedValueOnce(mainError('Zustand nicht lesbar.'));
+    vi.mocked(api.system.getLanguage).mockResolvedValueOnce('de').mockResolvedValueOnce('en');
+    window.vaulta = api;
+    render(<App />);
+    const picker = await screen.findByRole('combobox', { name: PICKER });
+
+    fireEvent.change(picker, { target: { value: 'en' } });
+
+    await waitFor(() => expect(getLanguage()).toBe('en'));
+    expect(picker).toHaveValue('en');
+    expect(document.documentElement.lang).toBe('en');
+    expect(await vaultNameField()).toHaveValue('Private');
+    expect(screen.queryByText('Sprache nicht geändert')).not.toBeInTheDocument();
   });
 
   it('steht auch auf dem Sperrbildschirm', async () => {

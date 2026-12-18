@@ -110,8 +110,12 @@ test('wählt die Sprache auf dem ersten Bildschirm und in den Einstellungen und 
     await page.getByRole('tab', { name: 'Erweitert' }).click();
     const settingsPicker = page.getByRole('combobox', { name: PICKER });
     await expect(page.getByRole('heading', { name: 'Sprache', exact: true })).toBeVisible();
-    await settingsPicker.selectOption('en');
+    // By keyboard (Windows commits an arrow key on a closed select): the focus stays on the picker.
+    await settingsPicker.focus();
+    await page.keyboard.press('ArrowDown');
     await expect(page.getByRole('heading', { name: 'Language', exact: true })).toBeVisible();
+    await expect(settingsPicker).toHaveValue('en');
+    await expect(settingsPicker).toBeFocused();
     expect(await pageLanguage(page)).toBe('en');
     expect(await storedLanguage(userData)).toEqual({ version: 1, language: 'en' });
 
@@ -123,8 +127,11 @@ test('wählt die Sprache auf dem ersten Bildschirm und in den Einstellungen und 
     await expect(lockPicker).toHaveValue('en', { timeout: 30_000 });
     expect(await pageLanguage(page)).toBe('en');
 
-    await lockPicker.selectOption('de');
+    await lockPicker.focus();
+    await page.keyboard.press('ArrowUp');
     await expect.poll(() => pageLanguage(page)).toBe('de');
+    await expect(lockPicker).toHaveAttribute('aria-busy', 'false');
+    await expect(lockPicker).toBeFocused();
     await closeVaulta(app);
     app = await launchVaulta(userData);
     page = await app.firstWindow();

@@ -1,5 +1,5 @@
 import { Globe } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { catalogue, LANGUAGES, type Language } from '../../shared/i18n';
 import type { AppState } from '../../shared/models';
@@ -29,9 +29,15 @@ export function LanguagePicker({
   onError: (error: ErrorDetail) => void;
 }) {
   const language = useLanguage();
+  // The select stays enabled while main saves: Chromium moves the focus of a control that becomes
+  // disabled to <body>, and a keyboard or screen-reader user would lose their place. A change
+  // during the save is ignored; the select is controlled, so it shows the language again.
+  const saving = useRef(false);
   const [busy, setBusy] = useState(false);
 
   const change = async (next: Language) => {
+    if (saving.current) return;
+    saving.current = true;
     setBusy(true);
     try {
       const state = await window.vaulta.system.setLanguage({ language: next });
@@ -39,8 +45,17 @@ export function LanguagePicker({
       onStateChange(state);
       onSaved?.();
     } catch (caught: unknown) {
-      onError(describeError(caught));
+      // Main may have stored and switched before a later step failed: follow main, which the
+      // tray and the next start follow as well. A failed question keeps the language as it is.
+      const current = await window.vaulta.system.getLanguage().catch(() => null);
+      if (current === next) {
+        applyLanguage(next);
+        onSaved?.();
+      } else {
+        onError(describeError(caught));
+      }
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   };
@@ -52,7 +67,7 @@ export function LanguagePicker({
         aria-label={pickerLabel()}
         aria-describedby={ariaDescribedBy}
         value={language}
-        disabled={busy}
+        aria-busy={busy}
         onChange={(event) => void change(event.currentTarget.value as Language)}
       >
         {LANGUAGES.map((option) => (

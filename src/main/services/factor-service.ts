@@ -64,6 +64,9 @@ const securityKeySchema = z
 
 const base64Schema = z.string().regex(/^[A-Za-z0-9+/]*={0,2}$/u);
 
+/** Upper bound of direct-unlock slots in one profile; the parser rejects more. */
+const MAX_KEY_SLOTS = 16;
+
 /** A direct-unlock slot of a PRF security key (ADR 0011). */
 const keySlotSchema = z
   .object({
@@ -102,7 +105,10 @@ const publicFactorSchema = z
         version: z.literal(2),
         ...publicFactorFields,
         quickUnlock: z
-          .object({ keySlots: z.array(keySlotSchema).min(1).max(16), windowsHello: z.null() })
+          .object({
+            keySlots: z.array(keySlotSchema).min(1).max(MAX_KEY_SLOTS),
+            windowsHello: z.null(),
+          })
           .strict(),
       })
       .strict(),
@@ -702,7 +708,7 @@ export class FactorService {
           this.crypto.erase(kek);
         }
       });
-      await this.profile.commitFactorState({
+      await this.commitFactorState({
         namespace: FACTOR_NAMESPACE,
         expectedPublicFactorData: publicData,
         publicFactorData: withKeySlots(withCounter(publicData, key.keyId, secondCounter), [
@@ -724,7 +730,7 @@ export class FactorService {
     const slots = keySlotsOf(publicData);
     if (!slots.some((slot) => slot.keyId === keyId))
       throw new VaultaError('NOT_FOUND', KEY_UNLOCK_NOT_SET_UP);
-    await this.profile.commitFactorState({
+    await this.commitFactorState({
       namespace: FACTOR_NAMESPACE,
       expectedPublicFactorData: publicData,
       publicFactorData: withKeySlots(
@@ -808,7 +814,7 @@ export class FactorService {
     const previousPublic = await this.readPublic();
     const previousProtected = await this.readProtected();
     const nextProtected = { ...previousProtected, totp: pending.config };
-    await this.profile.commitFactorState({
+    await this.commitFactorState({
       namespace: FACTOR_NAMESPACE,
       expectedPublicFactorData: previousPublic,
       publicFactorData: { ...previousPublic, totpEnabled: true },
@@ -823,7 +829,7 @@ export class FactorService {
     }
     const publicData = await this.readPublic();
     const protectedData = await this.readProtected();
-    await this.profile.commitFactorState({
+    await this.commitFactorState({
       namespace: FACTOR_NAMESPACE,
       expectedPublicFactorData: publicData,
       publicFactorData: { ...publicData, totpEnabled: false },
@@ -917,7 +923,7 @@ export class FactorService {
     };
 
     try {
-      await this.profile.commitFactorState({
+      await this.commitFactorState({
         namespace: FACTOR_NAMESPACE,
         expectedPublicFactorData: publicData,
         publicFactorData: nextPublic,
@@ -957,7 +963,7 @@ export class FactorService {
     const protectedData = await this.readProtected();
     const keyNames = { ...protectedData.keyNames };
     delete keyNames[keyId];
-    await this.profile.commitFactorState({
+    await this.commitFactorState({
       namespace: FACTOR_NAMESPACE,
       expectedPublicFactorData: publicData,
       // A direct-unlock slot never outlives its key.
@@ -1126,9 +1132,9 @@ export class FactorService {
   /** Many passkeys report the same signature counter every time (0): nothing to store then. */
   private async storeCounter(key: SecurityKey, newCounter: number): Promise<void> {
     if (newCounter === key.counter) return;
-    await this.profile.setPublicFactorData(
-      withCounter(await this.readPublic(), key.keyId, newCounter),
-    );
+    const next = withCounter(await this.readPublic(), key.keyId, newCounter);
+    assertStorable(next);
+    await this.profile.setPublicFactorData(next);
   }
 
   /**
@@ -1155,6 +1161,12 @@ export class FactorService {
     if (code === undefined || !this.totp.verify(protectedData.totp, code, { window: 1 })) {
       throw new VaultaError('AUTH_FACTOR_REQUIRED', 'Ein gültiger TOTP-Code ist erforderlich.');
     }
+  }
+
+  /** Never stores factor data that parsePublic would reject on the next read. */
+  private async commitFactorState(input: ProfileFactorStateUpdate): Promise<void> {
+    assertStorable(input.publicFactorData);
+    await this.profile.commitFactorState(input);
   }
 
   private async readPublic(): Promise<PublicFactorData> {
@@ -1250,6 +1262,11 @@ function requireSlotKey(data: PublicFactorData, slot: KeySlot): SecurityKey {
   return key;
 }
 
+function assertStorable(publicFactorData: unknown): void {
+  if (!publicFactorSchema.safeParse(publicFactorData).success)
+    throw new VaultaError('INTERNAL', 'Die Zusatzfaktoren konnten nicht gespeichert werden.');
+}
+
 function requireEnrolableKey(data: PublicFactorData, keyId: string): SecurityKey {
   const key = data.securityKeys.find((candidate) => candidate.keyId === keyId);
   if (key === undefined)
@@ -1263,6 +1280,11 @@ function requireEnrolableKey(data: PublicFactorData, keyId: string): SecurityKey
     throw new VaultaError(
       'CONFLICT',
       'Dieser Sicherheitsschlüssel entsperrt Kryptris bereits direkt.',
+    );
+  if (keySlotsOf(data).length >= MAX_KEY_SLOTS)
+    throw new VaultaError(
+      'CONFLICT',
+      `Höchstens ${MAX_KEY_SLOTS} Sicherheitsschlüssel können Kryptris direkt entsperren. Schalte die Direktentsperrung für einen anderen Schlüssel aus.`,
     );
   return key;
 }

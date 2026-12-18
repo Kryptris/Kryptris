@@ -44,7 +44,9 @@ quickUnlock: {
 ```
 
 - `slotId`: zufällige UUID je Einrichtung; `keyId` und `credentialId` verweisen auf den
-  registrierten PRF-Schlüssel; höchstens ein Slot je Schlüssel.
+  registrierten PRF-Schlüssel; höchstens ein Slot je Schlüssel und höchstens 16 Slots je Profil.
+  Kryptris lehnt den 17. ab, bevor ein Schlüssel berührt wird, und speichert nie Faktordaten, die
+  es beim nächsten Lesen selbst ablehnen würde.
 - `directSalt`: 32 zufällige Bytes (base64url), eigener PRF-Eingabewert nur für diesen Slot.
 - `epoch`: Generation des Slots innerhalb des Profils (1 + höchste vorhandene Generation).
 - `wrapped`: AES-256-GCM-Umschlag (siehe unten).

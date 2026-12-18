@@ -322,6 +322,39 @@ describe('FactorService ohne reale Hardware', () => {
     expect(profile.addedWraps).toEqual([]);
   });
 
+  it('speichert keine Faktordaten, die es beim naechsten Lesen selbst ablehnen wuerde', async () => {
+    const profile = new MemoryFactorProfile();
+    const service = createService(profile);
+    await service.getStatus();
+    const before = JSON.stringify(profile.publicData);
+    webauthn.verifyRegistrationResponse.mockResolvedValueOnce({
+      verified: true,
+      registrationInfo: {
+        credential: {
+          id: 'kurz',
+          publicKey: Uint8Array.from({ length: 32 }, (_, index) => index),
+          counter: 0,
+          transports: ['usb'],
+        },
+      },
+    });
+    const pending = await service.beginSecurityKeyRegistration({
+      name: 'YubiKey',
+      masterPassword: 'master-passwort',
+    });
+
+    await expect(
+      service.completeSecurityKeyRegistration({
+        challengeId: pending.challengeId,
+        response: {},
+        prfResult: Buffer.alloc(32, 7).toString('base64url'),
+      }),
+    ).rejects.toMatchObject({ code: 'INTERNAL' });
+    expect(profile.factorCommitCount).toBe(0);
+    expect(JSON.stringify(profile.publicData)).toBe(before);
+    await expect(service.getStatus()).resolves.toBeDefined();
+  });
+
   it('registriert ein gueltiges PRF als kryptografischen Faktor und nullt den Puffer', async () => {
     const profile = new MemoryFactorProfile();
     const service = createService(profile);

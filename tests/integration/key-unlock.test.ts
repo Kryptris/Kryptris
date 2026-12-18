@@ -119,6 +119,8 @@ class FakeSecurityKey {
   private readonly withoutUv = randomBytes(32);
   private counter = 0;
 
+  public constructor(public readonly credentialId = CREDENTIAL_ID) {}
+
   public prf(saltBase64Url: string, userVerified: boolean): string {
     return createHmac('sha256', userVerified ? this.withUv : this.withoutUv)
       .update(Buffer.from(saltBase64Url, 'base64url'))
@@ -132,8 +134,8 @@ class FakeSecurityKey {
     authenticatorData[32] = 0x01 | (uvFlag ? 0x04 : 0);
     authenticatorData.writeUInt32BE(this.counter, 33);
     return {
-      id: CREDENTIAL_ID,
-      rawId: CREDENTIAL_ID,
+      id: this.credentialId,
+      rawId: this.credentialId,
       type: 'public-key',
       clientExtensionResults: {},
       response: {
@@ -317,6 +319,33 @@ describe('Direktentsperrung mit Sicherheitsschlüssel (ADR 0011)', () => {
         masterPassword: MASTER_PASSWORD,
       }),
     ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+
+  it('richtet höchstens 16 Slots ein, bevor ein Schlüssel berührt wird', async () => {
+    const harness = await createProfile();
+    await enrol(harness);
+    for (let index = 2; index <= 16; index += 1) {
+      const key = new FakeSecurityKey(
+        `credential-identifier-weitere-${String(index).padStart(4, '0')}`,
+      );
+      await enrol(harness, key, await registerPrfKey(harness, key));
+    }
+    const seventeenth = await registerPrfKey(
+      harness,
+      new FakeSecurityKey('credential-identifier-weitere-0017'),
+    );
+    const challenges = webauthn.generateAuthenticationOptions.mock.calls.length;
+
+    await expect(
+      harness.controller.beginKeyUnlockEnrolment({
+        keyId: seventeenth,
+        masterPassword: MASTER_PASSWORD,
+      }),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(webauthn.generateAuthenticationOptions.mock.calls.length).toBe(challenges);
+    expect((await storedFactorData(harness.root))?.quickUnlock?.keySlots).toHaveLength(16);
+    await harness.controller.lock();
+    await expect(unlockWithKey(harness)).resolves.toMatchObject({ unlocked: true });
   });
 
   it('öffnet den verpflichtenden PRF-Wrap nur mit dem eingebetteten Geheimnis', async () => {
@@ -705,19 +734,46 @@ async function keyId(harness: Harness): Promise<string> {
 }
 
 /** Enables direct unlock with two UV assertions; returns the PRF outputs the key gave. */
-async function enrol(harness: Harness): Promise<string[]> {
+async function enrol(harness: Harness, key = harness.key, id?: string): Promise<string[]> {
   const started = await harness.controller.beginKeyUnlockEnrolment({
-    keyId: await keyId(harness),
+    keyId: id ?? (await keyId(harness)),
     masterPassword: MASTER_PASSWORD,
   });
-  const first = harness.key.prf(started.first.prfSalt, true);
-  const second = harness.key.prf(started.second.prfSalt, true);
+  const first = key.prf(started.first.prfSalt, true);
+  const second = key.prf(started.second.prfSalt, true);
   await harness.controller.completeKeyUnlockEnrolment({
     enrolmentId: started.enrolmentId,
-    first: { response: harness.key.assertion(started.first.options, true), prfResult: first },
-    second: { response: harness.key.assertion(started.second.options, true), prfResult: second },
+    first: { response: key.assertion(started.first.options, true), prfResult: first },
+    second: { response: key.assertion(started.second.options, true), prfResult: second },
   });
   return [first, second];
+}
+
+/** Registers one more PRF key with its own credential ID; returns its key ID. */
+async function registerPrfKey(harness: Harness, key: FakeSecurityKey): Promise<string> {
+  webauthn.verifyRegistrationResponse.mockResolvedValueOnce({
+    verified: true,
+    registrationInfo: {
+      credential: {
+        id: key.credentialId,
+        publicKey: Uint8Array.from({ length: 32 }, (_, index) => index),
+        counter: 0,
+        transports: ['usb'],
+      },
+    },
+  });
+  const registration = await harness.controller.beginSecurityKey({
+    name: 'Weiterer Testschlüssel',
+    masterPassword: MASTER_PASSWORD,
+  });
+  await harness.controller.completeSecurityKeyRegistration({
+    challengeId: registration.challengeId,
+    response: {},
+    prfResult: key.prf(registration.prfSalt, true),
+  });
+  const id = (await harness.controller.getFactorStatus()).securityKeys.at(-1)?.id;
+  if (id === undefined) throw new Error('Der weitere Schlüssel fehlt.');
+  return id;
 }
 
 async function unlockWithKey(
@@ -747,6 +803,7 @@ async function storedFactorData(root: string) {
   return JSON.parse(Buffer.from(header.publicFactorData.payload, 'base64').toString('utf8')) as {
     version: number;
     securityKeys: Array<{ counter: number }>;
+    quickUnlock?: { keySlots: unknown[] };
   } | null;
 }
 

@@ -420,6 +420,85 @@ Direktentsperrung entfernt.
 Ältere Kopien des Datenordners bleiben mit diesem Schlüssel zu öffnen, bis eine spätere Stufe den
 Profilschlüssel austauscht.
 
+## Stufe 7-4 – Schnellentsperrung mit Windows Hello
+
+Stand: 18. Dezember 2026
+
+**Experimentell, in Release-Builds ausgeschaltet.** Eine Windows-Hello-Geste (Gesicht,
+Fingerabdruck oder Windows-PIN) ersetzt auf diesem PC und in diesem Windows-Konto das
+Master-Passwort, höchstens sieben Tage nach dem letzten Entsperren mit dem Master-Passwort und auch
+nach einem Neustart (F2, [ADR 0011](architecture/adr-0011-quick-unlock.md) Teil 2). Der Schalter
+`WINDOWS_HELLO_AVAILABLE` ist nur in den Varianten `experimental` und `e2e-flags` an. In der
+Release-Variante zeigt Kryptris weder die Schaltfläche noch den Schalter, alle Windows-Hello-Kanäle
+antworten mit `FEATURE_DISABLED`, und der Main-Prozess lädt das native Modul nicht, obwohl es
+unsigniert unter `resources\native\kryptris_native.node` im Paket liegt
+([Release-Anleitung](release.md)). Eingeschaltet wird die Funktion erst mit einem eigenen Commit
+nach der Handabnahme unten; ausgeliefert wird das Modul dann unsigniert (F4,
+[Erweiterungsplan](extensions.md) Abschnitt 13.2).
+
+### Lokale Prüfungen
+
+- `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm build`,
+  `node scripts/check-build-variant.cjs --variant=release --features-off dist`, `pnpm audit:prod`
+  und `pnpm licenses:prod` (mit den Rust-Crates) bestanden; ebenso `cargo fmt --check`,
+  `cargo check` und `cargo clippy -D warnings` für `x86_64-pc-windows-msvc` und
+  `aarch64-pc-windows-msvc` sowie `cargo deny check`.
+- `pnpm test`: 177 Testdateien bestanden, 1 übersprungen; 1.915 Tests bestanden, 4 übersprungen.
+  Darunter die Integration `windows-hello` mit nachgebildetem Hello-Adapter und Unit
+  `windows-hello-release-main`: Der Release-Main lädt das Modul weder bei Ersteinrichtung,
+  Faktorstatus, Passwortwechsel, Sperren, Entsperren und Beenden noch bei den abgelehnten
+  Windows-Hello-Kanälen.
+- Playwright in Electron 45.8.0 unter Linux mit dem nachgebildeten Hello-Adapter:
+  - Release-Build: kein Schalter, keine Überschrift „Windows Hello“, `FEATURE_DISABLED` auf allen
+    Kanälen (1/1);
+  - `dist-e2e-flags`: Einrichtung mit Master-Passwort und zwei Abfragen, Entsperren ohne
+    Master-Passwort, Pause nach fünf abgebrochenen Abfragen, Ende der Pause mit dem
+    Master-Passwort, Pause nach sieben Tagen (Uhr des Main-Prozesses vorgestellt), Ausschalten
+    ohne Passwort (1/1).
+- `KRYPTRIS_BUILD_VARIANT=experimental pnpm build` und
+  `check-build-variant --variant=experimental dist` bestanden.
+- Nicht lokal geprüft: alles, was echtes Windows braucht. Das Laden des gepackten Moduls unter
+  x64 und ARM64 prüft `windows-release.yml` (`tests/e2e/packaged-native.spec.ts`, ohne
+  Hello-Abfrage); echte Abfragen, TPM-Nachweis, Vordergrund und Remotedesktop prüft nur die
+  Tabelle unten.
+
+### Handabnahme mit echtem Windows Hello
+
+Mit dem ZIP-Testbuild aus `windows-release.yml` (Variante `experimental`, „Kryptris
+Experimentell“) auf Windows 11 mit TPM 2.0 und eingerichtetem Windows Hello: Windows-PIN und, wenn
+vorhanden, Gesicht oder Fingerabdruck. Für die Zeilen 15 und 16 eine Hyper-V-VM mit Windows 11, für
+Zeile 14 ein zweiter PC oder eine VM mit Kryptris. Etwa 90 Minuten ohne die VM. Nur ein Testprofil mit erfundenen Daten verwenden. Die
+Gerätedatei liegt in `%LOCALAPPDATA%\Kryptris-Experimentell\device`, das Profil in
+`%APPDATA%\Kryptris-Experimentell`. Nach Schritt 1 ein Backup anlegen (für Zeile 14).
+
+| Nr. | Schritt                                                                                                                                                                  | Erwartung                                                                                                                                                                                                                                                                                                     | Ergebnis |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| 0   | Release-Build installieren, Einstellungen › Zugang & Faktoren öffnen und sperren                                                                                         | kein Abschnitt „Windows Hello“, keine Schaltfläche „Mit Windows Hello entsperren“; `resources\native\kryptris_native.node` liegt im Programmordner                                                                                                                                                            | offen    |
+| 1   | Einstellungen › Zugang & Faktoren › „Schnell entsperren mit Windows Hello“ einschalten, Master-Passwort eingeben, „Windows Hello einrichten“                             | Windows fragt ein- oder zweimal nach Windows Hello; Meldung „Windows Hello eingerichtet“, Schalter an, Hinweis „Windows Hello gilt bis …“; im Protokoll „Schnellentsperrung mit Windows Hello eingerichtet“; im Ordner `device` liegt `windows-hello-<Profil-ID>.json`                                        | offen    |
+| 2   | Während Schritt 1 und bei jeder Abfrage unten auf das Fenster achten                                                                                                     | die Abfrage von Windows erscheint vor dem Kryptris-Fenster und nimmt Eingaben sofort an, ohne vorher hineinzuklicken                                                                                                                                                                                          | offen    |
+| 3   | Sperren, „Mit Windows Hello entsperren“, Geste bestätigen                                                                                                                | Tresor offen ohne Master-Passwort; im Protokoll „Mit Windows Hello entsperrt“. Mit eingerichtetem Authenticator-Code folgt danach der Codeschritt                                                                                                                                                             | offen    |
+| 4   | „Mit Windows Hello entsperren“ schnell zweimal klicken                                                                                                                   | nur eine Abfrage von Windows                                                                                                                                                                                                                                                                                  | offen    |
+| 5   | Kryptris über „Beenden“ im Infobereich schließen, neu starten; danach Windows neu starten und Kryptris öffnen                                                            | beide Male „Mit Windows Hello entsperren“ auf dem Sperrbildschirm, Entsperren wie in Zeile 3                                                                                                                                                                                                                  | offen    |
+| 6   | Bei Gesicht oder Fingerabdruck: in der Abfrage auf die Windows-PIN wechseln und sie eingeben                                                                             | Tresor offen wie in Zeile 3                                                                                                                                                                                                                                                                                   | offen    |
+| 7   | Sperren, die Abfrage fünfmal abbrechen („Erneut versuchen“ dazwischen)                                                                                                   | nach jedem Abbruch „Windows Hello wurde abgebrochen.“; nach dem fünften „Windows Hello pausiert nach 5 Versuchen ohne Erfolg. Entsperre Kryptris einmal mit dem Master-Passwort.“, Schaltfläche deaktiviert; nach dem Entsperren mit dem Master-Passwort und erneutem Sperren wieder nutzbar                  | offen    |
+| 8   | Sperren, „Mit Windows Hello entsperren“ und bei offener Abfrage „Beenden“ im Infobereich wählen; Kryptris neu starten                                                    | Kryptris endet nach höchstens wenigen Sekunden, die Abfrage von Windows schließt sich; nach dem Neustart ist Windows Hello weiter nutzbar; der Abbruch zählt wie in Zeile 7 als Versuch                                                                                                                       | offen    |
+| 9   | Windows Hello in Kryptris ausschalten, neu einrichten und bei offener Abfrage „Jetzt sperren“ im Infobereich wählen; mit dem Master-Passwort entsperren                  | Kryptris ist gesperrt, die Abfrage schließt sich; der Schalter ist danach aus, keine Schaltfläche auf dem Sperrbildschirm                                                                                                                                                                                     | offen    |
+| 10  | Neu einrichten; in Windows unter Konten › Anmeldeoptionen die PIN ändern; sperren und mit Windows Hello entsperren                                                       | Ergebnis notieren. Erwartet: Entsperren gelingt mit der neuen PIN. Meldet Kryptris stattdessen, Windows Hello sei entfernt worden, ist das sicher, aber in den Einstellungen zu erwähnen                                                                                                                      | offen    |
+| 11  | Auf dem Anmeldebildschirm von Windows „Ich habe meine PIN vergessen“ nutzen und eine neue PIN festlegen; Kryptris sperren und mit Windows Hello entsperren               | „Windows Hello wurde für Kryptris entfernt, weil der Schlüssel in Windows fehlt oder nicht mehr passt (zum Beispiel nach dem Zurücksetzen der Windows-PIN). …“; Gerätedatei gelöscht; nach dem Entsperren mit dem Master-Passwort ist der Schalter aus. Ergebnis notieren, falls Windows den Schlüssel behält | offen    |
+| 12  | Neu einrichten; in Windows Gesicht, Fingerabdruck und PIN entfernen; Kryptris sperren (bis zu 30 Sekunden warten); danach die PIN wieder einrichten und erneut versuchen | ohne Windows Hello: Schaltfläche deaktiviert mit „Windows Hello ist auf diesem PC nicht verfügbar. …“, nichts gelöscht. Mit neuer PIN: Meldung aus Zeile 11, weil der alte Schlüssel fehlt; behält Windows ihn, entsperrt Kryptris. Ergebnis notieren                                                         | offen    |
+| 13  | Neu einrichten, dann das Master-Passwort ändern und sperren                                                                                                              | Schalter aus, keine Schaltfläche „Mit Windows Hello entsperren“; im Protokoll „Schnellentsperrung mit Windows Hello entfernt“                                                                                                                                                                                 | offen    |
+| 14  | Das Backup aus Schritt 1 auf einem zweiten PC in einem neuen Kryptris mit dem Master-Passwort wiederherstellen und sperren                                               | keine Schaltfläche „Mit Windows Hello entsperren“; der Schalter ist aus und lässt sich dort neu einrichten                                                                                                                                                                                                    | offen    |
+| 15  | Hyper-V-VM ohne vTPM, Windows-PIN eingerichtet: Windows Hello in Kryptris einrichten                                                                                     | „Windows Hello ist auf diesem Gerät nicht nachweisbar an einen Sicherheitschip (TPM) gebunden und wird deshalb nicht unterstützt.“; Schalter bleibt aus, keine Gerätedatei                                                                                                                                    | offen    |
+| 16  | Hyper-V-VM mit vTPM: einrichten. Gelingt das, Zeitsynchronisierung mit dem Host ausschalten, Uhr der VM acht Tage vorstellen, Kryptris sperren                           | Ergebnis der Einrichtung notieren. Nach dem Vorstellen: „Windows Hello pausiert, weil Kryptris seit 7 Tagen nicht mit dem Master-Passwort entsperrt wurde. …“, Schaltfläche deaktiviert, keine Abfrage; nach dem Master-Passwort wieder nutzbar. Danach die Uhr zurückstellen                                 | offen    |
+| 17  | Mit Remotedesktop am PC anmelden, Kryptris öffnen; Windows Hello einzurichten versuchen                                                                                  | Schaltfläche deaktiviert mit „Über Remotedesktop ist die Entsperrung mit Windows Hello nicht möglich.“; die Einrichtung scheitert mit derselben Meldung                                                                                                                                                       | offen    |
+| 18  | Ressourcenmonitor › Netzwerk (alle Prozesse) oder `pktmon` mitlaufen lassen und Windows Hello einrichten; danach mit getrenntem Netz erneut einrichten                   | `Kryptris.exe` baut keine Verbindung auf. Verbindungen von Windows-Diensten während des TPM-Nachweises und das Ergebnis ohne Netz notieren und in README „Datenschutz“ übernehmen, bevor der Schalter eingeschaltet wird                                                                                      | offen    |
+| 19  | Auf einem Windows-11-PC mit ARM64, falls vorhanden: Zeilen 1, 3 und 7                                                                                                    | wie dort                                                                                                                                                                                                                                                                                                      | offen    |
+
+Windows Hello ersetzt kein vergessenes Master-Passwort: Es öffnet Kryptris höchstens sieben Tage
+nach dem letzten Entsperren mit dem Master-Passwort und nie Backups, die Wiederherstellung oder das
+Einrichten von Faktoren. Ein neues Master-Passwort ohne das alte gibt es nur mit dem
+Wiederherstellungsschlüssel.
+
 ## Festgelegte Produktentscheidungen
 
 Alle Entscheidungen aus Abschnitt 16 des Konzepts sind eingehalten: Kryptris ist eine deutsche,

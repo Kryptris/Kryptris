@@ -479,7 +479,10 @@ eingeschaltet werden, sobald der Projektinhaber Windows Hello auf echter Hardwar
 signiert wird es zusammen mit `Kryptris.exe`, sobald die Signatur über die SignPath Foundation
 steht. Ein unsigniertes Modul kann jemand mit den Windows-Rechten des Benutzers austauschen, genau
 wie die heute schon unsignierte `Kryptris.exe`; SmartScreen oder Defender können es eher
-beanstanden. Für einen Passkey-Provider gilt die Signaturpflicht oben unverändert.
+beanstanden. Seit Stufe 7-4 liegt das Modul unsigniert in jedem Paket
+(`resources\native\kryptris_native.node`), auch solange `WINDOWS_HELLO_AVAILABLE` aus ist; geladen
+wird es nur mit eingeschaltetem Schalter ([Release-Anleitung](release.md)). Für einen
+Passkey-Provider gilt die Signaturpflicht oben unverändert.
 
 ### 13.3 Cloud-Sync, Teams und Teilen
 

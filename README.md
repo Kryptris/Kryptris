@@ -24,7 +24,7 @@ Kryptris ist freie Software unter der GNU General Public License Version 3 oder 
   Export als Tresor-Paket, Klartext-Export nur nach ausdrücklicher Bestätigung
 - optional: Symbol im Infobereich, Autostart, lokale Erinnerungen
 - in Arbeit, nur in experimentellen Testbuilds: Entsperren allein mit Sicherheitsschlüssel und
-  dessen PIN (siehe [Grenzen](#grenzen))
+  dessen PIN sowie Entsperren mit Windows Hello statt Master-Passwort (siehe [Grenzen](#grenzen))
 
 ## Herunterladen
 
@@ -217,6 +217,11 @@ Tresoren ohne Rückfrage. Kryptris selbst ruft ihn nie auf.
   Titel, Feldwerte, Dateinamen, Pfade oder Meldungstexte. Es wird nie gesendet. Du kannst es unter
   Einstellungen › Erweitert › Fehlerprotokoll öffnen und einer Fehlermeldung selbst beilegen.
 - Links in Einträgen werden nicht geöffnet, sondern nur zum Kopieren angezeigt.
+- Windows Hello (nur in experimentellen Testbuilds): Kryptris selbst baut auch dafür keine
+  Verbindung auf. Beim Einrichten lässt Kryptris Windows nachweisen, dass der Schlüssel im
+  Sicherheitschip (TPM) liegt. Ob Windows dafür selbst eine Verbindung aufbaut, wird vor einer
+  Freigabe geprüft und hier ergänzt. Die zugehörige Gerätedatei liegt nur in `%LOCALAPPDATA%` und
+  nie in einem Backup.
 
 ## Grenzen
 
@@ -237,6 +242,18 @@ Faktoren; registriere dafür am besten mindestens zwei Schlüssel. Ohne zweiten 
 der Wiederherstellungsschlüssel, der alle Faktoren und die Direktentsperrung entfernt. Kopien des
 Datenordners von vorher öffnen sich weiter mit Schlüssel und PIN; ein Backup allein öffnet sich
 nur mit Master-Passwort oder Wiederherstellungsschlüssel.
+
+Auch die Schnellentsperrung mit Windows Hello ist experimentell und in der veröffentlichten Version
+noch nicht enthalten. Ist sie eingerichtet, ersetzt eine Windows-Hello-Geste auf diesem PC und in
+diesem Windows-Konto das Master-Passwort, höchstens sieben Tage nach dem letzten Entsperren mit dem
+Master-Passwort. Windows Hello erlaubt immer auch die Windows-PIN: Wer sie kennt und an deinem PC in
+deinem Windows-Konto angemeldet ist, kann Kryptris entsperren, sofern weder Authenticator-Code noch
+Sicherheitsschlüssel eingerichtet sind; eingerichtet bleiben beide auch mit Windows Hello
+erforderlich. Wer so einmal entsperrt, kann alle Daten des Profils lesen, auch Backups. Backups, andere PCs und die
+Wiederherstellung brauchen weiter dein Master-Passwort oder deinen Wiederherstellungsschlüssel.
+Pakete ab der nächsten Version enthalten dafür bereits das native Modul
+`resources\native\kryptris_native.node`, unsigniert wie `Kryptris.exe`; solange Windows Hello
+ausgeschaltet ist, lädt Kryptris es nicht.
 
 ## Hilfe, Fehler und Sicherheitslücken
 

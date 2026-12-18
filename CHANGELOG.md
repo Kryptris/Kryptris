@@ -54,6 +54,12 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   ARM64-Runner, prüft Prüfsummen, Importe und Versionsangaben beider Module vor dem Verpacken und
   lädt das Modul im verpackten Kryptris auf x64 und arm64. Der Artefakt-Scan lehnt
   Windows-Hello-Gerätedateien und jedes andere Node-API-Modul ab.
+- Dokumentation zur Schnellentsperrung mit Windows Hello: Handabnahme für echte Hardware
+  (Einrichten, Neustart, Abbruch und Pause, PIN-Wechsel und zurückgesetzte PIN, zweiter PC, Ablauf
+  nach 7 Tagen, Remotedesktop, Geräte ohne TPM, Netzverkehr beim Einrichten), Nachtrag zur
+  Sicherheitsprüfung, Fälle der Security-Testmatrix, Grenzen und Datenschutz im README, Hinweise in
+  `SECURITY.md` und die Signatur des nativen Moduls in der Release-Anleitung. Freigeschaltet wird die
+  Funktion erst nach dieser Abnahme.
 
 ## [2.0.0] – 2026-12-17
 

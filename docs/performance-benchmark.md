@@ -635,6 +635,29 @@ allen Läufen bei höchstens 19 ms. Die Zahl der Ableitungen sichert der Integra
 Mit Sicherheitsschlüssel ändert sich die Zahl der Ableitungen ebenfalls von zwei auf eine, wenn TOTP
 eingerichtet ist; diese Dauer wurde nicht eigens gemessen. Auf Windows wurde nichts davon gemessen.
 
+## Stufe 7-4: Entsperren mit Windows Hello
+
+Stand: 18. Dezember 2026. **Noch nicht gemessen.**
+
+Das Entsperren mit Windows Hello leitet kein Argon2id ab; das sichert die Integration
+`windows-hello` („entsperrt mit einer Hello-Geste ohne Master-Passwort und ohne Argon2id“). Die Zeit
+bestimmen deshalb die Abfrage von Windows, die Signatur im Sicherheitschip und das Öffnen der
+Tresore, nicht der Schlüssel aus dem Master-Passwort. Unter Linux gibt es nur den nachgebildeten
+Hello-Adapter; Zahlen damit sagten über Windows nichts aus und stehen deshalb hier nicht.
+
+Nachzutragen nach der Handabnahme ([docs/acceptance.md](acceptance.md), Stufe 7-4), mit dem
+ZIP-Testbuild der Variante `experimental`, dem Profil mit 300 Einträgen aus dem Abschnitt
+[Entsperren](#entsperren) und je drei Läufen. Gerät, Windows-Version, Architektur und Art des
+Sicherheitschips (TPM 2.0 oder vTPM) angeben.
+
+| Ablauf                                                                  | Gerät | Dauer |
+| ----------------------------------------------------------------------- | ----- | ----- |
+| Einrichten: letzte Bestätigung bis Meldung „Windows Hello eingerichtet“ | offen | offen |
+| Entsperren: Bestätigung der Geste bis zur ersten Zeile                  | offen | offen |
+| zum Vergleich: Abschicken des Master-Passworts bis zur ersten Zeile     | offen | offen |
+
+Die Zeit, in der die Person die Geste ausführt, gehört nicht zur Messung.
+
 ## Bewusste Abnahmegrenze
 
 Die Renderer-Liste virtualisiert feste Zeilen, hält nur ein Fenster mit Overscan im DOM und besitzt

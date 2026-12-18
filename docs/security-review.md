@@ -105,6 +105,62 @@ Offen bis zur Handabnahme unter Windows ([docs/acceptance.md](acceptance.md)): P
 `webauthn.dll` mit `eval` und `evalByCredential`, die Meldung für Schlüssel ohne PIN, eine falsche
 PIN und der virtuelle Authenticator in der echten Windows-Sandbox.
 
+## Nachtrag Stufe 7-4: Schnellentsperrung mit Windows Hello
+
+Stand: 18. Dezember 2026. Experimentell; in Release-Builds ist `WINDOWS_HELLO_AVAILABLE` aus.
+Entwurf und Bedrohungsmodell stehen in [ADR 0011](architecture/adr-0011-quick-unlock.md) Teil 2,
+das native Modul in [ADR 0010](architecture/adr-0010-native-rust-components.md).
+
+- [x] Release-Variante inert: kein Schalter, keine Schaltfläche; jede Anfrage, die Absenderprüfung
+      und Schema bestehen, erhält auf den Windows-Hello-Kanälen `FEATURE_DISABLED`; der
+      Faktorstatus nennt kein Windows Hello. `check-build-variant --features-off`, Unit, Integration
+      und E2E belegen das
+- [x] der Release-Main lädt `kryptris_native.node` nie, obwohl es im Paket liegt: der Lader kehrt
+      vor dem Pfad zurück (Unit `windows-hello-loader`, `windows-hello-release-main` mit
+      `process.dlopen` als Spion)
+- [x] Einrichten verlangt eine entsperrte Sitzung, das Master-Passwort, kein Remotedesktop und den
+      Nachweis von Windows, dass der Schlüssel im Sicherheitschip liegt (nur
+      `KeyCredentialAttestationStatus.Success`); sonst wird der neue Hello-Schlüssel gelöscht
+- [x] Windows Hello ersetzt nur das Master-Passwort: Authenticator-Code und ein verpflichtender
+      PRF-Sicherheitsschlüssel bleiben erforderlich (Integration `windows-hello`)
+- [x] Umschlag AES-256-GCM mit kek aus HKDF-SHA256 über die Signatur; AAD bindet Profil, Slot,
+      Epoche und die Passwortfelder des Profilkopfs; Gerätedatei nur in `%LOCALAPPDATA%`, nie in
+      einem Backup, und der Artefakt-Scan weist sie in jedem Artefakt ab
+- [x] jedes Ereignis, bei dem Windows Hello laut Tabelle in ADR 0011 entfällt, schaltet es aus;
+      gelöscht wird nur der Hello-Schlüssel mit dem Namen aus Präfix und Profil-ID, nie ein Name
+      aus einer Datei
+- [x] Beenden und Sperren während einer Abfrage beenden sie über `helloCancelAll`; beim
+      Entsperren zählt das wie ein Abbruch als Versuch. Eine Einrichtung, deren Sitzung
+      währenddessen endete, wird nicht übernommen; ein zweiter Klick bei offener Abfrage wird
+      abgewiesen
+- [x] Protokolle ohne Profil-ID, Pfade, Abfrage, Signatur oder öffentlichen Schlüssel
+      (Protokoll-Canary in der Integration `windows-hello`)
+- [x] Paket: genau ein Node-API-Modul unter `resources/native/`, keines in `app.asar`
+      (`check-asar`, Artefakt-Scan); `windows-release.yml` prüft Hash, Architektur, Importe
+      und Versionsressource vor dem Packen und lädt das Modul in der gepackten App unter x64 und
+      ARM64
+
+Bewusst angenommene Restrisiken, in den Einstellungen und in ADR 0011 benannt:
+
+- Windows Hello erlaubt immer auch die Windows-PIN. Wer sie kennt und am PC im selben
+  Windows-Konto angemeldet ist, entsperrt Kryptris, sofern weder Authenticator-Code noch
+  Sicherheitsschlüssel eingerichtet sind.
+- Wer so einmal entsperrt, kann alle Daten des Profils lesen, auch Backups; ein späterer
+  Passwortwechsel macht das nicht rückgängig.
+- Pause nach 5 Versuchen und Ablauf nach 7 Tagen sind Regeln der Oberfläche. Wer die Gerätedatei
+  schreiben kann, setzt den Zähler zurück; die Grenze gegen Raten ist die Sperre von TPM und
+  Windows.
+- Schadsoftware im selben Benutzerkonto kann eine echte Hello-Abfrage auslösen; sie kommt nur
+  weiter, wenn die Person die Abfrage bestätigt (ADR 0005).
+- Das Modul liegt unsigniert im Paket, wie `Kryptris.exe`. Wer es mit den Rechten des Benutzers
+  austauschen kann, kann auch `Kryptris.exe` austauschen; SmartScreen oder Defender können es eher
+  beanstanden (F4, [Erweiterungsplan](extensions.md) Abschnitt 13.2).
+
+Offen bis zur Handabnahme unter Windows ([docs/acceptance.md](acceptance.md)): echte Abfragen mit
+Gesicht, Fingerabdruck und PIN, die Abfrage vor dem Kryptris-Fenster, PIN-Änderung und
+zurückgesetzte PIN, Remotedesktop, der TPM-Nachweis mit und ohne (v)TPM und ob Windows dafür das
+Netz nutzt.
+
 ## Befundklassen
 
 - kritisch: Entschlüsselung, Codeausführung oder Secret-Leak ohne gültigen Zugang

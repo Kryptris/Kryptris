@@ -437,12 +437,24 @@ Windows Hello erlaubt immer auch die Windows-PIN; einen Modus „nur Gesicht ode
 diese Schnittstelle nicht. Wer die Windows-PIN kennt und an diesem PC im selben Windows-Konto
 angemeldet ist, kann Kryptris also entsperren, sofern kein Authenticator-Code oder
 Sicherheitsschlüssel eingerichtet ist. Kryptris empfiehlt deshalb, mindestens einen davon zu nutzen.
-Text in den Einstellungen: „Gilt nur auf diesem PC und in diesem Windows-Konto. Wichtig: Windows
-Hello erlaubt immer auch deine Windows-PIN – wer sie kennt, kann Kryptris auf diesem PC entsperren.
-Authenticator-Code und Sicherheitsschlüssel bleiben erforderlich, falls eingerichtet; wir
-empfehlen, mindestens eines davon zu nutzen. Nach 7 Tagen ohne Master-Passwort pausiert Windows
-Hello. Über Remotedesktop ist Windows Hello gesperrt. Sicherungen, andere PCs und die
-Wiederherstellung brauchen weiter dein Master-Passwort oder deinen Wiederherstellungsschlüssel.“
+Texte in den Einstellungen (Abschnitt „Windows Hello“ unter „Zugang & Faktoren“; die ersten drei
+auch im Dialog „Windows Hello einrichten“):
+
+- „Eine Windows-Hello-Geste (Gesicht, Fingerabdruck oder Windows-PIN) ersetzt beim Entsperren das
+  Master-Passwort. Gilt nur auf diesem PC und in diesem Windows-Konto.“
+- „Wichtig: Windows Hello erlaubt immer auch deine Windows-PIN – wer sie kennt und an diesem PC in
+  deinem Windows-Konto angemeldet ist, kann Kryptris entsperren, sofern weder Authenticator-Code
+  noch Sicherheitsschlüssel eingerichtet sind. Beide bleiben mit Windows Hello erforderlich; wir
+  empfehlen, mindestens eines davon zu nutzen.“
+- „Wer die Schnellentsperrung einmal erfolgreich nutzt, kann alle Daten dieses Profils lesen –
+  auch Backups. Ein späterer Passwortwechsel macht das nicht rückgängig.“
+- „Nach 7 Tagen ohne Master-Passwort und nach 5 Versuchen ohne Erfolg pausiert Windows Hello bis
+  zum nächsten Entsperren mit dem Master-Passwort. Über Remotedesktop ist Windows Hello gesperrt.
+  Für Backups, auf anderen PCs und für die Wiederherstellung hilft Windows Hello nicht.“
+- „Ein neues Master-Passwort, die Wiederherstellung mit dem Wiederherstellungsschlüssel, ein
+  wiederhergestelltes Backup, ein importiertes Tresor-Paket und das Hinzufügen oder Entfernen von
+  Authenticator-Code oder Sicherheitsschlüssel schalten Windows Hello aus; danach kannst du es neu
+  einrichten.“
 
 ### Bedrohungsmodell (Windows Hello)
 
@@ -531,3 +543,11 @@ Protokoll-Canary) und Unit `windows-hello-loader` (bei ausgeschaltetem Schalter 
 geladen). Das Modul selbst prüft die CI auf `windows-2025` und `windows-11-arm` ohne Hello-Abfrage
 (Rückgabetypen, keine Remotesitzung, `helloOpen` eines fehlenden Namens). Echtes Windows Hello prüft
 nur die Handmatrix in [docs/acceptance.md](../acceptance.md).
+
+Dazu (Stufe 7-4, Oberfläche und Paket): Unit `ipc-windows-hello-schemas` (strikte Schemas), UI
+`windows-hello` (Sperrbildschirm, Einstellungen und Einrichtungsdialog mit nachgebildetem
+Funktionsmodul, je nur eine Anfrage bei Doppelklick), E2E `windows-hello` in Electron (Release
+ohne Oberfläche und mit `FEATURE_DISABLED`; in `dist-e2e-flags` Einrichtung, Entsperren, Pause
+nach fünf Abbrüchen, Ablauf nach sieben Tagen, Ausschalten) und Unit `windows-hello-release-main`
+(der Release-Main lädt das mitgelieferte Modul nie). `windows-release.yml` lädt das gepackte Modul
+in der App unter x64 und ARM64 (`tests/e2e/packaged-native.spec.ts`, ohne Hello-Abfrage).

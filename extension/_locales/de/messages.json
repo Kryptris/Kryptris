@@ -1,0 +1,166 @@
+{
+  "htmlLang": {
+    "message": "de",
+    "description": "Sprachcode der Oberfläche für das lang-Attribut des Fensters."
+  },
+  "extensionName": {
+    "message": "Kryptris",
+    "description": "Name der Erweiterung im Browser."
+  },
+  "extensionDescription": {
+    "message": "Füllt Anmeldedaten aus Kryptris auf deinen Klick in die angezeigte Website ein. Nur lokal auf diesem PC, ohne Netzwerkverbindung.",
+    "description": "Sicherheitsaussage: Beschreibung im Browser und im Store."
+  },
+  "actionTitle": {
+    "message": "Kryptris: Anmeldedaten ausfüllen",
+    "description": "Tooltip des Symbols in der Symbolleiste."
+  },
+  "commandFillLogin": {
+    "message": "Anmeldedaten für diese Website ausfüllen",
+    "description": "Beschreibung des Tastenkürzels unter Erweiterungen › Tastenkürzel."
+  },
+  "website": {
+    "message": "Website",
+    "description": "Beschriftung vor dem Host der Website in Punycode."
+  },
+  "loading": {
+    "message": "Einen Moment …",
+    "description": "Während die Erweiterung auf Kryptris wartet."
+  },
+  "pairIntro": {
+    "message": "Diese Erweiterung ist noch nicht mit Kryptris verbunden.",
+    "description": "Vor der ersten Kopplung."
+  },
+  "pairStart": {
+    "message": "Mit Kryptris verbinden",
+    "description": "Schaltfläche, die die Kopplung beginnt."
+  },
+  "pairCodePrompt": {
+    "message": "Code aus Kryptris eingeben",
+    "description": "Sicherheitsaussage: Eingabefeld für den sechsstelligen Code der Kopplung."
+  },
+  "pairCodeHint": {
+    "message": "Kryptris zeigt den Code im Fenster „Browser-Erweiterung verbinden?“. Gib ihn nur hier ein und klicke dort auf „Verbinden“.",
+    "description": "Sicherheitsaussage: erklärt, woher der Code kommt und wo er hingehört."
+  },
+  "pairConfirm": {
+    "message": "Bestätigen",
+    "description": "Schaltfläche nach dem Code."
+  },
+  "pairWaiting": {
+    "message": "Bitte in Kryptris auf „Verbinden“ klicken.",
+    "description": "Nach dem Code, bis Kryptris bestätigt."
+  },
+  "pairCodeMismatch": {
+    "message": "Der Code stimmt nicht. Bitte den Code aus Kryptris erneut eingeben.",
+    "description": "Sicherheitsaussage: falscher Code bei der Kopplung."
+  },
+  "pairDone": {
+    "message": "Mit Kryptris verbunden.",
+    "description": "Sicherheitsaussage: Kopplung abgeschlossen."
+  },
+  "pairBusy": {
+    "message": "In Kryptris wartet schon eine andere Verbindungsanfrage. Bitte später erneut versuchen.",
+    "description": "Kryptris hat schon eine offene Kopplung."
+  },
+  "pairRejected": {
+    "message": "Kryptris hat die Verbindung abgelehnt oder beendet.",
+    "description": "Sicherheitsaussage: Kopplung abgelehnt, abgebrochen oder Kryptris gesperrt."
+  },
+  "pairTimeout": {
+    "message": "Die Zeit für die Verbindung ist abgelaufen. Bitte erneut versuchen.",
+    "description": "Kopplung nach zwei Minuten abgebrochen."
+  },
+  "pairTooMany": {
+    "message": "Zu viele Verbindungsversuche. Bitte in einigen Minuten erneut versuchen.",
+    "description": "Grenze der Kopplungsversuche erreicht."
+  },
+  "locked": {
+    "message": "Kryptris ist gesperrt oder läuft nicht. Bitte Kryptris öffnen und entsperren.",
+    "description": "Sicherheitsaussage: keine Verbindung zu Kryptris."
+  },
+  "hostMissing": {
+    "message": "Kryptris-Programm nicht gefunden. Bitte Browser-Anbindung in Kryptris einschalten.",
+    "description": "Sicherheitsaussage: das Relay ist nicht registriert."
+  },
+  "noEntries": {
+    "message": "Keine Einträge für $HOST$.",
+    "description": "Kryptris hat keinen Eintrag für genau diese Origin.",
+    "placeholders": {
+      "host": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "fill": {
+    "message": "Ausfüllen",
+    "description": "Schaltfläche je Eintrag."
+  },
+  "fillEntry": {
+    "message": "$TITLE$ ausfüllen",
+    "description": "Zugänglicher Name der Schaltfläche je Eintrag.",
+    "placeholders": {
+      "title": {
+        "content": "$1",
+        "example": "Bank"
+      }
+    }
+  },
+  "noUsername": {
+    "message": "(ohne Benutzernamen)",
+    "description": "Eintrag ohne Benutzernamen."
+  },
+  "filled": {
+    "message": "Benutzername und Passwort eingesetzt. Kryptris schickt das Formular nicht ab.",
+    "description": "Sicherheitsaussage: nach dem Ausfüllen."
+  },
+  "httpHint": {
+    "message": "Diese Seite verwendet kein HTTPS.",
+    "description": "Sicherheitsaussage: Seite über http, es wird nichts ausgefüllt."
+  },
+  "nothingFilled": {
+    "message": "Kryptris füllt hier nichts aus.",
+    "description": "Sicherheitsaussage: folgt auf Hinweise, bei denen nichts ausgefüllt wird."
+  },
+  "sandboxed": {
+    "message": "Diese Seite ist abgeschottet (Sandbox).",
+    "description": "Sicherheitsaussage: opake Origin oder Sandbox, es wird nichts ausgefüllt."
+  },
+  "unsupported": {
+    "message": "Auf dieser Seite kann Kryptris nichts ausfüllen.",
+    "description": "Sicherheitsaussage: keine https-Website, etwa eine Seite des Browsers."
+  },
+  "originChanged": {
+    "message": "Die Seite im Tab hat sich geändert. Es wurde nichts ausgefüllt.",
+    "description": "Sicherheitsaussage: Origin passt nicht mehr, es wird nichts ausgefüllt."
+  },
+  "noField": {
+    "message": "Kein eindeutiges sichtbares Passwortfeld auf dieser Seite. Es wurde nichts ausgefüllt.",
+    "description": "Sicherheitsaussage: kein oder mehr als ein Passwortfeld."
+  },
+  "paused": {
+    "message": "Die Verbindung zu Kryptris ist pausiert. Bitte in Kryptris unter „Verbundene Browser“ wieder aktivieren.",
+    "description": "Sicherheitsaussage: Kopplung nach einer überschrittenen Grenze pausiert."
+  },
+  "unknownPairing": {
+    "message": "Kryptris kennt diese Verbindung nicht mehr. Bitte neu verbinden.",
+    "description": "Sicherheitsaussage: Kopplung in Kryptris getrennt."
+  },
+  "reconnect": {
+    "message": "Neu verbinden",
+    "description": "Schaltfläche für eine neue Kopplung."
+  },
+  "expired": {
+    "message": "Der Eintrag ist nicht mehr verfügbar. Bitte erneut versuchen.",
+    "description": "Eintrag fehlt oder das find-Fenster ist abgelaufen."
+  },
+  "error": {
+    "message": "Etwas ist schiefgegangen. Bitte erneut versuchen.",
+    "description": "Protokollfehler ohne Details."
+  },
+  "retry": {
+    "message": "Erneut versuchen",
+    "description": "Schaltfläche nach einem Fehler."
+  }
+}

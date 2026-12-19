@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "__MSG_extensionName__",
+  "description": "__MSG_extensionDescription__",
+  "version": "0.0.0",
+  "default_locale": "en",
+  "minimum_chrome_version": "133",
+  "permissions": ["nativeMessaging", "activeTab", "scripting"],
+  "background": { "service_worker": "sw.js", "type": "module" },
+  "action": { "default_title": "__MSG_actionTitle__", "default_popup": "popup.html" },
+  "commands": {
+    "fill-login": {
+      "suggested_key": { "default": "Ctrl+Shift+L" },
+      "description": "__MSG_commandFillLogin__"
+    }
+  },
+  "externally_connectable": { "ids": [], "matches": [] },
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; connect-src 'none'; object-src 'none'"
+  }
+}

@@ -1,0 +1,88 @@
+:root {
+  color-scheme: light dark;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-size: 14px;
+}
+
+body {
+  margin: 0;
+  width: 320px;
+}
+
+main {
+  padding: 12px 14px 14px;
+}
+
+h1 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+.host {
+  margin: 0 0 10px;
+  font-family: Consolas, ui-monospace, monospace;
+  word-break: break-all;
+}
+
+p {
+  margin: 0 0 10px;
+  line-height: 1.4;
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+}
+
+li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.title,
+.username {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  font-weight: 600;
+}
+
+.username {
+  opacity: 0.8;
+}
+
+label {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+input {
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 6px;
+  font-size: 18px;
+  letter-spacing: 0.2em;
+}
+
+button {
+  padding: 5px 12px;
+  font: inherit;
+}
+
+[data-tone='warning'] {
+  font-weight: 600;
+}

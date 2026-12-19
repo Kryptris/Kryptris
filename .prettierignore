@@ -1,5 +1,7 @@
 dist
 dist-e2e-flags
+dist-extension
+dist-extension-test
 src/shared/features.generated.ts
 src/main/e2e-adapters.generated.ts
 release

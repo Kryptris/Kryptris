@@ -96,7 +96,7 @@
     "typescript": "5.9.3",
     "typescript-eslint": "8.75.0",
     "vite": "8.4.2",
-    "vitest": "4.1.12",
+    "vitest": "5.1.2",
     "wait-on": "9.5.1",
     "yauzl": "3.4.0",
     "yazl": "3.3.1"

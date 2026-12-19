@@ -591,9 +591,11 @@ dass eine getrennte Kopplung mit einem älteren Backup zurückkehrt.
   Handabnahme. Die Kopplung läuft im eigenen Tab zu Ende, nachdem das Fenster geschlossen und ein
   anderer Tab vorn ist; dass ein echtes Fenster beim Wechsel zu Kryptris schließt und der Tab
   bleibt, prüft ebenfalls die Handabnahme.
-- Playwright unter Windows (`tests/e2e/extension-windows.spec.ts`, Job `native-x64`): Chrome for
-  Testing findet das echte Relay der Testvariante über die HKCU-Schlüssel unter `Google\Chrome`,
-  `Chromium` und `Google\Chrome for Testing`, das Relay reicht an den nativen Pipe-Server durch.
+- Playwright unter Windows (`tests/e2e/extension-windows.spec.ts`, Job `native-x64`): Der Test
+  schreibt den Host unter `Google\Chrome`, `Chromium` und `Google\Chrome for Testing` in HKCU;
+  Chrome for Testing findet das echte Relay der Testvariante über `Chromium` (den Schlüssel von
+  Google Chrome liest es nur, wenn dieser fehlt), das Relay reicht an den nativen Pipe-Server
+  durch.
   Kopplung, Suche und Füllen laufen je einmal mit `NativeHostsExecutablesLaunchDirectly` 0 und 1
   unter `HKCU\Software\Policies`. Dass das Relay wirklich in der geprüften Startart lief, sieht
   der Test von außen am Elternprozess (`cmd.exe` unter `chrome.exe` oder `chrome.exe`); das

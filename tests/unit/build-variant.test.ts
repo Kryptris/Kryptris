@@ -166,26 +166,34 @@ describe('write-features.mjs', () => {
       const required: string[] = [];
       const fake = () => 'fake';
       const hook = () => null;
+      const bridge = () => 'bridge';
       runInNewContext(js, {
         exports,
         require: (name: string) => {
           required.push(name);
-          return { createE2EWindowsHello: fake, runInstallerRegistrationTest: hook };
+          return {
+            createE2EWindowsHello: fake,
+            runInstallerRegistrationTest: hook,
+            createE2EBrowserBridge: bridge,
+          };
         },
       });
       if (variant === 'e2e-flags') {
         expect(required).toEqual([
           '../e2e-support/fake-windows-hello',
           '../e2e-support/installer-registration',
+          '../e2e-support/fake-browser-bridge',
         ]);
         expect(exports.createE2EWindowsHello).toBe(fake);
         expect(exports.runInstallerRegistrationTest).toBe(hook);
+        expect(exports.createE2EBrowserBridge).toBe(bridge);
       } else {
         // A type-only import: the release main requires nothing and gets no fake and no
         // installer test hook.
         expect(required).toEqual([]);
         expect(exports.createE2EWindowsHello).toBeNull();
         expect(exports.runInstallerRegistrationTest).toBeNull();
+        expect(exports.createE2EBrowserBridge).toBeNull();
       }
     },
   );

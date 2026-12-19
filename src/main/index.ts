@@ -31,7 +31,11 @@ import {
   type DiagnosticArea,
 } from './diagnostics/diagnostics';
 import { ErrorLog } from './diagnostics/error-log';
-import { createE2EWindowsHello, runInstallerRegistrationTest } from './e2e-adapters.generated';
+import {
+  createE2EBrowserBridge,
+  createE2EWindowsHello,
+  runInstallerRegistrationTest,
+} from './e2e-adapters.generated';
 import {
   dataFolderMove,
   resolveDataFolder,
@@ -191,11 +195,13 @@ function notifyHandover(text: string): void {
 }
 
 /**
- * ADR 0012: the browser bridge exists only while BROWSER_BRIDGE_AVAILABLE is on. The registration
- * writes HKCU through reg.exe; the pipe name follows %APPDATA% as the relay derives it.
+ * The registration writes HKCU through reg.exe; the pipe name follows %APPDATA% as the relay
+ * derives it.
  */
-function browserBridgeAdapters(): BrowserBridgeAdapters | null {
-  if (!BROWSER_BRIDGE_AVAILABLE) return null;
+function nativeBrowserBridge(): Pick<
+  BrowserBridgeAdapters,
+  'registration' | 'loadTransport' | 'pipeName'
+> {
   return {
     registration: new BrowserHostRegistration({
       execPath: process.execPath,
@@ -210,6 +216,16 @@ function browserBridgeAdapters(): BrowserBridgeAdapters | null {
       const appData = process.env.APPDATA;
       return appData === undefined || appData === '' ? null : browserPipeName(appData);
     },
+  };
+}
+
+/** ADR 0012: the browser bridge exists only while BROWSER_BRIDGE_AVAILABLE is on. */
+function browserBridgeAdapters(): BrowserBridgeAdapters | null {
+  if (!BROWSER_BRIDGE_AVAILABLE) return null;
+  // Only the e2e-flags build has a fake: a node:net pipe and a registration in memory.
+  const fake = createE2EBrowserBridge?.() ?? null;
+  return {
+    ...(fake ?? nativeBrowserBridge()),
     notify: notifyHandover,
     // The dialog does not take the focus; the taskbar button flashes until it ends.
     flash: (on) => {

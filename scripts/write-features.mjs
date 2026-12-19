@@ -126,16 +126,22 @@ export function renderE2EAdapters(variant) {
     lines.push(
       "export { createE2EWindowsHello } from '../e2e-support/fake-windows-hello';",
       "export { runInstallerRegistrationTest } from '../e2e-support/installer-registration';",
+      "export { createE2EBrowserBridge } from '../e2e-support/fake-browser-bridge';",
     );
   } else {
     lines.push(
       "import type { WindowsHelloAdapter } from './native/windows-hello';",
+      "import type { BrowserBridgeAdapters } from './vaulta-controller';",
       '',
       '/** Only the e2e-flags build replaces Windows Hello with its fake (src/e2e-support). */',
       'export const createE2EWindowsHello = null as (() => WindowsHelloAdapter) | null;',
       '/** Only the e2e-flags build has the installer test of windows-release.yml (R6, R7). */',
       'export const runInstallerRegistrationTest = null as',
       '  | ((argv: readonly string[]) => Promise<number> | null)',
+      '  | null;',
+      '/** Only the e2e-flags build replaces the pipe and the registration of ADR 0012. */',
+      'export const createE2EBrowserBridge = null as',
+      "  | (() => Pick<BrowserBridgeAdapters, 'registration' | 'loadTransport' | 'pipeName'> | null)",
       '  | null;',
     );
   }

@@ -603,6 +603,9 @@ function duplicateScalarPreview(
   const { merge } = messages().dataQuality;
   if (secret) return hasDuplicatePreviewValue(value) ? merge.preview.set : merge.empty;
   if (field === 'folderId') return value === null ? merge.preview.noFolder : merge.preview.inFolder;
+  // The stored WiFi enum value is shown through the display table (ADR 0013).
+  if (field === 'wifi.security' && entry.data.type === 'wifi')
+    return messages().wifiSecurity[entry.data.value.security];
   if (typeof value === 'boolean')
     return value ? messages().entryDetail.yes : messages().entryDetail.no;
   if (typeof value === 'number') return String(value);

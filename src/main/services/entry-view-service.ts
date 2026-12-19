@@ -206,7 +206,14 @@ function fieldsForEntry(entry: VaultEntry): DisplayField[] {
       fields.push(
         text('data.password', names.password, entry.data.value.password, { secret: true }),
       );
-      fields.push(text('data.security', names.wifiSecurity, entry.data.value.security));
+      // The stored enum value stays as it is; only its display is translated (ADR 0013).
+      fields.push(
+        text(
+          'data.security',
+          names.wifiSecurity,
+          messages().wifiSecurity[entry.data.value.security],
+        ),
+      );
       fields.push(text('data.hidden', names.hiddenNetwork, entry.data.value.hidden));
       fields.push(text('data.routerAddress', names.routerAddress, entry.data.value.routerAddress));
       fields.push(
@@ -621,6 +628,10 @@ export class EntryViewService {
   private dataFieldValue(entry: VaultEntry, path: string): string {
     if (path === 'data.expiry' && entry.data.type === 'credit-card') {
       return `${String(entry.data.value.expiryMonth).padStart(2, '0')}/${entry.data.value.expiryYear}`;
+    }
+    if (path === 'data.security' && entry.data.type === 'wifi') {
+      // Copies what the detail shows, like the Yes/No of a boolean field.
+      return messages().wifiSecurity[entry.data.value.security];
     }
     if (path.startsWith('data.addresses.') && entry.data.type === 'identity') {
       const index = Number(path.split('.')[2]);

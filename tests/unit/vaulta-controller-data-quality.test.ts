@@ -312,6 +312,53 @@ describe('VaultaController: Anzeigetexte von Datenqualität und Dubletten (ADR 0
   });
 });
 
+describe('VaultaController: WLAN-Sicherheit in der Zusammenführungsvorschau (ADR 0013)', () => {
+  it('zeigt die gespeicherte Sicherheitsart über die Anzeigetabelle der aktuellen Sprache', () => {
+    const harness = createHarness(qualityDocument());
+    const wifi = (id: string, security: 'Offen' | 'Andere' | 'WPA2'): VaultEntry => ({
+      ...baseEntry({ id, websites: [], deletedAt: null }),
+      data: {
+        type: 'wifi',
+        value: {
+          ssid: 'Netz',
+          password: '',
+          security,
+          hidden: false,
+          routerAddress: '',
+          routerUsername: '',
+        },
+      },
+    });
+    const survivor = wifi('00000000-0000-4000-8000-000000000111', 'Offen');
+    const duplicate = wifi('00000000-0000-4000-8000-000000000112', 'Andere');
+    const description = {
+      type: 'wifi',
+      scalarFields: [{ field: 'wifi.security', secret: false }],
+      collectionFields: [],
+      potentialAttachmentDuplicates: [],
+      duplicateDisposition: 'trash',
+    } as unknown as DuplicateMergeDescription;
+    const previews = () =>
+      privateMethod<
+        (
+          description: DuplicateMergeDescription,
+          survivor: VaultEntry,
+          duplicate: VaultEntry,
+        ) => {
+          scalarFields: { label: string; survivorPreview: string; duplicatePreview: string }[];
+        }
+      >(harness.controller, 'toDuplicateMergeDescriptionDto')
+        .call(harness.controller, description, survivor, duplicate)
+        .scalarFields.map((field) => [field.survivorPreview, field.duplicatePreview]);
+
+    expect(previews()).toEqual([['Offen', 'Andere']]);
+    setLanguage('en');
+    expect(previews()).toEqual([['Open', 'Other']]);
+    expect(survivor.data.value).toMatchObject({ security: 'Offen' });
+    expect(duplicate.data.value).toMatchObject({ security: 'Andere' });
+  });
+});
+
 describe('VaultaController automatische Papierkorb-Retention', () => {
   it('committet Vault, Anhangsloeschung und Audit in genau einer Transaktion', async () => {
     const document = retentionDocument();

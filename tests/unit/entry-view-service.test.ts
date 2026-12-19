@@ -7,6 +7,8 @@ import {
   type EntryListQuery,
   type EntryType,
   type VaultEntry,
+  WIFI_SECURITY_VALUES,
+  type WifiSecurity,
 } from '../../src/shared/models';
 import {
   SecurityCheckService,
@@ -232,6 +234,45 @@ describe('EntryViewService: Anzeigetexte in der aktuellen Sprache (ADR 0013)', (
     expect(service.fieldValue(wifi, 'data.hidden')).toBe('Nein');
     setLanguage('en');
     expect(service.fieldValue(wifi, 'data.hidden')).toBe('No');
+  });
+});
+
+describe('EntryViewService: gespeicherte WLAN-Sicherheitswerte (ADR 0013)', () => {
+  const wifiWith = (security: WifiSecurity): VaultEntry => {
+    const data = emptyEntryData('wifi');
+    if (data.type === 'wifi') data.value.security = security;
+    return { ...credentialEntry({ id: `wifi-${security}` }), data };
+  };
+  const shown = (security: WifiSecurity) => {
+    const entry = wifiWith(security);
+    const service = new EntryViewService();
+    const field = service.detail(entry).fields.find(({ path }) => path === 'data.security');
+    return [field?.value, service.fieldValue(entry, 'data.security')];
+  };
+
+  it('zeigt und kopiert die Sicherheitsart über die Anzeigetabelle, gespeichert bleibt der Wert', () => {
+    expect(WIFI_SECURITY_VALUES.map(shown)).toEqual([
+      ['WPA3', 'WPA3'],
+      ['WPA2', 'WPA2'],
+      ['WPA', 'WPA'],
+      ['WEP', 'WEP'],
+      ['Offen', 'Offen'],
+      ['Andere', 'Andere'],
+    ]);
+    setLanguage('en');
+    expect(WIFI_SECURITY_VALUES.map(shown)).toEqual([
+      ['WPA3', 'WPA3'],
+      ['WPA2', 'WPA2'],
+      ['WPA', 'WPA'],
+      ['WEP', 'WEP'],
+      ['Open', 'Open'],
+      ['Other', 'Other'],
+    ]);
+    const entry = wifiWith('Offen');
+    new EntryViewService().detail(entry);
+    expect(entry.data.value).toMatchObject({ security: 'Offen' });
+    setLanguage('de');
+    expect(shown('Andere')).toEqual(['Andere', 'Andere']);
   });
 });
 

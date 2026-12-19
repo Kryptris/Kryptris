@@ -423,9 +423,10 @@ Zur Lizenz: Daten in `@zxcvbn-ts/language-*` stehen unter CC BY 4.0 (EFF-Wortlis
 `THIRD_PARTY_NOTICES.txt` und werden in der Bewerbung offengelegt, ebenso dass `Kryptris.exe` das
 vorgebaute `electron.exe` mit eigenen Ressourcen und Fuses ist.
 
-Die Releases v1.0.0 und v1.1.0 erschienen vor dem Wechsel zur GPL ohne Lizenz (`UNLICENSED`). Sie
-bleiben als Historie auf der Releases-Seite, bekommen den Hinweis, dass sie nicht quelloffen
-sind, nicht unter der GPL stehen und nicht signiert werden, und sind in der Bewerbung genannt.
+Die Releases v1.0.0 und v1.1.0 erschienen ohne Lizenz (`UNLICENSED`), vor dem Wechsel zur GPL. Sie
+bleiben als Historie auf der Releases-Seite, bekommen den Hinweis, dass sie keine
+Open-Source-Lizenz haben, nicht unter der GPL stehen und nicht signiert werden, und sind in der
+Bewerbung genannt.
 
 ### Was signiert wird
 
@@ -440,12 +441,14 @@ Nicht signiert werden:
 
 - die DLLs von Electron und Chromium (`Kryptris_wer.dll`, `ffmpeg.dll`, `libEGL.dll` und andere):
   Sie stammen nicht aus diesem Projekt. electron-builder 26.18.1 signiert ohne `win.signExts` nur
-  `.exe`-Dateien; eine Option `signDlls` gibt es nicht, `win.sign` erst ab Version 27.
+  `.exe`-Dateien; eine Option `signDlls` gibt es nicht, `win.sign` erst in der noch nicht
+  erschienenen Version 27.
 - `elevate.exe` aus electron-builder: Es fällt mit `nsis.packElevateHelper: false` aus dem Paket
   (siehe unten).
-- die ZIP-Dateien: Sie entstehen aus den signierten Bäumen, ihr Inhalt ist signiert.
-- die Browser-Erweiterung: Chrome Web Store und Edge-Add-ons signieren sie; sie kommt in keinen
-  SignPath-Auftrag.
+- die ZIP-Dateien: Sie entstehen aus den signierten Bäumen; darin sind `Kryptris.exe` und das
+  native Modul signiert, die DLLs von Electron und Chromium nicht.
+- die geplante Browser-Erweiterung: Sie soll über Chrome Web Store und Edge-Add-ons erscheinen,
+  die sie signieren; sie kommt in keinen SignPath-Auftrag.
 - der Testbuild „Kryptris Experimentell“ (Job `experimental`): nie. Die Einschränkung auf den
   Produktnamen „Kryptris“ würde ihn ohnehin ablehnen.
 
@@ -487,10 +490,11 @@ muss die Wartezeit abdecken. Der API-Schlüssel liegt nur als Secret in einer En
 
 ### Reihenfolge
 
-1. Vor der Bewerbung: README-Abschnitt „Code signing policy“ in Variante A („beantragt“). Er nennt
-   die SignPath Foundation, wie es das Formular für die Download-Seite verlangt, aber noch nicht
-   den Satz „Free code signing provided by SignPath.io, certificate by SignPath Foundation“; der
-   gilt erst nach der Zusage. Die Release Notes verlinken den Abschnitt.
+1. Am Tag der Bewerbung, unmittelbar davor pushen (sonst stimmt „beantragt“ nicht):
+   README-Abschnitt „Code signing policy“ in Variante A („beantragt“). Er nennt die SignPath
+   Foundation, wie es das Formular für die Download-Seite verlangt, aber noch nicht den Satz „Free
+   code signing provided by SignPath.io, certificate by SignPath Foundation“; der gilt erst nach
+   der Zusage. Die Release Notes verlinken den Abschnitt.
 2. Inhaber: 2FA-Pflicht der Organisation bestätigen (Organisation › Settings › Authentication
    security), Bewerbung über das Formular. Rollen: @TDSTOS als Author, Reviewer und Approver.
 3. Nach der Zusage: SignPath-Konto mit MFA, Projekt mit zwei Artefakt-Konfigurationen

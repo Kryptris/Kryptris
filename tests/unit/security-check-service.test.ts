@@ -171,7 +171,7 @@ describe('SecurityCheckService: Befundtexte in der aktuellen Sprache (ADR 0013)'
       ],
       'two-factor-missing': [
         'No locally confirmed two-factor protection',
-        'Check with the provider and mark the local two-factor status in the entry.',
+        'Check your account at the provider and mark the local two-factor status in the entry.',
       ],
       'expiry-reminder-due': [
         'Expiry reminder due',

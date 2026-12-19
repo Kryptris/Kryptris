@@ -185,7 +185,7 @@ describe('VaultaController: Wechsel der Sprache (ADR 0013)', () => {
         ['Weak password', 'Replace it with a long, unique password or a passphrase.'],
         [
           'No locally confirmed two-factor protection',
-          'Check with the provider and mark the local two-factor status in the entry.',
+          'Check your account at the provider and mark the local two-factor status in the entry.',
         ],
       ],
       audit: ['Entry created', 'Local profile created', 'Vault created'],

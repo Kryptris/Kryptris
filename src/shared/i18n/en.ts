@@ -1589,7 +1589,7 @@ export const en: Messages = {
       'two-factor-missing': {
         title: 'No locally confirmed two-factor protection',
         recommendation:
-          'Check with the provider and mark the local two-factor status in the entry.',
+          'Check your account at the provider and mark the local two-factor status in the entry.',
       },
       'expiry-reminder-due': {
         title: 'Expiry reminder due',

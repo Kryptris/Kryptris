@@ -1,6 +1,5 @@
 allowBuilds:
   electron: true
-  electron-winstaller: true
 overrides:
   # GHSA-rfgr-cjwv-66j6: app-builder-lib (electron-builder 26.18.1, the newest 26.x) asks for
   # semver ~7.7.3; 7.8.6 is the first fixed 7.x release.
@@ -18,3 +17,13 @@ overrides:
   # only breaking change is the Node engine (^22.22.2, ^24.15.0 or >=26). @electron/rebuild 4.2.1,
   # the newest, still asks for node-gyp ^12.2.0.
   '@electron/rebuild>node-gyp': 13.2.0
+  # GHSA-c6wh-w8c3-cv3g: glob is fixed only in 14.0.6 and later. @electron/asar 3.4.1 (pinned
+  # exactly by app-builder-lib 26.18.1) uses glob 7, and its createPackage hangs with glob 14;
+  # 4.3.2 and later use glob 14. app-builder-lib writes app.asar with createPackageFromStreams,
+  # which 4.3.4 still has. 4.3.x stores files with identical contents once: offsets in app.asar
+  # change, but every entry keeps its size, integrity and executable flag.
+  '@electron/asar@<4.3.4': 4.3.4
+  # The other glob 7 path: electron-builder-squirrel-windows, a peer dependency of app-builder-lib
+  # that pnpm installs on its own, brings electron-winstaller, temp and rimraf 2. app-builder-lib
+  # loads it only for the Squirrel.Windows target, which Kryptris does not build (NSIS and ZIP).
+  'electron-builder-squirrel-windows': '-'

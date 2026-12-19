@@ -44,8 +44,10 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
 
 ### Sicherheit
 
-- Aktualisierte Build-Werkzeuge (tar 8, node-gyp 13): Die 16 Sicherheitshinweise zu tar betreffen
-  nur das Bauen der Installationspakete, nicht die App. Code und Inhalt der App bleiben unverändert.
+- Aktualisierte Build-Werkzeuge (tar 8, node-gyp 13, @electron/asar 4): Die Sicherheitshinweise zu
+  tar und glob betreffen nur das Bauen der Installationspakete, nicht die App. Code und Inhalt der
+  App bleiben unverändert; das App-Archiv `app.asar` speichert gleiche Dateien jetzt nur einmal und
+  ist dadurch etwas kleiner.
 
 ### Intern
 

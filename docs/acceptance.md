@@ -633,7 +633,8 @@ Vor dem Einschalten liest der Projektinhaber außerdem die Liste aller Texte mit
 Ändert sich danach ein markierter Text, braucht er dieselbe Durchsicht. Ergebnis: freigegeben
 (Inhaber, 19.12.2026). Danach bekamen am selben Tag auf Wunsch des Inhabers die Zeilen 188, 205,
 220 und 222 in der deutschen Spalte die Einzahl bei genau einem Eintrag; die englische Spalte blieb
-gleich. Diese vier Zeilen sieht der Inhaber vor dem Einschalten noch einmal durch. Ergebnis: offen.
+gleich. Diese vier Zeilen sieht der Inhaber vor dem Einschalten noch einmal durch. Ergebnis:
+freigegeben (Inhaber, 19.12.2026).
 
 ## Festgelegte Produktentscheidungen
 

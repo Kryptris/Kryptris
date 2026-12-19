@@ -3,7 +3,13 @@ import { resolve } from 'node:path';
 
 import { defineConfig, type Plugin } from 'vite';
 
-import { EXTENSION_TEST_HOSTS, EXTENSION_TEST_MARKER } from './scripts/check-extension.mjs';
+import {
+  EXTENSION_LEGAL_FILES,
+  EXTENSION_TEST_HOSTS,
+  EXTENSION_TEST_MARKER,
+  missingNotices,
+} from './scripts/check-extension.mjs';
+import { packagesOfBundle } from './scripts/shipped-packages.mjs';
 import { featuresFor } from './scripts/write-features.mjs';
 
 /**
@@ -56,11 +62,38 @@ function manifestPlugin(): Plugin {
   };
 }
 
+/**
+ * Copies LICENSE and THIRD_PARTY_NOTICES.txt into the extension's root: it is published on its
+ * own (store, release ZIP), and the licences of Kryptris and of the bundled packages must travel
+ * with it. Fails when a bundled package has no section in THIRD_PARTY_NOTICES.txt.
+ */
+function legalFilesPlugin(): Plugin {
+  return {
+    name: 'kryptris-extension-legal-files',
+    generateBundle(_options, bundle) {
+      const read = (file: string): string =>
+        readFileSync(resolve(import.meta.dirname, file), 'utf8');
+      const packages = packagesOfBundle(bundle, import.meta.dirname);
+      const missing = missingNotices(packages, read('THIRD_PARTY_NOTICES.txt'));
+      if (missing.length > 0) {
+        this.error(
+          `THIRD_PARTY_NOTICES.txt nennt ${missing.join(', ')} nicht, die Erweiterung bündelt ` +
+            'sie aber. Neu erzeugen mit: node scripts/generate-third-party-notices.mjs ' +
+            '--include-native',
+        );
+      }
+      for (const [fileName, source] of Object.entries(EXTENSION_LEGAL_FILES)) {
+        this.emitFile({ type: 'asset', fileName, source: read(source) });
+      }
+    },
+  };
+}
+
 export default defineConfig({
   root,
   base: './',
   publicDir: false,
-  plugins: [manifestPlugin()],
+  plugins: [manifestPlugin(), legalFilesPlugin()],
   define: {
     __KRYPTRIS_BROWSER_HOST__: JSON.stringify(hostName),
     __KRYPTRIS_EXTENSION_TEST__: JSON.stringify(test),

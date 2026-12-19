@@ -7,7 +7,10 @@
 //   domain), content scripts, web-accessible resources or `key`; externally_connectable with
 //   empty lists; the Content-Security-Policy of ADR 0012; the shortcut Ctrl+Shift+L.
 // - _locales: exactly de and en with the same keys and placeholders, every __MSG_…__ defined.
-// - Files: only the manifest, popup.html, sw.js, assets/*.js and *.css and the two catalogues.
+// - Files: only the manifest, popup.html, sw.js, assets/*.js and *.css, the two catalogues and
+//   LICENSE.txt and THIRD_PARTY_NOTICES.txt, which must equal LICENSE and THIRD_PARTY_NOTICES.txt
+//   of the repository (EXTENSION_LEGAL_FILES): the extension is published on its own, and the
+//   licences of Kryptris (GPL-3.0-or-later) and of the bundled packages (zod) must travel with it.
 // - Bundle scan of all code: no network API, no http(s) address (also not escaped or
 //   protocol-relative), no navigation, form submission or click, no messages from outside or
 //   between the extension's own parts, no chrome.storage, web storage, cookies or caches, and
@@ -37,6 +40,23 @@ export const EXTENSION_PERMISSIONS = ['nativeMessaging', 'activeTab', 'scripting
 export const EXTENSION_CSP =
   "default-src 'self'; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'";
 export const EXTENSION_LOCALES = ['de', 'en'];
+/** The licence files in the extension's root, and the repository file each one copies. */
+export const EXTENSION_LEGAL_FILES = {
+  'LICENSE.txt': 'LICENSE',
+  'THIRD_PARTY_NOTICES.txt': 'THIRD_PARTY_NOTICES.txt',
+};
+const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/**
+ * The packages (`{ name, version }`) without a section of their own in THIRD_PARTY_NOTICES.txt,
+ * as `name@version`; the extension build fails on any.
+ */
+export function missingNotices(packages, notices) {
+  const sections = new Set(notices.replace(/\r\n/gu, '\n').split('\n'));
+  return [...new Set(packages.map((pkg) => `${pkg.name}@${pkg.version}`))]
+    .filter((key) => !sections.has(key))
+    .sort();
+}
 
 const ALLOWED_KEYS = new Set([
   'manifest_version',
@@ -133,6 +153,8 @@ const FILE_PATTERNS = [
   /^sw\.js$/u,
   /^assets\/[\w-]+\.(?:js|css)$/u,
   /^_locales\/(?:de|en)\/messages\.json$/u,
+  /^LICENSE\.txt$/u,
+  /^THIRD_PARTY_NOTICES\.txt$/u,
 ];
 /** Chrome's limits for the texts the manifest takes from the catalogues. */
 const TEXT_LIMITS = { extensionName: 45, extensionDescription: 132 };
@@ -377,6 +399,15 @@ export function checkExtension(root, variant = 'release') {
   if (variant === 'test') problems.push(...testMarkerProblems(code));
   if (!files.includes('sw.js') || !files.includes('popup.html')) {
     problems.push('sw.js oder popup.html fehlt');
+  }
+  for (const [file, source] of Object.entries(EXTENSION_LEGAL_FILES)) {
+    if (!files.includes(file)) {
+      problems.push(`${file} fehlt`);
+    } else if (
+      !readFileSync(path.join(root, file)).equals(readFileSync(path.join(repositoryRoot, source)))
+    ) {
+      problems.push(`${file} weicht von ${source} des Repositorys ab`);
+    }
   }
   return problems;
 }

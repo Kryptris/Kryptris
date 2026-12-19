@@ -22,6 +22,7 @@ interface CheckExtension {
   localeProblems(catalogues: Record<string, Catalogue>, manifestText?: string): string[];
   codeProblems(files: Record<string, string>, variant?: string): string[];
   testMarkerProblems(files: Record<string, string>): string[];
+  missingNotices(packages: Array<{ name: string; version: string }>, notices: string): string[];
 }
 
 let check: CheckExtension;
@@ -313,6 +314,20 @@ describe('Bundle-Scan', () => {
     await writeFile(path.join(root, 'sw.js'), 'chrome.runtime.connectNative(h)');
     await writeFile(path.join(root, 'assets', 'popup-1.js'), 'void 0');
 
+    const missing = spawnSync(process.execPath, [CHECK_EXTENSION, root], { encoding: 'utf8' });
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toContain('LICENSE.txt fehlt');
+    expect(missing.stderr).toContain('THIRD_PARTY_NOTICES.txt fehlt');
+    await writeFile(path.join(root, 'LICENSE.txt'), readFileSync('LICENSE'));
+    await writeFile(path.join(root, 'THIRD_PARTY_NOTICES.txt'), 'veraltet\n');
+    const stale = spawnSync(process.execPath, [CHECK_EXTENSION, root], { encoding: 'utf8' });
+    expect(stale.status).toBe(1);
+    expect(stale.stderr).toContain('THIRD_PARTY_NOTICES.txt weicht von');
+    await writeFile(
+      path.join(root, 'THIRD_PARTY_NOTICES.txt'),
+      readFileSync('THIRD_PARTY_NOTICES.txt'),
+    );
+
     const ok = spawnSync(process.execPath, [CHECK_EXTENSION, root], { encoding: 'utf8' });
     expect(ok.stderr).toBe('');
     expect(ok.status).toBe(0);
@@ -326,5 +341,20 @@ describe('Bundle-Scan', () => {
       encoding: 'utf8',
     });
     expect(test.status).toBe(1);
+  });
+
+  it('findet gebündelte Pakete ohne eigenen Abschnitt in THIRD_PARTY_NOTICES.txt', () => {
+    const notices = readFileSync('THIRD_PARTY_NOTICES.txt', 'utf8');
+    const { version } = JSON.parse(readFileSync('node_modules/zod/package.json', 'utf8')) as {
+      version: string;
+    };
+    expect(check.missingNotices([{ name: 'zod', version }], notices)).toEqual([]);
+    // The overview line ("zod@<v>   MIT") is no section of its own.
+    expect(check.missingNotices([{ name: 'zod', version }], `zod@${version}   MIT\n`)).toEqual([
+      `zod@${version}`,
+    ]);
+    expect(check.missingNotices([{ name: 'zod', version: '0.0.1' }], notices)).toEqual([
+      'zod@0.0.1',
+    ]);
   });
 });

@@ -32,6 +32,8 @@ async function extensionFolder(): Promise<{ root: string; dir: string }> {
     'manifest.json': '{"manifest_version":3}',
     '_locales/en/messages.json': '{}',
     'assets/popup.js': 'x;',
+    'LICENSE.txt': 'GPL',
+    'THIRD_PARTY_NOTICES.txt': 'zod',
   })) {
     await mkdir(path.dirname(path.join(dir, name)), { recursive: true });
     await writeFile(path.join(dir, name), text);
@@ -66,6 +68,8 @@ describe('pack-extension.mjs', () => {
     const files = await pack.writeExtensionZip(dir, first);
     expect(files).toEqual([
       'manifest.json',
+      'LICENSE.txt',
+      'THIRD_PARTY_NOTICES.txt',
       '_locales/en/messages.json',
       'assets/popup.js',
       'popup.html',
@@ -84,4 +88,41 @@ describe('pack-extension.mjs', () => {
     await expect(pack.packExtension(dir, path.join(root, 'c.zip'))).rejects.toThrow(dir);
     await expect(readFile(path.join(root, 'c.zip'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
+
+  it('die gebaute Erweiterung trägt LICENSE.txt und die Hinweise zu jedem gebündelten Paket', async () => {
+    const { build } = await import('vite');
+    const { packagesOfBundle } = (await import(
+      pathToFileURL(path.resolve('scripts/shipped-packages.mjs')).href
+    )) as {
+      packagesOfBundle: (bundle: object, root: string) => Array<{ name: string; version: string }>;
+    };
+    const bundled: string[] = [];
+    const emitted: Record<string, string> = {};
+    await build({
+      configFile: path.resolve('vite.extension.config.ts'),
+      logLevel: 'error',
+      plugins: [
+        {
+          name: 'record',
+          generateBundle(_options, bundle) {
+            for (const pkg of packagesOfBundle(bundle, process.cwd())) bundled.push(pkg.name);
+            for (const [name, item] of Object.entries(bundle)) {
+              if (item.type === 'asset') emitted[name] = String(item.source);
+            }
+          },
+        },
+      ],
+      build: { write: false },
+    });
+    expect(bundled).toContain('zod');
+    expect(emitted['LICENSE.txt']).toBe(await readFile('LICENSE', 'utf8'));
+    const notices = await readFile('THIRD_PARTY_NOTICES.txt', 'utf8');
+    expect(emitted['THIRD_PARTY_NOTICES.txt']).toBe(notices);
+    const sections = notices.split(/\r?\n/u);
+    for (const name of new Set(bundled)) {
+      expect(sections.some((line) => line.startsWith(`${name}@`) && !line.includes(' '))).toBe(
+        true,
+      );
+    }
+  }, 120_000);
 });

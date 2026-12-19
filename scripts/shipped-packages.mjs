@@ -66,6 +66,32 @@ export function packageDirOf(moduleId) {
   return id.slice(0, at + '/node_modules/'.length) + rest.slice(0, nameParts).join('/');
 }
 
+/**
+ * The packages whose code a rollup/rolldown bundle (generateBundle) contains: modules under
+ * node_modules and the modules the bundler inserts itself (VIRTUAL_MODULES).
+ */
+export function packagesOfBundle(bundle, root) {
+  const found = [];
+  for (const chunk of Object.values(bundle)) {
+    if (chunk.type !== 'chunk') continue;
+    for (const [id, info] of Object.entries(chunk.modules)) {
+      if (info.renderedLength === 0) continue;
+      if (id.startsWith('\0')) {
+        const origin = VIRTUAL_MODULES.get(id.split('?')[0]);
+        if (origin === undefined) {
+          throw new Error(`Unbekanntes virtuelles Modul im Bundle: ${JSON.stringify(id)}`);
+        }
+        const base = origin.from === null ? root : resolvePackageDir(origin.from, root);
+        found.push(packageInfo(resolvePackageDir(origin.name, base)));
+        continue;
+      }
+      const dir = packageDirOf(id);
+      if (dir !== null) found.push(packageInfo(dir));
+    }
+  }
+  return found;
+}
+
 export async function bundledPackages(root) {
   const viteDir = resolvePackageDir('vite', root);
   const viteEntry = JSON.parse(readFileSync(path.join(viteDir, 'package.json'), 'utf8')).exports[
@@ -78,23 +104,7 @@ export async function bundledPackages(root) {
   const record = {
     name: 'kryptris-record-bundled-packages',
     generateBundle(_options, bundle) {
-      for (const chunk of Object.values(bundle)) {
-        if (chunk.type !== 'chunk') continue;
-        for (const [id, info] of Object.entries(chunk.modules)) {
-          if (info.renderedLength === 0) continue;
-          if (id.startsWith('\0')) {
-            const origin = VIRTUAL_MODULES.get(id.split('?')[0]);
-            if (origin === undefined) {
-              throw new Error(`Unbekanntes virtuelles Modul im Bundle: ${JSON.stringify(id)}`);
-            }
-            const base = origin.from === null ? root : resolvePackageDir(origin.from, root);
-            found.push(packageInfo(resolvePackageDir(origin.name, base)));
-            continue;
-          }
-          const dir = packageDirOf(id);
-          if (dir !== null) found.push(packageInfo(dir));
-        }
-      }
+      found.push(...packagesOfBundle(bundle, root));
     },
   };
   const cwd = process.cwd();

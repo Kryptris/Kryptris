@@ -13,7 +13,10 @@ Verteilungsweg: Kryptris hat keine Update-Prüfung und baut keine Netzwerkverbin
   `Kryptris-<v>-browser-extension.zip` und `SHA256SUMS.txt`. Der Workflow lehnt jede Abweichung
   ab. Das Erweiterungs-ZIP ist der Release-Build von `dist-extension/` für den Upload in die
   Stores (ADR 0012), nicht Teil der App; `scripts/pack-extension.mjs` lehnt die Testvariante und
-  eine andere Version als die von `package.json` ab.
+  eine andere Version als die von `package.json` ab. Weil die Erweiterung für sich verteilt wird,
+  liegen `LICENSE.txt` und `THIRD_PARTY_NOTICES.txt` in ihrer Wurzel (`vite.extension.config.ts`);
+  der Bau bricht ab, wenn die Hinweise ein gebündeltes Paket (zod) nicht nennen, und
+  `scripts/check-extension.mjs` verlangt beide Dateien unverändert aus dem Repository.
 - Gebaut wird ausschließlich von `.github/workflows/windows-release.yml` auf von GitHub gehosteten
   Runnern, nie lokal: `windows-2025` verpackt, `windows-11-arm` baut das arm64-Modul und prüft das
   arm64-Paket.

@@ -17,7 +17,8 @@
 // The relay is an executable of the console subsystem (so that Chrome and Edge start it hidden)
 // that imports only the system DLLs the Rust standard library uses: no network DLL, no C runtime,
 // nothing delay-loaded. Its pipe prefix comes from KRYPTRIS_BUILD_VARIANT (release by default),
-// so a test build's relay never finds the pipe of the installed Kryptris.
+// so a test build's relay never finds the pipe of the installed Kryptris. Next to SHA256SUMS it
+// writes BUILD_VARIANT; scripts/write-features.mjs embeds the hash only into that variant.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -268,6 +269,8 @@ function buildRelay(arch) {
   check(target, arch, true);
   const sha = createHash('sha256').update(readFileSync(target)).digest('hex');
   writeFileSync(path.join(outDir, 'SHA256SUMS'), `${sha}  ${RELAY_FILE}\n`);
+  // scripts/write-features.mjs embeds the hash only into a build of the same variant.
+  writeFileSync(path.join(outDir, 'BUILD_VARIANT'), `${variant}\n`);
   process.stdout.write(
     `${sha}  native/dist/browser-host/${arch}/${RELAY_FILE} (Variante ${variant}, Pipe-Präfix ${env.KRYPTRIS_PIPE_PREFIX})\n`,
   );

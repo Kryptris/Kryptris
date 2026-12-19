@@ -4,6 +4,7 @@ dist-extension
 dist-extension-test
 src/shared/features.generated.ts
 src/main/e2e-adapters.generated.ts
+src/main/browser-host.generated.ts
 release
 native/target
 native/dist

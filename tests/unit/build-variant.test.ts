@@ -20,6 +20,7 @@ interface WriteFeaturesModule {
   featuresFor(variant?: string): Features;
   renderFeatures(variant: string): string;
   renderE2EAdapters(variant: string): string;
+  renderBrowserHost(variant: string, distDir?: string): string;
 }
 
 const WRITE_FEATURES = path.resolve('scripts/write-features.mjs');
@@ -111,6 +112,8 @@ describe('write-features.mjs', () => {
       BROWSER_HOST_NAME: 'org.kryptris.browser',
       PIPE_PREFIX: 'kryptris-browser-',
       HELLO_CREDENTIAL_PREFIX: 'Kryptris-',
+      // ADR 0012: the store IDs come with the switch; until then the release registers nothing.
+      BROWSER_EXTENSION_IDS: '',
     });
   });
 
@@ -179,6 +182,47 @@ describe('write-features.mjs', () => {
       }
     },
   );
+
+  it('nennt nur gültige Erweiterungs-IDs und die Test-ID nur in e2e-flags', () => {
+    for (const variant of generator.BUILD_VARIANTS) {
+      const ids = String(generator.featuresFor(variant).BROWSER_EXTENSION_IDS);
+      for (const id of ids === '' ? [] : ids.split(',')) expect(id).toMatch(/^[a-p]{32}$/u);
+    }
+    expect(generator.featuresFor('e2e-flags').BROWSER_EXTENSION_IDS).toBe(
+      'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
+    );
+    expect(generator.featuresFor('experimental').BROWSER_EXTENSION_IDS).toBe('');
+  });
+
+  it('übernimmt den Hash des Relays nur aus einem Build derselben Variante mit Anbindung', async () => {
+    const dist = await tempDir();
+    const x64 = 'a'.repeat(64);
+    const arm64 = 'b'.repeat(64);
+    const relay = async (arch: string, variant: string, sum: string) => {
+      await mkdir(path.join(dist, arch), { recursive: true });
+      await writeFile(path.join(dist, arch, 'SHA256SUMS'), sum);
+      await writeFile(path.join(dist, arch, 'BUILD_VARIANT'), `${variant}\n`);
+    };
+    const hashes = (variant: string): unknown => {
+      const js = ts.transpileModule(generator.renderBrowserHost(variant, dist), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2023 },
+      }).outputText;
+      const exports: Record<string, unknown> = {};
+      runInNewContext(js, { exports });
+      return exports.BROWSER_HOST_SHA256;
+    };
+    expect(hashes('experimental')).toEqual({});
+    await relay('x64', 'experimental', `${x64}  kryptris-browser-host.exe\n`);
+    await relay('arm64', 'experimental', `${arm64}  kryptris-browser-host.exe\n`);
+    expect(hashes('experimental')).toEqual({ x64, arm64 });
+    // Built for another variant (another pipe prefix), or the switch is off: nothing.
+    expect(hashes('e2e-flags')).toEqual({});
+    await relay('x64', 'release', `${x64}  kryptris-browser-host.exe\n`);
+    expect(hashes('release')).toEqual({});
+    // A malformed SHA256SUMS is no hash.
+    await relay('arm64', 'experimental', `${arm64}  other.exe\n`);
+    expect(hashes('experimental')).toEqual({});
+  });
 
   it('bricht bei einer unbekannten Variante und bei e2e-flags außerhalb des eigenen Builds ab', async () => {
     const file = path.resolve('src/shared/features.generated.ts');
@@ -337,6 +381,16 @@ describe('check-build-variant.cjs', () => {
     );
     const unknownOff = await withFeatures(`${release}exports.FUTURE_AVAILABLE = false;\n`);
     expect(checkVariant(['--variant=release', '--release-features', unknownOff]).status).toBe(0);
+    // ADR 0012: the ID of a test variant never starts the relay of a release build.
+    const testId = await withFeatures(
+      release.replace(
+        "exports.BROWSER_EXTENSION_IDS = '';",
+        "exports.BROWSER_EXTENSION_IDS = 'abcdefghijklmnopabcdefghijklmnop,eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';",
+      ),
+    );
+    expect(checkVariant(['--variant=release', '--release-features', testId]).stderr).toContain(
+      'Erweiterungs-IDs der Testvarianten: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
+    );
   });
 
   it('lehnt unbekannte Optionen ab, auch das frühere --features-off', async () => {

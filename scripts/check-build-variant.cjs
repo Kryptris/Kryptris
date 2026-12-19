@@ -7,7 +7,8 @@
 // may lie in an e2e-support folder (tsc compiles any imported fake there, marked or not), unless
 // --expect-fakes asks for the e2e-flags build, which must contain the marker. --release-features
 // also requires the *_AVAILABLE flags of a release build: exactly RELEASE_FEATURES, any other off.
-// The marker of the browser extension's test variant must be absent from every variant.
+// The marker of the browser extension's test variant must be absent from every variant, and a
+// release build must not let an extension ID of a test variant start its relay (ADR 0012).
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -28,6 +29,12 @@ const RELEASE_FEATURES = new Map([
   ['BROWSER_BRIDGE_AVAILABLE', false],
   ['LANGUAGE_CHOICE_AVAILABLE', true],
 ]);
+/**
+ * Extension IDs that only test variants may list in BROWSER_EXTENSION_IDS of
+ * scripts/write-features.mjs: the ID of the installer test of e2e-flags. The developer ID of the
+ * experimental build joins it once it exists.
+ */
+const TEST_EXTENSION_IDS = ['eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'];
 /** tsc emits each `export const` of the generated file as one such line. */
 const EXPORT_LINE = /^exports\.([A-Z_]+) = (?:'([^']*)'|"([^"]*)"|(true|false));$/gmu;
 
@@ -54,6 +61,9 @@ function releaseFeatureProblems(values) {
   if (off.length > 0) {
     problems.push(`Ausgeschaltete Funktionen: ${off.map(([name]) => name).join(', ')}`);
   }
+  const ids = String(values.get('BROWSER_EXTENSION_IDS') ?? '').split(',');
+  const test = TEST_EXTENSION_IDS.filter((id) => ids.includes(id));
+  if (test.length > 0) problems.push(`Erweiterungs-IDs der Testvarianten: ${test.join(', ')}`);
   return problems;
 }
 

@@ -274,9 +274,11 @@ jobs:
                 throw "${file}: $key ist '$($info.$key)', erwartet '$($expected[$key])'."
               }
             }
+            # Exactly the package.json version in every file: SignPath requires one product
+            # version per build (Kryptris.exe gets it from scripts/set-product-version.cjs).
             foreach ($key in @('FileVersion', 'ProductVersion')) {
-              if ($info.$key -notin @($version, "$version.0")) {
-                throw "${file}: $key ist '$($info.$key)', erwartet $version."
+              if ($info.$key -cne $version) {
+                throw "${file}: $key ist '$($info.$key)', erwartet genau $version."
               }
             }
           }

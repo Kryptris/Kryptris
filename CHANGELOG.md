@@ -174,6 +174,9 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   Füllen laufen einmal mit Start über `cmd.exe` und einmal mit direktem Start (Richtlinie
   `NativeHostsExecutablesLaunchDirectly`), und der Test prüft am Elternprozess, dass das Relay
   wirklich so gestartet wurde. Der Job entfernt seine Registry-Einträge und Richtlinien wieder.
+- Die Dateieigenschaften von `Kryptris.exe` nennen als Produktversion jetzt genau die Version (etwa
+  „2.0.1“ statt „2.0.1.0“), wie Installer und natives Modul. Der Release-Workflow verlangt das für
+  jede geprüfte Datei; eine Signatur über die SignPath Foundation setzt es voraus.
 
 ## [2.0.0] – 2026-12-17
 

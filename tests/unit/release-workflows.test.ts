@@ -84,6 +84,12 @@ describe('release workflows', () => {
     for (const key of ['ProductName', 'CompanyName', 'FileDescription', 'LegalCopyright']) {
       expect(metadata).toContain(key);
     }
+    // One product version in all files (SignPath): exactly the version, not "<version>.0".
+    expect(metadata).toContain("foreach ($key in @('FileVersion', 'ProductVersion'))");
+    expect(metadata).toContain('if ($info.$key -cne $version) {');
+    expect(metadata).not.toContain('"$version.0"');
+    expect(metadata).toContain("Assert-VersionInfo (Join-Path $tree 'Kryptris.exe') 'Kryptris'");
+    expect(metadata).toContain('Assert-VersionInfo $setup $package.description');
     expect(metadata).toContain("foreach ($arch in @('x64', 'arm64'))");
     expect(metadata).toContain("'^(BCJ|Copy|LZMA2(:\\S+)?)$'");
     // Both installers carry the checked module, also arm64, which no job installs.

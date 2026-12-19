@@ -71,9 +71,11 @@ er aus `preflight`):
    überspringt eine fehlende Quelle von `extraResources` nur mit einer Warnung; `check-asar`
    verlangt das Modul zusätzlich).
 5. „Windows-Metadaten, WER-Hilfsdatei und NSIS-Nutzlast prüfen“: Produktname, Firmenname,
-   Dateibeschreibung, Copyright und Version von `Kryptris.exe` (x64 und ARM64) und beiden
-   Installern; `Kryptris_wer.dll` statt `electron_wer.dll`; das App-Paket im Installer ist nur mit
-   Filtern gepackt, die der Installer entpacken kann (geprüft mit 7-Zip). Beide Installer enthalten
+   Dateibeschreibung und Copyright von `Kryptris.exe` (x64 und ARM64) und beiden Installern,
+   dazu `FileVersion` und `ProductVersion` als genau die Version aus `package.json` (nicht
+   `2.0.0.0`; `scripts/set-product-version.cjs` setzt sie in `Kryptris.exe`);
+   `Kryptris_wer.dll` statt `electron_wer.dll`; das App-Paket im Installer ist nur mit Filtern
+   gepackt, die der Installer entpacken kann (geprüft mit 7-Zip). Beide Installer enthalten
    `resources\native\kryptris_native.node` mit demselben SHA-256 wie `native/dist/<arch>`; den
    arm64-Installer installiert kein Job, hier ist die einzige Prüfung seiner Nutzlast.
 6. „NSIS installieren, installierte App prüfen und E2E-Kopie vorbereiten“: stille Installation des

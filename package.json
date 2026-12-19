@@ -142,6 +142,7 @@
     "asar": true,
     "npmRebuild": true,
     "afterPack": "scripts/after-pack.cjs",
+    "afterSign": "scripts/set-product-version.cjs",
     "win": {
       "target": [
         {

@@ -177,6 +177,7 @@ describe('Release-Main und Windows Hello', () => {
     await controller.lock();
     expect((await controller.getState()).factorStatus.windowsHello).toEqual(UNAVAILABLE);
     expect(await codeOf(controller.quickUnlockHello())).toBe('NOT_FOUND');
+    expect(Reflect.get(controller, 'failedUnlocks')).toBe(0);
     // The refusal is no failed attempt: the password still unlocks at once.
     await controller.unlock({ masterPassword: NEW_MASTER_PASSWORD });
     await controller.lock();
@@ -199,6 +200,7 @@ describe('Release-Main und Windows Hello', () => {
     );
     await controller.lock();
     expect(await codeOf(controller.quickUnlockHello())).toBe('NOT_FOUND');
+    expect(Reflect.get(controller, 'failedUnlocks')).toBe(0);
     await controller.unlock({ masterPassword: MASTER_PASSWORD });
     // One attempt per process; Kryptris itself works as before.
     expect(loader.dlopen).toHaveBeenCalledTimes(1);

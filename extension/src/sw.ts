@@ -31,7 +31,11 @@ chrome.commands.onCommand.addListener((command, tab) => {
 });
 
 if (__KRYPTRIS_EXTENSION_TEST__) {
-  // Test variant only: Playwright cannot press a browser shortcut, so the test calls this.
+  // Test variant only: the marker sits in the test code itself, so that a copied sw.js is refused
+  // by every check of a shipped output, not only a copied manifest.
+  (globalThis as { kryptrisTestBuild?: string }).kryptrisTestBuild =
+    __KRYPTRIS_EXTENSION_TEST_MARKER__;
+  // Playwright cannot press a browser shortcut, so the test calls this.
   (
     globalThis as { kryptrisShortcut?: (tabId: number) => Promise<ShortcutOutcome> }
   ).kryptrisShortcut = async (tabId) => shortcut(await chrome.tabs.get(tabId));

@@ -36,8 +36,9 @@ Kryptris bekommt eine Browser-Anbindung für Chrome und Edge aus vier Teilen:
    [ADR 0013](adr-0013-ui-languages.md). Das Manifest enthält keinen `key`: Die IDs vergeben die
    Stores, sie kommen erst mit der Freigabe in `allowed_origins`. Eine Testvariante
    (`pnpm build:extension-test`) nutzt den Hostnamen des e2e-flags-Builds und Testrechte für
-   `kryptris.test`; sie trägt eine Markierung, die jede Prüfung eines ausgelieferten Artefakts
-   ablehnt ([Artefakt-Scan](../artifact-scanning.md)).
+   `kryptris.test`; sie trägt eine Markierung im Manifest, im Service Worker und im Skript ihres
+   Fensters, die jede Prüfung eines ausgelieferten Artefakts ablehnt, auch an einer einzeln
+   kopierten Datei ([Artefakt-Scan](../artifact-scanning.md)).
 
 2. **Relay** `kryptris-browser-host.exe` (Rust, nur Standardbibliothek, Konsolenprogramm,
    [ADR 0010](adr-0010-native-rust-components.md)): Chrome und Edge starten es über Native

@@ -5,6 +5,8 @@
 declare const __KRYPTRIS_BROWSER_HOST__: string;
 /** Replaced by vite.extension.config.ts: true only in the test variant, never in a store build. */
 declare const __KRYPTRIS_EXTENSION_TEST__: boolean;
+/** Replaced by vite.extension.config.ts: EXTENSION_TEST_MARKER in the test variant, else ''. */
+declare const __KRYPTRIS_EXTENSION_TEST_MARKER__: string;
 
 declare namespace chrome {
   namespace runtime {

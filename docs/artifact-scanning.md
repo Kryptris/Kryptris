@@ -65,7 +65,8 @@ und der gesamte Code: keine Netzwerk-API (`fetch`, `XMLHttpRequest`, `WebSocket`
 keine http(s)-Adresse (auch maskiert oder ohne Schema) außer drei JSON-Schema-Kennungen aus zod,
 kein `onMessageExternal`/`onConnectExternal`, keine Nachrichten zwischen eigenen Teilen, kein
 `chrome.storage`, kein Web-Storage und von `chrome` nur die Aufrufe der Liste `CHROME_APIS`.
-Die Release-Variante darf nichts von der Testvariante enthalten, die Testvariante
-(`dist-extension-test`) muss die Markierung tragen. `check-build-variant.cjs` lehnt die Markierung
-in jeder App-Variante ab, der Artefakt-Scan in jedem Artefakt. Die Tests liegen in
-`tests/unit/check-extension.test.ts`.
+Die Release-Variante darf nichts von der Testvariante enthalten, auch nicht deren Hostnamen
+`org.kryptris.browser.e2e`; die Testvariante (`dist-extension-test`) muss die Markierung im
+Manifest, in `sw.js` und im Skript von `popup.html` tragen, damit auch eine einzeln kopierte Datei
+auffällt. `check-build-variant.cjs` lehnt die Markierung in jeder App-Variante ab, der Artefakt-Scan
+in jedem Artefakt. Die Tests liegen in `tests/unit/check-extension.test.ts`.

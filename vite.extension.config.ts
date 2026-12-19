@@ -14,8 +14,9 @@ import { featuresFor } from './scripts/write-features.mjs';
  *
  * The test variant talks to the host of the e2e-flags build, may run in pages of the test domain
  * without a click (host_permissions, because Playwright cannot click the toolbar), takes the tab
- * from the popup's address and carries EXTENSION_TEST_MARKER, which scripts/check-extension.mjs,
- * the artifact scan and scripts/check-build-variant.cjs refuse in every shipped output.
+ * from the popup's address and carries EXTENSION_TEST_MARKER in its manifest, its sw.js and its
+ * popup chunk, which scripts/check-extension.mjs, the artifact scan and
+ * scripts/check-build-variant.cjs refuse in every shipped output.
  */
 
 const variant = process.env.KRYPTRIS_EXTENSION_VARIANT ?? 'release';
@@ -63,6 +64,7 @@ export default defineConfig({
   define: {
     __KRYPTRIS_BROWSER_HOST__: JSON.stringify(hostName),
     __KRYPTRIS_EXTENSION_TEST__: JSON.stringify(test),
+    __KRYPTRIS_EXTENSION_TEST_MARKER__: JSON.stringify(test ? EXTENSION_TEST_MARKER : ''),
   },
   build: {
     outDir,

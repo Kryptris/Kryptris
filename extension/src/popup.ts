@@ -69,7 +69,10 @@ function openPairingTab(): void {
 
 async function activeTab(): Promise<chrome.tabs.Tab | undefined> {
   if (__KRYPTRIS_EXTENSION_TEST__) {
-    // Test variant only: Playwright opens the popup as a page and names the tab to work on.
+    // Test variant only: Playwright opens the popup as a page and names the tab to work on. The
+    // marker makes the popup's chunk recognisable as test code on its own (see sw.ts).
+    (globalThis as { kryptrisTestBuild?: string }).kryptrisTestBuild =
+      __KRYPTRIS_EXTENSION_TEST_MARKER__;
     return chrome.tabs.get(Number(new URLSearchParams(location.search).get('tab')));
   }
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });

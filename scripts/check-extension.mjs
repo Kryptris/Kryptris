@@ -15,13 +15,18 @@
 //   the bundle, so the scan covers the code that runs in the website, which the extension's CSP
 //   does not.
 // - Release: nothing of the test variant (EXTENSION_TEST_MARKER, the tab override, the shortcut
-//   hook). The test variant must carry the marker, so that every shipped output can refuse it.
+//   hook, the e2e host name). The test variant must carry the marker in its manifest, its sw.js and
+//   its popup chunk, so that every shipped output can refuse each of them, even copied alone.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { featuresFor } from './write-features.mjs';
+
 /** Also written out in scripts/artifact-scanner.mjs and scripts/check-build-variant.cjs. */
 export const EXTENSION_TEST_MARKER = 'KRYPTRIS_EXTENSION_TEST_BUILD_DO_NOT_SHIP';
+/** The Native Messaging host of the e2e-flags build, which only the test variant talks to. */
+export const EXTENSION_TEST_HOST_NAME = featuresFor('e2e-flags').BROWSER_HOST_NAME;
 /** The domain of the Playwright test pages (tests/e2e/extension.spec.ts). */
 export const EXTENSION_TEST_HOSTS = [
   'https://kryptris.test/*',
@@ -290,6 +295,9 @@ export function codeProblems(files, variant = 'release') {
     if (variant !== 'test' && text.includes(EXTENSION_TEST_MARKER)) {
       problems.push(`${name} enthält ${EXTENSION_TEST_MARKER}`);
     }
+    if (variant !== 'test' && text.includes(EXTENSION_TEST_HOST_NAME)) {
+      problems.push(`${name} enthält den Testhost ${EXTENSION_TEST_HOST_NAME}`);
+    }
     if (!/\.(?:js|html)$/u.test(name)) continue;
     for (const [label, pattern] of FORBIDDEN_CODE) {
       if (pattern.test(text)) problems.push(`${name} enthält ${label}`);
@@ -314,6 +322,20 @@ export function codeProblems(files, variant = 'release') {
     if (name.endsWith('.html')) {
       if (/<script(?![^>]*\ssrc=)[^>]*>/iu.test(text)) problems.push(`${name}: Inline-Skript`);
       if (/\son[a-z]+\s*=/iu.test(text)) problems.push(`${name}: Inline-Ereignis`);
+    }
+  }
+  return problems;
+}
+
+/** The test variant's sw.js and popup chunk (the script of popup.html) carry the marker. */
+export function testMarkerProblems(files) {
+  const popupScript = /<script\b[^>]*\ssrc="(?:\.\/)?([^"]+)"/u.exec(
+    files['popup.html'] ?? '',
+  )?.[1];
+  const problems = [];
+  for (const name of ['sw.js', popupScript ?? 'Skript von popup.html']) {
+    if (!(files[name] ?? '').includes(EXTENSION_TEST_MARKER)) {
+      problems.push(`${name} der Testvariante trägt die Markierung ${EXTENSION_TEST_MARKER} nicht`);
     }
   }
   return problems;
@@ -352,6 +374,7 @@ export function checkExtension(root, variant = 'release') {
     files.filter((file) => /\.(?:js|html|json)$/u.test(file)).map((file) => [file, read(file)]),
   );
   problems.push(...codeProblems(code, variant));
+  if (variant === 'test') problems.push(...testMarkerProblems(code));
   if (!files.includes('sw.js') || !files.includes('popup.html')) {
     problems.push('sw.js oder popup.html fehlt');
   }

@@ -17,9 +17,11 @@ type Manifest = Record<string, unknown>;
 interface CheckExtension {
   EXTENSION_TEST_MARKER: string;
   EXTENSION_TEST_HOSTS: string[];
+  EXTENSION_TEST_HOST_NAME: string;
   manifestProblems(manifest: Manifest, variant?: string): string[];
   localeProblems(catalogues: Record<string, Catalogue>, manifestText?: string): string[];
   codeProblems(files: Record<string, string>, variant?: string): string[];
+  testMarkerProblems(files: Record<string, string>): string[];
 }
 
 let check: CheckExtension;
@@ -262,6 +264,29 @@ describe('Bundle-Scan', () => {
     };
     expect(check.codeProblems(files, 'release')).toHaveLength(4);
     expect(check.codeProblems(files, 'test')).toEqual([]);
+    const host = { 'assets/actions.js': `connectNative(\`${check.EXTENSION_TEST_HOST_NAME}\`)` };
+    expect(check.EXTENSION_TEST_HOST_NAME).toBe('org.kryptris.browser.e2e');
+    expect(check.codeProblems(host, 'release')).toHaveLength(1);
+    expect(check.codeProblems(host, 'test')).toEqual([]);
+  });
+
+  it('verlangt die Markierung im sw.js und im Popup-Skript der Testvariante', () => {
+    const marked = `globalThis.kryptrisTestBuild="${check.EXTENSION_TEST_MARKER}"`;
+    const html = '<script type="module" crossorigin src="./assets/popup-1.js"></script>';
+    expect(
+      check.testMarkerProblems({
+        'popup.html': html,
+        'sw.js': marked,
+        'assets/popup-1.js': marked,
+      }),
+    ).toEqual([]);
+    expect(
+      check.testMarkerProblems({ 'popup.html': html, 'sw.js': marked, 'assets/popup-1.js': '' }),
+    ).toHaveLength(1);
+    expect(
+      check.testMarkerProblems({ 'popup.html': html, 'sw.js': '', 'assets/popup-1.js': marked }),
+    ).toHaveLength(1);
+    expect(check.testMarkerProblems({ 'sw.js': marked })).toHaveLength(1);
   });
 
   it('lehnt Inline-Skripte und Inline-Ereignisse in HTML ab', () => {

@@ -367,6 +367,25 @@ describe('check-build-variant.cjs', () => {
     expect(checkVariant([withFakes], 'e2e-flags').status).toBe(1);
   });
 
+  it('lehnt die Testvariante der Browser-Erweiterung in jeder Variante ab', async () => {
+    const marker = 'KRYPTRIS_EXTENSION_TEST_BUILD_DO_NOT_SHIP';
+    const check = await readFile('scripts/check-extension.mjs', 'utf8');
+    expect(check).toContain(`export const EXTENSION_TEST_MARKER = '${marker}';`);
+    const contents = { 'renderer/extension/manifest.json': `{"version_name":"${marker}"}` };
+    const release = checkVariant(['--variant=release', await distFolder('release', contents)]);
+    expect(release.status).toBe(1);
+    expect(release.stderr).toContain(
+      `Test-Erweiterung (${marker}) in: renderer/extension/manifest.json`,
+    );
+    const withFakes = await distFolder('e2e-flags', {
+      ...contents,
+      'main/e2e-support/index.js': `exports.FAKE_ADAPTER_MARKER = '${MARKER}';`,
+    });
+    expect(checkVariant(['--expect-fakes', withFakes], 'e2e-flags').stderr).toContain(
+      'Test-Erweiterung',
+    );
+  });
+
   it('lehnt kompilierte Dateien aus src/e2e-support auch ohne Markierung ab', async () => {
     const dist = await distFolder('release', {
       'main/e2e-support/fake-hello.js': 'exports.x = 1;',

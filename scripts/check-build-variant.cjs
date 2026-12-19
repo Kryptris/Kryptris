@@ -7,12 +7,15 @@
 // may lie in an e2e-support folder (tsc compiles any imported fake there, marked or not), unless
 // --expect-fakes asks for the e2e-flags build, which must contain the marker. --release-features
 // also requires the *_AVAILABLE flags of a release build: exactly RELEASE_FEATURES, any other off.
+// The marker of the browser extension's test variant must be absent from every variant.
 const fs = require('node:fs');
 const path = require('node:path');
 
 const { openArchive } = require('./check-asar.cjs');
 
 const FAKE_ADAPTER_MARKER = 'KRYPTRIS_FAKE_ADAPTER_DO_NOT_SHIP';
+/** The same as EXTENSION_TEST_MARKER in scripts/check-extension.mjs. */
+const EXTENSION_TEST_MARKER = 'KRYPTRIS_EXTENSION_TEST_BUILD_DO_NOT_SHIP';
 const FEATURES_FILE = 'main/shared/features.generated.js';
 /**
  * The switches of a release build: on only for features the owner accepted (docs/acceptance.md).
@@ -105,6 +108,14 @@ function check(target, options) {
     }
     if (!options.expectFakes && marked.length > 0) {
       problems.push(`Testattrappen (${FAKE_ADAPTER_MARKER}) in: ${marked.slice(0, 3).join(', ')}`);
+    }
+    const extensionTest = entries
+      .filter(([, read]) => read().includes(EXTENSION_TEST_MARKER))
+      .map(([name]) => name);
+    if (extensionTest.length > 0) {
+      problems.push(
+        `Test-Erweiterung (${EXTENSION_TEST_MARKER}) in: ${extensionTest.slice(0, 3).join(', ')}`,
+      );
     }
     const compiled = entries
       .map(([name]) => name)

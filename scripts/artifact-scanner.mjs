@@ -11,6 +11,9 @@ export const DEFAULT_FORBIDDEN_TEXTS = Object.freeze([
   'VAULTA-CANARY-TOTP-JBSWY3DPEHPK3PXP',
   'VAULTA-CANARY-PRIVATE-KEY',
   'lauri@example.invalid',
+  // Marker of the browser extension's test variant (scripts/check-extension.mjs): it carries test
+  // host permissions and test hooks and must never reach a release artifact.
+  'KRYPTRIS_EXTENSION_TEST_BUILD_DO_NOT_SHIP',
 ]);
 
 const DEFAULT_LIMITS = Object.freeze({

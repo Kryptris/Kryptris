@@ -423,4 +423,27 @@ describe('Artefakt-Scanner', () => {
     ]);
     await expect(scanner.scanArtifacts([asarZip])).rejects.toThrow('Node-API-Modul außerhalb');
   });
+
+  it('lehnt die Testvariante der Browser-Erweiterung in jedem Artefakt ab (ADR 0012)', async () => {
+    const marker = 'KRYPTRIS_EXTENSION_TEST_BUILD_DO_NOT_SHIP';
+    for (const file of ['scripts/check-extension.mjs', 'scripts/check-build-variant.cjs']) {
+      expect(await readFile(file, 'utf8')).toContain(`'${marker}'`);
+    }
+    const root = await temporaryRoot();
+    await mkdir(path.join(root, 'dist-extension'));
+    await writeFile(
+      path.join(root, 'dist-extension', 'manifest.json'),
+      `{"version_name":"2.0.0 ${marker}"}`,
+    );
+    const folder = await runScanner(path.join(root, 'dist-extension'));
+    expect(folder.code).toBe(1);
+    expect(folder.stderr).toContain('manifest.json (UTF-8)');
+    const zip = path.join(root, 'kryptris-extension.zip');
+    await createZip(zip, [{ name: 'sw.js', contents: Buffer.from(`const m="${marker}";`) }]);
+    const zipped = await runScanner(zip);
+    expect(zipped.code).toBe(1);
+    expect(zipped.stderr).toContain('kryptris-extension.zip!/sw.js (UTF-8)');
+    // Without arguments the scan covers the release extension next to dist and release.
+    expect(await readFile(scannerPath, 'utf8')).toContain("['dist', 'dist-extension', 'release']");
+  });
 });

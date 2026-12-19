@@ -1,7 +1,7 @@
 import { scanArtifacts } from './artifact-scanner.mjs';
 
 const roots = process.argv.slice(2);
-const targets = roots.length > 0 ? roots : ['dist', 'release'];
+const targets = roots.length > 0 ? roots : ['dist', 'dist-extension', 'release'];
 
 try {
   const result = await scanArtifacts(targets);

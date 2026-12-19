@@ -1,6 +1,6 @@
 # Artefakt- und Canary-Scan
 
-`npm run security:scan-artifacts` prüft die erzeugten `dist`- und `release`-Bäume
+`npm run security:scan-artifacts` prüft die erzeugten Bäume `dist`, `dist-extension` und `release`
 vor einer Veröffentlichung auf die festgelegten Canary-Geheimnisse. Geprüft werden
 Dateipfade sowie Inhalte in UTF-8, UTF-16LE und UTF-16BE.
 
@@ -24,7 +24,10 @@ Traversal-Pfade werden abgelehnt. Seit Stufe 7-4 lehnt der Scan außerdem jede
 Windows-Hello-Gerätedatei (`windows-hello-<id>.json` und ihre Vorgängerin `.previous`,
 [ADR 0011](architecture/adr-0011-quick-unlock.md)) in jedem Artefakt ab und duldet ein
 Node-API-Modul (`.node`) nur als `resources/native/kryptris_native.node`, nie in `app.asar` oder
-anderswo. Grenzen für Datei- und Headergröße,
+anderswo. Seit Stufe 7-5 gilt auch die Markierung `KRYPTRIS_EXTENSION_TEST_BUILD_DO_NOT_SHIP` der
+Testvariante der Browser-Erweiterung ([ADR 0012](architecture/adr-0012-browser-bridge.md)) als
+Canary: Diese Variante hat Testrechte für `kryptris.test` und Testhaken und darf in kein Artefakt
+gelangen. Grenzen für Datei- und Headergröße,
 Eintragszahl, Kompressionsrate, gesamte entpackte Datenmenge und
 Verschachtelungstiefe verhindern, dass der Release-Check selbst zur
 Zip-Bomb-Senke wird.
@@ -49,3 +52,18 @@ DLLs. Abgelehnt werden die dynamische C-Laufzeit (`VCRUNTIME*`, `MSVCP*`, `MSVCR
 oder eines Abschnitts und unvollständige Namen lassen die Prüfung geschlossen scheitern. Die Tests
 in `tests/unit/build-native.test.ts` laufen auf vier echten, mit `rust-lld` gelinkten DLLs für x64
 und arm64 (`tests/fixtures/native/`) und auf künstlich erzeugten Headern.
+
+`scripts/check-extension.mjs` prüft die gebaute Browser-Erweiterung
+([ADR 0012](architecture/adr-0012-browser-bridge.md)); `pnpm build` ruft es über
+`pnpm build:extension` für `dist-extension` auf, `npm run security:check-extension` einzeln.
+Geprüft werden das Manifest (genau die Rechte `nativeMessaging`, `activeTab` und `scripting`, kein
+`storage`, keine Host-Rechte, Content-Scripts oder `web_accessible_resources`, leeres
+`externally_connectable`, die Content-Security-Policy und das Tastenkürzel), die beiden Kataloge
+`_locales/de` und `_locales/en` mit gleichen Schlüsseln und Platzhaltern, die erlaubte Dateiliste
+und der gesamte Code: keine Netzwerk-API (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`,
+`sendBeacon`, `importScripts` und weitere), keine http(s)-Adresse außer drei JSON-Schema-Kennungen
+aus zod, kein `onMessageExternal`/`onConnectExternal`, kein `chrome.storage` und kein Web-Storage.
+Die Release-Variante darf nichts von der Testvariante enthalten, die Testvariante
+(`dist-extension-test`) muss die Markierung tragen. `check-build-variant.cjs` lehnt die Markierung
+in jeder App-Variante ab, der Artefakt-Scan in jedem Artefakt. Die Tests liegen in
+`tests/unit/check-extension.test.ts`.

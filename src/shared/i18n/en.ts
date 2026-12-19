@@ -1921,7 +1921,10 @@ export const en: Messages = {
           other: `${label}, ${number(count)} findings`,
         }),
       shown: (shown: number, total: number) =>
-        `${number(shown)} of ${number(total)} findings shown`,
+        plural(total, {
+          one: `${number(shown)} of ${number(total)} finding shown`,
+          other: `${number(shown)} of ${number(total)} findings shown`,
+        }),
       showAll: 'Show all',
       showMore: (count: number) => `Show ${number(count)} more`,
     },

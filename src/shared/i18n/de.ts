@@ -644,9 +644,8 @@ export const de = {
       available: (count: number) => `${String(count)} verfügbar`,
       options: 'Verfügbare Tresore',
       active: 'Aktiver Tresor',
-      // German shows the plural for every count, as it always has.
       counts: (entries: number, deleted: number) =>
-        `${String(entries)} Einträge · ${String(deleted)} im Papierkorb`,
+        `${plural(entries, { one: `${String(entries)} Eintrag`, other: `${String(entries)} Einträge` })} · ${String(deleted)} im Papierkorb`,
     },
     noVault: {
       title: 'Noch kein Tresor',
@@ -724,12 +723,18 @@ export const de = {
     viewsReorderFailed: 'Ansichten konnten nicht sortiert werden',
     viewDeleted: 'Ansicht gelöscht',
     viewDeleteFailed: 'Ansicht konnte nicht gelöscht werden',
-    // German shows the plural for every count, as it always has.
-    tagEntriesUpdated: (count: number) => `${String(count)} Einträge aktualisiert`,
+    tagEntriesUpdated: (count: number) =>
+      plural(count, {
+        one: `${String(count)} Eintrag aktualisiert`,
+        other: `${String(count)} Einträge aktualisiert`,
+      }),
     tagRenameFailed: 'Tag konnte nicht umbenannt werden',
     tagsMergeFailed: 'Tags konnten nicht zusammengeführt werden',
-    // German shows the plural for every count, as it always has.
-    tagRemoved: (count: number) => `Tag aus ${String(count)} Einträgen entfernt`,
+    tagRemoved: (count: number) =>
+      plural(count, {
+        one: `Tag aus ${String(count)} Eintrag entfernt`,
+        other: `Tag aus ${String(count)} Einträgen entfernt`,
+      }),
     tagDeleteFailed: 'Tag konnte nicht gelöscht werden',
     clipboardCleared: 'Zwischenablage geleert',
     /** The clipboard and error-log texts below serve the command palette and the settings. */
@@ -936,9 +941,8 @@ export const de = {
     name: 'Tresorname',
     save: 'Tresor speichern',
     open: 'Geöffnet',
-    // German shows the plural for every count, as it always has.
     summary: (entries: number, deleted: number, changed: string) =>
-      `${String(entries)} Einträge · ${String(deleted)} im Papierkorb · geändert ${changed}`,
+      `${plural(entries, { one: `${String(entries)} Eintrag`, other: `${String(entries)} Einträge` })} · ${String(deleted)} im Papierkorb · geändert ${changed}`,
     missing: 'Die Datei dieses Tresors fehlt.',
     damaged: 'Dieser Tresor ist beschädigt.',
     created: 'Tresor erstellt',
@@ -1016,8 +1020,11 @@ export const de = {
     revealFailed: 'Wert konnte nicht angezeigt werden',
     totp: {
       label: 'TOTP-Code',
-      // German shows the plural for every count, as it always has.
-      remaining: (seconds: number) => `${String(seconds)} Sekunden verbleibend`,
+      remaining: (seconds: number) =>
+        plural(seconds, {
+          one: `${String(seconds)} Sekunde verbleibend`,
+          other: `${String(seconds)} Sekunden verbleibend`,
+        }),
       copy: 'TOTP-Code kopieren',
       copied: 'TOTP-Code kopiert',
       failed: 'TOTP-Code konnte nicht erzeugt werden',
@@ -1029,9 +1036,9 @@ export const de = {
       rotation: 'Rotation',
       excluded: 'Bewusst ausgenommen',
       noReminder: 'Keine Erinnerung',
-      /** {next} is the date of the next rotation, or null. German says "Tage" for every count. */
+      /** {next} is the date of the next rotation, or null. */
       interval: (days: number, next: string | null) =>
-        `Alle ${String(days)} Tage${next ? ` · nächste am ${next}` : ''}`,
+        `${plural(days, { one: 'Jeden Tag', other: `Alle ${String(days)} Tage` })}${next ? ` · nächste am ${next}` : ''}`,
       twoFactor: 'Lokal markierter Zwei-Faktor-Status',
       expiry: 'Ablauf-Erinnerung',
     },
@@ -2010,9 +2017,11 @@ export const de = {
       centerFailed: 'Die lokale Sicherheitsbewertung konnte nicht abgeschlossen werden.',
       integrityStarted: 'Die lokale Integritätsprüfung wurde gestartet.',
       integrityClean: 'Die lokale Integritätsprüfung wurde ohne Befund abgeschlossen.',
-      // German shows the plural for every count, as it always has.
       integrityFindings: (count: number) =>
-        `Die Integritätsprüfung hat ${String(count)} Befunde ergeben.`,
+        plural(count, {
+          one: `Die Integritätsprüfung hat ${String(count)} Befund ergeben.`,
+          other: `Die Integritätsprüfung hat ${String(count)} Befunde ergeben.`,
+        }),
       integrityFailed: 'Die Integritätsprüfung konnte nicht abgeschlossen werden.',
       // Sicherheitsaussage
       breachImporting: 'Die lokale Datenleckliste wird validiert und indexiert.',
@@ -2021,9 +2030,11 @@ export const de = {
       // Sicherheitsaussage
       breachScanStarted: 'Der vollständig lokale Datenleckabgleich wurde gestartet.',
       breachScanClean: 'Der lokale Datenleckabgleich wurde ohne Befund abgeschlossen.',
-      // German shows the plural for every count, as it always has.
       breachScanFindings: (count: number) =>
-        `${String(count)} betroffene Einträge wurden lokal erkannt.`,
+        plural(count, {
+          one: `${String(count)} betroffener Eintrag wurde lokal erkannt.`,
+          other: `${String(count)} betroffene Einträge wurden lokal erkannt.`,
+        }),
       breachScanFailed: 'Der lokale Datenleckabgleich konnte nicht abgeschlossen werden.',
       cancelRequested: 'Der Abbruch wurde angefordert.',
       alreadyDone: 'Die lokale Prüfung war bereits abgeschlossen.',
@@ -2051,7 +2062,10 @@ export const de = {
           other: `${label}, ${String(count)} Befunde`,
         }),
       shown: (shown: number, total: number) =>
-        `${String(shown)} von ${String(total)} Befunden angezeigt`,
+        plural(total, {
+          one: `${String(shown)} von ${String(total)} Befund angezeigt`,
+          other: `${String(shown)} von ${String(total)} Befunden angezeigt`,
+        }),
       showAll: 'Alle anzeigen',
       showMore: (count: number) => `Weitere ${String(count)} anzeigen`,
     },
@@ -2071,8 +2085,8 @@ export const de = {
       lastTest: 'Letzter Test',
       never: 'Noch nie',
       dueAfter: 'Erneut fällig nach',
-      // German says "Tagen" for every count, as it always has.
-      days: (days: number) => `${String(days)} Tagen`,
+      days: (days: number) =>
+        plural(days, { one: `${String(days)} Tag`, other: `${String(days)} Tagen` }),
       test: 'Schlüssel lokal testen',
       // Sicherheitsaussage
       notConfigured: 'Richte zuerst in den Einstellungen einen Wiederherstellungsschlüssel ein.',
@@ -2092,11 +2106,14 @@ export const de = {
       description: 'Prüft lokale Container, IDs, Verweise, Anhänge und Auditdaten.',
       noReport: 'In dieser Sitzung liegt noch kein Bericht vor.',
       clean: 'Ohne Befund abgeschlossen',
-      // German shows the plural for every count, as it always has.
-      findings: (count: number) => `${String(count)} technische Befunde`,
-      /** {date} is when the check ran. German shows the plural for every count, as it always has. */
+      findings: (count: number) =>
+        plural(count, {
+          one: `${String(count)} technischer Befund`,
+          other: `${String(count)} technische Befunde`,
+        }),
+      /** {date} is when the check ran. */
       scanned: (vaults: number, entries: number, attachments: number, date: string) =>
-        `${String(vaults)} Tresore, ${String(entries)} Einträge und ${String(attachments)} Anhänge geprüft · ${date}`,
+        `${plural(vaults, { one: `${String(vaults)} Tresor`, other: `${String(vaults)} Tresore` })}, ${plural(entries, { one: `${String(entries)} Eintrag`, other: `${String(entries)} Einträge` })} und ${plural(attachments, { one: `${String(attachments)} Anhang`, other: `${String(attachments)} Anhänge` })} geprüft · ${date}`,
       /** Where the finding lies, and how severe it is. */
       scope: (scope: string, severity: string) => `Bereich: ${scope} · ${severity}`,
       save: 'Technischen Bericht speichern',
@@ -2120,11 +2137,14 @@ export const de = {
         description: 'Der Abgleich gibt weder Passwörter noch Hashwerte aus.',
       },
       noMatches: 'Keine Treffer',
-      // German shows the plural for every count, as it always has.
-      affected: (count: number) => `${String(count)} betroffene Einträge`,
-      /** {date} is when the check ran. German shows the plural for every count, as it always has. */
+      affected: (count: number) =>
+        plural(count, {
+          one: `${String(count)} betroffener Eintrag`,
+          other: `${String(count)} betroffene Einträge`,
+        }),
+      /** {date} is when the check ran. */
       checked: (passwords: number, entries: number, date: string) =>
-        `${String(passwords)} Passwörter in ${String(entries)} Einträgen geprüft · ${date}`,
+        `${plural(passwords, { one: `${String(passwords)} Passwort`, other: `${String(passwords)} Passwörter` })} in ${plural(entries, { one: `${String(entries)} Eintrag`, other: `${String(entries)} Einträgen` })} geprüft · ${date}`,
       found: 'Passwort in lokaler Datenleckliste gefunden',
       change: 'Ändere dieses Passwort beim betroffenen Dienst.',
       importDialog: {
@@ -2341,15 +2361,12 @@ export const de = {
       // Sicherheitsaussage
       emptyDescription: 'Starte die lokale Prüfung. Es wird nichts dauerhaft indiziert.',
       check: 'Dubletten prüfen',
-      /**
-       * The figures above the list; each label stands under its number. German keeps the same
-       * words for every count, as it always has.
-       */
+      /** The figures above the list; each label stands under its number. */
       summary: {
         label: 'Zusammenfassung der Dublettenprüfung',
         checked: (count: number) =>
-          plural(count, { one: 'aktive Einträge geprüft', other: 'aktive Einträge geprüft' }),
-        pairs: (count: number) => plural(count, { one: 'mögliche Paare', other: 'mögliche Paare' }),
+          plural(count, { one: 'aktiver Eintrag geprüft', other: 'aktive Einträge geprüft' }),
+        pairs: (count: number) => plural(count, { one: 'mögliches Paar', other: 'mögliche Paare' }),
         limited: 'Begrenzt',
         complete: 'Vollständig',
         scope: 'Ergebnisumfang',
@@ -2361,8 +2378,11 @@ export const de = {
       none: 'Für den aktuellen Stand wurden keine ausreichend ähnlichen Einträge gefunden.',
       likely: 'Wahrscheinliche Dublette',
       possible: 'Mögliche Dublette',
-      // German shows the plural for every count, as it always has.
-      reasonCount: (count: number) => `${String(count)} nachvollziehbare Gründe`,
+      reasonCount: (count: number) =>
+        plural(count, {
+          one: `${String(count)} nachvollziehbarer Grund`,
+          other: `${String(count)} nachvollziehbare Gründe`,
+        }),
       left: 'Eintrag links',
       right: 'Eintrag rechts',
       why: 'Warum dieses Paar angezeigt wird',
@@ -2398,15 +2418,12 @@ export const de = {
       emptyDescription:
         'Die Prüfung untersucht Einträge, Anhänge und fachliche Referenzen ausschließlich lokal.',
       check: 'Datenqualität prüfen',
-      /**
-       * The figures above the list; each label stands under its number or date. German keeps the
-       * same words for every count, as it always has.
-       */
+      /** The figures above the list; each label stands under its number or date. */
       summary: {
         label: 'Zusammenfassung der Datenqualitätsprüfung',
         checked: (count: number) =>
-          plural(count, { one: 'Einträge geprüft', other: 'Einträge geprüft' }),
-        findings: (count: number) => plural(count, { one: 'Befunde', other: 'Befunde' }),
+          plural(count, { one: 'Eintrag geprüft', other: 'Einträge geprüft' }),
+        findings: (count: number) => plural(count, { one: 'Befund', other: 'Befunde' }),
         date: 'Stand der Prüfung',
       },
       noneTitle: 'Keine Datenqualitätsbefunde',
@@ -2525,8 +2542,9 @@ export const de = {
         set: 'Gesetzt',
         noFolder: 'Kein Ordner',
         inFolder: 'Zugeordnet',
-        /** A list value; German keeps one form for every count, as it always has. */
-        items: (count: number) => `${String(count)} Elemente`,
+        /** A list value. */
+        items: (count: number) =>
+          plural(count, { one: `${String(count)} Element`, other: `${String(count)} Elemente` }),
         filled: 'Ausgefüllt',
       },
       confirmTitle: 'Merge verbindlich bestätigen',
@@ -2653,9 +2671,8 @@ export const de = {
         preview: '2 Vorschau',
         import: '3 Import',
       },
-      // German shows the plural for every count, as it always has.
       found: (entries: number, errors: number) =>
-        `${String(entries)} erkannte Einträge · ${String(errors)} Fehler`,
+        `${plural(entries, { one: `${String(entries)} erkannter Eintrag`, other: `${String(entries)} erkannte Einträge` })} · ${String(errors)} Fehler`,
       otherFile: 'Andere Datei',
       passwordUnmapped: {
         title: 'Keine Spalte ist dem Passwort zugeordnet',
@@ -2713,9 +2730,15 @@ export const de = {
         emptyDescription: 'Prüfe Format und Feldzuordnung.',
         status: 'Status',
         shown: (visible: number, total: number) =>
-          `${String(visible)} von ${String(total)} Zeilen angezeigt`,
-        // German shows the plural for every count, as it always has.
-        showMore: (count: number) => `Weitere ${String(count)} Zeilen anzeigen`,
+          plural(total, {
+            one: `${String(visible)} von ${String(total)} Zeile angezeigt`,
+            other: `${String(visible)} von ${String(total)} Zeilen angezeigt`,
+          }),
+        showMore: (count: number) =>
+          plural(count, {
+            one: `Weitere ${String(count)} Zeile anzeigen`,
+            other: `Weitere ${String(count)} Zeilen anzeigen`,
+          }),
         selected: (selected: number, total: number) =>
           `${String(selected)} von ${String(total)} ausgewählt`,
         // Sicherheitsaussage
@@ -2724,8 +2747,11 @@ export const de = {
         possibleDuplicate: 'Mögliche Dublette',
         ready: 'Bereit',
       },
-      // German shows the plural for every count, as it always has.
-      imported: (count: number) => `${String(count)} Einträge importiert`,
+      imported: (count: number) =>
+        plural(count, {
+          one: `${String(count)} Eintrag importiert`,
+          other: `${String(count)} Einträge importiert`,
+        }),
       skipped: (count: number) => `${String(count)} übersprungen`,
       failed: 'Import fehlgeschlagen',
     },
@@ -2755,9 +2781,8 @@ export const de = {
       imported: {
         title: 'Tresor-Paket importiert',
         // Sicherheitsaussage
-        // German shows the plural for every count, as it always has.
         message: (entries: number, attachments: number) =>
-          `${String(entries)} Einträge und ${String(attachments)} Anhänge wurden lokal verschlüsselt angelegt.`,
+          `${plural(entries, { one: `${String(entries)} Eintrag`, other: `${String(entries)} Einträge` })} und ${plural(attachments, { one: `${String(attachments)} Anhang`, other: `${String(attachments)} Anhänge` })} wurden lokal verschlüsselt angelegt.`,
       },
       failed: 'Tresor-Paket konnte nicht importiert werden',
     },
@@ -2785,8 +2810,8 @@ export const de = {
       },
       scopeCleartext: 'Tresore und Anhänge',
       scopeBackup: 'Vollständiger Backup-Umfang',
-      // German shows the plural for every count, as it always has.
-      vaultEntries: (count: number) => `${String(count)} Einträge`,
+      vaultEntries: (count: number) =>
+        plural(count, { one: `${String(count)} Eintrag`, other: `${String(count)} Einträge` }),
       // Sicherheitsaussage
       attachmentsCleartext: 'Anhänge werden separat und unverschlüsselt ausgegeben.',
       complete: {
@@ -2829,8 +2854,8 @@ export const de = {
       lead: 'Ein portables Paket enthält einen Tresor, aber niemals dein Profil oder lokale Keys.',
       submit: 'Paketexportziel wählen',
       title: 'Einzelnen Tresor als Paket exportieren',
-      // German shows the plural for every count, as it always has.
-      vaultOption: (name: string, count: number) => `${name} (${String(count)} Einträge)`,
+      vaultOption: (name: string, count: number) =>
+        `${name} (${plural(count, { one: `${String(count)} Eintrag`, other: `${String(count)} Einträge` })})`,
       password: 'Exportpasswort',
       // Sicherheitsaussage
       passwordHint: (minimum: number) =>
@@ -2845,10 +2870,9 @@ export const de = {
       exported: {
         title: 'Verschlüsseltes Tresor-Paket exportiert',
         // Sicherheitsaussage
-        // German shows the plural for every count, as it always has. {attachments} is null when
-        // the package holds no attachments.
+        // {attachments} is null when the package holds no attachments.
         message: (entries: number, attachments: number | null) =>
-          `${String(entries)} Einträge${attachments === null ? '' : ` und ${String(attachments)} Anhänge`}; Pfad und Schlüssel bleiben lokal.`,
+          `${plural(entries, { one: `${String(entries)} Eintrag`, other: `${String(entries)} Einträge` })}${attachments === null ? '' : ` und ${plural(attachments, { one: `${String(attachments)} Anhang`, other: `${String(attachments)} Anhänge` })}`}; Pfad und Schlüssel bleiben lokal.`,
       },
       failed: 'Tresor-Paket konnte nicht exportiert werden',
     },
@@ -3131,8 +3155,11 @@ export const de = {
     selectAll: 'Alle auswählen',
     clear: 'Auswahl aufheben',
     // Sicherheitsaussage
-    // German shows the plural for every count, as it always has.
-    scope: (count: number) => `Die Aktion gilt exakt für ${String(count)} ausgewählte Einträge.`,
+    scope: (count: number) =>
+      plural(count, {
+        one: `Die Aktion gilt exakt für ${String(count)} ausgewählten Eintrag.`,
+        other: `Die Aktion gilt exakt für ${String(count)} ausgewählte Einträge.`,
+      }),
     addTags: 'Tags hinzufügen',
     apply: 'Anwenden',
     tagsLabel: 'Tags',
@@ -3143,8 +3170,11 @@ export const de = {
       description:
         'Diese Aktion kann nicht rückgängig gemacht werden. Bestätige Master-Passwort und Anzahl.',
       // Sicherheitsaussage
-      // German shows the plural for every count, as it always has.
-      warning: (count: number) => `Es werden genau ${String(count)} Einträge endgültig gelöscht.`,
+      warning: (count: number) =>
+        plural(count, {
+          one: `Es wird genau ${String(count)} Eintrag endgültig gelöscht.`,
+          other: `Es werden genau ${String(count)} Einträge endgültig gelöscht.`,
+        }),
       /** The figure the user types: unformatted, exactly as it must be typed. */
       count: (count: number) => `Anzahl eingeben (${String(count)})`,
       confirm: 'Endgültig löschen',
@@ -3172,8 +3202,8 @@ export const de = {
     description: 'Schreibweise wird zentral normalisiert; der sichtbare Name bleibt erhalten.',
     empty: 'Dieser Tresor verwendet noch keine Tags.',
     rename: (tag: string) => `Tag ${tag} umbenennen`,
-    // German shows the plural for every count, as it always has.
-    usage: (count: number) => `${String(count)} Einträge`,
+    usage: (count: number) =>
+      plural(count, { one: `${String(count)} Eintrag`, other: `${String(count)} Einträge` }),
     renameButton: 'Umbenennen',
     merge: {
       title: 'Tags zusammenführen',
@@ -3238,8 +3268,12 @@ export const de = {
       description: 'Lege eine wiederverwendbare Struktur mit eigenen Feldern an.',
       create: 'Erste Vorlage erstellen',
     },
-    /** {type} is the entry type. German shows the plural for every count, as it always has. */
-    summary: (type: string, fields: number) => `${type} · ${String(fields)} Felder`,
+    /** {type} is the entry type. */
+    summary: (type: string, fields: number) =>
+      plural(fields, {
+        one: `${type} · ${String(fields)} Feld`,
+        other: `${type} · ${String(fields)} Felder`,
+      }),
     createEntry: 'Eintrag erstellen',
     edit: 'Bearbeiten',
     saved: 'Vorlage gespeichert',

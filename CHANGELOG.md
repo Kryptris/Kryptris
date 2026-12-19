@@ -44,6 +44,11 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
 - Nach zu vielen Fehlversuchen beim Entsperren oder bei „Wiederherstellungsschlüssel testen“ hieß
   es in der letzten Sekunde der Wartezeit „Warte noch 1 Sekunden.“; jetzt heißt es „Warte noch
   1 Sekunde.“.
+- Bei genau einem Element zeigte Kryptris an vielen Stellen die Mehrzahl, etwa „1 Einträge
+  importiert“, „1 Elemente“, „Es werden genau 1 Einträge endgültig gelöscht.“ oder „Alle 1 Tage“.
+  Zahlen mit Einträgen, Anhängen, Tresoren, Passwörtern, Befunden, Gründen, Feldern, Zeilen,
+  Sekunden und Tagen stehen jetzt in der passenden Einzahl, etwa „1 Eintrag importiert“, „Es wird
+  genau 1 Eintrag endgültig gelöscht.“ oder „Jeden Tag“; in der englischen Oberfläche ebenso.
 
 ### Sicherheit
 

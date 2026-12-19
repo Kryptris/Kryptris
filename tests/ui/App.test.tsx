@@ -2867,7 +2867,7 @@ describe('Vaulta Renderer', () => {
     if (trigger.getAttribute('aria-expanded') !== 'true') fireEvent.click(trigger);
     const options = await screen.findByRole('listbox', { name: 'Verfügbare Tresore' });
     expect(within(options).getByRole('option', { name: /^Privat/u })).toHaveTextContent(
-      `${String(count)} Einträge · 0 im Papierkorb`,
+      `${String(count)} ${count === 1 ? 'Eintrag' : 'Einträge'} · 0 im Papierkorb`,
     );
     fireEvent.click(trigger);
   };

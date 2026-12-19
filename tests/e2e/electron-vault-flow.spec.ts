@@ -326,7 +326,7 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
     await page.getByRole('button', { name: 'Datei auswählen und lokal prüfen' }).click();
     await expect(page.getByText('E2E Importierter Dienst')).toBeVisible();
     await page.getByRole('button', { name: 'Auswahl verschlüsselt importieren' }).click();
-    await expect(page.getByText('1 Einträge importiert')).toBeVisible();
+    await expect(page.getByText('1 Eintrag importiert')).toBeVisible();
     await openSidebarNavigation(page);
     await page.getByRole('button', { name: 'Alle Einträge', exact: true }).first().click();
     await expect(page.getByRole('heading', { name: 'E2E Importierter Dienst' })).toBeVisible();

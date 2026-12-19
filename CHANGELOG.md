@@ -8,6 +8,20 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
 
 ## [Unreleased]
 
+### Hinzugefügt
+
+- Direktentsperrung mit Sicherheitsschlüssel
+  ([ADR 0011](docs/architecture/adr-0011-quick-unlock.md)): Ein registrierter FIDO2-Schlüssel mit
+  PRF-Erweiterung und eigener PIN kann Kryptris ohne Master-Passwort und ohne Authenticator-Code
+  entsperren. Eingeschaltet wird sie je Schlüssel unter
+  Einstellungen › Faktoren mit dem Master-Passwort, ausgeschaltet ohne. Wer so einmal entsperrt,
+  kann alle Daten des Profils lesen, auch Backups; ein späterer Passwortwechsel macht das nicht
+  rückgängig. Ausschalten, Entfernen des Schlüssels und Wiederherstellung wirken nur auf das
+  aktuelle Profil: Ältere Kopien des Datenordners öffnen sich weiter mit Schlüssel und PIN. Das
+  Master-Passwort allein öffnet ein Profil mit PRF-Schlüssel nicht; bei verlorenem Schlüssel hilft
+  ein zweiter registrierter Schlüssel oder der Wiederherstellungsschlüssel. Kryptris 2.0.0 öffnet
+  ein Profil mit eingeschalteter Direktentsperrung nur mit dem Wiederherstellungsschlüssel.
+
 ### Geändert
 
 - Entsperren mit Authenticator-Code (TOTP) ist etwa doppelt so schnell: Nach dem Master-Passwort
@@ -63,11 +77,10 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   Experimentell“ (auch im Fenstertitel), nutzt den eigenen Datenordner
   `%APPDATA%\Kryptris-Experimentell`, zeigt das Banner „EXPERIMENTELL – nicht für echte Daten“,
   entsteht nur als ZIP und wird nie veröffentlicht. Die Release-Version ändert sich dadurch nicht.
-- Direktentsperrung mit Sicherheitsschlüssel, in Release-Builds noch nicht sichtbar: Ein
-  registrierter FIDO2-Schlüssel mit PRF und eigener PIN kann Kryptris ohne Master-Passwort und ohne
-  Authenticator-Code entsperren. Eingerichtet wird sie in den Faktor-Einstellungen mit dem
-  Master-Passwort, ausgeschaltet ohne. Experimentelle Testbuilds und die automatischen Tests haben
-  sie an; freigeschaltet wird sie erst nach der Abnahme mit echten Schlüsseln unter Windows.
+- Die Direktentsperrung mit Sicherheitsschlüssel (siehe „Hinzugefügt“) ist nach der Abnahme mit
+  echten Schlüsseln unter Windows auch in Release-Builds eingeschaltet. Die CI prüft den
+  Release-Build jetzt mit `check-build-variant.cjs --release-features`: genau diese Funktion an,
+  Windows Hello, Browser-Anbindung und Sprachauswahl aus.
 - Fundament für native Rust-Komponenten (ADR 0010, kein Umschreiben der App): ein Cargo-Workspace
   mit gepinnter Rust-Version, den die CI unter Windows für x64 und arm64 baut, mit `cargo-deny`
   prüft, auf statisch gelinkte C-Laufzeit untersucht und in Node lädt. Die Lizenzprüfung deckt die

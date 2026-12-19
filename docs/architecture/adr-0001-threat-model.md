@@ -85,8 +85,8 @@ Modells. TOTP bleibt eine lokale Sperre und kein kryptografischer Faktor (ADR 00
 Neuer, abschaltbarer Entsperrweg ([ADR 0011](adr-0011-quick-unlock.md)): Ein registrierter
 PRF-Sicherheitsschlüssel mit eigener PIN kann Kryptris ohne Master-Passwort und ohne
 Authenticator-Code öffnen (Entscheidung F1 „Schlüssel + PIN reicht“). Eingerichtet wird er nur aus
-einer entsperrten Sitzung mit erneut eingegebenem Master-Passwort. Solange der Schalter
-`KEY_UNLOCK_AVAILABLE` in der Release-Variante aus ist, gibt es diesen Weg dort nicht.
+einer entsperrten Sitzung mit erneut eingegebenem Master-Passwort. Nach der Handabnahme ist der
+Schalter `KEY_UNLOCK_AVAILABLE` seit dem 19. Dezember 2026 auch in der Release-Variante an.
 
 Damit gilt der Satz der Entscheidung oben für Profile mit eingerichteter Direktentsperrung nur
 eingeschränkt: Für eine Entschlüsselung genügen dann das Master-Passwort, der

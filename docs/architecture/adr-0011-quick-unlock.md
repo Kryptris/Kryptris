@@ -1,8 +1,8 @@
 # ADR 0011: Schnellentsperrung (Sicherheitsschlüssel und Windows Hello)
 
 - Status: angenommen für Teil 1 (Sicherheitsschlüssel, Stufe 7-2) und Teil 2 (Windows Hello,
-  Stufe 7-4); beide bleiben in der Release-Variante ausgeschaltet bis zum Hardwaretest des
-  Projektinhabers
+  Stufe 7-4); Teil 1 ist nach dem Hardwaretest des Projektinhabers seit dem 19. Dezember 2026 in
+  der Release-Variante eingeschaltet, Teil 2 bleibt dort bis zu seinem Hardwaretest ausgeschaltet
 - Datum: 18. Dezember 2026
 - Bezug: Stufe 7-2 und 7-4, Entscheidungen F1, F2 und F4 des Projektinhabers
 
@@ -28,9 +28,12 @@ hat dafür F1 = „Schlüssel + PIN reicht“ gewählt:
 - Opt-in je Schlüssel, nur aus einer entsperrten Sitzung und nur nach erneuter Eingabe des
   Master-Passworts (dieselbe Regel wie für jede andere Faktoränderung seit Stufe 5).
 - Das Master-Passwort bleibt für alles ein Ersatzweg; die Wiederherstellung bleibt unverändert.
-- Der Schalter `KEY_UNLOCK_AVAILABLE` aus Stufe 7-0 ist in der Release-Variante `false`. Dort lehnt der Main-Prozess jeden Einstieg mit `FEATURE_DISABLED` ab.
-  Eingeschaltet wird er erst nach dem Test des Projektinhabers mit einem echten Schlüssel unter
-  Windows in einem experimentellen Build (eigener Commit, `docs/acceptance.md`).
+- Der Schalter `KEY_UNLOCK_AVAILABLE` aus Stufe 7-0 war in der Release-Variante `false`. Dort
+  lehnte der Main-Prozess jeden Einstieg mit `FEATURE_DISABLED` ab. Eingeschaltet wird er erst
+  nach dem Test des Projektinhabers mit einem echten Schlüssel unter Windows in einem
+  experimentellen Build (eigener Commit, `docs/acceptance.md`). Diesen Test hat der
+  Projektinhaber am 19. Dezember 2026 bestanden; seitdem ist der Schalter auch in der
+  Release-Variante `true`.
 
 ### Slot im Profilheader
 
@@ -539,11 +542,13 @@ TOTP-Verhalten, keine Argon2id-Ableitung, überschriebene Puffer, Protokoll-Cana
 `ipc-key-unlock-schemas` und `ipc-channel-coverage` (fünf Kanäle, strikte Schemas), UI
 `key-unlock` (Sperrbildschirm und Einstellungen mit nachgebildetem Funktionsmodul) sowie E2E
 `key-unlock` in Electron mit dem virtuellen Authenticator des Chrome DevTools Protocol (CTAP 2.1,
-`hasPrf`, `hasUserVerification`): in der Release-Variante unsichtbar mit `FEATURE_DISABLED` auf allen
-Kanälen, in `dist-e2e-flags` Einrichtung, Entsperren ohne Master-Passwort, Ablehnung einer Antwort
-ohne UV-Bit und Ausschalten. Ob der virtuelle Authenticator für Antworten mit und ohne UV
-verschiedene PRF-Ergebnisse liefert, ist nicht belegt; die kryptografische UV-Bindung prüft deshalb
-nur die Integration mit nachgebildetem Schlüssel. Echte Schlüssel über `webauthn.dll` prüft die
+`hasPrf`, `hasUserVerification`): im Release-Build und in `dist-e2e-flags` Einrichtung, Entsperren
+ohne Master-Passwort, Ablehnung einer Antwort ohne UV-Bit und Ausschalten (bis zur Freischaltung
+zeigte der Release-Build nichts und antwortete auf allen Kanälen mit `FEATURE_DISABLED`). Unit
+`key-unlock-release-main` prüft den Release-Main mit den erzeugten Schaltern. Ob der virtuelle
+Authenticator für Antworten mit und ohne UV verschiedene PRF-Ergebnisse liefert, ist nicht
+belegt; die kryptografische UV-Bindung prüft deshalb nur die Integration mit nachgebildetem
+Schlüssel. Echte Schlüssel über `webauthn.dll` prüft die
 Handmatrix in [docs/acceptance.md](../acceptance.md).
 
 Teil 2 (Stufe 7-4): Integration `windows-hello` mit nachgebildetem Hello-Adapter

@@ -67,13 +67,18 @@ Scope: Architektur und Quellcode einschließlich Welle 12; finale Paketnachweise
 
 ## Nachtrag Stufe 7-2: Direktentsperrung mit Sicherheitsschlüssel
 
-Stand: 18. Dezember 2026. Experimentell; in Release-Builds ist `KEY_UNLOCK_AVAILABLE` aus. Entwurf
-und Bedrohungsmodell stehen in [ADR 0011](architecture/adr-0011-quick-unlock.md).
+Stand: 19. Dezember 2026. Nach der Handabnahme in Release-Builds eingeschaltet
+(`KEY_UNLOCK_AVAILABLE` an). Entwurf und Bedrohungsmodell stehen in
+[ADR 0011](architecture/adr-0011-quick-unlock.md).
 
-- [x] Release-Variante inert: keine Schaltfläche, kein Schalter; jede Anfrage, die Absenderprüfung
-      und Schema bestehen, erhält auf allen fünf Kanälen `FEATURE_DISABLED`, bevor Controller- oder
-      Dienstlogik läuft (ungültige Eingaben scheitern wie auf jedem Kanal vorher mit
-      `INVALID_INPUT`); `check-build-variant --features-off` und E2E belegen das
+- [x] bei ausgeschaltetem Schalter inert (bis zur Freischaltung die Release-Variante): keine
+      Schaltfläche, kein Schalter; jede Anfrage, die Absenderprüfung und Schema bestehen, erhält
+      auf allen fünf Kanälen `FEATURE_DISABLED`, bevor Controller- oder Dienstlogik läuft
+      (ungültige Eingaben scheitern wie auf jedem Kanal vorher mit `INVALID_INPUT`); Integration
+      und UI `key-unlock` belegen das
+- [x] die Release-Variante schaltet nur diese Funktion ein: `check-build-variant --release-features`
+      verlangt `KEY_UNLOCK_AVAILABLE` an und Windows Hello, Browser-Anbindung und Sprachauswahl aus;
+      Unit `key-unlock-release-main` prüft den Release-Main, E2E `key-unlock` den Release-Build
 - [x] fünf neue Kanäle in der Allowlist mit strikten zod-Schemas (unbekannte Felder abgelehnt,
       Größen begrenzt); der Renderer übergibt nur Assertion, PRF-Ergebnis und Kennungen
 - [x] Einrichten verlangt eine entsperrte Sitzung und das Master-Passwort; Ausschalten verlangt
@@ -101,9 +106,12 @@ Bewusst angenommene Restrisiken, in den Einstellungen und in ADR 0011 benannt:
 - Schadsoftware im selben Benutzerkonto kann eine eigene Abfrage an den Schlüssel stellen; sie
   erhält das Geheimnis nur, wenn die Person den Schlüssel berührt und die PIN eingibt (ADR 0005).
 
-Offen bis zur Handabnahme unter Windows ([docs/acceptance.md](acceptance.md)): PRF über
-`webauthn.dll` mit `eval` und `evalByCredential`, die Meldung für Schlüssel ohne PIN, eine falsche
-PIN und der virtuelle Authenticator in der echten Windows-Sandbox.
+Die Handabnahme unter Windows ([docs/acceptance.md](acceptance.md)) vom 19. Dezember 2026 hat
+der Projektinhaber mit einem experimentellen Build in allen elf Zeilen bestanden: PRF über
+`webauthn.dll`, die Meldung für Schlüssel ohne PIN, eine falsche PIN, Ausschalten, Entfernen,
+Passwortwechsel, Wiederherstellung, Backup-Wiederherstellung und die ältere Kopie von
+`profile.json`. Den virtuellen Authenticator in der echten Windows-Sandbox prüft der E2E-Test
+`key-unlock` in der Windows-CI.
 
 ## Nachtrag Stufe 7-4: Schnellentsperrung mit Windows Hello
 
@@ -113,8 +121,8 @@ das native Modul in [ADR 0010](architecture/adr-0010-native-rust-components.md).
 
 - [x] Release-Variante inert: kein Schalter, keine Schaltfläche; jede Anfrage, die Absenderprüfung
       und Schema bestehen, erhält auf den Windows-Hello-Kanälen `FEATURE_DISABLED`; der
-      Faktorstatus nennt kein Windows Hello. `check-build-variant --features-off`, Unit, Integration
-      und E2E belegen das
+      Faktorstatus nennt kein Windows Hello. `check-build-variant --release-features`, Unit,
+      Integration und E2E belegen das
 - [x] der Release-Main lädt `kryptris_native.node` nie, obwohl es im Paket liegt: der Lader kehrt
       vor dem Pfad zurück (Unit `windows-hello-loader`, `windows-hello-release-main` mit
       `process.dlopen` als Spion)

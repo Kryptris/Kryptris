@@ -1,12 +1,12 @@
 // Build gate for the stage-7 feature switches:
-//   node scripts/check-build-variant.cjs [--variant=<name>] [--features-off] [--expect-fakes]
+//   node scripts/check-build-variant.cjs [--variant=<name>] [--release-features] [--expect-fakes]
 //     <dist-folder|app.asar> [...]
 // Each target must have been built for the expected variant (--variant, else
 // KRYPTRIS_BUILD_VARIANT, else release): the compiled src/shared/features.generated.ts says so.
 // The marker of the e2e-only fakes (src/e2e-support) must be absent from every file, and no file
 // may lie in an e2e-support folder (tsc compiles any imported fake there, marked or not), unless
-// --expect-fakes asks for the e2e-flags build, which must contain the marker. --features-off also
-// requires every *_AVAILABLE flag to be false.
+// --expect-fakes asks for the e2e-flags build, which must contain the marker. --release-features
+// also requires the *_AVAILABLE flags of a release build: exactly RELEASE_FEATURES, any other off.
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -14,6 +14,17 @@ const { openArchive } = require('./check-asar.cjs');
 
 const FAKE_ADAPTER_MARKER = 'KRYPTRIS_FAKE_ADAPTER_DO_NOT_SHIP';
 const FEATURES_FILE = 'main/shared/features.generated.js';
+/**
+ * The switches of a release build: on only for features the owner accepted (docs/acceptance.md).
+ * Written out here rather than read from scripts/write-features.mjs, so that a changed release
+ * value there fails this check until it is changed here, in the same reviewed commit.
+ */
+const RELEASE_FEATURES = new Map([
+  ['KEY_UNLOCK_AVAILABLE', true],
+  ['WINDOWS_HELLO_AVAILABLE', false],
+  ['BROWSER_BRIDGE_AVAILABLE', false],
+  ['LANGUAGE_CHOICE_AVAILABLE', false],
+]);
 /** tsc emits each `export const` of the generated file as one such line. */
 const EXPORT_LINE = /^exports\.([A-Z_]+) = (?:'([^']*)'|"([^"]*)"|(true|false));$/gmu;
 
@@ -24,6 +35,23 @@ function parseFeatures(source) {
     values.set(match[1], text ?? match[4] === 'true');
   }
   return values;
+}
+
+/** What differs from RELEASE_FEATURES: a missing switch, one on too many, one off too many. */
+function releaseFeatureProblems(values) {
+  const problems = [];
+  const missing = [...RELEASE_FEATURES.keys()].filter((name) => !values.has(name));
+  if (missing.length > 0) problems.push(`Schalter fehlen: ${missing.join(', ')}`);
+  const flags = [...values].filter(([name]) => name.endsWith('_AVAILABLE'));
+  const on = flags.filter(([name, value]) => value && RELEASE_FEATURES.get(name) !== true);
+  if (on.length > 0) {
+    problems.push(`Eingeschaltete Funktionen: ${on.map(([name]) => name).join(', ')}`);
+  }
+  const off = flags.filter(([name, value]) => !value && RELEASE_FEATURES.get(name) === true);
+  if (off.length > 0) {
+    problems.push(`Ausgeschaltete Funktionen: ${off.map(([name]) => name).join(', ')}`);
+  }
+  return problems;
 }
 
 /** Every file of a dist folder or an archive, as [name, read()] pairs. */
@@ -67,12 +95,7 @@ function check(target, options) {
       if (variant !== options.variant) {
         problems.push(`Build-Variante ist ${String(variant)}, erwartet ${options.variant}`);
       }
-      if (options.featuresOff) {
-        const on = [...values].filter(([name, value]) => name.endsWith('_AVAILABLE') && value);
-        if (on.length > 0) {
-          problems.push(`Eingeschaltete Funktionen: ${on.map(([name]) => name).join(', ')}`);
-        }
-      }
+      if (options.releaseFeatures) problems.push(...releaseFeatureProblems(values));
     }
     const marked = entries
       .filter(([, read]) => read().includes(FAKE_ADAPTER_MARKER))
@@ -101,17 +124,21 @@ function check(target, options) {
 const args = process.argv.slice(2);
 const options = {
   variant: process.env.KRYPTRIS_BUILD_VARIANT || 'release',
-  featuresOff: false,
+  releaseFeatures: false,
   expectFakes: false,
 };
 const targets = [];
+const unknown = [];
 for (const arg of args) {
   if (arg.startsWith('--variant=')) options.variant = arg.slice('--variant='.length);
-  else if (arg === '--features-off') options.featuresOff = true;
+  else if (arg === '--release-features') options.releaseFeatures = true;
   else if (arg === '--expect-fakes') options.expectFakes = true;
+  else if (arg.startsWith('--')) unknown.push(arg);
   else targets.push(arg);
 }
 try {
+  // An option that is no longer known (such as the former --features-off) must not pass as a path.
+  if (unknown.length > 0) throw new Error(`Unbekannte Option: ${unknown.join(', ')}`);
   if (targets.length === 0)
     throw new Error('Mindestens ein dist-Ordner oder eine app.asar ist erforderlich.');
   for (const target of targets) check(path.resolve(target), options);

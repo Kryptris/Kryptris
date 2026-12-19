@@ -94,12 +94,13 @@ function checkVariant(args: string[], variant?: string) {
 }
 
 describe('write-features.mjs', () => {
-  it('schaltet im Release-Build jede Funktion aus und behält die Identität von 2.0.0', () => {
+  it('schaltet im Release-Build nur die Direktentsperrung ein und behält die Identität von 2.0.0', () => {
     const release = generator.featuresFor();
     expect(generator.featuresFor('')).toEqual(release);
     expect(release).toEqual({
       BUILD_VARIANT: 'release',
-      KEY_UNLOCK_AVAILABLE: false,
+      // Accepted by the owner on 19 Dec 2026 (docs/acceptance.md, Stufe 7-2).
+      KEY_UNLOCK_AVAILABLE: true,
       WINDOWS_HELLO_AVAILABLE: false,
       BROWSER_BRIDGE_AVAILABLE: false,
       LANGUAGE_CHOICE_AVAILABLE: false,
@@ -244,9 +245,9 @@ describe('write-features.mjs', () => {
 });
 
 describe('check-build-variant.cjs', () => {
-  it('akzeptiert einen Release-Ordner ohne Testattrappen und mit ausgeschalteten Funktionen', async () => {
+  it('akzeptiert einen Release-Ordner ohne Testattrappen und mit den Release-Schaltern', async () => {
     const dist = await distFolder('release');
-    const result = checkVariant(['--variant=release', '--features-off', dist]);
+    const result = checkVariant(['--variant=release', '--release-features', dist]);
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('Build-Variante release geprüft');
@@ -263,13 +264,60 @@ describe('check-build-variant.cjs', () => {
     const wrong = checkVariant(['--variant=release', experimental]);
     expect(wrong.status).toBe(1);
     expect(wrong.stderr).toContain('Build-Variante ist experimental, erwartet release');
-    const on = checkVariant(['--variant=experimental', '--features-off', experimental]);
+    const on = checkVariant(['--variant=experimental', '--release-features', experimental]);
     expect(on.status).toBe(1);
-    expect(on.stderr).toContain(`Eingeschaltete Funktionen: ${FLAGS.join(', ')}`);
+    expect(on.stderr).toContain(`Eingeschaltete Funktionen: ${FLAGS.slice(1).join(', ')}`);
+    expect(on.stderr).not.toContain('Ausgeschaltete Funktionen');
     const empty = await tempDir();
     const missing = checkVariant(['--variant=release', empty]);
     expect(missing.status).toBe(1);
     expect(missing.stderr).toContain('Pflichtdatei fehlt: main/shared/features.generated.js');
+  });
+
+  it('verlangt mit --release-features genau die Schalter des Release-Builds', async () => {
+    const release = compiledFeatures('release');
+    const withFeatures = (source: string) =>
+      distFolder('release', { 'main/shared/features.generated.js': source });
+    const off = await withFeatures(
+      release.replace(
+        'exports.KEY_UNLOCK_AVAILABLE = true;',
+        'exports.KEY_UNLOCK_AVAILABLE = false;',
+      ),
+    );
+    const offResult = checkVariant(['--variant=release', '--release-features', off]);
+    expect(offResult.status).toBe(1);
+    expect(offResult.stderr).toContain('Ausgeschaltete Funktionen: KEY_UNLOCK_AVAILABLE');
+    // Without --release-features only the variant counts.
+    expect(checkVariant(['--variant=release', off]).status).toBe(0);
+    const hello = await withFeatures(
+      release.replace(
+        'exports.WINDOWS_HELLO_AVAILABLE = false;',
+        'exports.WINDOWS_HELLO_AVAILABLE = true;',
+      ),
+    );
+    expect(checkVariant(['--variant=release', '--release-features', hello]).stderr).toContain(
+      'Eingeschaltete Funktionen: WINDOWS_HELLO_AVAILABLE',
+    );
+    const missing = await withFeatures(
+      release.replace(/^exports\.LANGUAGE_CHOICE_AVAILABLE = false;$/mu, ''),
+    );
+    expect(checkVariant(['--variant=release', '--release-features', missing]).stderr).toContain(
+      'Schalter fehlen: LANGUAGE_CHOICE_AVAILABLE',
+    );
+    // A switch the check does not know yet must be off in a release build.
+    const unknown = await withFeatures(`${release}exports.FUTURE_AVAILABLE = true;\n`);
+    expect(checkVariant(['--variant=release', '--release-features', unknown]).stderr).toContain(
+      'Eingeschaltete Funktionen: FUTURE_AVAILABLE',
+    );
+    const unknownOff = await withFeatures(`${release}exports.FUTURE_AVAILABLE = false;\n`);
+    expect(checkVariant(['--variant=release', '--release-features', unknownOff]).status).toBe(0);
+  });
+
+  it('lehnt unbekannte Optionen ab, auch das frühere --features-off', async () => {
+    const dist = await distFolder('release');
+    const result = checkVariant(['--variant=release', '--features-off', dist]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Unbekannte Option: --features-off');
   });
 
   it('findet die Markierung der Testattrappen in jeder Datei', async () => {
@@ -312,7 +360,7 @@ describe('check-build-variant.cjs', () => {
       'node_modules/zod/index.js': 'zod',
     };
     await writeAsar(file, contents);
-    expect(checkVariant(['--variant=release', '--features-off', file]).status).toBe(0);
+    expect(checkVariant(['--variant=release', '--release-features', file]).status).toBe(0);
     await writeAsar(file, { ...contents, 'node_modules/zod/index.js': MARKER });
     const marked = checkVariant(['--variant=release', file]);
     expect(marked.status).toBe(1);

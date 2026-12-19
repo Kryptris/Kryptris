@@ -1485,7 +1485,7 @@ export class VaultaController {
     });
   }
 
-  /** Not in release builds until the owner has accepted the feature (KEY_UNLOCK_AVAILABLE). */
+  /** The KEY_UNLOCK_AVAILABLE guard; on in every variant since the owner's acceptance. */
   private assertKeyUnlockAvailable(): void {
     if (!KEY_UNLOCK_AVAILABLE) {
       throw VaultaError.from('FEATURE_DISABLED', messages().errors.factors.keyUnlockUnavailable);

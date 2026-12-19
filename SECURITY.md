@@ -67,12 +67,16 @@ ein bereits kompromittiertes Windows oder Zugriff auf einen entsperrten Rechner.
 noch nicht digital signiert ist und Windows SmartScreen deshalb warnt, ist bekannt (siehe
 [README](README.md#warnung-der-computer-wurde-durch-windows-geschützt)).
 
-Experimentelle Funktionen (Direktentsperrung mit Sicherheitsschlüssel, Schnellentsperrung mit
-Windows Hello) sind in Release-Builds ausgeschaltet; Meldungen zu den Testbuilds sind trotzdem
-willkommen. Pakete ab der nächsten Version enthalten das native Modul
-`resources\native\kryptris_native.node`, unsigniert wie `Kryptris.exe`. Lädt ein Release-Build
-dieses Modul, obwohl Windows Hello darin ausgeschaltet ist, gilt das als Lücke. Bekannt und in
-[ADR 0011](docs/architecture/adr-0011-quick-unlock.md) beschrieben ist dagegen: Windows Hello
+Die Schnellentsperrung mit Windows Hello ist experimentell und in Release-Builds ausgeschaltet;
+Meldungen zu den Testbuilds sind trotzdem willkommen. Pakete ab der nächsten Version enthalten das
+native Modul `resources\native\kryptris_native.node`, unsigniert wie `Kryptris.exe`. Lädt ein
+Release-Build dieses Modul, obwohl Windows Hello darin ausgeschaltet ist, gilt das als Lücke.
+Bekannt und in [ADR 0011](docs/architecture/adr-0011-quick-unlock.md) beschrieben ist dagegen: Windows Hello
 erlaubt immer auch die Windows-PIN, und die Pause nach fünf Fehlversuchen ist eine Regel der
 Oberfläche: Wer die Gerätedatei schreiben kann, setzt den Zähler zurück. Die Grenze gegen Raten
 sind die Sperren von TPM und Windows.
+
+Die Direktentsperrung mit Sicherheitsschlüssel ist ab der nächsten Version enthalten. Bekannt und
+ebenfalls in ADR 0011 beschrieben sind ihre Grenzen: Ältere Kopien des Datenordners öffnen sich
+weiter mit Schlüssel und PIN, und wer einmal so entsperrt, kann alle Daten des Profils lesen, auch
+Backups.

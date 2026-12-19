@@ -18,14 +18,15 @@ Kryptris ist freie Software unter der GNU General Public License Version 3 oder 
   Integritätsprüfung; eine Datenleckliste nur, wenn du sie selbst als Datei importierst
 - Master-Passwort, Wiederherstellungsschlüssel und optional ein FIDO2-Sicherheitsschlüssel oder eine
   TOTP-Sperre
+- ab der nächsten Version: Entsperren allein mit Sicherheitsschlüssel und dessen PIN
+  (Direktentsperrung, siehe [Grenzen](#grenzen))
 - verschlüsselte Backups mit Probelauf, automatische Backups auf Wunsch
 - Import aus Bitwarden, 1Password, LastPass, KeePass/KeePassXC, Proton Pass (ZIP oder CSV),
   Dashlane, NordPass, RoboForm, Chrome, Edge, Firefox sowie aus beliebigem CSV/JSON; verschlüsselter
   Export als Tresor-Paket, Klartext-Export nur nach ausdrücklicher Bestätigung
 - optional: Symbol im Infobereich, Autostart, lokale Erinnerungen
-- in Arbeit, nur in experimentellen Testbuilds: Entsperren allein mit Sicherheitsschlüssel und
-  dessen PIN sowie Entsperren mit Windows Hello statt Master-Passwort (siehe [Grenzen](#grenzen))
-  und eine englische Oberfläche (siehe [Sprachen](#sprachen))
+- in Arbeit, nur in experimentellen Testbuilds: Entsperren mit Windows Hello statt Master-Passwort
+  (siehe [Grenzen](#grenzen)) und eine englische Oberfläche (siehe [Sprachen](#sprachen))
 
 ## Herunterladen
 
@@ -269,19 +270,25 @@ oder Administratorrechten, Keylogger oder eine manipulierte Zwischenablage nicht
 abwehren. Sperre Kryptris, wenn du deinen Platz verlässt. Kryptris hat keine Browser-Erweiterung und
 füllt Passwörter nicht automatisch aus.
 
-Die Direktentsperrung mit Sicherheitsschlüssel ist experimentell und in der veröffentlichten Version
-noch nicht enthalten ([ADR 0011](docs/architecture/adr-0011-quick-unlock.md)). Ist sie eingerichtet,
-öffnen Schlüssel und Schlüssel-PIN das Profil ohne Master-Passwort und ohne Authenticator-Code, auf
-jedem PC, auf dem das Profil oder ein Backup davon liegt. Wer so einmal entsperrt, kann alle Daten
-des Profils lesen, auch Backups; ein späterer Passwortwechsel macht das nicht rückgängig. Das
+Die Direktentsperrung mit Sicherheitsschlüssel ist ab der nächsten Version enthalten
+([ADR 0011](docs/architecture/adr-0011-quick-unlock.md)). Du schaltest sie je Schlüssel unter
+Einstellungen › Faktoren ein, mit dem Master-Passwort; sie braucht einen FIDO2-Schlüssel mit
+PRF-Erweiterung und eigener PIN. Ausschalten geht ohne Passwort. Ist sie eingerichtet, öffnen
+Schlüssel und Schlüssel-PIN das Profil ohne Master-Passwort und ohne Authenticator-Code, auf jedem
+PC, auf dem das Profil oder ein Backup davon liegt. Wer so einmal entsperrt, kann alle Daten des
+Profils lesen, auch Backups; ein späterer Passwortwechsel macht das nicht rückgängig. Das
 Master-Passwort allein öffnet ein Profil mit PRF-Schlüssel nicht. Geht der Schlüssel verloren,
 entsperre deshalb mit einem zweiten registrierten Schlüssel und entferne den verlorenen unter
 Faktoren; registriere dafür am besten mindestens zwei Schlüssel. Ohne zweiten Schlüssel bleibt nur
-der Wiederherstellungsschlüssel, der alle Faktoren und die Direktentsperrung entfernt. Kopien des
-Datenordners von vorher öffnen sich weiter mit Schlüssel und PIN; ein Backup allein öffnet sich
-nur mit Master-Passwort oder Wiederherstellungsschlüssel.
+der Wiederherstellungsschlüssel, der alle Faktoren und die Direktentsperrung entfernt. Ausschalten,
+Entfernen des Schlüssels und Wiederherstellung wirken nur auf das aktuelle Profil: Kopien des
+Datenordners aus der Zeit davor öffnen sich weiter mit diesem Schlüssel und seiner PIN, also auch
+mit einem verlorenen. Lösche solche Kopien, wenn du sie entbehren kannst. Ein Backup allein öffnet
+sich nur mit Master-Passwort oder Wiederherstellungsschlüssel. Kryptris 2.0.0 öffnet ein Profil mit
+eingeschalteter Direktentsperrung nur mit dem Wiederherstellungsschlüssel; wer zu 2.0.0 zurück
+will, schaltet sie vorher aus ([Datenmigrationen](docs/data-migrations.md)).
 
-Auch die Schnellentsperrung mit Windows Hello ist experimentell und in der veröffentlichten Version
+Die Schnellentsperrung mit Windows Hello ist experimentell und in der veröffentlichten Version
 noch nicht enthalten. Ist sie eingerichtet, ersetzt eine Windows-Hello-Geste auf diesem PC und in
 diesem Windows-Konto das Master-Passwort, höchstens sieben Tage nach dem letzten Entsperren mit dem
 Master-Passwort. Windows Hello erlaubt immer auch die Windows-PIN: Wer sie kennt und an deinem PC in

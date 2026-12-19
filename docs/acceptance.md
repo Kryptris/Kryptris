@@ -368,12 +368,15 @@ Nichts aus Stufe 6 wurde unter Windows ausgeführt. Vor dem Release prüfen `ci.
 
 Stand: 19. Dezember 2026
 
-**Experimentell, in Release-Builds ausgeschaltet.** Ein registrierter FIDO2-Sicherheitsschlüssel
-mit PRF und eigener PIN kann Kryptris ohne Master-Passwort und ohne Authenticator-Code entsperren
-([ADR 0011](architecture/adr-0011-quick-unlock.md)). Der Schalter `KEY_UNLOCK_AVAILABLE` ist nur in
-den Varianten `experimental` und `e2e-flags` an. In der Release-Variante zeigt Kryptris weder die
-Schaltfläche noch den Schalter, und alle fünf neuen Kanäle antworten mit `FEATURE_DISABLED`.
-Freigeschaltet wird die Funktion erst mit einem eigenen Commit nach der Handabnahme unten.
+**In Release-Builds eingeschaltet.** Ein registrierter FIDO2-Sicherheitsschlüssel mit PRF und
+eigener PIN kann Kryptris ohne Master-Passwort und ohne Authenticator-Code entsperren
+([ADR 0011](architecture/adr-0011-quick-unlock.md)). Bis zur Handabnahme unten war der Schalter
+`KEY_UNLOCK_AVAILABLE` nur in den Varianten `experimental` und `e2e-flags` an; die Release-Variante
+zeigte weder die Schaltfläche noch den Schalter, und alle fünf neuen Kanäle antworteten mit
+`FEATURE_DISABLED`. Nach der bestandenen Handabnahme vom 19. Dezember 2026 hat ein eigener
+Commit den Schalter auch in der Release-Variante eingeschaltet. Seitdem verlangt
+`node scripts/check-build-variant.cjs --variant=release --release-features dist` dort genau diesen
+Schalter an und Windows Hello, Browser-Anbindung und Sprachauswahl aus.
 
 ### Lokale Prüfungen
 
@@ -390,6 +393,12 @@ Freigeschaltet wird die Funktion erst mit einem eigenen Commit nach der Handabna
 - Nicht belegt ist, ob der virtuelle Authenticator mit und ohne PIN verschiedene PRF-Ergebnisse
   liefert. Die kryptografische Bindung an die PIN prüft deshalb nur die Integration `key-unlock` mit
   einem nachgebildeten Schlüssel.
+- Mit der Freischaltung (19. Dezember 2026): `pnpm format:check`, `pnpm lint`, `pnpm typecheck`,
+  `pnpm build` und `node scripts/check-build-variant.cjs --variant=release --release-features dist`
+  bestanden; `pnpm test`: 202 Testdateien bestanden, 1 übersprungen; 2.283 Tests bestanden,
+  4 übersprungen. Playwright unter Linux: Einrichtung, Entsperren ohne Master-Passwort, Ablehnung
+  ohne UV-Bit und Ausschalten jetzt auch im Release-Build (1/1) und weiter in `dist-e2e-flags`
+  (1/1).
 
 ### Handabnahme mit echtem Schlüssel unter Windows
 

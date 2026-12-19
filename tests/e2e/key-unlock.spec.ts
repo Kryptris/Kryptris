@@ -1,7 +1,8 @@
 /**
- * Stage 7-2: direct unlock with a security key (ADR 0011). `pnpm test:e2e` runs the release build,
- * where the switch is off; `pnpm test:e2e-flags` runs dist-e2e-flags/ with the switch on. The key
- * is Chromium's virtual authenticator (CDP WebAuthn domain) with PRF and user verification.
+ * Stage 7-2: direct unlock with a security key (ADR 0011). The switch is on in the release build
+ * since the owner's acceptance, so `pnpm test:e2e` (dist/) and `pnpm test:e2e-flags`
+ * (dist-e2e-flags/) run the same flow. The key is Chromium's virtual authenticator (CDP WebAuthn
+ * domain) with PRF and user verification.
  */
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -12,7 +13,6 @@ import { expect, type Page, test } from '@playwright/test';
 
 import {
   closeVaulta,
-  E2E_FLAGS_BUILD,
   launchVaulta,
   openSettings,
   setUpProfile,
@@ -30,59 +30,7 @@ const KEY_UNLOCK_BUTTON = 'Mit Sicherheitsschlüssel entsperren';
 // registerKey names the key 'Blauer Schlüssel'; the switch's accessible name carries it.
 const KEY_UNLOCK_TOGGLE = 'Mit „Blauer Schlüssel“ direkt entsperren';
 
-test('zeigt im Release-Build keine Direktentsperrung und lehnt jeden Kanal ab', async () => {
-  test.skip(E2E_FLAGS_BUILD, 'Nur im Release-Build (Schalter aus).');
-  test.setTimeout(120_000);
-  const testRoot = await mkdtemp(path.join(os.tmpdir(), 'kryptris-key-unlock-off-'));
-  const masterPassword = `Kryptris-E2E-Master-${randomUUID()}!Aa1`;
-  let app: VaultaElectronApp | undefined;
-  try {
-    app = await launchVaulta(path.join(testRoot, 'user-data'));
-    const page = await app.firstWindow();
-    await setUpProfile(page, masterPassword);
-    await addVirtualKey(page);
-    await registerKey(page, masterPassword);
-
-    // A registered PRF key gets no switch while the feature is off.
-    await expect(page.getByText('Blauer Schlüssel')).toBeVisible();
-    await expect(page.getByRole('checkbox', { name: KEY_UNLOCK_TOGGLE })).toHaveCount(0);
-
-    const keyId = await page.evaluate(
-      async () => (await window.vaulta.factors.status()).securityKeys[0]?.id ?? '',
-    );
-    expect(await callEveryChannel(page, keyId, masterPassword)).toEqual({
-      authBegin: 'FEATURE_DISABLED',
-      authComplete: 'FEATURE_DISABLED',
-      factorBegin: 'FEATURE_DISABLED',
-      factorComplete: 'FEATURE_DISABLED',
-      factorDisable: 'FEATURE_DISABLED',
-      status: { keyUnlock: false, directUnlock: false },
-    });
-
-    await page.getByRole('button', { name: 'Kryptris sperren' }).click();
-    await expect(page.getByRole('heading', { name: 'Willkommen zurück' })).toBeVisible();
-    await expect(page.getByRole('button', { name: KEY_UNLOCK_BUTTON })).toHaveCount(0);
-    expect(
-      await page.evaluate(() =>
-        window.vaulta.auth.beginKeyUnlock().then(
-          () => 'ok',
-          (error: unknown) => (error as { code?: string }).code,
-        ),
-      ),
-    ).toBe('FEATURE_DISABLED');
-    // The refusal is no failed attempt: the password still unlocks at once.
-    await page.getByLabel('Master-Passwort').fill(masterPassword);
-    await page.getByRole('button', { name: 'Kryptris entsperren' }).click();
-    // The PRF key is asked for after the password.
-    await expect(page.getByLabel('Tresor durchsuchen')).toBeVisible({ timeout: 30_000 });
-  } finally {
-    if (app) await closeVaulta(app);
-    await rm(testRoot, { recursive: true, force: true });
-  }
-});
-
 test('richtet die Direktentsperrung ein und entsperrt mit Schlüssel und PIN ohne Passwort', async () => {
-  test.skip(!E2E_FLAGS_BUILD, 'Nur im e2e-flags-Build (pnpm test:e2e-flags).');
   test.setTimeout(180_000);
   const testRoot = await mkdtemp(path.join(os.tmpdir(), 'kryptris-key-unlock-on-'));
   const masterPassword = `Kryptris-E2E-Master-${randomUUID()}!Aa1`;
@@ -200,49 +148,4 @@ async function registerKey(page: Page, masterPassword: string): Promise<void> {
   await expect(
     page.locator('.toast', { hasText: 'Sicherheitsschlüssel kryptografisch registriert' }),
   ).toBeVisible({ timeout: 30_000 });
-}
-
-/** Every direct-unlock channel with input its schema accepts; each answer's error code. */
-async function callEveryChannel(page: Page, keyId: string, masterPassword: string) {
-  return page.evaluate(
-    async ({ id, password }) => {
-      const codeOf = (call: () => Promise<unknown>) =>
-        call().then(
-          () => 'ok',
-          (error: unknown) => (error as { code?: string }).code ?? 'unknown',
-        );
-      const challengeId = '7c1f3c55-4f0e-4d43-9a0b-2b0f6c1a9e10';
-      const assertion = {
-        id: 'Y3JlZGVudGlhbA',
-        rawId: 'Y3JlZGVudGlhbA',
-        type: 'public-key',
-        clientExtensionResults: {},
-        response: { clientDataJSON: 'e30', authenticatorData: 'AAAA', signature: 'c2ln' },
-      };
-      const step = { response: assertion, prfResult: 'AAAA' };
-      const status = await window.vaulta.factors.status();
-      return {
-        authBegin: await codeOf(() => window.vaulta.auth.beginKeyUnlock()),
-        authComplete: await codeOf(() =>
-          window.vaulta.auth.completeKeyUnlock({ challengeId, ...step }),
-        ),
-        factorBegin: await codeOf(() =>
-          window.vaulta.factors.beginKeyUnlock({ keyId: id, masterPassword: password }),
-        ),
-        factorComplete: await codeOf(() =>
-          window.vaulta.factors.completeKeyUnlock({
-            enrolmentId: challengeId,
-            first: step,
-            second: step,
-          }),
-        ),
-        factorDisable: await codeOf(() => window.vaulta.factors.disableKeyUnlock({ keyId: id })),
-        status: {
-          keyUnlock: 'keyUnlock' in status,
-          directUnlock: status.securityKeys.some((key) => 'directUnlock' in key),
-        },
-      };
-    },
-    { id: keyId, password: masterPassword },
-  );
 }

@@ -153,11 +153,11 @@ describe('release workflows', () => {
     expect(release).not.toContain('--generate-notes');
   });
 
-  it('assert in CI that the default variant builds every stage-7 feature switched off', () => {
+  it('assert in CI that the default variant builds only the accepted stage-7 features', () => {
     const verify = job(ci, 'verify');
-    const check = step(verify, 'Standardvariante schaltet keine Funktion frei');
+    const check = step(verify, 'Standardvariante schaltet nur abgenommene Funktionen frei');
     expect(check).toContain(
-      'run: node scripts/check-build-variant.cjs --variant=release --features-off dist',
+      'run: node scripts/check-build-variant.cjs --variant=release --release-features dist',
     );
     expect(verify.indexOf('- run: pnpm build')).toBeLessThan(verify.indexOf(check));
     // The e2e-flags build proves that the marker scan finds the fakes; it replaces dist/.

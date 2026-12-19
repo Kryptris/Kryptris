@@ -9,10 +9,11 @@ export const BUILD_VARIANTS = ['release', 'experimental', 'e2e-flags'];
 
 /**
  * The features of a release build. A feature's last commit turns its flag on here, after the
- * owner's acceptance in docs/acceptance.md; ci.yml checks the release values as well.
+ * owner's acceptance in docs/acceptance.md, and in RELEASE_FEATURES of
+ * scripts/check-build-variant.cjs, which ci.yml runs with --release-features on the release build.
  */
 const RELEASE_FEATURES = {
-  KEY_UNLOCK_AVAILABLE: false,
+  KEY_UNLOCK_AVAILABLE: true,
   WINDOWS_HELLO_AVAILABLE: false,
   BROWSER_BRIDGE_AVAILABLE: false,
   LANGUAGE_CHOICE_AVAILABLE: false,

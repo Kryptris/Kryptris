@@ -49,9 +49,10 @@ jobs:
       - run: pnpm audit:prod
       - run: pnpm licenses:prod
       - run: pnpm build
-      - name: Standardvariante schaltet keine Funktion frei
-        # Stage 7: unfinished features stay off in the release variant until their last commit.
-        run: node scripts/check-build-variant.cjs --variant=release --features-off dist
+      - name: Standardvariante schaltet nur abgenommene Funktionen frei
+        # Stage 7: a feature is on in the release variant only after the owner's acceptance; the
+        # expected switches are RELEASE_FEATURES in scripts/check-build-variant.cjs.
+        run: node scripts/check-build-variant.cjs --variant=release --release-features dist
       - run: pnpm security:scan-artifacts
       - name: Testvariante e2e-flags enthält die Testattrappen
         # Positive control for the fake marker scan. Last step: it removes dist/ and writes the

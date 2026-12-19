@@ -108,10 +108,11 @@ aus diesem Repository baut, jeweils für x64 und arm64:
 - das Relay `kryptris-browser-host.exe` der Browser-Anbindung, sobald es ausgeliefert wird
 
 Programmbibliotheken von Electron und Chromium (zum Beispiel `ffmpeg.dll`) stammen nicht aus diesem
-Projekt und werden nicht signiert. Ebenfalls nicht über SignPath signiert werden die
-Browser-Erweiterung (das übernehmen Chrome Web Store und Edge-Add-ons) und experimentelle
-Testbuilds. Jede Signatur wird von Hand freigegeben. Die Versionen 1.0.0 und 1.1.0 erschienen vor
-dem Wechsel zur GPL ohne Open-Source-Lizenz und werden nicht signiert.
+Projekt und werden nicht signiert. Ebenfalls nicht über SignPath signiert werden eine künftige
+Browser-Erweiterung (sie soll über Chrome Web Store und Edge-Add-ons erscheinen, die sie selbst
+signieren) und experimentelle Testbuilds. Jede Signatur wird von Hand freigegeben. Die Versionen
+1.0.0 und 1.1.0 erschienen ohne Open-Source-Lizenz, vor dem Wechsel zur GPL, und werden nicht
+signiert.
 
 Rollen im Team:
 

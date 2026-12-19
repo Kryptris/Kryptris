@@ -80,7 +80,8 @@ jobs:
       - run: pnpm test:e2e
       - name: E2E mit eingeschalteten Stufe-7-Funktionen (e2e-flags)
         # Builds dist-e2e-flags/ and runs the specs that need a switch on, with Chromium's virtual
-        # authenticator (CDP) as the security key. The release run above checks the switch off.
+        # authenticator (CDP) as the security key. The release run above runs key unlock with its
+        # switch on and checks Windows Hello and the language choice off.
         run: pnpm test:e2e-flags
       - name: E2E-Läufe ließen den echten AppData-Ordner unberührt
         shell: pwsh

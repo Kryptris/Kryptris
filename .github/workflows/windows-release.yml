@@ -242,8 +242,8 @@ jobs:
       - run: pnpm security:check-fuses
       - run: pnpm security:check-asar
       - run: pnpm security:check-notices
-      - name: Release-Variante ohne Testattrappen prüfen
-        run: node scripts/check-build-variant.cjs --variant=release dist release/win-unpacked/resources/app.asar release/win-arm64-unpacked/resources/app.asar
+      - name: Release-Variante mit abgenommenen Schaltern und ohne Testattrappen prüfen
+        run: node scripts/check-build-variant.cjs --variant=release --release-features dist release/win-unpacked/resources/app.asar release/win-arm64-unpacked/resources/app.asar
       - name: Natives Modul in beiden Paketbäumen prüfen
         shell: pwsh
         run: |

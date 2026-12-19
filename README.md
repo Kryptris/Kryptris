@@ -106,7 +106,8 @@ Passwort-Manager ist nur so sicher wie das System, auf dem er läuft.
 3. Kryptris zeigt dann einen **Wiederherstellungsschlüssel** und lässt dich einige seiner Gruppen
    bestätigen. Drucke ihn aus oder schreibe ihn vollständig ab und bewahre ihn getrennt vom Rechner
    auf. Ohne Master-Passwort und ohne diesen Schlüssel kommt niemand mehr an deine Daten, auch wir
-   nicht. Es gibt keine Hintertür.
+   nicht. Ausnahme: Ist die Direktentsperrung eingeschaltet, öffnen Sicherheitsschlüssel und PIN
+   das Profil auch ohne beide (siehe [Grenzen](#grenzen)). Es gibt keine Hintertür.
 4. Richte Backups ein (siehe [Backups](#backups)).
 
 Die ZIP-Version entpackst du in einen eigenen Ordner, etwa `Dokumente\Kryptris`, und startest dort
@@ -274,21 +275,22 @@ füllt Passwörter nicht automatisch aus.
 
 Die Direktentsperrung mit Sicherheitsschlüssel ist ab der nächsten Version enthalten
 ([ADR 0011](docs/architecture/adr-0011-quick-unlock.md)). Du schaltest sie je Schlüssel unter
-Einstellungen › Faktoren ein, mit dem Master-Passwort; sie braucht einen FIDO2-Schlüssel mit
-PRF-Erweiterung und eigener PIN. Ausschalten geht ohne Passwort. Ist sie eingerichtet, öffnen
-Schlüssel und Schlüssel-PIN das Profil ohne Master-Passwort und ohne Authenticator-Code, auf jedem
-PC, auf dem das Profil oder ein Backup davon liegt. Wer so einmal entsperrt, kann alle Daten des
-Profils lesen, auch Backups; ein späterer Passwortwechsel macht das nicht rückgängig. Das
-Master-Passwort allein öffnet ein Profil mit PRF-Schlüssel nicht. Geht der Schlüssel verloren,
-entsperre deshalb mit einem zweiten registrierten Schlüssel und entferne den verlorenen unter
-Faktoren; registriere dafür am besten mindestens zwei Schlüssel. Ohne zweiten Schlüssel bleibt nur
-der Wiederherstellungsschlüssel, der alle Faktoren und die Direktentsperrung entfernt. Ausschalten,
-Entfernen des Schlüssels und Wiederherstellung wirken nur auf das aktuelle Profil: Kopien des
-Datenordners aus der Zeit davor öffnen sich weiter mit diesem Schlüssel und seiner PIN, also auch
-mit einem verlorenen. Lösche solche Kopien, wenn du sie entbehren kannst. Ein Backup allein öffnet
-sich nur mit Master-Passwort oder Wiederherstellungsschlüssel. Kryptris 2.0.0 öffnet ein Profil mit
-eingeschalteter Direktentsperrung nur mit dem Wiederherstellungsschlüssel; wer zu 2.0.0 zurück
-will, schaltet sie vorher aus ([Datenmigrationen](docs/data-migrations.md)).
+Einstellungen › Sicherheit › Zugang & Faktoren ein, mit dem Master-Passwort; sie braucht einen
+FIDO2-Schlüssel mit PRF-Erweiterung und eigener PIN. Ausschalten geht ohne Passwort. Ist sie
+eingerichtet, öffnen Schlüssel und Schlüssel-PIN das Profil ohne Master-Passwort und ohne
+Authenticator-Code, auf jedem PC, auf dem das Profil oder ein Backup davon liegt. Wer so einmal
+entsperrt, kann alle Daten des Profils lesen, auch Backups; ein späterer Passwortwechsel macht das
+nicht rückgängig. Das Master-Passwort allein öffnet ein Profil mit PRF-Schlüssel nicht. Geht der
+Schlüssel verloren, entsperre deshalb mit einem zweiten registrierten Schlüssel und entferne den
+verlorenen unter Zugang & Faktoren; registriere dafür am besten mindestens zwei Schlüssel. Ohne
+zweiten Schlüssel bleibt nur der Wiederherstellungsschlüssel, der alle Faktoren und die
+Direktentsperrung entfernt. Ausschalten, Entfernen des Schlüssels und Wiederherstellung wirken nur
+auf das aktuelle Profil: Kopien des Datenordners aus der Zeit davor öffnen sich weiter mit diesem
+Schlüssel und seiner PIN, also auch mit einem verlorenen. Lösche solche Kopien, wenn du sie
+entbehren kannst. Ein Backup allein öffnet sich nur mit Master-Passwort oder
+Wiederherstellungsschlüssel. Kryptris 2.0.0 öffnet ein Profil mit eingeschalteter Direktentsperrung
+nur mit dem Wiederherstellungsschlüssel; wer zu 2.0.0 zurück will, schaltet sie vorher aus
+([Datenmigrationen](docs/data-migrations.md)).
 
 Die Schnellentsperrung mit Windows Hello ist experimentell und in der veröffentlichten Version
 noch nicht enthalten. Ist sie eingerichtet, ersetzt eine Windows-Hello-Geste auf diesem PC und in

@@ -62,8 +62,9 @@ er aus `preflight`):
    Tests isoliert liefen). Danach legt der Schritt `%APPDATA%\Vaulta` mit einer Kontrolldatei an,
    wie ihn eine Version 1.x hinterlässt.
 4. `pnpm make` (NSIS und ZIP für x64 und ARM64), `pnpm security:check-fuses`,
-   `pnpm security:check-asar` und `pnpm security:check-notices`. „Release-Variante ohne
-   Testattrappen prüfen“: `dist/` und beide `app.asar` sind als Variante `release` gebaut und
+   `pnpm security:check-asar` und `pnpm security:check-notices`. „Release-Variante mit abgenommenen
+   Schaltern und ohne Testattrappen prüfen“: `dist/` und beide `app.asar` sind als Variante
+   `release` gebaut, schalten mit `--release-features` genau die abgenommenen Funktionen ein und
    enthalten weder die Markierung `KRYPTRIS_FAKE_ADAPTER_DO_NOT_SHIP` der Testattrappen noch eine
    Datei aus `src/e2e-support`. „Natives Modul in beiden Paketbäumen prüfen“: In
    `resources/native/` beider Bäume liegt genau die zuvor geprüfte Datei (electron-builder

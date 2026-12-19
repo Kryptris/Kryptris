@@ -192,9 +192,12 @@ describe('release workflows', () => {
     expect(build).toContain("if: inputs.variant != 'experimental'");
     expect(build).not.toContain('KRYPTRIS_BUILD_VARIANT');
     expect(build).not.toContain('electron-builder.experimental.cjs');
-    const variant = step(build, 'Release-Variante ohne Testattrappen prüfen');
+    const variant = step(
+      build,
+      'Release-Variante mit abgenommenen Schaltern und ohne Testattrappen prüfen',
+    );
     expect(variant).toContain(
-      'run: node scripts/check-build-variant.cjs --variant=release dist release/win-unpacked/resources/app.asar release/win-arm64-unpacked/resources/app.asar',
+      'run: node scripts/check-build-variant.cjs --variant=release --release-features dist release/win-unpacked/resources/app.asar release/win-arm64-unpacked/resources/app.asar',
     );
     expect(build.indexOf('- run: pnpm make')).toBeLessThan(build.indexOf(variant));
     // The publish job only ever sees the build job's artefact, after the arm64 packaged smoke.

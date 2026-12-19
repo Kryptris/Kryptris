@@ -13,14 +13,14 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
 - Direktentsperrung mit Sicherheitsschlüssel
   ([ADR 0011](docs/architecture/adr-0011-quick-unlock.md)): Ein registrierter FIDO2-Schlüssel mit
   PRF-Erweiterung und eigener PIN kann Kryptris ohne Master-Passwort und ohne Authenticator-Code
-  entsperren. Eingeschaltet wird sie je Schlüssel unter
-  Einstellungen › Faktoren mit dem Master-Passwort, ausgeschaltet ohne. Wer so einmal entsperrt,
-  kann alle Daten des Profils lesen, auch Backups; ein späterer Passwortwechsel macht das nicht
-  rückgängig. Ausschalten, Entfernen des Schlüssels und Wiederherstellung wirken nur auf das
-  aktuelle Profil: Ältere Kopien des Datenordners öffnen sich weiter mit Schlüssel und PIN. Das
-  Master-Passwort allein öffnet ein Profil mit PRF-Schlüssel nicht; bei verlorenem Schlüssel hilft
-  ein zweiter registrierter Schlüssel oder der Wiederherstellungsschlüssel. Kryptris 2.0.0 öffnet
-  ein Profil mit eingeschalteter Direktentsperrung nur mit dem Wiederherstellungsschlüssel.
+  entsperren. Eingeschaltet wird sie je Schlüssel unter Einstellungen › Sicherheit › Zugang &
+  Faktoren mit dem Master-Passwort, ausgeschaltet ohne. Wer so einmal entsperrt, kann alle Daten des
+  Profils lesen, auch Backups; ein späterer Passwortwechsel macht das nicht rückgängig. Ausschalten,
+  Entfernen des Schlüssels und Wiederherstellung wirken nur auf das aktuelle Profil: Ältere Kopien
+  des Datenordners öffnen sich weiter mit Schlüssel und PIN. Das Master-Passwort allein öffnet ein
+  Profil mit PRF-Schlüssel nicht; bei verlorenem Schlüssel hilft ein zweiter registrierter Schlüssel
+  oder der Wiederherstellungsschlüssel. Kryptris 2.0.0 öffnet ein Profil mit eingeschalteter
+  Direktentsperrung nur mit dem Wiederherstellungsschlüssel.
 
 ### Geändert
 

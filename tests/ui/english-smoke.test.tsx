@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../src/renderer/App';
 import { AboutDialog, AboutView } from '../../src/renderer/components/AboutView';
+import { AuditView, BackupView } from '../../src/renderer/components/BackupAuditViews';
 import { BackupRestoreModal } from '../../src/renderer/components/BackupRestoreModal';
 import { BackupSkipQuestion } from '../../src/renderer/components/BackupSkipQuestion';
 import {
@@ -48,6 +49,7 @@ import { UNAVAILABLE_VAULT_ACTION } from '../../src/shared/errors';
 import {
   ENTRY_TYPES,
   type AppState,
+  type AuditEvent,
   type BreachListStatusDto,
   type DataQualityReportDto,
   type DisplayField,
@@ -1746,5 +1748,208 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
       'Vault package imported',
       '0 entries and 0 attachments were created and encrypted locally.',
     );
+  });
+
+  it('Backup-Seite und Aktivitätsprotokoll mit ihren Meldungen', async () => {
+    applyLanguage('en');
+    const at = '2026-07-14T02:00:00.000Z';
+    const api = createApi(unlockedState);
+    vi.mocked(api.backup.getHealth)
+      .mockRejectedValueOnce(mainError('The backup folder is locked.'))
+      .mockResolvedValue({
+        targetReachable: true,
+        sameDriveWarning: true,
+        backupCount: 8,
+        unreadableBackupCount: 2,
+        totalSize: 4096,
+        generations: { daily: 3, weekly: 2, monthly: 1 },
+        latestBackup: {
+          createdAt: at,
+          size: 1024,
+          vaultCount: 2,
+          attachmentCount: 4,
+          automatic: true,
+        },
+        lastSuccessfulBackupAt: at,
+        lastFailure: { occurredAt: at, code: 'UNSAFE_PATH' },
+        lastSemanticVerificationAt: null,
+      });
+    const items = [
+      { kind: 'damaged' as const, vaultName: 'Work', entryTitle: 'Mail', fileName: 'a.txt' },
+      { kind: 'missing' as const, vaultName: 'Personal', entryTitle: null, fileName: null },
+    ];
+    const backup = {
+      path: 'D:\\b',
+      createdAt: at,
+      size: 2048,
+      vaultCount: 2,
+      attachmentCount: 3,
+      automatic: false,
+    };
+    vi.mocked(api.backup.create).mockResolvedValueOnce({
+      status: 'needs-confirmation',
+      token: 'token-1',
+      items,
+    });
+    vi.mocked(api.backup.createSkipping).mockResolvedValueOnce({
+      ...backup,
+      skippedAttachments: items,
+    });
+    vi.mocked(api.backup.dryRun).mockResolvedValueOnce({
+      profileId: 'profile',
+      createdAt: at,
+      fileCount: 4,
+      vaultCount: 2,
+      attachmentCount: 1,
+      automatic: false,
+      verifiedAt: at,
+      semanticallyVerified: true,
+      missingAttachments: 1,
+    });
+    window.vaulta = api;
+    const notify = vi.fn();
+    render(
+      <BackupView
+        state={unlockedState}
+        notify={notify}
+        onStateChange={vi.fn()}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+    expect(
+      await screen.findByText('Backup status could not be updated', { selector: 'strong' }),
+    ).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+
+    // The status after a retry, then a backup without the two unusable attachments.
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Backup destination reachable')).toBeInTheDocument();
+    expect(
+      screen.getByText('2 existing backups could not be checked as valid Kryptris backups.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/The backup destination was refused for security reasons/u),
+    ).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Back up now' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Back up without these attachments' }),
+    );
+    expect(await screen.findByText('Backup created. Not included:')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+
+    // A dry run whose backup is missing an attachment.
+    fireEvent.click(screen.getByRole('button', { name: 'Start dry run' }));
+    fireEvent.change(screen.getByLabelText('Master password of the backup for the dry run'), {
+      target: { value: 'the backup password' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Choose backup and check it in a dry run' }),
+    );
+    await vi.waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(
+        'warning',
+        'Backup checked in a dry run',
+        'Dry run passed – 1 attachment is missing from this backup (skipped when it was created).',
+      ),
+    );
+    expect(notify).toHaveBeenCalledWith(
+      'warning',
+      'Encrypted backup created',
+      '2 attachments are not included.',
+    );
+    cleanup();
+
+    // The activity log with every event type; the summaries are stored text from main.
+    const types: AuditEvent['type'][] = [
+      'profile-created',
+      'unlocked',
+      'unlock-failed',
+      'locked',
+      'vault-created',
+      'vault-updated',
+      'vault-deleted',
+      'entry-created',
+      'entry-updated',
+      'entry-moved-to-trash',
+      'entry-restored',
+      'entry-purged',
+      'entry-copied-to-vault',
+      'entry-moved-to-vault',
+      'entries-merged',
+      'data-quality-fixed',
+      'trash-auto-purged',
+      'attachment-added',
+      'attachment-exported',
+      'private-key-exported',
+      'import-completed',
+      'export-completed',
+      'backup-created',
+      'backup-restored',
+      'backup-dry-run-completed',
+      'import-mapping-profile-updated',
+      'vault-package-exported',
+      'vault-package-imported',
+      'settings-updated',
+      'factor-added',
+      'factor-removed',
+      'key-unlock-enabled',
+      'key-unlock-disabled',
+      'unlocked-with-key',
+      'windows-hello-enabled',
+      'windows-hello-disabled',
+      'unlocked-with-windows-hello',
+      'recovery-rotated',
+      'recovery-used',
+      'recovery-readiness-succeeded',
+      'recovery-readiness-failed',
+      'integrity-check-completed',
+      'breach-list-imported',
+      'breach-list-removed',
+      'browser-credentials-handed-over',
+    ];
+    const events: AuditEvent[] = Array.from({ length: 100 }, (_, index) => ({
+      id: `event-${String(index)}`,
+      occurredAt: at,
+      type: types[index % types.length]!,
+      vaultId: null,
+      entryId: null,
+      summary: `Event ${String(index)}`,
+    }));
+    vi.mocked(api.audit.list)
+      .mockResolvedValueOnce(events)
+      .mockRejectedValueOnce(mainError('The activity log is busy.'))
+      .mockRejectedValueOnce(mainError('The activity log is damaged.'));
+    render(<AuditView notify={notify} />);
+    expect(await screen.findAllByText('Login handed over to a browser')).not.toHaveLength(0);
+    expect(germanTexts()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    await vi.waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(
+        'error',
+        'Activity log could not be loaded',
+        expect.anything(),
+      ),
+    );
+    fireEvent.change(screen.getByRole('combobox', { name: 'Filter by event type' }), {
+      target: { value: 'unlocked' },
+    });
+    expect(germanTexts()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(
+      await screen.findByText('Activity log could not be loaded', { selector: 'strong' }),
+    ).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    cleanup();
+
+    vi.mocked(api.audit.list).mockResolvedValueOnce([]);
+    render(<AuditView notify={notify} />);
+    expect(await screen.findByText('No events')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    expect(
+      notify.mock.calls
+        .flat()
+        .filter((value) => typeof value === 'string' && looksGermanInEnglish(value)),
+    ).toEqual([]);
   });
 });

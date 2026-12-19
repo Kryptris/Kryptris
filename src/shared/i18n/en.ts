@@ -78,6 +78,7 @@ export const en: Messages = {
     folder: 'Folder',
     noFolder: 'No folder',
     copyFailed: 'Copy failed',
+    refresh: 'Refresh',
     figure: number,
     entryCount,
   },
@@ -2378,6 +2379,204 @@ export const en: Messages = {
           `${entryCount(entries)}${attachments === null ? '' : ` and ${attachmentCount(attachments)}`}; path and keys stay local.`,
       },
       failed: 'Vault package could not be exported',
+    },
+  },
+  backup: {
+    // Sicherheitsaussage
+    lead: 'Back up all vaults and attachments in a native, integrity-protected format.',
+    createNow: 'Back up now',
+    destination: {
+      title: 'Backup destination',
+      askEachTime: 'Choose for each backup',
+      change: 'Change in Settings',
+      // Sicherheitsaussage
+      separateDrive:
+        'A USB drive kept in a separate place also protects your backups if the internal hard drive fails.',
+    },
+    rotation: {
+      title: 'Rotation',
+      daily: 'daily',
+      weekly: 'weekly',
+      monthly: 'monthly',
+      automatic: (active: boolean, settings: string, tab: string) =>
+        `Automatic backups: ${active ? 'On' : 'Off'}. Change under ${settings} › ${tab}.`,
+    },
+    health: {
+      title: 'Backup status',
+      // Sicherheitsaussage
+      description: 'A local overview of backups and dry runs, without any paths.',
+      loading: 'Loading the backup status.',
+      refreshing: 'Updating the backup status.',
+      updated: 'The backup status was updated.',
+      failed: 'Backup status could not be updated',
+      failedLive: 'The backup status could not be updated.',
+      // Sicherheitsaussage
+      loadingLocally: 'Loading the backup status locally.',
+      reachable: {
+        title: 'Backup destination reachable',
+        message: 'The local backup location checked last is reachable.',
+      },
+      unreachable: {
+        title: 'Backup destination not reachable',
+        message: 'Set up a backup destination or connect the chosen drive again.',
+      },
+      sameDrive: {
+        title: 'Use a separate location',
+        // Sicherheitsaussage
+        message:
+          'The backup destination is on the same drive as the profile. A separate drive protects better against device failure.',
+      },
+      unreadable: {
+        title: 'Not all backups are readable',
+        message: (count: number) =>
+          plural(count, {
+            one: 'One existing backup could not be checked as a valid Kryptris backup.',
+            other: `${number(count)} existing backups could not be checked as valid Kryptris backups.`,
+          }),
+      },
+      summary: {
+        label: 'Backup summary',
+        checked: 'Backups checked',
+        totalSize: 'Total size',
+        daily: 'Daily versions',
+        weekly: 'Weekly versions',
+        monthly: 'Monthly versions',
+        lastSuccess: 'Last successful backup',
+        lastDryRun: 'Last dry run',
+        none: 'None yet',
+      },
+      latest: {
+        label: 'Last checked backup',
+        noneTitle: 'No backup checked yet',
+        noneMessage: 'Create an encrypted backup so that Kryptris can assess your backups.',
+        mode: 'Type',
+        automatic: 'Automatic',
+        manual: 'Manual',
+      },
+      lastFailure: 'Last failed backup operation',
+      failures: {
+        AUTH_FAILED: 'Access could not be confirmed',
+        AUTH_FACTOR_REQUIRED: 'An additional unlock factor is missing',
+        AUTH_RATE_LIMITED: 'Access is temporarily limited',
+        CORRUPT_DATA: 'The backup could not be checked completely',
+        INVALID_INPUT: 'The backup request was invalid',
+        LOCKED: 'Kryptris was locked',
+        NOT_FOUND: 'A required backup is missing',
+        CANCELLED: 'The operation was cancelled',
+        CONFLICT: 'The state of the backups changed during the operation',
+        FILE_TOO_LARGE: 'The backup exceeds a safety limit',
+        UNSUPPORTED_FORMAT: 'The backup format is not supported',
+        UNSAFE_PATH: 'The backup destination was refused for security reasons',
+        FEATURE_DISABLED: 'A feature is not available in this version',
+        INTERNAL: 'The backup operation could not be completed',
+      },
+    },
+    facts: {
+      time: 'Time',
+      size: 'Size',
+      vaults: 'Vaults',
+      attachments: 'Attachments',
+    },
+    checkDestination: 'Check the backup destination and try again.',
+    created: {
+      title: 'Encrypted backup created',
+      refreshing: 'The backup status is being updated.',
+      // Sicherheitsaussage
+      notIncluded: (count: number) =>
+        plural(count, {
+          one: `${number(count)} attachment is not included.`,
+          other: `${number(count)} attachments are not included.`,
+        }),
+    },
+    failed: 'Backup failed',
+    session: {
+      title: 'Last backup of this session',
+      // Sicherheitsaussage
+      notIncludedTitle: 'Backup created. Not included:',
+    },
+    dryRun: {
+      title: 'Check a backup in a dry run',
+      // Sicherheitsaussage
+      description: 'Checks a chosen backup completely, without restoring any data.',
+      start: 'Start dry run',
+      // Sicherheitsaussage
+      note: 'The dry run uses a separate temporary area and discards it when the run finishes or is cancelled. The current state of the profile stays unchanged.',
+      checked: 'Backup checked in a dry run',
+      // Sicherheitsaussage
+      verified: (vaults: number, attachments: number) =>
+        `${plural(vaults, { one: `${number(vaults)} vault`, other: `${number(vaults)} vaults` })} and ${attachmentCount(attachments)} were verified locally.`,
+      // Sicherheitsaussage
+      missing: (count: number) =>
+        `Dry run passed – ${plural(count, { one: `${number(count)} attachment is`, other: `${number(count)} attachments are` })} missing from this backup (skipped when it was created).`,
+    },
+    restore: {
+      // Sicherheitsaussage
+      description: 'The backup is checked completely before any existing vaults are replaced.',
+      wizard: 'Restore wizard',
+      // Sicherheitsaussage
+      warning:
+        'If you need to, make a backup of the current state yourself before you restore. Kryptris never accepts a backup with an invalid version or a failed integrity check.',
+    },
+  },
+  auditLog: {
+    title: 'Activity log',
+    // Sicherheitsaussage
+    description: 'Security-relevant events, without passwords, field values or key material.',
+    events: 'Events',
+    filter: 'Filter by event type',
+    all: 'All events',
+    loadFailed: 'Activity log could not be loaded',
+    empty: {
+      title: 'No events',
+      description: 'No logged activity matches this filter.',
+    },
+    loadMore: 'Load more',
+    types: {
+      'profile-created': 'Profile created',
+      unlocked: 'Unlocked',
+      'unlock-failed': 'Unlock failed',
+      locked: 'Locked',
+      'vault-created': 'Vault created',
+      'vault-updated': 'Vault changed',
+      'vault-deleted': 'Vault deleted',
+      'entry-created': 'Entry created',
+      'entry-updated': 'Entry changed',
+      'entry-moved-to-trash': 'Moved to the trash',
+      'entry-restored': 'Entry restored',
+      'entry-purged': 'Entry permanently deleted',
+      'entry-copied-to-vault': 'Copied to another vault',
+      'entry-moved-to-vault': 'Moved to another vault',
+      'entries-merged': 'Duplicates merged',
+      'data-quality-fixed': 'Data quality fixed',
+      'trash-auto-purged': 'Trash emptied automatically',
+      'attachment-added': 'Attachment added',
+      'attachment-exported': 'Attachment exported',
+      'private-key-exported': 'Private key exported',
+      'import-completed': 'Import completed',
+      'export-completed': 'Export completed',
+      'backup-created': 'Backup created',
+      'backup-restored': 'Backup restored',
+      'backup-dry-run-completed': 'Backup checked in a dry run',
+      'import-mapping-profile-updated': 'Import field mapping updated',
+      'vault-package-exported': 'Encrypted vault package exported',
+      'vault-package-imported': 'Encrypted vault package imported',
+      'settings-updated': 'Settings changed',
+      'factor-added': 'Factor added',
+      'factor-removed': 'Factor removed',
+      'key-unlock-enabled': 'Key unlock set up',
+      'key-unlock-disabled': 'Key unlock removed',
+      'unlocked-with-key': 'Unlocked with security key',
+      'windows-hello-enabled': 'Windows Hello set up',
+      'windows-hello-disabled': 'Windows Hello removed',
+      'unlocked-with-windows-hello': 'Unlocked with Windows Hello',
+      'recovery-rotated': 'Recovery key replaced',
+      'recovery-used': 'Recovery key used',
+      'recovery-readiness-succeeded': 'Recovery readiness confirmed',
+      'recovery-readiness-failed': 'Recovery readiness not confirmed',
+      'integrity-check-completed': 'Integrity check completed',
+      'breach-list-imported': 'Breach list imported',
+      'breach-list-removed': 'Breach list removed',
+      'browser-credentials-handed-over': 'Login handed over to a browser',
     },
   },
   errors: {

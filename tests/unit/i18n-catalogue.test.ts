@@ -206,6 +206,8 @@ describe('Sprachkataloge', () => {
         'dataQuality.fix.description',
         'confirmations.exportCleartext',
         'transfer.export.unprotected.message',
+        'backup.restore.warning',
+        'auditLog.description',
       ]),
     );
   });

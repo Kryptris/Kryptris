@@ -14,12 +14,13 @@ import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useStat
 import type {
   AppState,
   AuditEvent,
-  BackupHealthFailureCode,
   BackupHealthSnapshot,
   RestoreDryRunResult,
 } from '../../shared/models';
+import { messages } from '../../shared/i18n';
 import type { Notify } from '../types';
 import { type ManualBackupOutcome, useManualBackup } from '../hooks/useManualBackup';
+import { useMessages } from '../i18n';
 import {
   describeError,
   describeUnusableAttachment,
@@ -30,118 +31,92 @@ import {
 import { BackupRestoreModal } from './BackupRestoreModal';
 import { Button, EmptyState, InlineNotice, ToolPage } from './ui';
 
-const BACKUP_FAILURE_COPY: Record<BackupHealthFailureCode, string> = {
-  AUTH_FAILED: 'Zugang konnte nicht bestätigt werden',
-  AUTH_FACTOR_REQUIRED: 'Ein zusätzlicher Entsperrfaktor fehlt',
-  AUTH_RATE_LIMITED: 'Der Zugang ist vorübergehend begrenzt',
-  CORRUPT_DATA: 'Das Backup konnte nicht vollständig geprüft werden',
-  INVALID_INPUT: 'Die Backup-Anfrage war ungültig',
-  LOCKED: 'Kryptris war gesperrt',
-  NOT_FOUND: 'Ein benötigtes Backup fehlt',
-  CANCELLED: 'Der Vorgang wurde abgebrochen',
-  CONFLICT: 'Der Backup-Stand hat sich während des Vorgangs geändert',
-  FILE_TOO_LARGE: 'Das Backup überschreitet eine Sicherheitsgrenze',
-  UNSUPPORTED_FORMAT: 'Das Backup-Format wird nicht unterstützt',
-  UNSAFE_PATH: 'Das Backup-Ziel wurde aus Sicherheitsgründen abgelehnt',
-  FEATURE_DISABLED: 'Eine Funktion ist in dieser Version nicht verfügbar',
-  INTERNAL: 'Der Backup-Vorgang konnte nicht abgeschlossen werden',
-};
-
-function backupDate(value: string | null): string {
-  return value === null ? 'Noch nicht vorhanden' : formatDate(value);
-}
-
-function backupMode(automatic: boolean): string {
-  return automatic ? 'Automatisch' : 'Manuell';
-}
-
 function BackupHealthDetails({ health }: { health: BackupHealthSnapshot }) {
+  const m = useMessages().backup;
+  const t = m.health;
   const latest = health.latestBackup;
+  const backupDate = (value: string | null): string =>
+    value === null ? t.summary.none : formatDate(value);
+  const reachability = health.targetReachable ? t.reachable : t.unreachable;
   return (
     <>
       <InlineNotice
         kind={health.targetReachable ? 'success' : 'warning'}
-        title={health.targetReachable ? 'Backup-Ziel erreichbar' : 'Backup-Ziel nicht erreichbar'}
+        title={reachability.title}
       >
-        {health.targetReachable
-          ? 'Die zuletzt geprüfte lokale Backup-Ablage ist erreichbar.'
-          : 'Richte ein Backup-Ziel ein oder verbinde den gewählten Datenträger erneut.'}
+        {reachability.message}
       </InlineNotice>
       {health.sameDriveWarning && (
-        <InlineNotice kind="warning" title="Getrennten Speicherort verwenden">
-          Das Backup-Ziel liegt auf demselben Laufwerk wie das Profil. Ein separater Datenträger
-          schützt besser vor Geräteausfällen.
+        <InlineNotice kind="warning" title={t.sameDrive.title}>
+          {t.sameDrive.message}
         </InlineNotice>
       )}
       {health.unreadableBackupCount > 0 && (
-        <InlineNotice kind="warning" title="Nicht alle Backups lesbar">
-          {health.unreadableBackupCount === 1
-            ? 'Ein vorhandenes Backup konnte nicht als gültiges Kryptris-Backup geprüft werden.'
-            : `${String(health.unreadableBackupCount)} vorhandene Backups konnten nicht als gültige Kryptris-Backups geprüft werden.`}
+        <InlineNotice kind="warning" title={t.unreadable.title}>
+          {t.unreadable.message(health.unreadableBackupCount)}
         </InlineNotice>
       )}
-      <dl className="security-center__metadata" aria-label="Zusammenfassung der Backups">
+      <dl className="security-center__metadata" aria-label={t.summary.label}>
         <div>
-          <dt>Geprüfte Backups</dt>
+          <dt>{t.summary.checked}</dt>
           <dd>{String(health.backupCount)}</dd>
         </div>
         <div>
-          <dt>Gesamtgröße</dt>
+          <dt>{t.summary.totalSize}</dt>
           <dd>{formatBytes(health.totalSize)}</dd>
         </div>
         <div>
-          <dt>Tägliche Generationen</dt>
+          <dt>{t.summary.daily}</dt>
           <dd>{String(health.generations.daily)}</dd>
         </div>
         <div>
-          <dt>Wöchentliche Generationen</dt>
+          <dt>{t.summary.weekly}</dt>
           <dd>{String(health.generations.weekly)}</dd>
         </div>
         <div>
-          <dt>Monatliche Generationen</dt>
+          <dt>{t.summary.monthly}</dt>
           <dd>{String(health.generations.monthly)}</dd>
         </div>
         <div>
-          <dt>Letztes erfolgreiches Backup</dt>
+          <dt>{t.summary.lastSuccess}</dt>
           <dd>{backupDate(health.lastSuccessfulBackupAt)}</dd>
         </div>
         <div>
-          <dt>Letzter Probelauf</dt>
+          <dt>{t.summary.lastDryRun}</dt>
           <dd>{backupDate(health.lastSemanticVerificationAt)}</dd>
         </div>
       </dl>
       {latest === null ? (
-        <InlineNotice kind="info" title="Noch kein Backup geprüft">
-          Erstelle ein verschlüsseltes Backup, damit Kryptris den Backup-Stand bewerten kann.
+        <InlineNotice kind="info" title={t.latest.noneTitle}>
+          {t.latest.noneMessage}
         </InlineNotice>
       ) : (
-        <dl className="security-center__metadata" aria-label="Letztes geprüftes Backup">
+        <dl className="security-center__metadata" aria-label={t.latest.label}>
           <div>
-            <dt>Letztes geprüftes Backup</dt>
+            <dt>{t.latest.label}</dt>
             <dd>{formatDate(latest.createdAt)}</dd>
           </div>
           <div>
-            <dt>Art</dt>
-            <dd>{backupMode(latest.automatic)}</dd>
+            <dt>{t.latest.mode}</dt>
+            <dd>{latest.automatic ? t.latest.automatic : t.latest.manual}</dd>
           </div>
           <div>
-            <dt>Tresore</dt>
+            <dt>{m.facts.vaults}</dt>
             <dd>{String(latest.vaultCount)}</dd>
           </div>
           <div>
-            <dt>Anhänge</dt>
+            <dt>{m.facts.attachments}</dt>
             <dd>{String(latest.attachmentCount)}</dd>
           </div>
           <div>
-            <dt>Größe</dt>
+            <dt>{m.facts.size}</dt>
             <dd>{formatBytes(latest.size)}</dd>
           </div>
         </dl>
       )}
       {health.lastFailure !== null && (
-        <InlineNotice kind="warning" title="Letzter fehlgeschlagener Backup-Vorgang">
-          {formatDate(health.lastFailure.occurredAt)} ·{' '}
-          {BACKUP_FAILURE_COPY[health.lastFailure.code]}
+        <InlineNotice kind="warning" title={t.lastFailure}>
+          {formatDate(health.lastFailure.occurredAt)} · {t.failures[health.lastFailure.code]}
         </InlineNotice>
       )}
     </>
@@ -167,6 +142,8 @@ export function BackupView({
   onOpenSettings: () => void;
   request?: BackupRequest | null;
 }) {
+  const copy = useMessages();
+  const m = copy.backup;
   const [lastBackup, setLastBackup] = useState<ManualBackupOutcome | null>(null);
   const manualBackup = useManualBackup();
   const [restoreOpen, setRestoreOpen] = useState(false);
@@ -175,7 +152,8 @@ export function BackupView({
   const [health, setHealth] = useState<BackupHealthSnapshot | null>(null);
   const [healthLoading, setHealthLoading] = useState(true);
   const [healthError, setHealthError] = useState<ErrorDetail | null>(null);
-  const [healthLiveMessage, setHealthLiveMessage] = useState('Backup-Status wird geladen.');
+  // Null until the first request answers: the loading text then follows the language.
+  const [healthLiveMessage, setHealthLiveMessage] = useState<string | null>(null);
   const healthRequestRef = useRef(false);
   const mountedRef = useRef(true);
 
@@ -187,11 +165,13 @@ export function BackupView({
   }, []);
 
   // The request alone; state changes only once it has answered. loadHealth shows the loading
-  // state first, the initial state does so for the first request.
+  // state first, the initial state does so for the first request. Both read the texts when they
+  // run, so a language switch starts no new request.
   const requestHealth = useCallback(
     (refresh: boolean): Promise<void> => {
       if (healthRequestRef.current) return Promise.resolve();
       healthRequestRef.current = true;
+      const text = messages().backup;
       return window.vaulta.backup
         .getHealth({ requestId: crypto.randomUUID(), refresh })
         .then(
@@ -199,14 +179,14 @@ export function BackupView({
             if (!mountedRef.current) return;
             setHealth(next);
             setHealthError(null);
-            setHealthLiveMessage('Backup-Status wurde aktualisiert.');
+            setHealthLiveMessage(text.health.updated);
           },
           (error: unknown) => {
             if (!mountedRef.current) return;
-            const detail = describeError(error, 'Prüfe das Backup-Ziel und versuche es erneut.');
+            const detail = describeError(error, text.checkDestination);
             setHealthError(detail);
-            setHealthLiveMessage('Backup-Status konnte nicht aktualisiert werden.');
-            notify('error', 'Backup-Status konnte nicht aktualisiert werden', detail);
+            setHealthLiveMessage(text.health.failedLive);
+            notify('error', text.health.failed, detail);
           },
         )
         .finally(() => {
@@ -222,9 +202,8 @@ export function BackupView({
       if (healthRequestRef.current) return;
       if (mountedRef.current) {
         setHealthLoading(true);
-        setHealthLiveMessage(
-          refresh ? 'Backup-Status wird aktualisiert.' : 'Backup-Status wird geladen.',
-        );
+        const text = messages().backup.health;
+        setHealthLiveMessage(refresh ? text.refreshing : text.loading);
       }
       await requestHealth(refresh);
     },
@@ -246,19 +225,13 @@ export function BackupView({
         const left = result.skipped.length;
         notify(
           left === 0 ? 'success' : 'warning',
-          'Verschlüsseltes Backup erstellt',
-          left === 0
-            ? 'Der Backup-Status wird aktualisiert.'
-            : `${left === 1 ? '1 Anhang ist' : `${String(left)} Anhänge sind`} nicht enthalten.`,
+          m.created.title,
+          left === 0 ? m.created.refreshing : m.created.notIncluded(left),
         );
         void loadHealth(true);
       }
     } catch (error: unknown) {
-      notify(
-        'error',
-        'Backup fehlgeschlagen',
-        describeError(error, 'Prüfe das Backup-Ziel und versuche es erneut.'),
-      );
+      notify('error', m.failed, describeError(error, m.checkDestination));
     } finally {
       setBusy(false);
     }
@@ -281,14 +254,14 @@ export function BackupView({
   return (
     <section className="tool-view">
       <header className="tool-view__header">
-        <p>Sichere alle Tresore und Anhänge in einem integritätsgeschützten nativen Format.</p>
+        <p>{m.lead}</p>
         <Button
           variant="primary"
           icon={<DatabaseBackup />}
           busy={busy}
           onClick={() => void createBackup()}
         >
-          Backup jetzt erstellen
+          {m.createNow}
         </Button>
       </header>
       <div className="dashboard-grid dashboard-grid--two">
@@ -296,43 +269,43 @@ export function BackupView({
           <header>
             <div>
               <FolderOpen />
-              <h2>Backup-Ziel</h2>
+              <h2>{m.destination.title}</h2>
             </div>
           </header>
           <div className="path-display">
             <FolderOpen />
-            <span>{state.settings?.backupFolder ?? 'Bei jedem Backup auswählen'}</span>
+            <span>{state.settings?.backupFolder ?? m.destination.askEachTime}</span>
           </div>
-          <Button onClick={onOpenSettings}>In den Einstellungen ändern</Button>
-          <InlineNotice kind="info">
-            Ein getrennt aufbewahrter USB-Datenträger schützt auch bei Ausfall der internen
-            Festplatte.
-          </InlineNotice>
+          <Button onClick={onOpenSettings}>{m.destination.change}</Button>
+          <InlineNotice kind="info">{m.destination.separateDrive}</InlineNotice>
         </section>
         <section className="tool-card">
           <header>
             <div>
               <CalendarClock />
-              <h2>Rotation</h2>
+              <h2>{m.rotation.title}</h2>
             </div>
           </header>
           <div className="rotation-stats">
             <div>
               <strong>{String(rotation.daily)}</strong>
-              <span>tägliche</span>
+              <span>{m.rotation.daily}</span>
             </div>
             <div>
               <strong>{String(rotation.weekly)}</strong>
-              <span>wöchentliche</span>
+              <span>{m.rotation.weekly}</span>
             </div>
             <div>
               <strong>{String(rotation.monthly)}</strong>
-              <span>monatliche</span>
+              <span>{m.rotation.monthly}</span>
             </div>
           </div>
           <p className="muted-copy">
-            Automatische Backups: {state.settings?.automaticBackups ? 'Aktiv' : 'Inaktiv'}. Ändern
-            unter Einstellungen › Backups.
+            {m.rotation.automatic(
+              state.settings?.automaticBackups === true,
+              copy.nav.settings,
+              copy.settingsTabs.backup,
+            )}
           </p>
         </section>
       </div>
@@ -345,35 +318,29 @@ export function BackupView({
           <div>
             <ShieldCheck />
             <div>
-              <h2 id="backup-health-title">Backup-Status</h2>
-              <p>Lokale, pfadfreie Übersicht über Backups und Probeläufe.</p>
+              <h2 id="backup-health-title">{m.health.title}</h2>
+              <p>{m.health.description}</p>
             </div>
           </div>
           <Button icon={<RefreshCw />} busy={healthLoading} onClick={() => void loadHealth(true)}>
-            Aktualisieren
+            {copy.common.refresh}
           </Button>
         </header>
         <p className="sr-only" aria-live="polite" aria-atomic="true">
-          {healthLiveMessage}
+          {healthLiveMessage ?? m.health.loading}
         </p>
         {healthError !== null && (
-          <InlineNotice
-            kind="error"
-            title="Backup-Status konnte nicht aktualisiert werden"
-            detail={healthError}
-          >
+          <InlineNotice kind="error" title={m.health.failed} detail={healthError}>
             {' '}
             <Button variant="ghost" busy={healthLoading} onClick={() => void loadHealth(true)}>
-              Erneut versuchen
+              {copy.common.retry}
             </Button>
           </InlineNotice>
         )}
         {health !== null ? (
           <BackupHealthDetails health={health} />
         ) : (
-          healthError === null && (
-            <InlineNotice kind="info">Backup-Status wird lokal geladen.</InlineNotice>
-          )
+          healthError === null && <InlineNotice kind="info">{m.health.loadingLocally}</InlineNotice>
         )}
       </section>
       {lastBackup && (
@@ -381,25 +348,29 @@ export function BackupView({
           <header>
             <div>
               <Check />
-              <h2>Letztes Backup dieser Sitzung</h2>
+              <h2>{m.session.title}</h2>
             </div>
           </header>
           <div className="backup-facts">
             <span>
-              <strong>{formatDate(lastBackup.backup.createdAt)}</strong>Zeitpunkt
+              <strong>{formatDate(lastBackup.backup.createdAt)}</strong>
+              {m.facts.time}
             </span>
             <span>
-              <strong>{formatBytes(lastBackup.backup.size)}</strong>Größe
+              <strong>{formatBytes(lastBackup.backup.size)}</strong>
+              {m.facts.size}
             </span>
             <span>
-              <strong>{String(lastBackup.backup.vaultCount)}</strong>Tresore
+              <strong>{String(lastBackup.backup.vaultCount)}</strong>
+              {m.facts.vaults}
             </span>
             <span>
-              <strong>{String(lastBackup.backup.attachmentCount)}</strong>Anhänge
+              <strong>{String(lastBackup.backup.attachmentCount)}</strong>
+              {m.facts.attachments}
             </span>
           </div>
           {lastBackup.skipped.length > 0 && (
-            <InlineNotice kind="warning" title="Backup erstellt. Nicht enthalten:">
+            <InlineNotice kind="warning" title={m.session.notIncludedTitle}>
               <ul className="backup-skip-list">
                 {lastBackup.skipped.map((item, index) => (
                   <li key={index}>• {describeUnusableAttachment(item)}</li>
@@ -414,36 +385,30 @@ export function BackupView({
           <div>
             <Check />
             <div>
-              <h2>Backup probeweise prüfen</h2>
-              <p>Prüft ein ausgewähltes Backup vollständig, ohne Daten wiederherzustellen.</p>
+              <h2>{m.dryRun.title}</h2>
+              <p>{m.dryRun.description}</p>
             </div>
           </div>
           <Button icon={<ShieldCheck />} onClick={() => setDryRunOpen(true)}>
-            Probelauf starten
+            {m.dryRun.start}
           </Button>
         </header>
-        <InlineNotice kind="info">
-          Der Probelauf verwendet einen getrennten temporären Bereich und verwirft ihn nach
-          Abschluss oder Abbruch. Der aktuelle Profilstand bleibt unverändert.
-        </InlineNotice>
+        <InlineNotice kind="info">{m.dryRun.note}</InlineNotice>
       </section>
       <section className="tool-card restore-card">
         <header>
           <div>
             <ArchiveRestore />
             <div>
-              <h2>Backup wiederherstellen</h2>
-              <p>Das Backup wird vollständig geprüft, bevor bestehende Tresore ersetzt werden.</p>
+              <h2>{copy.common.restoreBackup}</h2>
+              <p>{m.restore.description}</p>
             </div>
           </div>
           <Button icon={<RotateCcw />} onClick={() => setRestoreOpen(true)}>
-            Wiederherstellungsassistent
+            {m.restore.wizard}
           </Button>
         </header>
-        <InlineNotice kind="warning">
-          Erstelle vor dem Wiederherstellen bei Bedarf selbst ein Backup des aktuellen Stands.
-          Kryptris übernimmt niemals ein Backup mit ungültiger Version oder Integritätsprüfung.
-        </InlineNotice>
+        <InlineNotice kind="warning">{m.restore.warning}</InlineNotice>
       </section>
       <BackupRestoreModal
         open={restoreOpen}
@@ -460,16 +425,12 @@ export function BackupView({
         onDryRunCompleted={(result: RestoreDryRunResult) => {
           const missing = result.missingAttachments;
           if (missing > 0) {
-            notify(
-              'warning',
-              'Backup probeweise geprüft',
-              `Probelauf bestanden – ${missing === 1 ? '1 Anhang fehlt' : `${String(missing)} Anhänge fehlen`} in diesem Backup (beim Erstellen übersprungen).`,
-            );
+            notify('warning', m.dryRun.checked, m.dryRun.missing(missing));
           } else {
             notify(
               'success',
-              'Backup probeweise geprüft',
-              `${String(result.vaultCount)} Tresor${result.vaultCount === 1 ? '' : 'e'} und ${String(result.attachmentCount)} ${result.attachmentCount === 1 ? 'Anhang' : 'Anhänge'} wurden lokal verifiziert.`,
+              m.dryRun.checked,
+              m.dryRun.verified(result.vaultCount, result.attachmentCount),
             );
           }
           void loadHealth(true);
@@ -480,55 +441,9 @@ export function BackupView({
   );
 }
 
-const AUDIT_LABELS: Record<AuditEvent['type'], string> = {
-  'profile-created': 'Profil erstellt',
-  unlocked: 'Entsperrt',
-  'unlock-failed': 'Entsperren fehlgeschlagen',
-  locked: 'Gesperrt',
-  'vault-created': 'Tresor erstellt',
-  'vault-updated': 'Tresor geändert',
-  'vault-deleted': 'Tresor gelöscht',
-  'entry-created': 'Eintrag erstellt',
-  'entry-updated': 'Eintrag geändert',
-  'entry-moved-to-trash': 'In Papierkorb verschoben',
-  'entry-restored': 'Eintrag wiederhergestellt',
-  'entry-purged': 'Eintrag endgültig gelöscht',
-  'entry-copied-to-vault': 'In anderen Tresor kopiert',
-  'entry-moved-to-vault': 'In anderen Tresor verschoben',
-  'entries-merged': 'Dubletten zusammengeführt',
-  'data-quality-fixed': 'Datenqualität korrigiert',
-  'trash-auto-purged': 'Papierkorb automatisch geleert',
-  'attachment-added': 'Anhang hinzugefügt',
-  'attachment-exported': 'Anhang exportiert',
-  'private-key-exported': 'Privaten Schlüssel exportiert',
-  'import-completed': 'Import abgeschlossen',
-  'export-completed': 'Export abgeschlossen',
-  'backup-created': 'Backup erstellt',
-  'backup-restored': 'Backup wiederhergestellt',
-  'backup-dry-run-completed': 'Backup probeweise geprüft',
-  'import-mapping-profile-updated': 'Import-Feldzuordnung aktualisiert',
-  'vault-package-exported': 'Verschlüsseltes Tresor-Paket exportiert',
-  'vault-package-imported': 'Verschlüsseltes Tresor-Paket importiert',
-  'settings-updated': 'Einstellungen geändert',
-  'factor-added': 'Faktor hinzugefügt',
-  'factor-removed': 'Faktor entfernt',
-  'key-unlock-enabled': 'Direktentsperrung eingerichtet',
-  'key-unlock-disabled': 'Direktentsperrung entfernt',
-  'unlocked-with-key': 'Mit Sicherheitsschlüssel entsperrt',
-  'windows-hello-enabled': 'Windows Hello eingerichtet',
-  'windows-hello-disabled': 'Windows Hello entfernt',
-  'unlocked-with-windows-hello': 'Mit Windows Hello entsperrt',
-  'recovery-rotated': 'Wiederherstellungsschlüssel ersetzt',
-  'recovery-used': 'Wiederherstellung verwendet',
-  'recovery-readiness-succeeded': 'Recovery-Bereitschaft bestätigt',
-  'recovery-readiness-failed': 'Recovery-Bereitschaft nicht bestätigt',
-  'integrity-check-completed': 'Integritätsprüfung abgeschlossen',
-  'breach-list-imported': 'Datenleckliste importiert',
-  'breach-list-removed': 'Datenleckliste entfernt',
-  'browser-credentials-handed-over': 'Anmeldedaten für Browser freigegeben',
-};
-
 export function AuditView({ notify }: { notify: Notify }) {
+  const copy = useMessages();
+  const t = copy.auditLog;
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [filter, setFilter] = useState<'all' | AuditEvent['type']>('all');
   const [loading, setLoading] = useState(true);
@@ -549,7 +464,7 @@ export function AuditView({ notify }: { notify: Notify }) {
       if (reset) setLoadError(null);
     } catch (error: unknown) {
       if (reset) setLoadError(describeError(error));
-      else notify('error', 'Protokoll konnte nicht geladen werden', describeError(error));
+      else notify('error', t.loadFailed, describeError(error));
     } finally {
       setLoading(false);
     }
@@ -583,11 +498,11 @@ export function AuditView({ notify }: { notify: Notify }) {
 
   return (
     <ToolPage
-      title="Aktivitätsprotokoll"
-      description="Sicherheitsrelevante Ereignisse ohne Passwörter, Feldwerte oder Schlüsselmaterial."
+      title={t.title}
+      description={t.description}
       actions={
         <Button icon={<RefreshCw />} busy={loading} onClick={() => void load(true)}>
-          Aktualisieren
+          {copy.common.refresh}
         </Button>
       }
     >
@@ -595,37 +510,30 @@ export function AuditView({ notify }: { notify: Notify }) {
         <header>
           <div>
             <History aria-hidden="true" />
-            <h2 id={listTitleId}>Ereignisse</h2>
+            <h2 id={listTitleId}>{t.events}</h2>
           </div>
           <select
-            aria-label="Ereignistyp filtern"
+            aria-label={t.filter}
             value={filter}
             onChange={(event) => setFilter(event.currentTarget.value as typeof filter)}
           >
-            <option value="all">Alle Ereignisse</option>
+            <option value="all">{t.all}</option>
             {eventTypes.map((type) => (
               <option value={type} key={type}>
-                {AUDIT_LABELS[type]}
+                {t.types[type]}
               </option>
             ))}
           </select>
         </header>
         {loadError !== null ? (
-          <InlineNotice
-            kind="error"
-            title="Protokoll konnte nicht geladen werden"
-            detail={loadError}
-          >
+          <InlineNotice kind="error" title={t.loadFailed} detail={loadError}>
             {' '}
             <Button variant="ghost" busy={loading} onClick={() => void load(true)}>
-              Erneut versuchen
+              {copy.common.retry}
             </Button>
           </InlineNotice>
         ) : shown.length === 0 && !loading ? (
-          <EmptyState
-            title="Keine Ereignisse"
-            description="Für diesen Filter liegen keine protokollierten Aktivitäten vor."
-          />
+          <EmptyState title={t.empty.title} description={t.empty.description} />
         ) : (
           <ul className="audit-list" aria-labelledby={listTitleId}>
             {shown.map((event) => (
@@ -634,7 +542,7 @@ export function AuditView({ notify }: { notify: Notify }) {
                 className={`audit-row audit-row--${event.type.includes('failed') ? 'danger' : event.type.includes('deleted') || event.type.includes('purged') ? 'warning' : 'normal'}`}
               >
                 <span className="audit-row__dot" aria-hidden="true" />
-                <strong>{AUDIT_LABELS[event.type]}</strong>
+                <strong>{t.types[event.type]}</strong>
                 <span className="audit-row__summary">{event.summary}</span>
                 <time dateTime={event.occurredAt}>{formatDate(event.occurredAt)}</time>
               </li>
@@ -644,7 +552,7 @@ export function AuditView({ notify }: { notify: Notify }) {
         {hasMore && loadError === null && (
           <footer>
             <Button busy={loading} onClick={() => void load()}>
-              Weitere laden
+              {t.loadMore}
             </Button>
           </footer>
         )}

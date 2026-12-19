@@ -40,6 +40,7 @@ export const de = {
     folder: 'Ordner',
     noFolder: 'Ohne Ordner',
     copyFailed: 'Kopieren fehlgeschlagen',
+    refresh: 'Aktualisieren',
     /** A bare count outside a sentence, such as a badge; German shows it unformatted, as it always has. */
     figure: (value: number) => String(value),
     entryCount: (count: number) =>
@@ -2464,6 +2465,214 @@ export const de = {
           `${String(entries)} Einträge${attachments === null ? '' : ` und ${String(attachments)} Anhänge`}; Pfad und Schlüssel bleiben lokal.`,
       },
       failed: 'Tresor-Paket konnte nicht exportiert werden',
+    },
+  },
+  /** The backup page: create a backup, its status, the dry run and the restore. */
+  backup: {
+    // Sicherheitsaussage
+    lead: 'Sichere alle Tresore und Anhänge in einem integritätsgeschützten nativen Format.',
+    createNow: 'Backup jetzt erstellen',
+    destination: {
+      title: 'Backup-Ziel',
+      askEachTime: 'Bei jedem Backup auswählen',
+      change: 'In den Einstellungen ändern',
+      // Sicherheitsaussage
+      separateDrive:
+        'Ein getrennt aufbewahrter USB-Datenträger schützt auch bei Ausfall der internen Festplatte.',
+    },
+    rotation: {
+      title: 'Rotation',
+      /** Each follows its number: "7 tägliche". */
+      daily: 'tägliche',
+      weekly: 'wöchentliche',
+      monthly: 'monatliche',
+      /** {settings} and {tab} are the names of the settings page and its backup tab. */
+      automatic: (active: boolean, settings: string, tab: string) =>
+        `Automatische Backups: ${active ? 'Aktiv' : 'Inaktiv'}. Ändern unter ${settings} › ${tab}.`,
+    },
+    health: {
+      title: 'Backup-Status',
+      // Sicherheitsaussage
+      description: 'Lokale, pfadfreie Übersicht über Backups und Probeläufe.',
+      loading: 'Backup-Status wird geladen.',
+      refreshing: 'Backup-Status wird aktualisiert.',
+      updated: 'Backup-Status wurde aktualisiert.',
+      failed: 'Backup-Status konnte nicht aktualisiert werden',
+      failedLive: 'Backup-Status konnte nicht aktualisiert werden.',
+      // Sicherheitsaussage
+      loadingLocally: 'Backup-Status wird lokal geladen.',
+      reachable: {
+        title: 'Backup-Ziel erreichbar',
+        message: 'Die zuletzt geprüfte lokale Backup-Ablage ist erreichbar.',
+      },
+      unreachable: {
+        title: 'Backup-Ziel nicht erreichbar',
+        message: 'Richte ein Backup-Ziel ein oder verbinde den gewählten Datenträger erneut.',
+      },
+      sameDrive: {
+        title: 'Getrennten Speicherort verwenden',
+        // Sicherheitsaussage
+        message:
+          'Das Backup-Ziel liegt auf demselben Laufwerk wie das Profil. Ein separater Datenträger schützt besser vor Geräteausfällen.',
+      },
+      unreadable: {
+        title: 'Nicht alle Backups lesbar',
+        message: (count: number) =>
+          plural(count, {
+            one: 'Ein vorhandenes Backup konnte nicht als gültiges Kryptris-Backup geprüft werden.',
+            other: `${String(count)} vorhandene Backups konnten nicht als gültige Kryptris-Backups geprüft werden.`,
+          }),
+      },
+      summary: {
+        label: 'Zusammenfassung der Backups',
+        checked: 'Geprüfte Backups',
+        totalSize: 'Gesamtgröße',
+        daily: 'Tägliche Generationen',
+        weekly: 'Wöchentliche Generationen',
+        monthly: 'Monatliche Generationen',
+        lastSuccess: 'Letztes erfolgreiches Backup',
+        lastDryRun: 'Letzter Probelauf',
+        none: 'Noch nicht vorhanden',
+      },
+      latest: {
+        /** The heading of the list and its first label. */
+        label: 'Letztes geprüftes Backup',
+        noneTitle: 'Noch kein Backup geprüft',
+        noneMessage:
+          'Erstelle ein verschlüsseltes Backup, damit Kryptris den Backup-Stand bewerten kann.',
+        mode: 'Art',
+        automatic: 'Automatisch',
+        manual: 'Manuell',
+      },
+      lastFailure: 'Letzter fehlgeschlagener Backup-Vorgang',
+      /** What went wrong in the last failed backup operation, by its error code. */
+      failures: {
+        AUTH_FAILED: 'Zugang konnte nicht bestätigt werden',
+        AUTH_FACTOR_REQUIRED: 'Ein zusätzlicher Entsperrfaktor fehlt',
+        AUTH_RATE_LIMITED: 'Der Zugang ist vorübergehend begrenzt',
+        CORRUPT_DATA: 'Das Backup konnte nicht vollständig geprüft werden',
+        INVALID_INPUT: 'Die Backup-Anfrage war ungültig',
+        LOCKED: 'Kryptris war gesperrt',
+        NOT_FOUND: 'Ein benötigtes Backup fehlt',
+        CANCELLED: 'Der Vorgang wurde abgebrochen',
+        CONFLICT: 'Der Backup-Stand hat sich während des Vorgangs geändert',
+        FILE_TOO_LARGE: 'Das Backup überschreitet eine Sicherheitsgrenze',
+        UNSUPPORTED_FORMAT: 'Das Backup-Format wird nicht unterstützt',
+        UNSAFE_PATH: 'Das Backup-Ziel wurde aus Sicherheitsgründen abgelehnt',
+        FEATURE_DISABLED: 'Eine Funktion ist in dieser Version nicht verfügbar',
+        INTERNAL: 'Der Backup-Vorgang konnte nicht abgeschlossen werden',
+      },
+    },
+    /** The labels of a backup's figures, in the status and in the last backup of the session. */
+    facts: {
+      time: 'Zeitpunkt',
+      size: 'Größe',
+      vaults: 'Tresore',
+      attachments: 'Anhänge',
+    },
+    checkDestination: 'Prüfe das Backup-Ziel und versuche es erneut.',
+    created: {
+      title: 'Verschlüsseltes Backup erstellt',
+      refreshing: 'Der Backup-Status wird aktualisiert.',
+      // Sicherheitsaussage
+      notIncluded: (count: number) =>
+        plural(count, {
+          one: `${String(count)} Anhang ist nicht enthalten.`,
+          other: `${String(count)} Anhänge sind nicht enthalten.`,
+        }),
+    },
+    failed: 'Backup fehlgeschlagen',
+    session: {
+      title: 'Letztes Backup dieser Sitzung',
+      // Sicherheitsaussage
+      notIncludedTitle: 'Backup erstellt. Nicht enthalten:',
+    },
+    dryRun: {
+      title: 'Backup probeweise prüfen',
+      // Sicherheitsaussage
+      description: 'Prüft ein ausgewähltes Backup vollständig, ohne Daten wiederherzustellen.',
+      start: 'Probelauf starten',
+      // Sicherheitsaussage
+      note: 'Der Probelauf verwendet einen getrennten temporären Bereich und verwirft ihn nach Abschluss oder Abbruch. Der aktuelle Profilstand bleibt unverändert.',
+      checked: 'Backup probeweise geprüft',
+      // Sicherheitsaussage
+      verified: (vaults: number, attachments: number) =>
+        `${plural(vaults, { one: `${String(vaults)} Tresor`, other: `${String(vaults)} Tresore` })} und ${String(attachments)} ${plural(attachments, { one: 'Anhang', other: 'Anhänge' })} wurden lokal verifiziert.`,
+      // Sicherheitsaussage
+      missing: (count: number) =>
+        `Probelauf bestanden – ${plural(count, { one: `${String(count)} Anhang fehlt`, other: `${String(count)} Anhänge fehlen` })} in diesem Backup (beim Erstellen übersprungen).`,
+    },
+    restore: {
+      // Sicherheitsaussage
+      description: 'Das Backup wird vollständig geprüft, bevor bestehende Tresore ersetzt werden.',
+      wizard: 'Wiederherstellungsassistent',
+      // Sicherheitsaussage
+      warning:
+        'Erstelle vor dem Wiederherstellen bei Bedarf selbst ein Backup des aktuellen Stands. Kryptris übernimmt niemals ein Backup mit ungültiger Version oder Integritätsprüfung.',
+    },
+  },
+  /** The activity log page. The summary of each event is stored text from main (ADR 0013). */
+  auditLog: {
+    title: 'Aktivitätsprotokoll',
+    // Sicherheitsaussage
+    description:
+      'Sicherheitsrelevante Ereignisse ohne Passwörter, Feldwerte oder Schlüsselmaterial.',
+    events: 'Ereignisse',
+    filter: 'Ereignistyp filtern',
+    all: 'Alle Ereignisse',
+    loadFailed: 'Protokoll konnte nicht geladen werden',
+    empty: {
+      title: 'Keine Ereignisse',
+      description: 'Für diesen Filter liegen keine protokollierten Aktivitäten vor.',
+    },
+    loadMore: 'Weitere laden',
+    /** The label of each event type; the list shows it in front of the stored summary. */
+    types: {
+      'profile-created': 'Profil erstellt',
+      unlocked: 'Entsperrt',
+      'unlock-failed': 'Entsperren fehlgeschlagen',
+      locked: 'Gesperrt',
+      'vault-created': 'Tresor erstellt',
+      'vault-updated': 'Tresor geändert',
+      'vault-deleted': 'Tresor gelöscht',
+      'entry-created': 'Eintrag erstellt',
+      'entry-updated': 'Eintrag geändert',
+      'entry-moved-to-trash': 'In Papierkorb verschoben',
+      'entry-restored': 'Eintrag wiederhergestellt',
+      'entry-purged': 'Eintrag endgültig gelöscht',
+      'entry-copied-to-vault': 'In anderen Tresor kopiert',
+      'entry-moved-to-vault': 'In anderen Tresor verschoben',
+      'entries-merged': 'Dubletten zusammengeführt',
+      'data-quality-fixed': 'Datenqualität korrigiert',
+      'trash-auto-purged': 'Papierkorb automatisch geleert',
+      'attachment-added': 'Anhang hinzugefügt',
+      'attachment-exported': 'Anhang exportiert',
+      'private-key-exported': 'Privaten Schlüssel exportiert',
+      'import-completed': 'Import abgeschlossen',
+      'export-completed': 'Export abgeschlossen',
+      'backup-created': 'Backup erstellt',
+      'backup-restored': 'Backup wiederhergestellt',
+      'backup-dry-run-completed': 'Backup probeweise geprüft',
+      'import-mapping-profile-updated': 'Import-Feldzuordnung aktualisiert',
+      'vault-package-exported': 'Verschlüsseltes Tresor-Paket exportiert',
+      'vault-package-imported': 'Verschlüsseltes Tresor-Paket importiert',
+      'settings-updated': 'Einstellungen geändert',
+      'factor-added': 'Faktor hinzugefügt',
+      'factor-removed': 'Faktor entfernt',
+      'key-unlock-enabled': 'Direktentsperrung eingerichtet',
+      'key-unlock-disabled': 'Direktentsperrung entfernt',
+      'unlocked-with-key': 'Mit Sicherheitsschlüssel entsperrt',
+      'windows-hello-enabled': 'Windows Hello eingerichtet',
+      'windows-hello-disabled': 'Windows Hello entfernt',
+      'unlocked-with-windows-hello': 'Mit Windows Hello entsperrt',
+      'recovery-rotated': 'Wiederherstellungsschlüssel ersetzt',
+      'recovery-used': 'Wiederherstellung verwendet',
+      'recovery-readiness-succeeded': 'Recovery-Bereitschaft bestätigt',
+      'recovery-readiness-failed': 'Recovery-Bereitschaft nicht bestätigt',
+      'integrity-check-completed': 'Integritätsprüfung abgeschlossen',
+      'breach-list-imported': 'Datenleckliste importiert',
+      'breach-list-removed': 'Datenleckliste entfernt',
+      'browser-credentials-handed-over': 'Anmeldedaten für Browser freigegeben',
     },
   },
   errors: {

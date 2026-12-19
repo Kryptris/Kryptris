@@ -21,13 +21,7 @@ import { messages } from '../../shared/i18n';
 import type { Notify } from '../types';
 import { type ManualBackupOutcome, useManualBackup } from '../hooks/useManualBackup';
 import { useMessages } from '../i18n';
-import {
-  describeError,
-  describeUnusableAttachment,
-  type ErrorDetail,
-  formatBytes,
-  formatDate,
-} from '../utils';
+import { describeError, describeUnusableAttachment, formatBytes, formatDate } from '../utils';
 import { BackupRestoreModal } from './BackupRestoreModal';
 import { Button, EmptyState, InlineNotice, ToolPage } from './ui';
 
@@ -128,6 +122,9 @@ export interface BackupRequest {
   action: 'create' | 'restore' | 'dry-run';
 }
 
+/** The status the live region announces, as a key into the catalogue's backup.health texts. */
+type HealthLiveMessage = 'loading' | 'refreshing' | 'updated' | 'failedLive';
+
 export function BackupView({
   state,
   notify,
@@ -151,9 +148,12 @@ export function BackupView({
   const [busy, setBusy] = useState(false);
   const [health, setHealth] = useState<BackupHealthSnapshot | null>(null);
   const [healthLoading, setHealthLoading] = useState(true);
-  const [healthError, setHealthError] = useState<ErrorDetail | null>(null);
-  // Null until the first request answers: the loading text then follows the language.
-  const [healthLiveMessage, setHealthLiveMessage] = useState<string | null>(null);
+  // The failure itself, not its text: the detail is described at render, so a fallback text
+  // follows a language switch like every other label.
+  const [healthError, setHealthError] = useState<{ cause: unknown } | null>(null);
+  // A key, not a text, so the live region follows the language. Null until the first request
+  // answers: the loading text is shown then.
+  const [healthLiveMessage, setHealthLiveMessage] = useState<HealthLiveMessage | null>(null);
   const healthRequestRef = useRef(false);
   const mountedRef = useRef(true);
 
@@ -165,8 +165,8 @@ export function BackupView({
   }, []);
 
   // The request alone; state changes only once it has answered. loadHealth shows the loading
-  // state first, the initial state does so for the first request. Both read the texts when they
-  // run, so a language switch starts no new request.
+  // state first, the initial state does so for the first request. The toast text is read when the
+  // request runs, so a language switch starts no new request.
   const requestHealth = useCallback(
     (refresh: boolean): Promise<void> => {
       if (healthRequestRef.current) return Promise.resolve();
@@ -179,14 +179,13 @@ export function BackupView({
             if (!mountedRef.current) return;
             setHealth(next);
             setHealthError(null);
-            setHealthLiveMessage(text.health.updated);
+            setHealthLiveMessage('updated');
           },
           (error: unknown) => {
             if (!mountedRef.current) return;
-            const detail = describeError(error, text.checkDestination);
-            setHealthError(detail);
-            setHealthLiveMessage(text.health.failedLive);
-            notify('error', text.health.failed, detail);
+            setHealthError({ cause: error });
+            setHealthLiveMessage('failedLive');
+            notify('error', text.health.failed, describeError(error, text.checkDestination));
           },
         )
         .finally(() => {
@@ -202,8 +201,7 @@ export function BackupView({
       if (healthRequestRef.current) return;
       if (mountedRef.current) {
         setHealthLoading(true);
-        const text = messages().backup.health;
-        setHealthLiveMessage(refresh ? text.refreshing : text.loading);
+        setHealthLiveMessage(refresh ? 'refreshing' : 'loading');
       }
       await requestHealth(refresh);
     },
@@ -327,10 +325,14 @@ export function BackupView({
           </Button>
         </header>
         <p className="sr-only" aria-live="polite" aria-atomic="true">
-          {healthLiveMessage ?? m.health.loading}
+          {m.health[healthLiveMessage ?? 'loading']}
         </p>
         {healthError !== null && (
-          <InlineNotice kind="error" title={m.health.failed} detail={healthError}>
+          <InlineNotice
+            kind="error"
+            title={m.health.failed}
+            detail={describeError(healthError.cause, m.checkDestination)}
+          >
             {' '}
             <Button variant="ghost" busy={healthLoading} onClick={() => void loadHealth(true)}>
               {copy.common.retry}
@@ -449,7 +451,8 @@ export function AuditView({ notify }: { notify: Notify }) {
   const [loading, setLoading] = useState(true);
   const [hasMore, setHasMore] = useState(true);
   // A protocol that cannot be read (damaged file) is shown in place of the list.
-  const [loadError, setLoadError] = useState<ErrorDetail | null>(null);
+  // The failure itself: its detail is described at render, so a fallback text follows the language.
+  const [loadError, setLoadError] = useState<{ cause: unknown } | null>(null);
   const listTitleId = useId();
 
   const load = async (reset = false) => {
@@ -463,7 +466,7 @@ export function AuditView({ notify }: { notify: Notify }) {
       setHasMore(values.length === 100);
       if (reset) setLoadError(null);
     } catch (error: unknown) {
-      if (reset) setLoadError(describeError(error));
+      if (reset) setLoadError({ cause: error });
       else notify('error', t.loadFailed, describeError(error));
     } finally {
       setLoading(false);
@@ -480,7 +483,7 @@ export function AuditView({ notify }: { notify: Notify }) {
         setHasMore(values.length === 100);
       })
       .catch((error: unknown) => {
-        if (active) setLoadError(describeError(error));
+        if (active) setLoadError({ cause: error });
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -526,7 +529,7 @@ export function AuditView({ notify }: { notify: Notify }) {
           </select>
         </header>
         {loadError !== null ? (
-          <InlineNotice kind="error" title={t.loadFailed} detail={loadError}>
+          <InlineNotice kind="error" title={t.loadFailed} detail={describeError(loadError.cause)}>
             {' '}
             <Button variant="ghost" busy={loading} onClick={() => void load(true)}>
               {copy.common.retry}

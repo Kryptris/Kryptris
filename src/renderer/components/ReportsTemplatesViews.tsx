@@ -12,7 +12,7 @@ import {
 } from '../../shared/models';
 import { useMessages } from '../i18n';
 import type { Notify } from '../types';
-import { describeError, type ErrorDetail, formatBytes, formatDate } from '../utils';
+import { describeError, formatBytes, formatDate } from '../utils';
 import {
   Button,
   EmptyState,
@@ -167,7 +167,8 @@ export function TemplatesView({
   const [busy, setBusy] = useState(false);
   // Until the list has arrived, and while it cannot be read, there is no "Noch keine Vorlagen".
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<ErrorDetail | null>(null);
+  // The failure itself: its detail is described at render, so a fallback text follows the language.
+  const [loadError, setLoadError] = useState<{ cause: unknown } | null>(null);
 
   // Settles one list request; state changes only once it has answered.
   const settleTemplates = useCallback(
@@ -179,7 +180,7 @@ export function TemplatesView({
             setLoadError(null);
           },
           (error: unknown) => {
-            setLoadError(describeError(error));
+            setLoadError({ cause: error });
           },
         )
         .finally(() => setLoading(false)),
@@ -241,7 +242,7 @@ export function TemplatesView({
       }
     >
       {loadError !== null ? (
-        <InlineNotice kind="error" title={t.loadFailed} detail={loadError}>
+        <InlineNotice kind="error" title={t.loadFailed} detail={describeError(loadError.cause)}>
           {' '}
           <Button variant="ghost" busy={loading} onClick={() => void load()}>
             {m.common.retry}

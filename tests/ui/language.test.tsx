@@ -5,10 +5,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../src/renderer/App';
+import { AuditView, BackupView } from '../../src/renderer/components/BackupAuditViews';
+import { TemplatesView } from '../../src/renderer/components/ReportsTemplatesViews';
 import { SettingsView } from '../../src/renderer/components/SettingsView';
 import { applyLanguage } from '../../src/renderer/i18n';
 import type * as FeaturesModule from '../../src/shared/features.generated';
-import { getLanguage } from '../../src/shared/i18n';
+import { catalogue, getLanguage } from '../../src/shared/i18n';
 import type { AppState } from '../../src/shared/models';
 import { createApi, deferred, mainError, unlockedState } from './helpers/api';
 
@@ -365,5 +367,66 @@ describe('Daten nach einem Sprachwechsel', () => {
     await waitFor(() => expect(api.entries.list).toHaveBeenCalledTimes(lists + 1));
     // Folders are the user's own names: nothing to ask for again.
     expect(api.vaults.listFolders).toHaveBeenCalledTimes(folders);
+  });
+});
+
+describe('Angezeigte Zustände nach einem Sprachwechsel', () => {
+  const en = catalogue('en');
+
+  it('zeigt Live-Meldung und Fehler des Backup-Status in der neuen Sprache', async () => {
+    const api = createApi(unlockedState);
+    // A library error, not main's: the view shows its own fallback text.
+    vi.mocked(api.backup.getHealth).mockRejectedValueOnce(new Error('library text'));
+    window.vaulta = api;
+    render(
+      <BackupView
+        state={unlockedState}
+        notify={vi.fn()}
+        onStateChange={vi.fn()}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+    expect(
+      await screen.findByText('Prüfe das Backup-Ziel und versuche es erneut.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Backup-Status konnte nicht aktualisiert werden.', { selector: '.sr-only' }),
+    ).toBeInTheDocument();
+
+    act(() => applyLanguage('en'));
+
+    expect(screen.getByText(en.backup.health.failedLive, { selector: '.sr-only' })).toBeVisible();
+    expect(screen.getByText(en.backup.checkDestination)).toBeInTheDocument();
+    expect(screen.queryByText(/Backup-Status|Backup-Ziel/u)).not.toBeInTheDocument();
+  });
+
+  it('zeigt den Ladefehler des Aktivitätsprotokolls in der neuen Sprache', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.audit.list).mockRejectedValueOnce(new Error('library text'));
+    window.vaulta = api;
+    render(<AuditView notify={vi.fn()} />);
+    expect(
+      await screen.findByText('Die Aktion konnte nicht abgeschlossen werden.'),
+    ).toBeInTheDocument();
+
+    act(() => applyLanguage('en'));
+
+    expect(screen.getByText(en.errors.generic)).toBeInTheDocument();
+    expect(screen.queryByText(/nicht abgeschlossen/u)).not.toBeInTheDocument();
+  });
+
+  it('zeigt den Ladefehler der Vorlagen in der neuen Sprache', async () => {
+    const api = createApi(unlockedState);
+    vi.mocked(api.templates.list).mockRejectedValueOnce(new Error('library text'));
+    window.vaulta = api;
+    render(<TemplatesView notify={vi.fn()} onUseTemplate={vi.fn()} />);
+    expect(
+      await screen.findByText('Die Aktion konnte nicht abgeschlossen werden.'),
+    ).toBeInTheDocument();
+
+    act(() => applyLanguage('en'));
+
+    expect(screen.getByText(en.errors.generic)).toBeInTheDocument();
+    expect(screen.queryByText(/nicht abgeschlossen/u)).not.toBeInTheDocument();
   });
 });

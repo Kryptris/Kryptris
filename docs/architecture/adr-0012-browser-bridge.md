@@ -31,10 +31,15 @@ Kryptris bekommt eine Browser-Anbindung für Chrome und Edge aus vier Teilen:
 
    Das Tastenkürzel füllt ohne Fenster, wenn für die Origin genau ein Eintrag passt; sonst, und
    bei jedem Hinweis oder Fehler, öffnet es das Fenster der Erweiterung. Die Texte stehen in
-   `extension/_locales/de` und `extension/_locales/en` (`chrome.i18n`, `default_locale` `en`):
-   Deutsch für jede deutsche Browsersprache, sonst Englisch, wie die Regel aus
-   [ADR 0013](adr-0013-ui-languages.md). Das Manifest enthält keinen `key`: Die IDs vergeben die
-   Stores, sie kommen erst mit der Freigabe in `allowed_origins`. Eine Testvariante
+   `extension/_locales/de` und `extension/_locales/en` (`chrome.i18n`, `default_locale` `en`);
+   maßgeblich ist die Sprache des Browsers, nicht die in Kryptris gewählte: Deutsch für jede
+   deutsche Browsersprache, sonst Englisch (dieselbe Zuordnung wie in
+   [ADR 0013](adr-0013-ui-languages.md)). Die Erweiterung nennt Stellen in Kryptris beim Namen;
+   `en.ts` muss sie genau so übernehmen: „Browser-Erweiterung verbinden?“ = “Connect browser
+   extension?”, „Verbinden“ = “Connect”, „Verbundene Browser“ = “Connected browsers”, „Wieder
+   aktivieren“ = “Reactivate”, „Browser-Anbindung“ = “browser connection”. Das Manifest enthält
+   keinen `key`: Die IDs vergeben die Stores, sie kommen erst mit der Freigabe in
+   `allowed_origins`. Eine Testvariante
    (`pnpm build:extension-test`) nutzt den Hostnamen des e2e-flags-Builds und Testrechte für
    `kryptris.test`; sie trägt eine Markierung im Manifest, im Service Worker und im Skript ihres
    Fensters, die jede Prüfung eines ausgelieferten Artefakts ablehnt, auch an einer einzeln
@@ -298,7 +303,7 @@ der Name besetzt ist), setzt Kryptris die Einstellung wieder auf aus.
 
 ### Sitzung
 
-Je Verbindung (je Benutzeraktion) handeln beide Seiten neue Sitzungsschlüssel aus:
+Je Verbindung (je `find` und je `get`) handeln beide Seiten neue Sitzungsschlüssel aus:
 
 1. Erweiterung → Kryptris: `hello { pairingId, nE }` mit neuem `nE`.
 2. Kryptris → Erweiterung: `hello-ok { nA }` mit neuem `nA`, oder `error { code }`

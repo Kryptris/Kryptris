@@ -161,14 +161,14 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   `check-build-variant.cjs --release-features`: Direktentsperrung, Windows Hello und Sprachauswahl
   an, Browser-Anbindung aus. Die E2E-Tests legen `preferences.json` mit `de` an und laufen so auch
   auf einem englischen Windows deutsch.
-- Browser-Erweiterung für Chrome und Edge in `extension/` (ADR 0012), noch nicht veröffentlicht und
-  ohne Gegenstelle in Kryptris, solange die Browser-Anbindung aus ist: Kopplung mit dem Code aus
-  Kryptris, Liste der Einträge für die exakte `https`-Origin des Tabs, Füllen nur auf Klick oder mit
-  Strg+Umschalt+L, nur im obersten Frame und ohne Absenden, Texte auf Deutsch und Englisch. Der Bau
-  prüft Manifest, Rechte und Code (kein Netzwerk, kein Speicher außer der Kopplung in IndexedDB);
-  der Artefakt-Scan lehnt die Testvariante ab. Ein CI-Job unter Linux testet die Erweiterung in
-  Chromium mit dem echten Dienst der Anbindung. Ihre Sicherheitsaussagen stehen zur Durchsicht in
-  der [Liste](docs/i18n-sicherheitsaussagen.md#browser-erweiterung).
+- Browser-Erweiterung für Chrome und Edge in `extension/` (ADR 0012), noch nicht veröffentlicht; die
+  Browser-Anbindung bleibt aus, Kryptris antwortet der Erweiterung also noch nicht: Kopplung mit dem
+  Code aus Kryptris in einem eigenen Tab, Liste der Einträge für die exakte `https`-Origin des Tabs,
+  Füllen nur auf Klick oder mit Strg+Umschalt+L, nur im obersten Frame und ohne Absenden, Texte auf
+  Deutsch und Englisch. Der Bau prüft Manifest, Rechte und Code (kein Netzwerk, kein Speicher außer
+  der Kopplung in IndexedDB); der Artefakt-Scan lehnt die Testvariante ab. Ein CI-Job unter Linux
+  testet die Erweiterung in Chromium mit dem echten Dienst der Anbindung. Ihre Sicherheitsaussagen
+  stehen zur Durchsicht in der [Liste](docs/i18n-sicherheitsaussagen.md#browser-erweiterung).
 
 ## [2.0.0] – 2026-12-17
 

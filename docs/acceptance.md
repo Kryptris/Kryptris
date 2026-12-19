@@ -663,7 +663,10 @@ vom Benutzer lokal importierte Liste ohne Online-Abfrage. Die Verteilung besteht
 unsignierten NSIS-Installern und ZIP-Archiven für x64 und ARM64.
 
 Welle 13 ist ausdrücklich nicht implementiert. Es wurden weder Browser-Erweiterung, Autofill oder
-Auto-Type noch Windows-Passkey-Provider, Cloud, Teams oder Teilen ergänzt.
+Auto-Type noch Windows-Passkey-Provider, Cloud, Teams oder Teilen ergänzt. Seit Stufe 7-5 liegt
+eine Browser-Erweiterung für Chrome und Edge im Quellcode (`extension/`,
+[ADR 0012](architecture/adr-0012-browser-bridge.md)); sie wird nicht ausgeliefert, und die
+Browser-Anbindung bleibt in der Release-Variante aus.
 
 ## Produktweite Abnahmekriterien
 

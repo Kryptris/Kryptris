@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CryptoService } from '../../src/main/security/crypto-service';
 import { KeyDerivationService } from '../../src/main/security/key-derivation';
 import { ProfileService } from '../../src/main/services/profile-service';
+import { setLanguage } from '../../src/shared/i18n';
 
 const MASTER_PASSWORD = 'Richtig langes Master-Passwort!';
 const NEW_MASTER_PASSWORD = 'Ein neues langes Master-Passwort!';
@@ -198,6 +199,46 @@ describe('ProfileService.openMasterGate', () => {
     gate.close();
     expect(profile.isUnlocked()).toBe(true);
     expect(keyDerivation.calls).toBe(1);
+  });
+
+  it('meldet Master-Passwort, Zusatzfaktor und Manipulation in der Sprache beim Werfen', async () => {
+    const { profile, profilePath } = await setupProfile({ prf: true });
+    setLanguage('en');
+    await expect(profile.openMasterGate('Falsches Master-Passwort!!')).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+      message: 'The master password is incorrect.',
+    });
+    const gate = await profile.openMasterGate(MASTER_PASSWORD);
+    await expect(gate.unlock()).rejects.toMatchObject({
+      code: 'AUTH_FACTOR_REQUIRED',
+      message: 'A registered security key is required to unlock.',
+    });
+    await expect(
+      gate.unlock({ keyId: 'key-1', secret: Buffer.alloc(32, 1) }),
+    ).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+      message: 'The additional unlock factor is invalid.',
+    });
+    gate.close();
+    setLanguage('de');
+    const german = await profile.openMasterGate(MASTER_PASSWORD);
+    await expect(german.unlock()).rejects.toMatchObject({
+      code: 'AUTH_FACTOR_REQUIRED',
+      message: 'Zum Entsperren ist ein registrierter Sicherheitsschlüssel erforderlich.',
+    });
+    german.close();
+
+    await tamperPublicFactorData(profilePath);
+    setLanguage('en');
+    await expect(profile.openMasterGate(MASTER_PASSWORD)).rejects.toMatchObject({
+      code: 'CORRUPT_DATA',
+      message: 'The public factor data has been altered.',
+    });
+    setLanguage('de');
+    await expect(profile.openMasterGate(MASTER_PASSWORD)).rejects.toMatchObject({
+      code: 'CORRUPT_DATA',
+      message: 'Die öffentlichen Faktordaten wurden verändert.',
+    });
   });
 
   it('erkennt beim Öffnen manipulierte Faktordaten und gibt keinen Schlüssel heraus', async () => {

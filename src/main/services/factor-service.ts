@@ -15,15 +15,16 @@ import { z } from 'zod';
 
 import { VaultaError } from '../../shared/errors';
 import { KEY_UNLOCK_AVAILABLE } from '../../shared/features.generated';
-import { messages } from '../../shared/i18n';
-import type {
-  FactorStatus,
-  KeyUnlockChallenge,
-  KeyUnlockEnrolmentStarted,
-  TotpConfiguration,
-  UnlockResult,
-  WebAuthnAuthenticationResult,
-  WebAuthnRegistrationResult,
+import { messages, type UnlockRestart } from '../../shared/i18n';
+import {
+  WINDOWS_HELLO_VALIDITY_DAYS,
+  type FactorStatus,
+  type KeyUnlockChallenge,
+  type KeyUnlockEnrolmentStarted,
+  type TotpConfiguration,
+  type UnlockResult,
+  type WebAuthnAuthenticationResult,
+  type WebAuthnRegistrationResult,
 } from '../../shared/models';
 import { storedTimestampSchema } from '../../shared/schemas';
 import { CryptoService } from '../security/crypto-service';
@@ -45,14 +46,6 @@ const FACTOR_NAMESPACE = 'factors';
 const RP_ID = 'localhost';
 const PENDING_LIFETIME_MS = 2 * 60 * 1_000;
 const MAX_TOTP_ATTEMPTS = 5;
-const KEY_UNLOCK_NOT_SET_UP =
-  'Dieser Schlüssel ist nicht für die direkte Entsperrung eingerichtet.';
-const WINDOWS_HELLO_MISMATCH =
-  'Windows Hello passt nicht zu diesem Profil. Entsperre Kryptris mit dem Master-Passwort.';
-const WINDOWS_HELLO_EXPIRED =
-  'Windows Hello pausiert, weil Kryptris seit 7 Tagen nicht mit dem Master-Passwort entsperrt wurde. Entsperre Kryptris einmal mit dem Master-Passwort.';
-const KEY_WITHOUT_PIN =
-  'Der Sicherheitsschlüssel hat keine PIN. Bitte richte zuerst eine PIN für den Schlüssel ein.';
 
 const securityKeySchema = z
   .object({
@@ -197,10 +190,8 @@ function withoutWindowsHello(data: PublicFactorData): PublicFactorData {
 }
 
 /** What the caller of an unlock is told to do when the code step ended. */
-function restartHint(method: UnlockMethod): string {
-  return method === 'password'
-    ? 'Gib das Master-Passwort erneut ein.'
-    : 'Entsperre Kryptris erneut.';
+function restartWith(method: UnlockMethod): UnlockRestart {
+  return method === 'password' ? 'password' : 'unlock';
 }
 
 interface ProtectedFactorData {
@@ -448,13 +439,16 @@ export class FactorService {
             pointer?.slotId !== expected.slotId ||
             pointer.epoch !== expected.epoch
           ) {
-            throw new VaultaError('AUTH_FAILED', WINDOWS_HELLO_MISMATCH);
+            throw VaultaError.from('AUTH_FAILED', messages().errors.windowsHello.mismatch);
           }
           if (Date.parse(pointer.validUntil) <= this.now()) {
-            throw new VaultaError('AUTH_FAILED', WINDOWS_HELLO_EXPIRED);
+            throw new VaultaError(
+              'AUTH_FAILED',
+              messages().windowsHello.expired(WINDOWS_HELLO_VALIDITY_DAYS),
+            );
           }
         },
-        WINDOWS_HELLO_MISMATCH,
+        messages().errors.windowsHello.mismatch.message,
       );
     } catch (error) {
       this.profile.lock();
@@ -530,7 +524,7 @@ export class FactorService {
       // Not a failed attempt: the step ended (expiry, a lock, Windows) and nothing was guessed.
       throw new VaultaError(
         'LOCKED',
-        `Die Codeabfrage ist abgelaufen. ${restartHint(this.lastTotpMethod)}`,
+        messages().errors.factors.codeStepExpired.message(restartWith(this.lastTotpMethod)),
       );
     }
     const prfKeys = pending.publicData.securityKeys.filter((key) => key.mode === 'prf');
@@ -562,7 +556,7 @@ export class FactorService {
         if (pending.failures >= MAX_TOTP_ATTEMPTS) {
           throw new VaultaError(
             'AUTH_FAILED',
-            `Zu viele ungültige TOTP-Codes. ${restartHint(pending.method)}`,
+            messages().errors.factors.tooManyCodes.message(restartWith(pending.method)),
             null,
             { cause: error },
           );
@@ -590,7 +584,7 @@ export class FactorService {
     this.unlockedWith = null;
     const pending = this.authentications.get(input.challengeId);
     if (pending === undefined)
-      throw new VaultaError('AUTH_FAILED', 'Die Sicherheitsabfrage ist abgelaufen.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.factors.promptExpired);
     this.authentications.delete(input.challengeId);
     if (pending.timer !== null) this.clearTimer(pending.timer);
     pending.timer = null;
@@ -598,23 +592,20 @@ export class FactorService {
     try {
       const gate = pending.gate;
       if (gate === null)
-        throw new VaultaError('AUTH_FAILED', 'Die Sicherheitsabfrage ist abgelaufen.');
+        throw VaultaError.from('AUTH_FAILED', messages().errors.factors.promptExpired);
       const response = input.response as AuthenticationResponseJSON;
       const key = pending.publicData.securityKeys.find(
         (candidate) =>
           candidate.credentialId === response.id && pending.allowedKeyIds.includes(candidate.keyId),
       );
       if (key === undefined)
-        throw new VaultaError('AUTH_FAILED', 'Dieser Sicherheitsschlüssel ist nicht registriert.');
+        throw VaultaError.from('AUTH_FAILED', messages().errors.factors.keyNotRegistered);
 
       const newCounter = await this.verifyAssertion(response, pending.challenge, key, false);
 
       if (key.mode === 'prf') {
         if (input.prfResult === undefined) {
-          throw new VaultaError(
-            'AUTH_FAILED',
-            'Der Sicherheitsschlüssel liefert kein PRF-Geheimnis.',
-          );
+          throw VaultaError.from('AUTH_FAILED', messages().errors.factors.noPrfSecret);
         }
         const secret = decodePrf(input.prfResult);
         try {
@@ -649,7 +640,8 @@ export class FactorService {
     const unverified = await this.profile.readUnverifiedPublicFactorData();
     const publicData = this.parsePublic(unverified.publicFactorData);
     const slots = keySlotsOf(publicData);
-    if (slots.length === 0) throw new VaultaError('NOT_FOUND', KEY_UNLOCK_NOT_SET_UP);
+    if (slots.length === 0)
+      throw VaultaError.from('NOT_FOUND', messages().errors.factors.keyUnlockNotSetUp);
     const keys = slots.map((slot) => requireSlotKey(publicData, slot));
     const expiresAt = this.now() + PENDING_LIFETIME_MS;
     const options = await generateAuthenticationOptions({
@@ -690,7 +682,7 @@ export class FactorService {
     this.unlockedWith = null;
     const pending = this.authentications.get(input.challengeId);
     if (pending === undefined)
-      throw new VaultaError('AUTH_FAILED', 'Die Sicherheitsabfrage ist abgelaufen.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.factors.promptExpired);
     this.authentications.delete(input.challengeId);
     if (pending.timer !== null) this.clearTimer(pending.timer);
     pending.timer = null;
@@ -702,19 +694,17 @@ export class FactorService {
     try {
       const profileId = pending.directUnlockProfileId;
       if (profileId === null || pending.gate !== null)
-        throw new VaultaError('AUTH_FAILED', 'Die Sicherheitsabfrage ist abgelaufen.');
+        throw VaultaError.from('AUTH_FAILED', messages().errors.factors.promptExpired);
       const response = input.response as AuthenticationResponseJSON;
       const slot = keySlotsOf(pending.publicData).find(
         (candidate) => candidate.credentialId === response.id,
       );
-      if (slot === undefined) throw new VaultaError('AUTH_FAILED', KEY_UNLOCK_NOT_SET_UP);
+      if (slot === undefined)
+        throw VaultaError.from('AUTH_FAILED', messages().errors.factors.keyUnlockNotSetUp);
       const key = requireSlotKey(pending.publicData, slot);
       const newCounter = await this.verifyAssertion(response, pending.challenge, key, true);
       if (input.prfResult === undefined)
-        throw new VaultaError(
-          'AUTH_FAILED',
-          'Der Sicherheitsschlüssel liefert kein PRF-Geheimnis.',
-        );
+        throw VaultaError.from('AUTH_FAILED', messages().errors.factors.noPrfSecret);
 
       directPrf = decodePrf(input.prfResult);
       const binding = slotBinding(profileId, slot);
@@ -735,7 +725,7 @@ export class FactorService {
             key,
           )
         ) {
-          throw new VaultaError('AUTH_FAILED', KEY_UNLOCK_NOT_SET_UP);
+          throw VaultaError.from('AUTH_FAILED', messages().errors.factors.keyUnlockNotSetUp);
         }
       });
       await this.continueWithGate(
@@ -770,7 +760,7 @@ export class FactorService {
     this.requireUnlocked();
     this.pruneExpired();
     if (!(await this.profile.verifyMasterPassword(input.masterPassword))) {
-      throw new VaultaError('AUTH_FAILED', 'Das Master-Passwort ist ungültig.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.masterPassword.invalid);
     }
     const publicData = await this.readPublic();
     const key = requireEnrolableKey(publicData, input.keyId);
@@ -810,7 +800,7 @@ export class FactorService {
     this.pruneExpired();
     const pending = this.keyUnlockEnrolments.get(input.enrolmentId);
     if (pending === undefined)
-      throw new VaultaError('AUTH_FAILED', 'Die Einrichtung ist abgelaufen.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.factors.setupExpired);
     this.keyUnlockEnrolments.delete(input.enrolmentId);
 
     const publicData = await this.readPublic();
@@ -823,28 +813,22 @@ export class FactorService {
         pending.challenges[0],
         key,
         true,
-        KEY_WITHOUT_PIN,
+        messages().errors.factors.keyWithoutPin.message,
       );
       const secondCounter = await this.verifyAssertion(
         input.second.response as AuthenticationResponseJSON,
         pending.challenges[1],
         { ...key, counter: firstCounter },
         true,
-        KEY_WITHOUT_PIN,
+        messages().errors.factors.keyWithoutPin.message,
       );
       if (input.first.prfResult === undefined || input.second.prfResult === undefined)
-        throw new VaultaError(
-          'AUTH_FAILED',
-          'Der Sicherheitsschlüssel liefert kein PRF-Geheimnis.',
-        );
+        throw VaultaError.from('AUTH_FAILED', messages().errors.factors.noPrfSecret);
       additionalSecret = decodePrf(input.first.prfResult);
       directPrf = decodePrf(input.second.prfResult);
       if (!(await this.profile.verifyAdditionalKeySecret(key.keyId, additionalSecret))) {
         // A key registered before it had a PIN answers with UV from its other PRF secret.
-        throw new VaultaError(
-          'AUTH_FAILED',
-          'Dieser Sicherheitsschlüssel wurde ohne PIN registriert. Entferne ihn und registriere ihn nach dem Einrichten einer PIN erneut.',
-        );
+        throw VaultaError.from('AUTH_FAILED', messages().errors.factors.keyRegisteredWithoutPin);
       }
       // Always embedded: it opens this key's PRF wrap, which every unlock with a PRF key needs.
       const embedded = additionalSecret;
@@ -890,7 +874,7 @@ export class FactorService {
     const publicData = await this.readPublic();
     const slots = keySlotsOf(publicData);
     if (!slots.some((slot) => slot.keyId === keyId))
-      throw new VaultaError('NOT_FOUND', KEY_UNLOCK_NOT_SET_UP);
+      throw VaultaError.from('NOT_FOUND', messages().errors.factors.keyUnlockNotSetUp);
     await this.commitFactorState({
       namespace: FACTOR_NAMESPACE,
       expectedPublicFactorData: publicData,
@@ -974,7 +958,7 @@ export class FactorService {
   }> {
     this.requireUnlocked();
     if (!(await this.profile.verifyMasterPassword(masterPassword))) {
-      throw new VaultaError('AUTH_FAILED', 'Das Master-Passwort ist ungültig.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.masterPassword.invalid);
     }
     const setupId = randomUUID();
     const config: TotpConfiguration = {
@@ -1005,10 +989,7 @@ export class FactorService {
     this.pruneExpired();
     const pending = this.totpSetups.get(setupId);
     if (pending === undefined || !this.totp.verify(pending.config, code)) {
-      throw new VaultaError(
-        'AUTH_FAILED',
-        'Der TOTP-Code ist ungültig oder die Einrichtung ist abgelaufen.',
-      );
+      throw VaultaError.from('AUTH_FAILED', messages().errors.factors.totpSetupFailed);
     }
     this.totpSetups.delete(setupId);
     const previousPublic = await this.readPublic();
@@ -1025,7 +1006,7 @@ export class FactorService {
   public async removeTotp(masterPassword: string): Promise<void> {
     this.requireUnlocked();
     if (!(await this.profile.verifyMasterPassword(masterPassword))) {
-      throw new VaultaError('AUTH_FAILED', 'Das Master-Passwort ist ungültig.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.masterPassword.invalid);
     }
     const publicData = await this.readPublic();
     const protectedData = await this.readProtected();
@@ -1044,7 +1025,7 @@ export class FactorService {
     this.requireUnlocked();
     this.pruneExpired();
     if (!(await this.profile.verifyMasterPassword(input.masterPassword))) {
-      throw new VaultaError('AUTH_FAILED', 'Das Master-Passwort ist ungültig.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.masterPassword.invalid);
     }
     const publicData = await this.readPublic();
     const options = await generateRegistrationOptions({
@@ -1087,7 +1068,7 @@ export class FactorService {
     this.pruneExpired();
     const pending = this.registrations.get(input.challengeId);
     if (pending === undefined)
-      throw new VaultaError('AUTH_FAILED', 'Die Registrierung ist abgelaufen.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.factors.registrationExpired);
     this.registrations.delete(input.challengeId);
     const response = input.response as RegistrationResponseJSON;
     const verification = await verifyRegistrationResponse({
@@ -1100,7 +1081,7 @@ export class FactorService {
       supportedAlgorithmIDs: [-7, -257],
     });
     if (!verification.verified)
-      throw new VaultaError('AUTH_FAILED', 'Der Sicherheitsschlüssel wurde nicht registriert.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.factors.keyRegistrationFailed);
 
     const publicData = await this.readPublic();
     const protectedData = await this.readProtected();
@@ -1153,12 +1134,12 @@ export class FactorService {
   public async removeSecurityKey(keyId: string, masterPassword: string): Promise<void> {
     this.requireUnlocked();
     if (!(await this.profile.verifyMasterPassword(masterPassword))) {
-      throw new VaultaError('AUTH_FAILED', 'Das Master-Passwort ist ungültig.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.masterPassword.invalid);
     }
     const publicData = await this.readPublic();
     const target = publicData.securityKeys.find((key) => key.keyId === keyId);
     if (target === undefined)
-      throw new VaultaError('NOT_FOUND', 'Der Sicherheitsschlüssel wurde nicht gefunden.');
+      throw VaultaError.from('NOT_FOUND', messages().errors.factors.keyNotFound);
     const remaining = publicData.securityKeys.filter((key) => key.keyId !== keyId);
     const protectedData = await this.readProtected();
     const keyNames = { ...protectedData.keyNames };
@@ -1304,10 +1285,10 @@ export class FactorService {
     expectedChallenge: string,
     key: SecurityKey,
     requireUserVerification: boolean,
-    withoutPinMessage = 'Der Sicherheitsschlüssel wurde ohne seine PIN bestätigt.',
+    withoutPinMessage = messages().errors.factors.keyConfirmedWithoutPin.message,
   ): Promise<number> {
     if (response.id !== key.credentialId)
-      throw new VaultaError('AUTH_FAILED', 'Dieser Sicherheitsschlüssel ist nicht registriert.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.factors.keyNotRegistered);
     if (requireUserVerification && !userVerified(response))
       throw new VaultaError('AUTH_FAILED', withoutPinMessage);
     const credential: WebAuthnCredential = {
@@ -1326,15 +1307,12 @@ export class FactorService {
       credential,
       requireUserVerification,
     }).catch((error: unknown) => {
-      throw new VaultaError(
-        'AUTH_FAILED',
-        'Der Sicherheitsschlüssel wurde nicht bestätigt.',
-        null,
-        { cause: error },
-      );
+      throw VaultaError.from('AUTH_FAILED', messages().errors.factors.keyNotConfirmed, {
+        cause: error,
+      });
     });
     if (!verification.verified)
-      throw new VaultaError('AUTH_FAILED', 'Der Sicherheitsschlüssel wurde nicht bestätigt.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.factors.keyNotConfirmed);
     return verification.authenticationInfo.newCounter;
   }
 
@@ -1362,13 +1340,10 @@ export class FactorService {
     if (!publicData.totpEnabled) return;
     const protectedData = await this.readProtected();
     if (protectedData.totp === null) {
-      throw new VaultaError(
-        'CORRUPT_DATA',
-        'Die TOTP-Sperre ist inkonsistent. Der Tresor bleibt gesperrt.',
-      );
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.factors.totpLockInconsistent);
     }
     if (code === undefined || !this.totp.verify(protectedData.totp, code, { window: 1 })) {
-      throw new VaultaError('AUTH_FACTOR_REQUIRED', 'Ein gültiger TOTP-Code ist erforderlich.');
+      throw VaultaError.from('AUTH_FACTOR_REQUIRED', messages().errors.factors.totpCodeRequired);
     }
   }
 
@@ -1391,8 +1366,7 @@ export class FactorService {
   private parsePublic(value: unknown): PublicFactorData {
     if (value === null) return emptyPublicFactors();
     const result = publicFactorSchema.safeParse(value);
-    if (!result.success)
-      throw new VaultaError('CORRUPT_DATA', 'Die Daten der Zusatzfaktoren wurden manipuliert.');
+    if (!result.success) throw VaultaError.from('CORRUPT_DATA', messages().errors.factors.tampered);
     return result.data;
   }
 
@@ -1405,13 +1379,14 @@ export class FactorService {
       value.keyNames === null ||
       (value.totp !== null && typeof value.totp !== 'object')
     ) {
-      throw new VaultaError('CORRUPT_DATA', 'Die geschützten Faktordaten sind ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.factors.protectedDataInvalid);
     }
     return value;
   }
 
   private requireUnlocked(): void {
-    if (!this.profile.isUnlocked()) throw new VaultaError('LOCKED', 'Kryptris ist gesperrt.');
+    if (!this.profile.isUnlocked())
+      throw VaultaError.from('LOCKED', messages().errors.session.locked);
   }
 
   private pruneExpired(): void {
@@ -1466,34 +1441,26 @@ function withCounter(data: PublicFactorData, keyId: string, counter: number): Pu
 /** The schema guarantees a registered PRF key for every slot. */
 function requireSlotKey(data: PublicFactorData, slot: KeySlot): SecurityKey {
   const key = data.securityKeys.find((candidate) => candidate.keyId === slot.keyId);
-  if (key === undefined)
-    throw new VaultaError('CORRUPT_DATA', 'Die Daten der Zusatzfaktoren wurden manipuliert.');
+  if (key === undefined) throw VaultaError.from('CORRUPT_DATA', messages().errors.factors.tampered);
   return key;
 }
 
 function assertStorable(publicFactorData: unknown): void {
   if (!publicFactorSchema.safeParse(publicFactorData).success)
-    throw new VaultaError('INTERNAL', 'Die Zusatzfaktoren konnten nicht gespeichert werden.');
+    throw VaultaError.from('INTERNAL', messages().errors.factors.saveFailed);
 }
 
 function requireEnrolableKey(data: PublicFactorData, keyId: string): SecurityKey {
   const key = data.securityKeys.find((candidate) => candidate.keyId === keyId);
-  if (key === undefined)
-    throw new VaultaError('NOT_FOUND', 'Der Sicherheitsschlüssel wurde nicht gefunden.');
+  if (key === undefined) throw VaultaError.from('NOT_FOUND', messages().errors.factors.keyNotFound);
   if (key.mode !== 'prf')
-    throw new VaultaError(
-      'INVALID_INPUT',
-      'Nur ein Sicherheitsschlüssel mit PRF-Erweiterung kann Kryptris direkt entsperren.',
-    );
+    throw VaultaError.from('INVALID_INPUT', messages().errors.factors.keyUnlockNeedsPrf);
   if (keySlotsOf(data).some((slot) => slot.keyId === keyId))
-    throw new VaultaError(
-      'CONFLICT',
-      'Dieser Sicherheitsschlüssel entsperrt Kryptris bereits direkt.',
-    );
+    throw VaultaError.from('CONFLICT', messages().errors.factors.keyUnlockAlreadySetUp);
   if (keySlotsOf(data).length >= MAX_KEY_SLOTS)
     throw new VaultaError(
       'CONFLICT',
-      `Höchstens ${MAX_KEY_SLOTS} Sicherheitsschlüssel können Kryptris direkt entsperren. Schalte die Direktentsperrung für einen anderen Schlüssel aus.`,
+      messages().errors.factors.keyUnlockLimit.message(MAX_KEY_SLOTS),
     );
   return key;
 }
@@ -1523,11 +1490,11 @@ function userVerified(response: AuthenticationResponseJSON): boolean {
 
 function decodePrf(encoded: string): Buffer {
   if (!/^[A-Za-z0-9_-]{43,44}$/u.test(encoded)) {
-    throw new VaultaError('INVALID_INPUT', 'Das PRF-Ergebnis ist ungültig.');
+    throw VaultaError.from('INVALID_INPUT', messages().errors.factors.prfInvalid);
   }
   const result = Buffer.from(encoded, 'base64url');
   if (result.length !== 32)
-    throw new VaultaError('INVALID_INPUT', 'Das PRF-Ergebnis hat die falsche Länge.');
+    throw VaultaError.from('INVALID_INPUT', messages().errors.factors.prfLength);
   return result;
 }
 

@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 
 import type { RecoverySetup } from '../../shared/models';
 import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import { CryptoService } from './crypto-service';
 
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -46,8 +47,7 @@ function decodeBase32(input: string): Buffer {
           ? '1'
           : rawCharacter;
     const value = ALPHABET.indexOf(character);
-    if (value < 0)
-      throw new VaultaError('AUTH_FAILED', 'Der Wiederherstellungsschlüssel ist ungültig.');
+    if (value < 0) throw VaultaError.from('AUTH_FAILED', messages().errors.recoveryKey.invalid);
     accumulator = (accumulator << 5) | value;
     bits += 5;
     if (bits >= 8) {
@@ -78,22 +78,22 @@ export class RecoveryKeyService {
   public parse(displayKey: string): Buffer {
     const normalized = displayKey.trim().toUpperCase().replace(/[\s-]/g, '');
     if (!normalized.startsWith(PREFIX)) {
-      throw new VaultaError('AUTH_FAILED', 'Der Wiederherstellungsschlüssel ist ungültig.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.recoveryKey.invalid);
     }
 
     const encoded = normalized.slice(PREFIX.length);
     const decoded = decodeBase32(encoded);
     if (decoded.length !== ENTROPY_BYTES + CHECKSUM_BYTES) {
-      throw new VaultaError('AUTH_FAILED', 'Der Wiederherstellungsschlüssel ist ungültig.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.recoveryKey.invalid);
     }
     if (encodeBase32(decoded) !== encoded) {
-      throw new VaultaError('AUTH_FAILED', 'Der Wiederherstellungsschlüssel ist ungültig.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.recoveryKey.invalid);
     }
     const secret = Buffer.from(decoded.subarray(0, ENTROPY_BYTES));
     const checksum = decoded.subarray(ENTROPY_BYTES);
     if (!this.crypto.equals(checksum, this.checksum(secret))) {
       this.crypto.erase(secret);
-      throw new VaultaError('AUTH_FAILED', 'Der Wiederherstellungsschlüssel ist ungültig.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.recoveryKey.invalid);
     }
     return secret;
   }

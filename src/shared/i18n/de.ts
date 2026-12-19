@@ -24,6 +24,21 @@ const GENERATOR_GROUP_NAMES: Readonly<Record<GeneratorCharacterGroup, string>> =
   symbols: 'Sonderzeichen',
 };
 
+/** How an unlock whose code step ended starts again: with the master password, or as a whole. */
+export type UnlockRestart = 'password' | 'unlock';
+const UNLOCK_RESTART_HINTS: Readonly<Record<UnlockRestart, string>> = {
+  password: 'Gib das Master-Passwort erneut ein.',
+  unlock: 'Entsperre Kryptris erneut.',
+};
+
+/** An Argon2id parameter that key derivation checks. */
+export type Argon2Parameter = 'memory' | 'iterations' | 'parallelism';
+const ARGON2_PARAMETER_NAMES: Readonly<Record<Argon2Parameter, string>> = {
+  memory: 'Der Argon2id-Speicherbedarf',
+  iterations: 'Die Argon2id-Iterationszahl',
+  parallelism: 'Die Argon2id-Parallelität',
+};
+
 /** What the user can do about a vault whose file is missing or damaged. */
 const UNAVAILABLE_VAULT_ACTION =
   'Stelle den Tresor aus einem geprüften Backup wieder her oder öffne die Integritätsprüfung unter „Sicherheit“.';
@@ -3516,6 +3531,285 @@ export const de = {
         message: 'Das Aktivitätsprotokoll ist beschädigt.',
         action: 'Stelle das Aktivitätsprotokoll aus einem geprüften Backup wieder her.',
       },
+    },
+    /** The unlock session (authentication-session.ts) and every check that needs it unlocked. */
+    session: {
+      alreadyUnlocked: { message: 'Kryptris ist bereits entsperrt.' },
+      unlockRunning: { message: 'Eine Entsperrung wird bereits ausgeführt.' },
+      promptInactive: { message: 'Die Sicherheitsabfrage ist nicht mehr aktiv.' },
+      unlockIncomplete: { message: 'Die Entsperrung wurde nicht vollständig abgeschlossen.' },
+      locked: { message: 'Kryptris ist gesperrt.' },
+      lockedDuringAction: { message: 'Kryptris wurde während des Vorgangs gesperrt.' },
+      unlockCancelled: { message: 'Die Entsperrung wurde abgebrochen.' },
+    },
+    masterPassword: {
+      empty: { message: 'Das Master-Passwort darf nicht leer sein.' },
+      // Sicherheitsaussage
+      invalid: { message: 'Das Master-Passwort ist ungültig.' },
+      // Sicherheitsaussage
+      wrong: { message: 'Das Master-Passwort ist falsch.' },
+      // Sicherheitsaussage
+      currentWrong: { message: 'Das aktuelle Master-Passwort ist falsch.' },
+    },
+    recoveryKey: {
+      // Sicherheitsaussage
+      invalid: { message: 'Der Wiederherstellungsschlüssel ist ungültig.' },
+      // Sicherheitsaussage
+      groupsMismatch: {
+        message: 'Die abgefragten Gruppen des Wiederherstellungsschlüssels stimmen nicht überein.',
+      },
+      // Sicherheitsaussage
+      notSetUp: { message: 'Für dieses Profil ist keine Wiederherstellung eingerichtet.' },
+      rotationNotFound: { message: 'Die Wiederherstellungsrotation wurde nicht gefunden.' },
+      readOnlySession: {
+        message: 'Eine Recovery-Verifikationssitzung ist nur im schreibgeschützten Modus erlaubt.',
+      },
+    },
+    /** The test whether the recovery key still opens the profile (recovery-readiness-service.ts). */
+    recoveryReadiness: {
+      damaged: { message: 'Der gespeicherte Recovery-Bereitschaftsstatus ist beschädigt.' },
+      running: { message: 'Ein Recovery-Bereitschaftstest wird bereits ausgeführt.' },
+      // Sicherheitsaussage
+      rateLimited: {
+        message: (seconds: number) =>
+          plural(seconds, {
+            one: `Zu viele fehlgeschlagene Recovery-Tests. Warte noch ${String(seconds)} Sekunde.`,
+            other: `Zu viele fehlgeschlagene Recovery-Tests. Warte noch ${String(seconds)} Sekunden.`,
+          }),
+      },
+    },
+    /** The local profile and its key wraps (profile-service.ts). */
+    profile: {
+      damaged: { message: 'Das lokale Profil ist beschädigt.' },
+      kdfParameters: { message: 'Die gespeicherten Argon2id-Parameter sind ungültig.' },
+      additionalWrapDamaged: { message: 'Ein zusätzlicher Schlüssel-Wrap ist beschädigt.' },
+      recoveryWrapDamaged: { message: 'Der Wiederherstellungs-Wrap ist beschädigt.' },
+      publicFactorDataInvalid: { message: 'Die öffentlichen Faktordaten sind ungültig.' },
+      // Sicherheitsaussage
+      publicFactorDataChanged: { message: 'Die öffentlichen Faktordaten wurden verändert.' },
+      exists: { message: 'Es existiert bereits ein lokales Kryptris-Profil.' },
+      notSetUp: { message: 'Es wurde noch kein Kryptris-Profil eingerichtet.' },
+      pendingSetupNotFound: { message: 'Die ausstehende Einrichtung wurde nicht gefunden.' },
+      // Sicherheitsaussage
+      keyMismatch: { message: 'Der Sicherheitsschlüssel passt nicht zu diesem Profil.' },
+      keyNotRegistered: { message: 'Der Sicherheitsschlüssel ist nicht registriert.' },
+      // Sicherheitsaussage
+      additionalFactorInvalid: { message: 'Der zusätzliche Entsperrfaktor ist ungültig.' },
+      // Sicherheitsaussage
+      keyRequired: {
+        message: 'Zum Entsperren ist ein registrierter Sicherheitsschlüssel erforderlich.',
+      },
+      additionalSecretTooShort: { message: 'Das zusätzliche Schlüsselgeheimnis ist zu kurz.' },
+      additionalKeyExists: { message: 'Dieser zusätzliche Schlüssel ist bereits registriert.' },
+      additionalKeyNotFound: { message: 'Der zusätzliche Schlüssel wurde nicht gefunden.' },
+      factorsChanged: {
+        message: 'Die Zusatzfaktoren wurden zwischenzeitlich geändert. Bitte versuche es erneut.',
+      },
+      // Sicherheitsaussage
+      lastCryptographicFactor: {
+        message:
+          'Der letzte kryptografische Zusatzfaktor kann nur mit Wiederherstellung des Master-Zugangs entfernt werden.',
+      },
+      readOnly: { message: 'Das schreibgeschützte Profil darf nicht verändert werden.' },
+      metadataValueRequired: { message: 'Mindestens ein Metadatenwert ist erforderlich.' },
+      metadataTooLarge: { message: 'Die geschützten Profilmetadaten sind zu groß.' },
+      metadataInvalid: { message: 'Die geschützten Profilmetadaten sind ungültig.' },
+      namespaceInvalid: { message: 'Der Metadaten-Namespace ist ungültig.' },
+      tooManyNamespaces: {
+        message: 'Zu viele geschützte Metadatenbereiche sollen invalidiert werden.',
+      },
+    },
+    /** TOTP, security keys and key unlock (factor-service.ts, key-unlock-wrap.ts). */
+    factors: {
+      // Sicherheitsaussage
+      codeStepExpired: {
+        message: (restart: UnlockRestart) =>
+          `Die Codeabfrage ist abgelaufen. ${UNLOCK_RESTART_HINTS[restart]}`,
+      },
+      // Sicherheitsaussage
+      tooManyCodes: {
+        message: (restart: UnlockRestart) =>
+          `Zu viele ungültige TOTP-Codes. ${UNLOCK_RESTART_HINTS[restart]}`,
+      },
+      totpCodeRequired: { message: 'Ein gültiger TOTP-Code ist erforderlich.' },
+      totpSetupFailed: {
+        message: 'Der TOTP-Code ist ungültig oder die Einrichtung ist abgelaufen.',
+      },
+      // Sicherheitsaussage
+      totpLockInconsistent: {
+        message: 'Die TOTP-Sperre ist inkonsistent. Der Tresor bleibt gesperrt.',
+      },
+      promptExpired: { message: 'Die Sicherheitsabfrage ist abgelaufen.' },
+      setupExpired: { message: 'Die Einrichtung ist abgelaufen.' },
+      registrationExpired: { message: 'Die Registrierung ist abgelaufen.' },
+      keyNotRegistered: { message: 'Dieser Sicherheitsschlüssel ist nicht registriert.' },
+      keyRegistrationFailed: { message: 'Der Sicherheitsschlüssel wurde nicht registriert.' },
+      keyNotFound: { message: 'Der Sicherheitsschlüssel wurde nicht gefunden.' },
+      keyNotConfirmed: { message: 'Der Sicherheitsschlüssel wurde nicht bestätigt.' },
+      // Sicherheitsaussage
+      keyConfirmedWithoutPin: {
+        message: 'Der Sicherheitsschlüssel wurde ohne seine PIN bestätigt.',
+      },
+      // Sicherheitsaussage
+      keyWithoutPin: {
+        message:
+          'Der Sicherheitsschlüssel hat keine PIN. Bitte richte zuerst eine PIN für den Schlüssel ein.',
+      },
+      // Sicherheitsaussage
+      keyRegisteredWithoutPin: {
+        message:
+          'Dieser Sicherheitsschlüssel wurde ohne PIN registriert. Entferne ihn und registriere ihn nach dem Einrichten einer PIN erneut.',
+      },
+      noPrfSecret: { message: 'Der Sicherheitsschlüssel liefert kein PRF-Geheimnis.' },
+      prfInvalid: { message: 'Das PRF-Ergebnis ist ungültig.' },
+      prfLength: { message: 'Das PRF-Ergebnis hat die falsche Länge.' },
+      // Sicherheitsaussage
+      keyUnlockNotSetUp: {
+        message: 'Dieser Schlüssel ist nicht für die direkte Entsperrung eingerichtet.',
+      },
+      // Sicherheitsaussage
+      keyUnlockNeedsPrf: {
+        message:
+          'Nur ein Sicherheitsschlüssel mit PRF-Erweiterung kann Kryptris direkt entsperren.',
+      },
+      keyUnlockAlreadySetUp: {
+        message: 'Dieser Sicherheitsschlüssel entsperrt Kryptris bereits direkt.',
+      },
+      // Sicherheitsaussage
+      keyUnlockLimit: {
+        message: (max: number) =>
+          plural(max, {
+            one: `Höchstens ${String(max)} Sicherheitsschlüssel kann Kryptris direkt entsperren. Schalte die Direktentsperrung für einen anderen Schlüssel aus.`,
+            other: `Höchstens ${String(max)} Sicherheitsschlüssel können Kryptris direkt entsperren. Schalte die Direktentsperrung für einen anderen Schlüssel aus.`,
+          }),
+      },
+      // Sicherheitsaussage
+      tampered: { message: 'Die Daten der Zusatzfaktoren wurden manipuliert.' },
+      protectedDataInvalid: { message: 'Die geschützten Faktordaten sind ungültig.' },
+      saveFailed: { message: 'Die Zusatzfaktoren konnten nicht gespeichert werden.' },
+    },
+    /** Main's refusals of Windows Hello; the pauses are the texts of `windowsHello`. */
+    windowsHello: {
+      notSetUp: { message: 'Windows Hello ist für Kryptris auf diesem PC nicht eingerichtet.' },
+      notAvailable: { message: 'Windows Hello ist auf diesem PC nicht verfügbar.' },
+      // Sicherheitsaussage
+      notInAccount: {
+        message:
+          'Windows Hello ist in diesem Windows-Konto nicht eingerichtet. Richte es in den Windows-Einstellungen unter „Konten“ > „Anmeldeoptionen“ ein.',
+      },
+      // Sicherheitsaussage
+      noTpm: {
+        message:
+          'Windows Hello ist auf diesem Gerät nicht nachweisbar an einen Sicherheitschip (TPM) gebunden und wird deshalb nicht unterstützt.',
+      },
+      unsupportedWindows: {
+        message: 'Diese Windows-Version wird für Windows Hello nicht unterstützt.',
+      },
+      // Sicherheitsaussage
+      removed: {
+        message:
+          'Windows Hello wurde für Kryptris entfernt, weil der Schlüssel in Windows fehlt oder nicht mehr passt (zum Beispiel nach dem Zurücksetzen der Windows-PIN). Entsperre Kryptris mit dem Master-Passwort und richte Windows Hello neu ein.',
+      },
+      // Sicherheitsaussage
+      passwordAction: 'Entsperre Kryptris einmal mit dem Master-Passwort.',
+      // Sicherheitsaussage
+      deviceUnreadable: {
+        message:
+          'Kryptris kann die Windows-Hello-Daten auf diesem PC nicht lesen. Entsperre Kryptris mit dem Master-Passwort.',
+        action: 'Entsperre Kryptris mit dem Master-Passwort.',
+      },
+      // Sicherheitsaussage
+      mismatch: {
+        message:
+          'Windows Hello passt nicht zu diesem Profil. Entsperre Kryptris mit dem Master-Passwort.',
+      },
+      profileReplaced: { message: 'Das Profil wurde während der Einrichtung ersetzt.' },
+      cancelled: { message: 'Windows Hello wurde abgebrochen.' },
+      // Sicherheitsaussage
+      cancelledForPassword: {
+        message: 'Windows Hello wurde abgebrochen. Entsperre Kryptris mit dem Master-Passwort.',
+      },
+      // Sicherheitsaussage
+      securityChipLocked: {
+        message:
+          'Der Sicherheitschip ist nach zu vielen falschen Eingaben vorübergehend gesperrt. Warte etwas oder entsperre Kryptris mit dem Master-Passwort.',
+      },
+      timeout: { message: 'Windows Hello hat nicht rechtzeitig geantwortet.' },
+      setupFailed: { message: 'Windows Hello konnte nicht eingerichtet werden.' },
+      notConfirmed: { message: 'Windows Hello hat die Entsperrung nicht bestätigt.' },
+    },
+    /** Argon2id, which derives the key from the master password (key-derivation.ts). */
+    keyDerivation: {
+      failed: {
+        message: 'Die Schlüsselableitung konnte nicht ausgeführt werden.',
+        action: 'Schließe speicherintensive Programme und versuche es erneut.',
+      },
+      componentMissing: {
+        message: 'Eine Programmkomponente von Kryptris konnte nicht geladen werden.',
+        action:
+          'Installiere Kryptris neu; die Installation ist unvollständig oder wurde verändert.',
+      },
+      timeout: {
+        message: 'Die Schlüsselableitung hat nicht rechtzeitig geantwortet.',
+        action: 'Versuche es erneut. Falls das wiederholt passiert, starte Kryptris neu.',
+      },
+      invalidParameter: {
+        message: (parameter: Argon2Parameter) =>
+          `${ARGON2_PARAMETER_NAMES[parameter]} ist ungültig.`,
+      },
+      targetDuration: { message: 'Die Argon2id-Zieldauer ist ungültig.' },
+      unsupported: { message: 'Die Argon2id-Parameter werden nicht unterstützt.' },
+      // Sicherheitsaussage
+      minimumMemory: {
+        message: (mebibytes: number) =>
+          `Produktive Argon2id-Parameter müssen mindestens ${String(mebibytes)} MiB Speicher verwenden.`,
+      },
+      // Sicherheitsaussage
+      limits: {
+        message: 'Die Argon2id-Parameter überschreiten die unterstützten Sicherheitsgrenzen.',
+      },
+      // Sicherheitsaussage
+      calibrationFailed: {
+        message: (mebibytes: number) =>
+          `Das Gerät konnte die sichere Argon2id-Kalibrierung mit ${String(mebibytes)} MiB nicht zuverlässig ausführen.`,
+        action: 'Schließe speicherintensive Programme und versuche die Einrichtung erneut.',
+      },
+      noCalibrationResult: { message: 'Die Argon2id-Kalibrierung lieferte kein Ergebnis.' },
+      saltTooShort: { message: 'Der Argon2id-Salt ist zu kurz.' },
+    },
+    /** AES-256-GCM, HKDF and HMAC (crypto-service.ts). */
+    crypto: {
+      damaged: { message: 'Die verschlüsselten Daten sind beschädigt.' },
+      // Sicherheitsaussage
+      tampered: {
+        message: 'Die verschlüsselten Daten wurden verändert oder sind beschädigt.',
+        action: 'Verwende ein geprüftes Backup, falls der Fehler bestehen bleibt.',
+      },
+      algorithm: { message: 'Der Verschlüsselungsalgorithmus wird nicht unterstützt.' },
+      keyLength: { message: 'Ein kryptografischer Schlüssel hat die falsche Länge.' },
+      nonceLength: { message: 'Der AES-GCM-Nonce hat die falsche Länge.' },
+      randomLength: { message: 'Die angeforderte Zufallsdatenlänge ist ungültig.' },
+      hmacKeyEmpty: { message: 'Der HMAC-Schlüssel darf nicht leer sein.' },
+      derivationIncomplete: { message: 'Die Schlüsselableitung ist unvollständig.' },
+    },
+    /** TOTP links and their settings (totp-service.ts). */
+    totp: {
+      link: { message: 'Der TOTP-Link ist ungültig.' },
+      linkFormat: { message: 'Nur TOTP-Links im otpauth-Format werden unterstützt.' },
+      algorithm: { message: 'Der TOTP-Algorithmus wird nicht unterstützt.' },
+      digits: {
+        message: (shorter: number, longer: number) =>
+          `TOTP-Codes müssen ${String(shorter)} oder ${String(longer)} Stellen haben.`,
+      },
+      period: {
+        message: (min: number, max: number) =>
+          `Die TOTP-Periode muss zwischen ${String(min)} und ${String(max)} Sekunden liegen.`,
+      },
+      secretNotBase32: { message: 'Das TOTP-Geheimnis ist kein gültiges Base32.' },
+      secretEmpty: { message: 'Das TOTP-Geheimnis ist leer.' },
+      accountRequired: { message: 'Ein TOTP-Kontoname ist erforderlich.' },
+      window: { message: 'Das TOTP-Prüffenster ist ungültig.' },
+      time: { message: 'Der TOTP-Zeitpunkt ist ungültig.' },
     },
     /** Options of the password generator that contradict each other or its limits. */
     generator: {

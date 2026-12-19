@@ -4,6 +4,7 @@ import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
 import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import type { RecoverySetup } from '../../shared/models';
 import { type AesGcmEnvelope, CryptoService } from '../security/crypto-service';
 import { type Argon2idParameters, KeyDerivationService } from '../security/key-derivation';
@@ -206,7 +207,7 @@ export function parseStoredProfileHeader(value: unknown): StoredProfileHeader {
     typeof value.publicFactorData.payload !== 'string' ||
     typeof value.publicFactorData.mac !== 'string'
   ) {
-    throw new VaultaError('CORRUPT_DATA', 'Das lokale Profil ist beschädigt.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.profile.damaged);
   }
 
   const parameters = value.access.kdf.parameters;
@@ -217,7 +218,7 @@ export function parseStoredProfileHeader(value: unknown): StoredProfileHeader {
     typeof parameters.parallelism !== 'number' ||
     parameters.hashLength !== 32
   ) {
-    throw new VaultaError('CORRUPT_DATA', 'Die gespeicherten Argon2id-Parameter sind ungültig.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.profile.kdfParameters);
   }
 
   const additionalKeyWraps = value.access.additionalKeyWraps.map((item) => {
@@ -227,7 +228,7 @@ export function parseStoredProfileHeader(value: unknown): StoredProfileHeader {
       typeof item.salt !== 'string' ||
       !isEnvelope(item.wrappedProfileKey)
     ) {
-      throw new VaultaError('CORRUPT_DATA', 'Ein zusätzlicher Schlüssel-Wrap ist beschädigt.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.profile.additionalWrapDamaged);
     }
     return {
       keyId: item.keyId,
@@ -243,7 +244,7 @@ export function parseStoredProfileHeader(value: unknown): StoredProfileHeader {
       typeof value.recovery.salt !== 'string' ||
       !isEnvelope(value.recovery.wrappedProfileKey)
     ) {
-      throw new VaultaError('CORRUPT_DATA', 'Der Wiederherstellungs-Wrap ist beschädigt.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.profile.recoveryWrapDamaged);
     }
     recovery = {
       salt: value.recovery.salt,
@@ -303,7 +304,7 @@ function parseJsonValue(serialized: string): ProtectedMetadataValue {
     const parsed = JSON.parse(serialized) as unknown;
     return parsed as ProtectedMetadataValue;
   } catch (error) {
-    throw new VaultaError('CORRUPT_DATA', 'Die öffentlichen Faktordaten sind ungültig.', null, {
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.profile.publicFactorDataInvalid, {
       cause: error,
     });
   }
@@ -351,7 +352,7 @@ export class ProfileService {
     enableRecovery: boolean,
   ): Promise<BeginProfileSetupResult> {
     if (await this.hasProfile()) {
-      throw new VaultaError('CONFLICT', 'Es existiert bereits ein lokales Kryptris-Profil.');
+      throw VaultaError.from('CONFLICT', messages().errors.profile.exists);
     }
 
     this.clearPendingSetups();
@@ -425,21 +426,18 @@ export class ProfileService {
   ): Promise<void> {
     const pending = this.pendingSetups.get(pendingId);
     if (pending === undefined) {
-      throw new VaultaError('NOT_FOUND', 'Die ausstehende Einrichtung wurde nicht gefunden.');
+      throw VaultaError.from('NOT_FOUND', messages().errors.profile.pendingSetupNotFound);
     }
     if (
       pending.recoverySetup !== null &&
       !this.recoveryKeys.verifyConfirmation(pending.recoverySetup, confirmation)
     ) {
-      throw new VaultaError(
-        'INVALID_INPUT',
-        'Die abgefragten Gruppen des Wiederherstellungsschlüssels stimmen nicht überein.',
-      );
+      throw VaultaError.from('INVALID_INPUT', messages().errors.recoveryKey.groupsMismatch);
     }
 
     await this.writes.run(async () => {
       if (await this.hasProfile()) {
-        throw new VaultaError('CONFLICT', 'Es existiert bereits ein lokales Kryptris-Profil.');
+        throw VaultaError.from('CONFLICT', messages().errors.profile.exists);
       }
       await this.writeHeader(pending.header);
     });
@@ -470,7 +468,7 @@ export class ProfileService {
       // The password was verified against the header read at opening. A master-password
       // change committed since keeps the gate key, so the key alone would still unlock.
       if (passwordAccess(current) !== verifiedAccess) {
-        throw new VaultaError('AUTH_FAILED', 'Das Master-Passwort ist falsch.');
+        throw VaultaError.from('AUTH_FAILED', messages().errors.masterPassword.wrong);
       }
     });
   }
@@ -491,7 +489,7 @@ export class ProfileService {
       profileId: string,
       passwordAccessDigest: string,
     ) => void,
-    mismatchMessage = 'Der Sicherheitsschlüssel passt nicht zu diesem Profil.',
+    mismatchMessage = messages().errors.profile.keyMismatch.message,
   ): Promise<MasterGate> {
     const authenticate = (current: StoredProfileHeader): ProtectedMetadataValue => {
       let verified: ProtectedMetadataValue;
@@ -534,7 +532,7 @@ export class ProfileService {
     let masterGateKey: Buffer | null = key;
     const requireKey = (): Buffer => {
       if (masterGateKey === null) {
-        throw new VaultaError('LOCKED', 'Die Entsperrung wurde abgebrochen.');
+        throw VaultaError.from('LOCKED', messages().errors.session.unlockCancelled);
       }
       return masterGateKey;
     };
@@ -582,7 +580,7 @@ export class ProfileService {
           (candidate) => candidate.keyId === additionalKey.keyId,
         );
         if (slot === undefined) {
-          throw new VaultaError('AUTH_FAILED', 'Der Sicherheitsschlüssel ist nicht registriert.');
+          throw VaultaError.from('AUTH_FAILED', messages().errors.profile.keyNotRegistered);
         }
         const slotKey = this.deriveAdditionalKey(
           masterGateKey,
@@ -598,14 +596,9 @@ export class ProfileService {
             `profile:${header.profileId}:additional:${slot.keyId}`,
           );
         } catch (error) {
-          throw new VaultaError(
-            'AUTH_FAILED',
-            'Der zusätzliche Entsperrfaktor ist ungültig.',
-            null,
-            {
-              cause: error,
-            },
-          );
+          throw VaultaError.from('AUTH_FAILED', messages().errors.profile.additionalFactorInvalid, {
+            cause: error,
+          });
         } finally {
           this.crypto.erase(slotKey);
         }
@@ -621,10 +614,7 @@ export class ProfileService {
           this.crypto.erase(masterOnlyKey);
         }
       } else {
-        throw new VaultaError(
-          'AUTH_FACTOR_REQUIRED',
-          'Zum Entsperren ist ein registrierter Sicherheitsschlüssel erforderlich.',
-        );
+        throw VaultaError.from('AUTH_FACTOR_REQUIRED', messages().errors.profile.keyRequired);
       }
 
       this.decryptProtectedMetadata(header, profileKey);
@@ -757,10 +747,7 @@ export class ProfileService {
    */
   public async unlockForReadOnlyRecoveryVerification(recoveryKey: string): Promise<void> {
     if (!this.readOnly) {
-      throw new VaultaError(
-        'INTERNAL',
-        'Eine Recovery-Verifikationssitzung ist nur im schreibgeschützten Modus erlaubt.',
-      );
+      throw VaultaError.from('INTERNAL', messages().errors.recoveryKey.readOnlySession);
     }
     const header = await this.readPublicHeader();
     let profileKey: Buffer | null = null;
@@ -791,7 +778,7 @@ export class ProfileService {
       assertAuthorized();
       activeProfileKey = this.copyActiveKey(this.activeProfileKey);
       if (!this.crypto.equals(recoveredProfileKey, activeProfileKey)) {
-        throw new VaultaError('AUTH_FAILED', 'Der Wiederherstellungsschlüssel ist ungültig.');
+        throw VaultaError.from('AUTH_FAILED', messages().errors.recoveryKey.invalid);
       }
       assertAuthorized();
     } finally {
@@ -867,7 +854,7 @@ export class ProfileService {
         // Inside the try: a lock during the derivation above must still erase currentGate.
         activeGate = this.copyActiveKey(this.activeMasterGateKey);
         if (!this.crypto.equals(currentGate, activeGate)) {
-          throw new VaultaError('AUTH_FAILED', 'Das aktuelle Master-Passwort ist falsch.');
+          throw VaultaError.from('AUTH_FAILED', messages().errors.masterPassword.currentWrong);
         }
       } finally {
         // No copy of the gate key is held across the derivation below.
@@ -968,7 +955,7 @@ export class ProfileService {
     recovery: RecoverySetup;
   }> {
     if (!(await this.verifyMasterPassword(masterPassword)) || !this.isUnlocked()) {
-      throw new VaultaError('AUTH_FAILED', 'Das Master-Passwort ist falsch.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.masterPassword.wrong);
     }
     this.clearPendingRecoveryRotations();
     const generated = this.recoveryKeys.generate();
@@ -988,13 +975,10 @@ export class ProfileService {
     const invalidatedNamespaces = this.validateInvalidatedNamespaces(options);
     const pending = this.pendingRecoveryRotations.get(pendingId);
     if (pending === undefined) {
-      throw new VaultaError('NOT_FOUND', 'Die Wiederherstellungsrotation wurde nicht gefunden.');
+      throw VaultaError.from('NOT_FOUND', messages().errors.recoveryKey.rotationNotFound);
     }
     if (!this.recoveryKeys.verifyConfirmation(pending.setup, confirmation)) {
-      throw new VaultaError(
-        'INVALID_INPUT',
-        'Die abgefragten Gruppen des Wiederherstellungsschlüssels stimmen nicht überein.',
-      );
+      throw VaultaError.from('INVALID_INPUT', messages().errors.recoveryKey.groupsMismatch);
     }
     this.pendingRecoveryRotations.delete(pendingId);
     const secret = Buffer.from(pending.secret);
@@ -1015,7 +999,7 @@ export class ProfileService {
     options: RecoveryRotationOptions = {},
   ): Promise<RecoverySetup> {
     if (!(await this.verifyMasterPassword(masterPassword)) || !this.isUnlocked()) {
-      throw new VaultaError('AUTH_FAILED', 'Das Master-Passwort ist falsch.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.masterPassword.wrong);
     }
     const invalidatedNamespaces = this.validateInvalidatedNamespaces(options);
     const generated = this.recoveryKeys.generate();
@@ -1030,12 +1014,12 @@ export class ProfileService {
   public async addAdditionalKeyWrap(input: AddAdditionalKeyWrapInput): Promise<void> {
     assertSafeIdentifier(input.keyId, 'Schlüssel-ID');
     if (input.secret.length < 16) {
-      throw new VaultaError('INVALID_INPUT', 'Das zusätzliche Schlüsselgeheimnis ist zu kurz.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.profile.additionalSecretTooShort);
     }
     await this.writes.run(async () => {
       const header = await this.readPublicHeader();
       if (header.access.additionalKeyWraps.some((item) => item.keyId === input.keyId)) {
-        throw new VaultaError('CONFLICT', 'Dieser zusätzliche Schlüssel ist bereits registriert.');
+        throw VaultaError.from('CONFLICT', messages().errors.profile.additionalKeyExists);
       }
       const profileKey = this.copyActiveKey(this.activeProfileKey);
       const masterGateKey = this.copyActiveKey(this.activeMasterGateKey);
@@ -1079,7 +1063,7 @@ export class ProfileService {
     if (input.keyMutation !== undefined) {
       assertSafeIdentifier(input.keyMutation.keyId, 'Schlüssel-ID');
       if (input.keyMutation.type === 'add' && input.keyMutation.secret.length < 16) {
-        throw new VaultaError('INVALID_INPUT', 'Das zusätzliche Schlüsselgeheimnis ist zu kurz.');
+        throw VaultaError.from('INVALID_INPUT', messages().errors.profile.additionalSecretTooShort);
       }
     }
 
@@ -1093,19 +1077,13 @@ export class ProfileService {
         const expectedPublic = this.normalizeProtectedValue(input.expectedPublicFactorData);
         const currentPublic = this.verifyPublicFactorData(header, gate);
         if (!isDeepStrictEqual(currentPublic, expectedPublic)) {
-          throw new VaultaError(
-            'CONFLICT',
-            'Die Zusatzfaktoren wurden zwischenzeitlich geändert. Bitte versuche es erneut.',
-          );
+          throw VaultaError.from('CONFLICT', messages().errors.profile.factorsChanged);
         }
 
         const mutation = input.keyMutation;
         if (mutation?.type === 'add') {
           if (header.access.additionalKeyWraps.some((item) => item.keyId === mutation.keyId)) {
-            throw new VaultaError(
-              'CONFLICT',
-              'Dieser zusätzliche Schlüssel ist bereits registriert.',
-            );
+            throw VaultaError.from('CONFLICT', messages().errors.profile.additionalKeyExists);
           }
           salt = this.crypto.randomBytes(32);
           wrappingKey = this.deriveAdditionalKey(
@@ -1130,17 +1108,14 @@ export class ProfileService {
             (item) => item.keyId !== mutation.keyId,
           );
           if (remaining.length === header.access.additionalKeyWraps.length) {
-            throw new VaultaError('NOT_FOUND', 'Der zusätzliche Schlüssel wurde nicht gefunden.');
+            throw VaultaError.from('NOT_FOUND', messages().errors.profile.additionalKeyNotFound);
           }
           if (
             remaining.length === 0 &&
             header.access.masterOnlyProfileWrap === null &&
             !mutation.restoreMasterOnlyAccess
           ) {
-            throw new VaultaError(
-              'CONFLICT',
-              'Der letzte kryptografische Zusatzfaktor kann nur mit Wiederherstellung des Master-Zugangs entfernt werden.',
-            );
+            throw VaultaError.from('CONFLICT', messages().errors.profile.lastCryptographicFactor);
           }
           header.access.additionalKeyWraps = remaining;
           if (mutation.restoreMasterOnlyAccess) {
@@ -1189,17 +1164,14 @@ export class ProfileService {
       const header = await this.readPublicHeader();
       const remaining = header.access.additionalKeyWraps.filter((item) => item.keyId !== keyId);
       if (remaining.length === header.access.additionalKeyWraps.length) {
-        throw new VaultaError('NOT_FOUND', 'Der zusätzliche Schlüssel wurde nicht gefunden.');
+        throw VaultaError.from('NOT_FOUND', messages().errors.profile.additionalKeyNotFound);
       }
       if (
         remaining.length === 0 &&
         header.access.masterOnlyProfileWrap === null &&
         !options.restoreMasterOnlyAccess
       ) {
-        throw new VaultaError(
-          'CONFLICT',
-          'Der letzte kryptografische Zusatzfaktor kann nur mit Wiederherstellung des Master-Zugangs entfernt werden.',
-        );
+        throw VaultaError.from('CONFLICT', messages().errors.profile.lastCryptographicFactor);
       }
 
       const profileKey = this.copyActiveKey(this.activeProfileKey);
@@ -1307,7 +1279,7 @@ export class ProfileService {
   ): Promise<PreparedProtectedMetadataWrite> {
     const namespaces = Object.keys(updates);
     if (namespaces.length === 0) {
-      throw new VaultaError('INVALID_INPUT', 'Mindestens ein Metadatenwert ist erforderlich.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.profile.metadataValueRequired);
     }
     namespaces.forEach((namespace) => this.validateNamespace(namespace));
     const sourceBytes = await this.readProfileBytes();
@@ -1364,7 +1336,7 @@ export class ProfileService {
       bytes = await this.readProfileBytes();
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-        throw new VaultaError('NOT_FOUND', 'Es wurde noch kein Kryptris-Profil eingerichtet.');
+        throw VaultaError.from('NOT_FOUND', messages().errors.profile.notSetUp);
       }
       throw error;
     }
@@ -1373,9 +1345,7 @@ export class ProfileService {
       return parseStoredProfileHeader(JSON.parse(bytes.toString('utf8')) as unknown);
     } catch (error) {
       if (error instanceof VaultaError) throw error;
-      throw new VaultaError('CORRUPT_DATA', 'Das lokale Profil ist beschädigt.', null, {
-        cause: error,
-      });
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.profile.damaged, { cause: error });
     }
   }
 
@@ -1438,7 +1408,7 @@ export class ProfileService {
     } catch (error) {
       // A derivation that could not run is not a wrong password and must not count as an attempt.
       if (error instanceof VaultaError && error.code === 'INTERNAL') throw error;
-      throw new VaultaError('AUTH_FAILED', 'Das Master-Passwort ist falsch.', null, {
+      throw VaultaError.from('AUTH_FAILED', messages().errors.masterPassword.wrong, {
         cause: error,
       });
     } finally {
@@ -1510,10 +1480,7 @@ export class ProfileService {
     displayKey: string,
   ): Buffer {
     if (header.recovery === null) {
-      throw new VaultaError(
-        'AUTH_FAILED',
-        'Für dieses Profil ist keine Wiederherstellung eingerichtet.',
-      );
+      throw VaultaError.from('AUTH_FAILED', messages().errors.recoveryKey.notSetUp);
     }
     const secret = this.recoveryKeys.parse(displayKey);
     const salt = Buffer.from(header.recovery.salt, 'base64');
@@ -1525,7 +1492,7 @@ export class ProfileService {
         `profile:${header.profileId}:recovery`,
       );
     } catch (error) {
-      throw new VaultaError('AUTH_FAILED', 'Der Wiederherstellungsschlüssel ist ungültig.', null, {
+      throw VaultaError.from('AUTH_FAILED', messages().errors.recoveryKey.invalid, {
         cause: error,
       });
     } finally {
@@ -1542,7 +1509,7 @@ export class ProfileService {
   ): AesGcmEnvelope {
     const serialized = Buffer.from(JSON.stringify(metadata), 'utf8');
     if (serialized.length > PROTECTED_METADATA_LIMIT_BYTES) {
-      throw new VaultaError('INVALID_INPUT', 'Die geschützten Profilmetadaten sind zu groß.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.profile.metadataTooLarge);
     }
     const key = this.crypto.deriveKey(
       profileKey,
@@ -1574,19 +1541,14 @@ export class ProfileService {
     try {
       const parsed = JSON.parse(plaintext.toString('utf8')) as unknown;
       if (!isRecord(parsed)) {
-        throw new VaultaError('CORRUPT_DATA', 'Die geschützten Profilmetadaten sind ungültig.');
+        throw VaultaError.from('CORRUPT_DATA', messages().errors.profile.metadataInvalid);
       }
       return parsed as Record<string, ProtectedMetadataValue>;
     } catch (error) {
       if (error instanceof VaultaError) throw error;
-      throw new VaultaError(
-        'CORRUPT_DATA',
-        'Die geschützten Profilmetadaten sind ungültig.',
-        null,
-        {
-          cause: error,
-        },
-      );
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.profile.metadataInvalid, {
+        cause: error,
+      });
     } finally {
       this.crypto.erase(key);
       this.crypto.erase(plaintext);
@@ -1635,7 +1597,7 @@ export class ProfileService {
     );
     try {
       if (!this.crypto.equals(suppliedMac, expectedMac)) {
-        throw new VaultaError('CORRUPT_DATA', 'Die öffentlichen Faktordaten wurden verändert.');
+        throw VaultaError.from('CORRUPT_DATA', messages().errors.profile.publicFactorDataChanged);
       }
       return parseJsonValue(payload.toString('utf8'));
     } finally {
@@ -1656,10 +1618,7 @@ export class ProfileService {
 
   private async writeHeader(header: StoredProfileHeader): Promise<void> {
     if (this.readOnly) {
-      throw new VaultaError(
-        'UNSAFE_PATH',
-        'Das schreibgeschützte Profil darf nicht verändert werden.',
-      );
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.profile.readOnly);
     }
     const bytes = Buffer.from(JSON.stringify(header, null, 2), 'utf8');
     await this.atomicWriter.writeFile(this.profilePath, bytes, async (temporaryPath) => {
@@ -1696,14 +1655,14 @@ export class ProfileService {
 
   private copyActiveKey(key: Buffer | null): Buffer {
     if (key === null) {
-      throw new VaultaError('LOCKED', 'Kryptris ist gesperrt.');
+      throw VaultaError.from('LOCKED', messages().errors.session.locked);
     }
     return Buffer.from(key);
   }
 
   private validateNamespace(namespace: string): void {
     if (!/^[a-z][a-z0-9-]{0,63}$/.test(namespace)) {
-      throw new VaultaError('INVALID_INPUT', 'Der Metadaten-Namespace ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.profile.namespaceInvalid);
     }
   }
 
@@ -1712,17 +1671,12 @@ export class ProfileService {
     try {
       serialized = JSON.stringify(value);
     } catch (error) {
-      throw new VaultaError(
-        'INVALID_INPUT',
-        'Die geschützten Profilmetadaten sind ungültig.',
-        null,
-        {
-          cause: error,
-        },
-      );
+      throw VaultaError.from('INVALID_INPUT', messages().errors.profile.metadataInvalid, {
+        cause: error,
+      });
     }
     if (serialized === undefined) {
-      throw new VaultaError('INVALID_INPUT', 'Die geschützten Profilmetadaten sind ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.profile.metadataInvalid);
     }
     const normalized = JSON.parse(serialized) as unknown;
     return normalized as ProtectedMetadataValue;
@@ -1747,10 +1701,7 @@ export class ProfileService {
   private validateInvalidatedNamespaces(options: RecoveryRotationOptions): string[] {
     const namespaces = [...(options.invalidateProtectedMetadataNamespaces ?? [])];
     if (namespaces.length > 64) {
-      throw new VaultaError(
-        'INVALID_INPUT',
-        'Zu viele geschützte Metadatenbereiche sollen invalidiert werden.',
-      );
+      throw VaultaError.from('INVALID_INPUT', messages().errors.profile.tooManyNamespaces);
     }
     for (const namespace of namespaces) this.validateNamespace(namespace);
     return [...new Set(namespaces)];

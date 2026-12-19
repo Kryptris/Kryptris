@@ -6,9 +6,12 @@ import { Worker } from 'node:worker_threads';
 import type * as HashWasm from 'hash-wasm';
 
 import { VaultaError } from '../../shared/errors';
+import { messages, type Argon2Parameter } from '../../shared/i18n';
 import { reportDiagnostic } from '../diagnostics/diagnostics';
 
 export const PRODUCT_ARGON2_MEMORY_KIB = 256 * 1024;
+/** The same minimum as the texts name it. */
+const PRODUCT_ARGON2_MEMORY_MIB = PRODUCT_ARGON2_MEMORY_KIB / 1024;
 export const PRODUCT_ARGON2_TARGET_MS = 1_000;
 const PRODUCT_ARGON2_MAX_ITERATIONS = 8;
 const PRODUCT_ARGON2_MAX_MEMORY_KIB = 512 * 1024;
@@ -60,22 +63,12 @@ interface TimedDerivation {
 
 function derivationFailed(cause: unknown): VaultaError {
   reportDiagnostic('derivation.failed', cause);
-  return new VaultaError(
-    'INTERNAL',
-    'Die Schlüsselableitung konnte nicht ausgeführt werden.',
-    'Schließe speicherintensive Programme und versuche es erneut.',
-    { cause },
-  );
+  return VaultaError.from('INTERNAL', messages().errors.keyDerivation.failed, { cause });
 }
 
 function componentMissing(cause: unknown): VaultaError {
   reportDiagnostic('derivation.failed', cause);
-  return new VaultaError(
-    'INTERNAL',
-    'Eine Programmkomponente von Kryptris konnte nicht geladen werden.',
-    'Installiere Kryptris neu; die Installation ist unvollständig oder wurde verändert.',
-    { cause },
-  );
+  return VaultaError.from('INTERNAL', messages().errors.keyDerivation.componentMissing, { cause });
 }
 
 /**
@@ -177,11 +170,7 @@ async function deriveInProcess(
 
 function derivationTimedOut(): VaultaError {
   reportDiagnostic('derivation.timeout');
-  return new VaultaError(
-    'INTERNAL',
-    'Die Schlüsselableitung hat nicht rechtzeitig geantwortet.',
-    'Versuche es erneut. Falls das wiederholt passiert, starte Kryptris neu.',
-  );
+  return VaultaError.from('INTERNAL', messages().errors.keyDerivation.timeout);
 }
 
 /** Accepts only the reply of argon2-worker.cjs; anything else is never used as a key. */
@@ -279,9 +268,12 @@ function deriveInWorker(
   });
 }
 
-function validateInteger(value: number, minimum: number, label: string): void {
+function validateInteger(value: number, minimum: number, parameter: Argon2Parameter): void {
   if (!Number.isSafeInteger(value) || value < minimum) {
-    throw new VaultaError('INVALID_INPUT', `${label} ist ungültig.`);
+    throw new VaultaError(
+      'INVALID_INPUT',
+      messages().errors.keyDerivation.invalidParameter.message(parameter),
+    );
   }
 }
 
@@ -304,7 +296,7 @@ export class KeyDerivationService {
       options.calibrationProbe ?? ((parameters) => this.measureSingleIteration(parameters));
     this.validateParameters(this.parameters);
     if (!Number.isFinite(this.targetDurationMs) || this.targetDurationMs < 100) {
-      throw new VaultaError('INVALID_INPUT', 'Die Argon2id-Zieldauer ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.keyDerivation.targetDuration);
     }
   }
 
@@ -334,11 +326,11 @@ export class KeyDerivationService {
 
   public validateParameters(parameters: Argon2idParameters): void {
     if (parameters.algorithm !== 'argon2id' || parameters.hashLength !== 32) {
-      throw new VaultaError('INVALID_INPUT', 'Die Argon2id-Parameter werden nicht unterstützt.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.keyDerivation.unsupported);
     }
-    validateInteger(parameters.memorySizeKiB, 8, 'Der Argon2id-Speicherbedarf');
-    validateInteger(parameters.iterations, 1, 'Die Argon2id-Iterationszahl');
-    validateInteger(parameters.parallelism, 1, 'Die Argon2id-Parallelität');
+    validateInteger(parameters.memorySizeKiB, 8, 'memory');
+    validateInteger(parameters.iterations, 1, 'iterations');
+    validateInteger(parameters.parallelism, 1, 'parallelism');
 
     if (
       parameters.memorySizeKiB < PRODUCT_ARGON2_MEMORY_KIB &&
@@ -346,7 +338,7 @@ export class KeyDerivationService {
     ) {
       throw new VaultaError(
         'INVALID_INPUT',
-        'Produktive Argon2id-Parameter müssen mindestens 256 MiB Speicher verwenden.',
+        messages().errors.keyDerivation.minimumMemory.message(PRODUCT_ARGON2_MEMORY_MIB),
       );
     }
     if (
@@ -354,10 +346,7 @@ export class KeyDerivationService {
       parameters.iterations > PRODUCT_ARGON2_MAX_ITERATIONS ||
       parameters.parallelism > PRODUCT_ARGON2_MAX_PARALLELISM
     ) {
-      throw new VaultaError(
-        'INVALID_INPUT',
-        'Die Argon2id-Parameter überschreiten die unterstützten Sicherheitsgrenzen.',
-      );
+      throw VaultaError.from('INVALID_INPUT', messages().errors.keyDerivation.limits);
     }
   }
 
@@ -373,15 +362,13 @@ export class KeyDerivationService {
     } catch (error) {
       // A derivation that could not run is reported as that, not as a failed authentication.
       if (error instanceof VaultaError && error.code === 'INTERNAL') throw error;
-      throw new VaultaError(
-        'AUTH_FAILED',
-        'Das Gerät konnte die sichere Argon2id-Kalibrierung mit 256 MiB nicht zuverlässig ausführen.',
-        'Schließe speicherintensive Programme und versuche die Einrichtung erneut.',
-        { cause: error },
-      );
+      const text = messages().errors.keyDerivation.calibrationFailed;
+      throw new VaultaError('AUTH_FAILED', text.message(PRODUCT_ARGON2_MEMORY_MIB), text.action, {
+        cause: error,
+      });
     }
     if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) {
-      throw new VaultaError('INVALID_INPUT', 'Die Argon2id-Kalibrierung lieferte kein Ergebnis.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.keyDerivation.noCalibrationResult);
     }
     const iterations = Math.min(
       PRODUCT_ARGON2_MAX_ITERATIONS,
@@ -398,10 +385,10 @@ export class KeyDerivationService {
     parameters: Argon2idParameters,
   ): Promise<TimedDerivation> {
     if (password.length === 0) {
-      throw new VaultaError('INVALID_INPUT', 'Das Master-Passwort darf nicht leer sein.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.masterPassword.empty);
     }
     if (salt.length < 16) {
-      throw new VaultaError('INVALID_INPUT', 'Der Argon2id-Salt ist zu kurz.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.keyDerivation.saltTooShort);
     }
     this.validateParameters(parameters);
 

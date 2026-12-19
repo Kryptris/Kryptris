@@ -31,7 +31,13 @@
  * Windows settings are named by their English names ("Settings > Accounts > Sign-in options").
  * Spelling is British, like the date format (en-GB): "minimise", "licence", "colour".
  */
-import type { GeneratorCharacterGroup, LoadFailure, Messages } from './de';
+import type {
+  Argon2Parameter,
+  GeneratorCharacterGroup,
+  LoadFailure,
+  Messages,
+  UnlockRestart,
+} from './de';
 import { listFor, pluralFor } from './shape';
 
 const LOCALE = 'en-GB';
@@ -62,6 +68,19 @@ const GENERATOR_GROUP_NAMES: Readonly<Record<GeneratorCharacterGroup, string>> =
   lowercase: 'lowercase letters',
   numbers: 'numbers',
   symbols: 'symbols',
+};
+
+/** How an unlock whose code step ended starts again. */
+const UNLOCK_RESTART_HINTS: Readonly<Record<UnlockRestart, string>> = {
+  password: 'Enter the master password again.',
+  unlock: 'Unlock Kryptris again.',
+};
+
+/** Lower case: they stand inside the sentence "The Argon2id … is invalid." */
+const ARGON2_PARAMETER_NAMES: Readonly<Record<Argon2Parameter, string>> = {
+  memory: 'memory size',
+  iterations: 'iteration count',
+  parallelism: 'parallelism',
 };
 
 /** What the user can do about a vault whose file is missing or damaged. */
@@ -3339,6 +3358,270 @@ export const en: Messages = {
         message: 'The activity log is damaged.',
         action: 'Restore the activity log from a verified backup.',
       },
+    },
+    session: {
+      alreadyUnlocked: { message: 'Kryptris is already unlocked.' },
+      unlockRunning: { message: 'An unlock is already in progress.' },
+      promptInactive: { message: 'The security prompt is no longer active.' },
+      unlockIncomplete: { message: 'The unlock was not completed.' },
+      locked: { message: 'Kryptris is locked.' },
+      lockedDuringAction: { message: 'Kryptris was locked while the action was running.' },
+      unlockCancelled: { message: 'The unlock was cancelled.' },
+    },
+    masterPassword: {
+      empty: { message: 'The master password must not be empty.' },
+      // Sicherheitsaussage
+      invalid: { message: 'The master password is incorrect.' },
+      // Sicherheitsaussage
+      wrong: { message: 'The master password is incorrect.' },
+      // Sicherheitsaussage
+      currentWrong: { message: 'The current master password is incorrect.' },
+    },
+    recoveryKey: {
+      // Sicherheitsaussage
+      invalid: { message: 'The recovery key is invalid.' },
+      // Sicherheitsaussage
+      groupsMismatch: {
+        message: 'The requested groups of the recovery key do not match.',
+      },
+      // Sicherheitsaussage
+      notSetUp: { message: 'Recovery is not set up for this profile.' },
+      rotationNotFound: { message: 'The pending change of the recovery key was not found.' },
+      readOnlySession: {
+        message: 'A recovery verification session is only allowed in read-only mode.',
+      },
+    },
+    recoveryReadiness: {
+      damaged: { message: 'The stored recovery readiness status is damaged.' },
+      running: { message: 'A recovery readiness test is already running.' },
+      // Sicherheitsaussage
+      rateLimited: {
+        message: (seconds: number) =>
+          plural(seconds, {
+            one: `Too many failed recovery readiness tests. Wait ${number(seconds)} more second.`,
+            other: `Too many failed recovery readiness tests. Wait ${number(seconds)} more seconds.`,
+          }),
+      },
+    },
+    profile: {
+      damaged: { message: 'The local profile is damaged.' },
+      kdfParameters: { message: 'The stored Argon2id parameters are invalid.' },
+      additionalWrapDamaged: { message: 'The wrap of an additional key is damaged.' },
+      recoveryWrapDamaged: { message: 'The recovery key wrap is damaged.' },
+      publicFactorDataInvalid: { message: 'The public factor data is invalid.' },
+      // Sicherheitsaussage
+      publicFactorDataChanged: { message: 'The public factor data has been altered.' },
+      exists: { message: 'A local Kryptris profile already exists.' },
+      notSetUp: { message: 'No Kryptris profile has been set up yet.' },
+      pendingSetupNotFound: { message: 'The pending setup was not found.' },
+      // Sicherheitsaussage
+      keyMismatch: { message: 'The security key does not match this profile.' },
+      keyNotRegistered: { message: 'The security key is not registered.' },
+      // Sicherheitsaussage
+      additionalFactorInvalid: { message: 'The additional unlock factor is invalid.' },
+      // Sicherheitsaussage
+      keyRequired: {
+        message: 'A registered security key is required to unlock.',
+      },
+      additionalSecretTooShort: { message: 'The secret of the additional key is too short.' },
+      additionalKeyExists: { message: 'This additional key is already registered.' },
+      additionalKeyNotFound: { message: 'The additional key was not found.' },
+      factorsChanged: {
+        message: 'The additional factors have changed in the meantime. Please try again.',
+      },
+      // Sicherheitsaussage
+      lastCryptographicFactor: {
+        message:
+          'The last cryptographic additional factor can only be removed if unlocking with the master password alone is restored.',
+      },
+      readOnly: { message: 'The read-only profile must not be changed.' },
+      metadataValueRequired: { message: 'At least one metadata value is required.' },
+      metadataTooLarge: { message: 'The protected profile metadata is too large.' },
+      metadataInvalid: { message: 'The protected profile metadata is invalid.' },
+      namespaceInvalid: { message: 'The metadata namespace is invalid.' },
+      tooManyNamespaces: {
+        message: 'Too many protected metadata areas are to be invalidated.',
+      },
+    },
+    factors: {
+      // Sicherheitsaussage
+      codeStepExpired: {
+        message: (restart: UnlockRestart) =>
+          `The code prompt has expired. ${UNLOCK_RESTART_HINTS[restart]}`,
+      },
+      // Sicherheitsaussage
+      tooManyCodes: {
+        message: (restart: UnlockRestart) =>
+          `Too many invalid TOTP codes. ${UNLOCK_RESTART_HINTS[restart]}`,
+      },
+      totpCodeRequired: { message: 'A valid TOTP code is required.' },
+      totpSetupFailed: {
+        message: 'The TOTP code is invalid or the setup has expired.',
+      },
+      // Sicherheitsaussage
+      totpLockInconsistent: {
+        message: 'The TOTP lock is inconsistent. The vault stays locked.',
+      },
+      promptExpired: { message: 'The security prompt has expired.' },
+      setupExpired: { message: 'The setup has expired.' },
+      registrationExpired: { message: 'The registration has expired.' },
+      keyNotRegistered: { message: 'This security key is not registered.' },
+      keyRegistrationFailed: { message: 'The security key was not registered.' },
+      keyNotFound: { message: 'The security key was not found.' },
+      keyNotConfirmed: { message: 'The security key was not confirmed.' },
+      // Sicherheitsaussage
+      keyConfirmedWithoutPin: { message: 'The security key was confirmed without its PIN.' },
+      // Sicherheitsaussage
+      keyWithoutPin: {
+        message: 'The security key has no PIN. Please set up a PIN for the key first.',
+      },
+      // Sicherheitsaussage
+      keyRegisteredWithoutPin: {
+        message:
+          'This security key was registered without a PIN. Remove it, set up a PIN and then register it again.',
+      },
+      noPrfSecret: { message: 'The security key does not provide a PRF secret.' },
+      prfInvalid: { message: 'The PRF result is invalid.' },
+      prfLength: { message: 'The PRF result has the wrong length.' },
+      // Sicherheitsaussage
+      keyUnlockNotSetUp: {
+        message: 'Key unlock is not set up for this key.',
+      },
+      // Sicherheitsaussage
+      keyUnlockNeedsPrf: {
+        message: 'Only a security key with the PRF extension can unlock Kryptris with key unlock.',
+      },
+      keyUnlockAlreadySetUp: {
+        message: 'Key unlock is already set up for this security key.',
+      },
+      // Sicherheitsaussage
+      keyUnlockLimit: {
+        message: (max: number) =>
+          plural(max, {
+            one: `At most ${number(max)} security key can unlock Kryptris with key unlock. Turn off key unlock for another key.`,
+            other: `At most ${number(max)} security keys can unlock Kryptris with key unlock. Turn off key unlock for another key.`,
+          }),
+      },
+      // Sicherheitsaussage
+      tampered: { message: 'The data of the additional factors has been tampered with.' },
+      protectedDataInvalid: { message: 'The protected factor data is invalid.' },
+      saveFailed: { message: 'The additional factors could not be saved.' },
+    },
+    windowsHello: {
+      notSetUp: { message: 'Windows Hello is not set up for Kryptris on this PC.' },
+      notAvailable: { message: 'Windows Hello is not available on this PC.' },
+      // Sicherheitsaussage
+      notInAccount: {
+        message:
+          'Windows Hello is not set up in this Windows account. Set it up in the Windows settings under “Accounts” > “Sign-in options”.',
+      },
+      // Sicherheitsaussage
+      noTpm: {
+        message:
+          'On this device, Windows Hello is not verifiably bound to a security chip (TPM) and is therefore not supported.',
+      },
+      unsupportedWindows: {
+        message: 'This version of Windows is not supported for Windows Hello.',
+      },
+      // Sicherheitsaussage
+      removed: {
+        message:
+          'Windows Hello has been removed for Kryptris because its key is missing in Windows or no longer matches (for example after the Windows PIN was reset). Unlock Kryptris with the master password and set up Windows Hello again.',
+      },
+      // Sicherheitsaussage
+      passwordAction: 'Unlock Kryptris once with the master password.',
+      // Sicherheitsaussage
+      deviceUnreadable: {
+        message:
+          'Kryptris cannot read the Windows Hello data on this PC. Unlock Kryptris with the master password.',
+        action: 'Unlock Kryptris with the master password.',
+      },
+      // Sicherheitsaussage
+      mismatch: {
+        message:
+          'Windows Hello does not match this profile. Unlock Kryptris with the master password.',
+      },
+      profileReplaced: { message: 'The profile was replaced during the setup.' },
+      cancelled: { message: 'Windows Hello was cancelled.' },
+      // Sicherheitsaussage
+      cancelledForPassword: {
+        message: 'Windows Hello was cancelled. Unlock Kryptris with the master password.',
+      },
+      // Sicherheitsaussage
+      securityChipLocked: {
+        message:
+          'The security chip is temporarily locked after too many incorrect entries. Wait a while or unlock Kryptris with the master password.',
+      },
+      timeout: { message: 'Windows Hello did not respond in time.' },
+      setupFailed: { message: 'Windows Hello could not be set up.' },
+      notConfirmed: { message: 'Windows Hello did not confirm the unlock.' },
+    },
+    keyDerivation: {
+      failed: {
+        message: 'The key derivation could not run.',
+        action: 'Close programs that use a lot of memory and try again.',
+      },
+      componentMissing: {
+        message: 'A component of Kryptris could not be loaded.',
+        action: 'Reinstall Kryptris; the installation is incomplete or has been altered.',
+      },
+      timeout: {
+        message: 'The key derivation did not respond in time.',
+        action: 'Try again. If this keeps happening, restart Kryptris.',
+      },
+      invalidParameter: {
+        message: (parameter: Argon2Parameter) =>
+          `The Argon2id ${ARGON2_PARAMETER_NAMES[parameter]} is invalid.`,
+      },
+      targetDuration: { message: 'The Argon2id target duration is invalid.' },
+      unsupported: { message: 'The Argon2id parameters are not supported.' },
+      // Sicherheitsaussage
+      minimumMemory: {
+        message: (mebibytes: number) =>
+          `Argon2id parameters for real use must use at least ${number(mebibytes)} MiB of memory.`,
+      },
+      // Sicherheitsaussage
+      limits: { message: 'The Argon2id parameters exceed the supported security limits.' },
+      // Sicherheitsaussage
+      calibrationFailed: {
+        message: (mebibytes: number) =>
+          `This device could not reliably run the secure Argon2id calibration with ${number(mebibytes)} MiB.`,
+        action: 'Close programs that use a lot of memory and try the setup again.',
+      },
+      noCalibrationResult: { message: 'The Argon2id calibration returned no result.' },
+      saltTooShort: { message: 'The Argon2id salt is too short.' },
+    },
+    crypto: {
+      damaged: { message: 'The encrypted data is damaged.' },
+      // Sicherheitsaussage
+      tampered: {
+        message: 'The encrypted data has been altered or is damaged.',
+        action: 'Use a verified backup if the error persists.',
+      },
+      algorithm: { message: 'The encryption algorithm is not supported.' },
+      keyLength: { message: 'A cryptographic key has the wrong length.' },
+      nonceLength: { message: 'The AES-GCM nonce has the wrong length.' },
+      randomLength: { message: 'The requested length of random data is invalid.' },
+      hmacKeyEmpty: { message: 'The HMAC key must not be empty.' },
+      derivationIncomplete: { message: 'The key derivation is incomplete.' },
+    },
+    totp: {
+      link: { message: 'The TOTP link is invalid.' },
+      linkFormat: { message: 'Only TOTP links in the otpauth format are supported.' },
+      algorithm: { message: 'The TOTP algorithm is not supported.' },
+      digits: {
+        message: (shorter: number, longer: number) =>
+          `TOTP codes must have ${number(shorter)} or ${number(longer)} digits.`,
+      },
+      period: {
+        message: (min: number, max: number) =>
+          `The TOTP period must be between ${number(min)} and ${number(max)} seconds.`,
+      },
+      secretNotBase32: { message: 'The TOTP secret is not valid Base32.' },
+      secretEmpty: { message: 'The TOTP secret is empty.' },
+      accountRequired: { message: 'A TOTP account name is required.' },
+      window: { message: 'The TOTP verification window is invalid.' },
+      time: { message: 'The TOTP time is invalid.' },
     },
     generator: {
       length: {

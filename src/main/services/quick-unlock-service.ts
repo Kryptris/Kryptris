@@ -5,8 +5,10 @@ import path from 'node:path';
 import { z } from 'zod';
 
 import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import {
   WINDOWS_HELLO_MAX_ATTEMPTS,
+  WINDOWS_HELLO_VALIDITY_DAYS,
   WINDOWS_HELLO_VALIDITY_MS,
   type UnlockResult,
   type WindowsHelloStatus,
@@ -70,21 +72,15 @@ type DeviceFile = z.infer<typeof deviceFileSchema>;
  */
 const UNREADABLE = 'unreadable';
 
-const NOT_SET_UP = 'Windows Hello ist für Kryptris auf diesem PC nicht eingerichtet.';
-const NOT_AVAILABLE = 'Windows Hello ist auf diesem PC nicht verfügbar.';
-const NOT_IN_ACCOUNT =
-  'Windows Hello ist in diesem Windows-Konto nicht eingerichtet. Richte es in den Windows-Einstellungen unter „Konten“ > „Anmeldeoptionen“ ein.';
-const REMOTE_SESSION = 'Über Remotedesktop ist die Entsperrung mit Windows Hello nicht möglich.';
-const NO_TPM =
-  'Windows Hello ist auf diesem Gerät nicht nachweisbar an einen Sicherheitschip (TPM) gebunden und wird deshalb nicht unterstützt.';
-const UNSUPPORTED_WINDOWS = 'Diese Windows-Version wird für Windows Hello nicht unterstützt.';
-const REMOVED =
-  'Windows Hello wurde für Kryptris entfernt, weil der Schlüssel in Windows fehlt oder nicht mehr passt (zum Beispiel nach dem Zurücksetzen der Windows-PIN). Entsperre Kryptris mit dem Master-Passwort und richte Windows Hello neu ein.';
-const PASSWORD_ACTION = 'Entsperre Kryptris einmal mit dem Master-Passwort.';
-const TOO_MANY_ATTEMPTS = `Windows Hello pausiert nach ${WINDOWS_HELLO_MAX_ATTEMPTS} Versuchen ohne Erfolg. ${PASSWORD_ACTION}`;
-const DEVICE_UNREADABLE =
-  'Kryptris kann die Windows-Hello-Daten auf diesem PC nicht lesen. Entsperre Kryptris mit dem Master-Passwort.';
-const EXPIRED = `Windows Hello pausiert, weil Kryptris seit 7 Tagen nicht mit dem Master-Passwort entsperrt wurde. ${PASSWORD_ACTION}`;
+/** Main's refusals of Windows Hello, read when they are thrown (ADR 0013). */
+function helloText() {
+  return messages().errors.windowsHello;
+}
+
+/** The remote-session refusal; the lock screen shows the same text before a prompt. */
+function remoteSession(): VaultaError {
+  return new VaultaError('CONFLICT', messages().windowsHello.remoteSession);
+}
 
 export interface QuickUnlockServiceOptions {
   factors: FactorService;
@@ -142,11 +138,12 @@ export class QuickUnlockService {
     assertAuthorized: () => void,
   ): Promise<void> {
     if (!(await this.profile.verifyMasterPassword(masterPassword))) {
-      throw new VaultaError('AUTH_FAILED', 'Das Master-Passwort ist ungültig.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.masterPassword.invalid);
     }
     const adapter = this.requireAdapter();
-    if (adapter.isRemoteSession()) throw new VaultaError('CONFLICT', REMOTE_SESSION);
-    if (!(await adapter.isSupported())) throw new VaultaError('NOT_FOUND', NOT_IN_ACCOUNT);
+    if (adapter.isRemoteSession()) throw remoteSession();
+    if (!(await adapter.isSupported()))
+      throw VaultaError.from('NOT_FOUND', helloText().notInAccount);
 
     const assertNotCancelled = this.cancelCheck();
     const previous = await this.factors.getWindowsHelloPointer();
@@ -168,7 +165,7 @@ export class QuickUnlockService {
         reportDiagnostic('windows-hello.failed', undefined, {
           reason: `attestation:${attestation}`,
         });
-        throw new VaultaError('CONFLICT', NO_TPM);
+        throw VaultaError.from('CONFLICT', helloText().noTpm);
       }
       assertNotCancelled();
       signature = await adapter.sign(name, challenge, window()).catch((error: unknown) => {
@@ -177,7 +174,7 @@ export class QuickUnlockService {
       assertAuthorized();
       if (!verifyHelloSignature(spki, challenge, signature)) {
         reportDiagnostic('windows-hello.failed', undefined, { reason: 'signature-scheme' });
-        throw new VaultaError('CONFLICT', UNSUPPORTED_WINDOWS);
+        throw VaultaError.from('CONFLICT', helloText().unsupportedWindows);
       }
       const passwordAccessDigest = await this.profile.passwordAccessDigest();
       const binding: WindowsHelloBinding = { profileId, slotId, epoch, passwordAccessDigest };
@@ -185,7 +182,7 @@ export class QuickUnlockService {
       const wrapped = await this.profile.withMasterGateKey((gateKey, currentProfileId) => {
         assertAuthorized();
         if (currentProfileId !== profileId) {
-          throw new VaultaError('CONFLICT', 'Das Profil wurde während der Einrichtung ersetzt.');
+          throw VaultaError.from('CONFLICT', helloText().profileReplaced);
         }
         const kek = deriveHelloKek(releasedSignature, challenge, binding);
         try {
@@ -239,28 +236,33 @@ export class QuickUnlockService {
    */
   public async unlock(window: () => Buffer | null): Promise<UnlockResult> {
     const adapter = this.loadAdapter();
-    if (adapter === null || this.deviceDir === null) throw new VaultaError('NOT_FOUND', NOT_SET_UP);
-    if (adapter.isRemoteSession()) throw new VaultaError('CONFLICT', REMOTE_SESSION);
+    if (adapter === null || this.deviceDir === null)
+      throw VaultaError.from('NOT_FOUND', helloText().notSetUp);
+    if (adapter.isRemoteSession()) throw remoteSession();
     const assertNotCancelled = this.cancelCheck();
 
     const { profileId, pointer } = await this.factors.readUnverifiedWindowsHello();
     const device = await this.readDeviceFile(profileId);
     if (device === UNREADABLE) {
-      throw new VaultaError(
-        'INTERNAL',
-        DEVICE_UNREADABLE,
-        'Entsperre Kryptris mit dem Master-Passwort.',
-      );
+      throw VaultaError.from('INTERNAL', helloText().deviceUnreadable);
     }
     if (device === null || pointer?.slotId !== device.slotId || pointer.epoch !== device.epoch) {
-      throw new VaultaError('NOT_FOUND', NOT_SET_UP);
+      throw VaultaError.from('NOT_FOUND', helloText().notSetUp);
     }
     if (device.attempts >= WINDOWS_HELLO_MAX_ATTEMPTS) {
-      throw new VaultaError('AUTH_RATE_LIMITED', TOO_MANY_ATTEMPTS, PASSWORD_ACTION);
+      throw new VaultaError(
+        'AUTH_RATE_LIMITED',
+        messages().windowsHello.tooManyAttempts(WINDOWS_HELLO_MAX_ATTEMPTS),
+        helloText().passwordAction,
+      );
     }
     // Not yet authenticated; the authenticated value is checked again once the gate opens.
     if (Date.parse(pointer.validUntil) <= this.now()) {
-      throw new VaultaError('AUTH_RATE_LIMITED', EXPIRED, PASSWORD_ACTION);
+      throw new VaultaError(
+        'AUTH_RATE_LIMITED',
+        messages().windowsHello.expired(WINDOWS_HELLO_VALIDITY_DAYS),
+        helloText().passwordAction,
+      );
     }
 
     const name = this.credentialName(profileId);
@@ -274,7 +276,7 @@ export class QuickUnlockService {
       });
       if (createHash('sha256').update(spki).digest('hex') !== device.publicKeySha256) {
         await this.forget(profileId, adapter);
-        throw new VaultaError('AUTH_FAILED', REMOVED);
+        throw VaultaError.from('AUTH_FAILED', helloText().removed);
       }
       const challenge = Buffer.from(device.challenge, 'base64url');
       assertNotCancelled();
@@ -284,7 +286,7 @@ export class QuickUnlockService {
       // A signature that does not verify says nothing about the device file: refuse, keep it.
       if (!verifyHelloSignature(spki, challenge, signature)) {
         reportDiagnostic('windows-hello.failed', undefined, { reason: 'signature-scheme' });
-        throw new VaultaError('CONFLICT', UNSUPPORTED_WINDOWS);
+        throw VaultaError.from('CONFLICT', helloText().unsupportedWindows);
       }
       const binding: WindowsHelloBinding = {
         profileId,
@@ -298,7 +300,7 @@ export class QuickUnlockService {
         gateKey = unwrapForHello(this.crypto, kek, device.wrapped, binding);
       } catch (error) {
         await this.forget(profileId, adapter);
-        throw new VaultaError('AUTH_FAILED', REMOVED, null, { cause: error });
+        throw VaultaError.from('AUTH_FAILED', helloText().removed, { cause: error });
       }
       // The gate takes the key over; it erases it on every path.
       const result = await this.factors.beginWindowsHelloUnlock(gateKey, binding);
@@ -315,7 +317,7 @@ export class QuickUnlockService {
         // OpenAsync found no key of this name, and the device file is local: the key is really
         // gone (PIN reset, TPM cleared). A not-found of another step only counts as an attempt.
         await this.forget(profileId, adapter);
-        throw new VaultaError('NOT_FOUND', REMOVED, null, { cause: error });
+        throw VaultaError.from('NOT_FOUND', helloText().removed, { cause: error });
       }
       throw error instanceof WindowsHelloFailure ? error.toVaultaError() : error;
     } finally {
@@ -445,7 +447,7 @@ export class QuickUnlockService {
     const generation = this.cancelGeneration;
     return () => {
       if (this.cancelGeneration !== generation) {
-        throw new VaultaError('CANCELLED', 'Windows Hello wurde abgebrochen.');
+        throw VaultaError.from('CANCELLED', helloText().cancelled);
       }
     };
   }
@@ -469,19 +471,19 @@ export class QuickUnlockService {
   private requireAdapter(): WindowsHelloAdapter {
     const adapter = this.loadAdapter();
     if (adapter === null || this.deviceDir === null)
-      throw new VaultaError('NOT_FOUND', NOT_AVAILABLE);
+      throw VaultaError.from('NOT_FOUND', helloText().notAvailable);
     return adapter;
   }
 
   /** Always computed from the build's prefix and the profile ID, never read from a file. */
   private credentialName(profileId: string): string {
-    if (!PROFILE_ID.test(profileId)) throw new VaultaError('CORRUPT_DATA', NOT_SET_UP);
+    if (!PROFILE_ID.test(profileId)) throw VaultaError.from('CORRUPT_DATA', helloText().notSetUp);
     return `${this.credentialPrefix}${profileId}`;
   }
 
   private devicePath(profileId: string): string {
     if (this.deviceDir === null || !PROFILE_ID.test(profileId))
-      throw new VaultaError('NOT_FOUND', NOT_SET_UP);
+      throw VaultaError.from('NOT_FOUND', helloText().notSetUp);
     return path.join(this.deviceDir, `windows-hello-${profileId}.json`);
   }
 
@@ -539,39 +541,23 @@ class WindowsHelloFailure extends Error {
     const code = this.failure.code;
     switch (code) {
       case 'user-canceled':
-        return new VaultaError('CANCELLED', 'Windows Hello wurde abgebrochen.', null, {
-          cause: this,
-        });
+        return VaultaError.from('CANCELLED', helloText().cancelled, { cause: this });
       case 'user-prefers-password':
-        return new VaultaError(
-          'CANCELLED',
-          'Windows Hello wurde abgebrochen. Entsperre Kryptris mit dem Master-Passwort.',
-          null,
-          { cause: this },
-        );
+        return VaultaError.from('CANCELLED', helloText().cancelledForPassword, { cause: this });
       case 'not-supported':
-        return new VaultaError('NOT_FOUND', NOT_IN_ACCOUNT, null, { cause: this });
+        return VaultaError.from('NOT_FOUND', helloText().notInAccount, { cause: this });
       case 'security-device-locked':
-        return new VaultaError(
-          'AUTH_FAILED',
-          'Der Sicherheitschip ist nach zu vielen falschen Eingaben vorübergehend gesperrt. Warte etwas oder entsperre Kryptris mit dem Master-Passwort.',
-          null,
-          { cause: this },
-        );
+        return VaultaError.from('AUTH_FAILED', helloText().securityChipLocked, { cause: this });
       case 'timeout':
-        return new VaultaError(
+        return VaultaError.from(
           this.step === 'open' ? 'INTERNAL' : 'AUTH_FAILED',
-          'Windows Hello hat nicht rechtzeitig geantwortet.',
-          null,
+          helloText().timeout,
           { cause: this },
         );
       default:
-        return new VaultaError(
+        return VaultaError.from(
           this.step === 'open' ? 'INTERNAL' : 'AUTH_FAILED',
-          this.step === 'create'
-            ? 'Windows Hello konnte nicht eingerichtet werden.'
-            : 'Windows Hello hat die Entsperrung nicht bestätigt.',
-          null,
+          this.step === 'create' ? helloText().setupFailed : helloText().notConfirmed,
           { cause: this },
         );
     }

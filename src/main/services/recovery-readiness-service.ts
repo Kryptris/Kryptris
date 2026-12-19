@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import { storedTimestampSchema } from '../../shared/schemas';
 
 export const RECOVERY_READINESS_NAMESPACE = 'recovery-readiness';
@@ -73,10 +74,7 @@ export class RecoveryReadinessService {
     if (value === null || value === undefined) return null;
     const parsed = recoveryReadinessRecordSchema.safeParse(value);
     if (!parsed.success) {
-      throw new VaultaError(
-        'CORRUPT_DATA',
-        'Der gespeicherte Recovery-Bereitschaftsstatus ist beschädigt.',
-      );
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.recoveryReadiness.damaged);
     }
     return parsed.data;
   }
@@ -110,7 +108,7 @@ export class RecoveryReadinessService {
     operation: (attempt: RecoveryReadinessAttempt) => Promise<T>,
   ): Promise<T> {
     if (this.attemptRunning) {
-      throw new VaultaError('CONFLICT', 'Ein Recovery-Bereitschaftstest wird bereits ausgeführt.');
+      throw VaultaError.from('CONFLICT', messages().errors.recoveryReadiness.running);
     }
     this.assertNotRateLimited();
     this.attemptRunning = true;
@@ -159,7 +157,7 @@ export class RecoveryReadinessService {
     if (remaining <= 0) return;
     throw new VaultaError(
       'AUTH_RATE_LIMITED',
-      `Zu viele fehlgeschlagene Recovery-Tests. Warte noch ${Math.ceil(remaining / 1_000)} Sekunden.`,
+      messages().errors.recoveryReadiness.rateLimited.message(Math.ceil(remaining / 1_000)),
     );
   }
 

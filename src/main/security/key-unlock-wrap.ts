@@ -1,6 +1,7 @@
 import { hkdfSync } from 'node:crypto';
 
 import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import { AES_256_KEY_BYTES, type AesGcmEnvelope, type CryptoService } from './crypto-service';
 
 /** Everything a direct-unlock slot is bound to (ADR 0011). */
@@ -26,7 +27,7 @@ export function deriveKeyUnlockKek(
   binding: KeyUnlockSlotBinding,
 ): Buffer {
   if (directPrf.length !== 32 || directSalt.length !== 32) {
-    throw new VaultaError('INVALID_INPUT', 'Das PRF-Ergebnis hat die falsche Länge.');
+    throw VaultaError.from('INVALID_INPUT', messages().errors.factors.prfLength);
   }
   const info = [KEK_INFO, binding.profileId, binding.keyId, binding.slotId].join('|');
   return Buffer.from(hkdfSync('sha256', directPrf, directSalt, Buffer.from(info, 'utf8'), 32));
@@ -75,13 +76,13 @@ export function unwrapForKeyUnlock(
   try {
     plaintext = crypto.decrypt(envelope, kek, keyUnlockWrapAad(binding));
   } catch (error) {
-    throw new VaultaError('AUTH_FAILED', 'Der Sicherheitsschlüssel wurde nicht bestätigt.', null, {
+    throw VaultaError.from('AUTH_FAILED', messages().errors.factors.keyNotConfirmed, {
       cause: error,
     });
   }
   try {
     if (plaintext.length !== AES_256_KEY_BYTES && plaintext.length !== 2 * AES_256_KEY_BYTES) {
-      throw new VaultaError('AUTH_FAILED', 'Der Sicherheitsschlüssel wurde nicht bestätigt.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.factors.keyNotConfirmed);
     }
     return {
       gateKey: Buffer.from(plaintext.subarray(0, AES_256_KEY_BYTES)),

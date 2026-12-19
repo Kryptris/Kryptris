@@ -78,6 +78,7 @@ import { WINDOWS_HELLO_MAX_ATTEMPTS } from '../../src/main/services/quick-unlock
 import { TotpService } from '../../src/main/services/totp-service';
 import { VaultaController } from '../../src/main/vaulta-controller';
 import { HELLO_CREDENTIAL_PREFIX } from '../../src/shared/features.generated';
+import { setLanguage } from '../../src/shared/i18n';
 import type { AppState, AuditEventType, UnlockResult } from '../../src/shared/models';
 
 const MASTER_PASSWORD = 'Synthetisches-Hello-Masterpasswort!123';
@@ -418,6 +419,62 @@ describe('Schnellentsperrung mit Windows Hello (ADR 0011)', () => {
     await expect(
       harness.controller.enableWindowsHello({ masterPassword: MASTER_PASSWORD }),
     ).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+
+  it('nennt die Gründe einer Ablehnung in der Sprache beim Werfen', async () => {
+    const harness = await createProfile();
+    await harness.controller.enableWindowsHello({ masterPassword: MASTER_PASSWORD });
+    await harness.controller.lock();
+    setLanguage('en');
+
+    harness.hello.remoteSession = true;
+    await expect(harness.controller.quickUnlockHello()).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: 'Unlocking with Windows Hello is not possible over Remote Desktop.',
+    });
+    harness.hello.remoteSession = false;
+
+    harness.hello.nextPromptResults.push('user-prefers-password');
+    await expect(harness.controller.quickUnlockHello()).rejects.toMatchObject({
+      code: 'CANCELLED',
+      message: 'Windows Hello was cancelled. Unlock Kryptris with the master password.',
+    });
+    harness.hello.nextPromptResults.push(
+      ...Array<'user-canceled'>(WINDOWS_HELLO_MAX_ATTEMPTS - 1).fill('user-canceled'),
+    );
+    for (let attempt = 1; attempt < WINDOWS_HELLO_MAX_ATTEMPTS; attempt += 1) {
+      await expect(harness.controller.quickUnlockHello()).rejects.toMatchObject({
+        code: 'CANCELLED',
+        message: 'Windows Hello was cancelled.',
+      });
+    }
+    await expect(harness.controller.quickUnlockHello()).rejects.toMatchObject({
+      code: 'AUTH_RATE_LIMITED',
+      message:
+        'Windows Hello is paused after 5 unsuccessful attempts. Unlock Kryptris once with the master password.',
+      action: 'Unlock Kryptris once with the master password.',
+    });
+    setLanguage('de');
+    await expect(harness.controller.quickUnlockHello()).rejects.toMatchObject({
+      code: 'AUTH_RATE_LIMITED',
+      message:
+        'Windows Hello pausiert nach 5 Versuchen ohne Erfolg. Entsperre Kryptris einmal mit dem Master-Passwort.',
+      action: 'Entsperre Kryptris einmal mit dem Master-Passwort.',
+    });
+
+    await harness.controller.unlock({ masterPassword: MASTER_PASSWORD });
+    await harness.controller.lock();
+    harness.hello.removeKey(harness.credentialName);
+    setLanguage('en');
+    await expect(harness.controller.quickUnlockHello()).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+      message:
+        'Windows Hello has been removed for Kryptris because its key is missing in Windows or no longer matches (for example after the Windows PIN was reset). Unlock Kryptris with the master password and set up Windows Hello again.',
+    });
+    await expect(harness.controller.quickUnlockHello()).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+      message: 'Windows Hello is not set up for Kryptris on this PC.',
+    });
   });
 
   it('sagt dem Sperrbildschirm nach dem Ende der Remotesitzung, dass Hello wieder geht', async () => {

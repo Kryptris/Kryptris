@@ -9,6 +9,7 @@ import {
 } from 'node:crypto';
 
 import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 
 export const AES_256_KEY_BYTES = 32;
 export const AES_GCM_NONCE_BYTES = 12;
@@ -43,26 +44,26 @@ export function isPaddedBase64(value: string): boolean {
 
 function decodeBase64(value: string, expectedBytes?: number): Buffer {
   if (!isPaddedBase64(value)) {
-    throw new VaultaError('CORRUPT_DATA', 'Die verschlüsselten Daten sind beschädigt.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.crypto.damaged);
   }
 
   const decoded = Buffer.from(value, 'base64');
   if (expectedBytes !== undefined && decoded.length !== expectedBytes) {
-    throw new VaultaError('CORRUPT_DATA', 'Die verschlüsselten Daten sind beschädigt.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.crypto.damaged);
   }
   return decoded;
 }
 
 function requireKey(key: Buffer): void {
   if (key.length !== AES_256_KEY_BYTES) {
-    throw new VaultaError('INVALID_INPUT', 'Ein kryptografischer Schlüssel hat die falsche Länge.');
+    throw VaultaError.from('INVALID_INPUT', messages().errors.crypto.keyLength);
   }
 }
 
 export class CryptoService {
   public randomBytes(length: number): Buffer {
     if (!Number.isSafeInteger(length) || length <= 0) {
-      throw new VaultaError('INVALID_INPUT', 'Die angeforderte Zufallsdatenlänge ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.crypto.randomLength);
     }
     return nodeRandomBytes(length);
   }
@@ -73,14 +74,14 @@ export class CryptoService {
 
   public hmacSha256(key: Buffer, data: Buffer | string): Buffer {
     if (key.length === 0) {
-      throw new VaultaError('INVALID_INPUT', 'Der HMAC-Schlüssel darf nicht leer sein.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.crypto.hmacKeyEmpty);
     }
     return createHmac('sha256', key).update(data).digest();
   }
 
   public deriveKey(inputKeyMaterial: Buffer, info: string, salt: Buffer = Buffer.alloc(0)): Buffer {
     if (inputKeyMaterial.length === 0 || info.length === 0) {
-      throw new VaultaError('INVALID_INPUT', 'Die Schlüsselableitung ist unvollständig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.crypto.derivationIncomplete);
     }
 
     return Buffer.from(
@@ -109,7 +110,7 @@ export class CryptoService {
   ): AesGcmEnvelope {
     requireKey(key);
     if (nonce.length !== AES_GCM_NONCE_BYTES) {
-      throw new VaultaError('INVALID_INPUT', 'Der AES-GCM-Nonce hat die falsche Länge.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.crypto.nonceLength);
     }
     const cipher = createCipheriv('aes-256-gcm', key, nonce, {
       authTagLength: AES_GCM_TAG_BYTES,
@@ -133,10 +134,7 @@ export class CryptoService {
   ): Buffer {
     requireKey(key);
     if (envelope.algorithm !== 'AES-256-GCM') {
-      throw new VaultaError(
-        'CORRUPT_DATA',
-        'Der Verschlüsselungsalgorithmus wird nicht unterstützt.',
-      );
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.crypto.algorithm);
     }
 
     const nonce = decodeBase64(envelope.nonce, AES_GCM_NONCE_BYTES);
@@ -151,12 +149,7 @@ export class CryptoService {
       decipher.setAuthTag(tag);
       return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
     } catch (error) {
-      throw new VaultaError(
-        'CORRUPT_DATA',
-        'Die verschlüsselten Daten wurden verändert oder sind beschädigt.',
-        'Verwende ein geprüftes Backup, falls der Fehler bestehen bleibt.',
-        { cause: error },
-      );
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.crypto.tampered, { cause: error });
     }
   }
 

@@ -1,4 +1,5 @@
 import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 
 export type AuthenticationSessionState = 'locked' | 'authenticating' | 'authenticated';
 
@@ -19,11 +20,10 @@ export class AuthenticationSession {
 
   public begin(): number {
     if (this.state !== 'locked') {
-      throw new VaultaError(
+      const text = messages().errors.session;
+      throw VaultaError.from(
         'CONFLICT',
-        this.state === 'authenticated'
-          ? 'Kryptris ist bereits entsperrt.'
-          : 'Eine Entsperrung wird bereits ausgeführt.',
+        this.state === 'authenticated' ? text.alreadyUnlocked : text.unlockRunning,
       );
     }
     this.epoch += 1;
@@ -39,7 +39,7 @@ export class AuthenticationSession {
 
   public assertChallenge(challengeId: string): number {
     if (this.state !== 'authenticating' || this.challengeId !== challengeId) {
-      throw new VaultaError('AUTH_FAILED', 'Die Sicherheitsabfrage ist nicht mehr aktiv.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.session.promptInactive);
     }
     return this.epoch;
   }
@@ -53,7 +53,7 @@ export class AuthenticationSession {
   public complete(profileUnlocked: boolean, epoch: number): void {
     if (this.state !== 'authenticating' || this.epoch !== epoch || !profileUnlocked) {
       this.reset();
-      throw new VaultaError('LOCKED', 'Die Entsperrung wurde nicht vollständig abgeschlossen.');
+      throw VaultaError.from('LOCKED', messages().errors.session.unlockIncomplete);
     }
     this.state = 'authenticated';
     this.challengeId = null;
@@ -72,20 +72,20 @@ export class AuthenticationSession {
 
   public requireAuthenticated(profileUnlocked: boolean): number {
     if (!this.isAuthenticated(profileUnlocked)) {
-      throw new VaultaError('LOCKED', 'Kryptris ist gesperrt.');
+      throw VaultaError.from('LOCKED', messages().errors.session.locked);
     }
     return this.epoch;
   }
 
   public assertAuthenticated(epoch: number, profileUnlocked: boolean): void {
     if (this.epoch !== epoch || !this.isAuthenticated(profileUnlocked)) {
-      throw new VaultaError('LOCKED', 'Kryptris wurde während des Vorgangs gesperrt.');
+      throw VaultaError.from('LOCKED', messages().errors.session.lockedDuringAction);
     }
   }
 
   public assertEpoch(epoch: number): void {
     if (this.state !== 'authenticating' || this.epoch !== epoch) {
-      throw new VaultaError('LOCKED', 'Die Entsperrung wurde abgebrochen.');
+      throw VaultaError.from('LOCKED', messages().errors.session.unlockCancelled);
     }
   }
 

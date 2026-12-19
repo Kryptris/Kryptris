@@ -1,7 +1,13 @@
 import { de, type Messages } from './de';
 import { en } from './en';
 
-export type { GeneratorCharacterGroup, LoadFailure, Messages } from './de';
+export type {
+  Argon2Parameter,
+  GeneratorCharacterGroup,
+  LoadFailure,
+  Messages,
+  UnlockRestart,
+} from './de';
 
 /** The languages of the interface. The IPC schema builds its enum from this list. */
 export const LANGUAGES = ['de', 'en'] as const;

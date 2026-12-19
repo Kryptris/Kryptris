@@ -1,6 +1,7 @@
 import { constants, createPublicKey, hkdfSync, verify } from 'node:crypto';
 
 import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import { AES_256_KEY_BYTES, type AesGcmEnvelope, type CryptoService } from './crypto-service';
 
 /** Everything the Windows Hello wrap is bound to (ADR 0011). */
@@ -16,8 +17,6 @@ export const HELLO_CHALLENGE_BYTES = 32;
 const KEK_INFO = 'kryptris/windows-hello/v1';
 const WRAP_AAD = 'kryptris/windows-hello-wrap/v1';
 const MIN_RSA_BITS = 2048;
-
-const UNWRAP_FAILED = 'Windows Hello hat die Entsperrung nicht bestätigt.';
 
 /**
  * True when `signature` is an RSASSA-PKCS1-v1_5 signature with SHA-256 over `challenge` by the RSA
@@ -45,7 +44,7 @@ export function deriveHelloKek(
   binding: Pick<WindowsHelloBinding, 'profileId' | 'slotId'>,
 ): Buffer {
   if (signature.length === 0 || challenge.length !== HELLO_CHALLENGE_BYTES) {
-    throw new VaultaError('AUTH_FAILED', UNWRAP_FAILED);
+    throw VaultaError.from('AUTH_FAILED', messages().errors.windowsHello.notConfirmed);
   }
   const info = [KEK_INFO, binding.profileId, binding.slotId].join('|');
   return Buffer.from(
@@ -75,7 +74,7 @@ export function wrapForHello(
   binding: WindowsHelloBinding,
 ): AesGcmEnvelope {
   if (gateKey.length !== AES_256_KEY_BYTES) {
-    throw new VaultaError('INTERNAL', 'Windows Hello konnte nicht eingerichtet werden.');
+    throw VaultaError.from('INTERNAL', messages().errors.windowsHello.setupFailed);
   }
   return crypto.encrypt(gateKey, kek, helloWrapAad(binding));
 }
@@ -91,11 +90,13 @@ export function unwrapForHello(
   try {
     gateKey = crypto.decrypt(envelope, kek, helloWrapAad(binding));
   } catch (error) {
-    throw new VaultaError('AUTH_FAILED', UNWRAP_FAILED, null, { cause: error });
+    throw VaultaError.from('AUTH_FAILED', messages().errors.windowsHello.notConfirmed, {
+      cause: error,
+    });
   }
   if (gateKey.length !== AES_256_KEY_BYTES) {
     crypto.erase(gateKey);
-    throw new VaultaError('AUTH_FAILED', UNWRAP_FAILED);
+    throw VaultaError.from('AUTH_FAILED', messages().errors.windowsHello.notConfirmed);
   }
   return gateKey;
 }

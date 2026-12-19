@@ -1,7 +1,14 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-import { VaultaError } from '../../shared/errors';
+import { type ErrorText, VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import type { TotpCode, TotpConfiguration } from '../../shared/models';
+
+/** The code lengths and the period range a TOTP configuration may have; the errors name them. */
+const SHORT_DIGITS = 6;
+const LONG_DIGITS = 8;
+const MIN_PERIOD_SECONDS = 5;
+const MAX_PERIOD_SECONDS = 300;
 
 export interface TotpVerificationOptions {
   at?: Date | number;
@@ -32,7 +39,7 @@ export class TotpService {
 
     const window = options.window ?? 1;
     if (!Number.isInteger(window) || window < 0 || window > 10) {
-      throw invalid('Das TOTP-Prüffenster ist ungültig.');
+      throw invalid(messages().errors.totp.window);
     }
 
     const seconds = Math.floor(toEpochMilliseconds(options.at ?? Date.now()) / 1_000);
@@ -52,10 +59,10 @@ export class TotpService {
     try {
       parsed = new URL(uri);
     } catch {
-      throw invalid('Der TOTP-Link ist ungültig.');
+      throw invalid(messages().errors.totp.link);
     }
     if (parsed.protocol !== 'otpauth:' || parsed.hostname.toLowerCase() !== 'totp') {
-      throw invalid('Nur TOTP-Links im otpauth-Format werden unterstützt.');
+      throw invalid(messages().errors.totp.linkFormat);
     }
 
     const label = decodeURIComponent(parsed.pathname.replace(/^\//u, ''));
@@ -69,10 +76,10 @@ export class TotpService {
     const period = Number.parseInt(parsed.searchParams.get('period') ?? '30', 10);
 
     if (algorithm !== 'SHA1' && algorithm !== 'SHA256' && algorithm !== 'SHA512') {
-      throw invalid('Der TOTP-Algorithmus wird nicht unterstützt.');
+      throw invalid(messages().errors.totp.algorithm);
     }
-    if (digits !== 6 && digits !== 8) {
-      throw invalid('TOTP-Codes müssen 6 oder 8 Stellen haben.');
+    if (digits !== SHORT_DIGITS && digits !== LONG_DIGITS) {
+      throw invalidDigits();
     }
 
     const config: TotpConfiguration = {
@@ -123,7 +130,7 @@ function decodeBase32(input: string): Buffer {
 
   for (const character of secret) {
     const value = alphabet.indexOf(character);
-    if (value < 0) throw invalid('Das TOTP-Geheimnis ist kein gültiges Base32.');
+    if (value < 0) throw invalid(messages().errors.totp.secretNotBase32);
     bits = (bits << 5) | value;
     bitCount += 5;
     if (bitCount >= 8) {
@@ -131,14 +138,14 @@ function decodeBase32(input: string): Buffer {
       output.push((bits >>> bitCount) & 0xff);
     }
   }
-  if (output.length === 0) throw invalid('Das TOTP-Geheimnis ist leer.');
+  if (output.length === 0) throw invalid(messages().errors.totp.secretEmpty);
   return Buffer.from(output);
 }
 
 function normalizeSecret(secret: string): string {
   const normalized = secret.toUpperCase().replace(/[\s=-]/gu, '');
   if (!/^[A-Z2-7]+$/u.test(normalized)) {
-    throw invalid('Das TOTP-Geheimnis ist kein gültiges Base32.');
+    throw invalid(messages().errors.totp.secretNotBase32);
   }
   return normalized;
 }
@@ -146,25 +153,39 @@ function normalizeSecret(secret: string): string {
 function validateConfiguration(config: TotpConfiguration): void {
   normalizeSecret(config.secret);
   if (!['SHA1', 'SHA256', 'SHA512'].includes(config.algorithm)) {
-    throw invalid('Der TOTP-Algorithmus wird nicht unterstützt.');
+    throw invalid(messages().errors.totp.algorithm);
   }
-  if (config.digits !== 6 && config.digits !== 8) {
-    throw invalid('TOTP-Codes müssen 6 oder 8 Stellen haben.');
+  if (config.digits !== SHORT_DIGITS && config.digits !== LONG_DIGITS) {
+    throw invalidDigits();
   }
-  if (!Number.isInteger(config.period) || config.period < 5 || config.period > 300) {
-    throw invalid('Die TOTP-Periode muss zwischen 5 und 300 Sekunden liegen.');
+  if (
+    !Number.isInteger(config.period) ||
+    config.period < MIN_PERIOD_SECONDS ||
+    config.period > MAX_PERIOD_SECONDS
+  ) {
+    throw new VaultaError(
+      'INVALID_INPUT',
+      messages().errors.totp.period.message(MIN_PERIOD_SECONDS, MAX_PERIOD_SECONDS),
+    );
   }
-  if (config.account.trim().length === 0) throw invalid('Ein TOTP-Kontoname ist erforderlich.');
+  if (config.account.trim().length === 0) throw invalid(messages().errors.totp.accountRequired);
 }
 
 function toEpochMilliseconds(value: Date | number): number {
   const milliseconds = value instanceof Date ? value.getTime() : value;
   if (!Number.isFinite(milliseconds) || milliseconds < 0) {
-    throw invalid('Der TOTP-Zeitpunkt ist ungültig.');
+    throw invalid(messages().errors.totp.time);
   }
   return milliseconds;
 }
 
-function invalid(message: string): VaultaError {
-  return new VaultaError('INVALID_INPUT', message);
+function invalid(text: ErrorText): VaultaError {
+  return VaultaError.from('INVALID_INPUT', text);
+}
+
+function invalidDigits(): VaultaError {
+  return new VaultaError(
+    'INVALID_INPUT',
+    messages().errors.totp.digits.message(SHORT_DIGITS, LONG_DIGITS),
+  );
 }

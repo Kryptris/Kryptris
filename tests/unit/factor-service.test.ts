@@ -762,6 +762,46 @@ describe('FactorService: Code nach dem Master-Passwort', () => {
     });
   });
 
+  it('meldet Codeschritt und Master-Passwort in der Sprache beim Werfen', async () => {
+    const { service } = totpProfile();
+    const pendingId = await requireTotp(service);
+    setLanguage('en');
+
+    await expect(service.completeTotpUnlock(pendingId, wrongCode())).rejects.toMatchObject({
+      code: 'AUTH_FACTOR_REQUIRED',
+      message: 'A valid TOTP code is required.',
+    });
+    for (let attempt = 2; attempt <= 4; attempt += 1) {
+      await service.completeTotpUnlock(pendingId, wrongCode()).catch(() => undefined);
+    }
+    await expect(service.completeTotpUnlock(pendingId, wrongCode())).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+      message: 'Too many invalid TOTP codes. Enter the master password again.',
+    });
+    await expect(service.completeTotpUnlock(pendingId, currentCode())).rejects.toMatchObject({
+      code: 'LOCKED',
+      message: 'The code prompt has expired. Enter the master password again.',
+    });
+    setLanguage('de');
+    await expect(service.completeTotpUnlock(pendingId, currentCode())).rejects.toMatchObject({
+      code: 'LOCKED',
+      message: 'Die Codeabfrage ist abgelaufen. Gib das Master-Passwort erneut ein.',
+    });
+
+    const unlocked = new MemoryFactorProfile();
+    const settings = createService(unlocked);
+    setLanguage('en');
+    await expect(settings.beginTotpSetup('falsch')).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+      message: 'The master password is incorrect.',
+    });
+    setLanguage('de');
+    await expect(settings.beginTotpSetup('falsch')).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+      message: 'Das Master-Passwort ist ungültig.',
+    });
+  });
+
   it('verwirft das Gate nach zwei Minuten', async () => {
     vi.useFakeTimers();
     try {

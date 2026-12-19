@@ -4,6 +4,7 @@ import { lstat, open, stat, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 
 import { VaultaError } from '../../shared/errors';
+import { type IdentifierLabel } from '../../shared/i18n';
 import { type AttachmentMetadata, type VaultDocument } from '../../shared/models';
 import { CryptoService, type AesGcmEnvelope } from '../security/crypto-service';
 import { KeyDerivationService, type Argon2idParameters } from '../security/key-derivation';
@@ -246,7 +247,7 @@ function readPackageDocumentId(value: unknown): string {
   if (!isRecord(value) || typeof value.id !== 'string') {
     throw new VaultaError('CORRUPT_DATA', 'Der Tresorinhalt im Paket ist ungültig.');
   }
-  assertSafeIdentifier(value.id, 'Tresor-ID');
+  assertSafeIdentifier(value.id, 'vaultId');
   return value.id;
 }
 
@@ -437,7 +438,7 @@ export class VaultPackageService {
     let transferred = false;
     try {
       this.assertInspectionInput(input);
-      assertSafeIdentifier(input.targetVaultId, 'Ziel-Tresor-ID');
+      assertSafeIdentifier(input.targetVaultId, 'targetVaultId');
       const targetName = this.validateVaultName(input.targetVaultName);
       decoded = await this.decodePackage(
         input.packagePath,
@@ -1086,7 +1087,7 @@ export class VaultPackageService {
     ) {
       throw new VaultaError('CORRUPT_DATA', 'Der Anhangsabschluss ist ungültig.');
     }
-    assertSafeIdentifier(id, 'Anhangs-ID');
+    assertSafeIdentifier(id, 'attachmentId');
     assertPositiveSafeInteger(value.size, 'Die Anhangsgröße ist ungültig.');
     return { id, size: value.size, sha256 };
   }
@@ -1108,7 +1109,7 @@ export class VaultPackageService {
     ) {
       throw new VaultaError('CORRUPT_DATA', 'Die Paket-Anhangsmetadaten sind ungültig.');
     }
-    assertSafeIdentifier(value.id, 'Anhangs-ID');
+    assertSafeIdentifier(value.id, 'attachmentId');
     assertPositiveSafeInteger(value.size, 'Die Anhangsgröße ist ungültig.');
     if (value.size > MAX_ATTACHMENT_BYTES) {
       throw new VaultaError(
@@ -1188,7 +1189,7 @@ export class VaultPackageService {
     if (!isRecord(value) || typeof value.id !== 'string') {
       throw new VaultaError('CORRUPT_DATA', 'Ein Paket-Anhangsmanifestwert ist ungültig.');
     }
-    assertSafeIdentifier(value.id, 'Anhangs-ID');
+    assertSafeIdentifier(value.id, 'attachmentId');
     const descriptor = this.parseDescriptor(value);
     if (descriptor.size > MAX_ATTACHMENT_BYTES) {
       throw new VaultaError(
@@ -1326,10 +1327,10 @@ export class VaultPackageService {
     targetName: string,
   ): { document: VaultDocument; attachments: PreparedVaultPackageAttachment[] } {
     const allocated = new Set<string>([targetVaultId]);
-    const next = (label: string): string => this.nextSafeUniqueId(allocated, label);
-    const folderIds = new Map(source.folders.map((folder) => [folder.id, next('Ordner-ID')]));
+    const next = (label: IdentifierLabel): string => this.nextSafeUniqueId(allocated, label);
+    const folderIds = new Map(source.folders.map((folder) => [folder.id, next('folderId')]));
     const attachmentIds = new Map(
-      attachments.map((attachment) => [attachment.metadata.id, next('Anhangs-ID')]),
+      attachments.map((attachment) => [attachment.metadata.id, next('attachmentId')]),
     );
     const now = this.now().toISOString();
     const remappedAttachments = attachments.map((attachment) => {
@@ -1357,7 +1358,7 @@ export class VaultPackageService {
       })),
       entries: source.entries.map((entry) => ({
         ...entry,
-        id: next('Eintrags-ID'),
+        id: next('entryId'),
         vaultId: targetVaultId,
         folderId:
           entry.folderId === null
@@ -1572,7 +1573,7 @@ export class VaultPackageService {
   }
 
   private assertExportInput(input: ExportVaultPackageInput): void {
-    assertSafeIdentifier(input.vaultId, 'Tresor-ID');
+    assertSafeIdentifier(input.vaultId, 'vaultId');
     this.assertPassword(input.exportPassword);
     if (input.includeAttachments !== true && input.includeAttachments !== false) {
       throw new VaultaError('INVALID_INPUT', 'Die Anhangsauswahl des Tresor-Pakets ist ungültig.');
@@ -1621,7 +1622,7 @@ export class VaultPackageService {
     return id;
   }
 
-  private nextSafeUniqueId(allocated: Set<string>, label: string): string {
+  private nextSafeUniqueId(allocated: Set<string>, label: IdentifierLabel): string {
     for (let attempts = 0; attempts < 128; attempts += 1) {
       const id = this.generateId();
       try {

@@ -210,7 +210,7 @@ function parseHeader(value: unknown): AttachmentHeader {
   if (!isRecord(value)) {
     throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.headerInvalid);
   }
-  requireCurrentFormatVersion(value.version, ATTACHMENT_VERSION, 'Kryptris-Anhangsheader');
+  requireCurrentFormatVersion(value.version, ATTACHMENT_VERSION, 'attachmentHeader');
   if (
     value.format !== 'vaulta-attachment' ||
     value.cipher !== 'AES-256-GCM-CHUNKED' ||
@@ -285,9 +285,9 @@ export class AttachmentService {
   }
 
   public async encryptFile(input: EncryptAttachmentInput): Promise<AttachmentMetadata> {
-    assertSafeIdentifier(input.vaultId, 'Tresor-ID');
+    assertSafeIdentifier(input.vaultId, 'vaultId');
     const attachmentId = input.attachmentId ?? randomUUID();
-    assertSafeIdentifier(attachmentId, 'Anhangs-ID');
+    assertSafeIdentifier(attachmentId, 'attachmentId');
     const sourceInfo = await stat(input.sourcePath);
     if (!sourceInfo.isFile()) {
       throw VaultaError.from('INVALID_INPUT', messages().errors.attachments.regularFileOnly);
@@ -437,10 +437,10 @@ export class AttachmentService {
   public async reencryptToStaging(
     input: ReencryptAttachmentToStagingInput,
   ): Promise<AttachmentMetadata> {
-    assertSafeIdentifier(input.sourceVaultId, 'Quell-Tresor-ID');
-    assertSafeIdentifier(input.sourceAttachmentId, 'Quell-Anhangs-ID');
-    assertSafeIdentifier(input.targetVaultId, 'Ziel-Tresor-ID');
-    assertSafeIdentifier(input.targetAttachmentId, 'Ziel-Anhangs-ID');
+    assertSafeIdentifier(input.sourceVaultId, 'sourceVaultId');
+    assertSafeIdentifier(input.sourceAttachmentId, 'sourceAttachmentId');
+    assertSafeIdentifier(input.targetVaultId, 'targetVaultId');
+    assertSafeIdentifier(input.targetAttachmentId, 'targetAttachmentId');
     if (input.sourceAttachmentId === input.targetAttachmentId) {
       throw VaultaError.from('INVALID_INPUT', messages().errors.attachments.targetIdNotNew);
     }
@@ -625,8 +625,8 @@ export class AttachmentService {
   public async encryptBufferToStaging(
     input: EncryptAttachmentBufferToStagingInput,
   ): Promise<AttachmentMetadata> {
-    assertSafeIdentifier(input.targetVaultId, 'Ziel-Tresor-ID');
-    assertSafeIdentifier(input.targetAttachmentId, 'Ziel-Anhangs-ID');
+    assertSafeIdentifier(input.targetVaultId, 'targetVaultId');
+    assertSafeIdentifier(input.targetAttachmentId, 'targetAttachmentId');
     if (!path.isAbsolute(input.stagingPath)) {
       throw VaultaError.from('UNSAFE_PATH', messages().errors.attachments.stagingPathNotAbsolute);
     }
@@ -889,8 +889,8 @@ export class AttachmentService {
     metadata: AttachmentMetadata,
     assertAuthorized: () => void = () => undefined,
   ): Promise<void> {
-    assertSafeIdentifier(vaultId, 'Tresor-ID');
-    assertSafeIdentifier(metadata.id, 'Anhangs-ID');
+    assertSafeIdentifier(vaultId, 'vaultId');
+    assertSafeIdentifier(metadata.id, 'attachmentId');
     if (
       !Number.isSafeInteger(metadata.size) ||
       metadata.size < 0 ||
@@ -912,8 +912,8 @@ export class AttachmentService {
     attachmentId: string,
     assertAuthorized: () => void = () => undefined,
   ): Promise<AuthenticatedAttachmentMetadata> {
-    assertSafeIdentifier(vaultId, 'Tresor-ID');
-    assertSafeIdentifier(attachmentId, 'Anhangs-ID');
+    assertSafeIdentifier(vaultId, 'vaultId');
+    assertSafeIdentifier(attachmentId, 'attachmentId');
     assertAuthorized();
     const footer = await this.vaultService.withVaultKey(vaultId, async (vaultKey) => {
       assertAuthorized();
@@ -939,8 +939,8 @@ export class AttachmentService {
     attachmentId: string,
     options: AttachmentIntegrityOptions = {},
   ): Promise<AuthenticatedAttachmentMetadata> {
-    assertSafeIdentifier(vaultId, 'Tresor-ID');
-    assertSafeIdentifier(attachmentId, 'Anhangs-ID');
+    assertSafeIdentifier(vaultId, 'vaultId');
+    assertSafeIdentifier(attachmentId, 'attachmentId');
     const assertAuthorized = options.assertAuthorized ?? (() => undefined);
     const yieldControl =
       options.yieldControl ?? (() => new Promise<void>((resolve) => setImmediate(resolve)));
@@ -1053,8 +1053,8 @@ export class AttachmentService {
   ): Promise<void> {
     const expectedById = new Map<string, ExpectedAttachment>(
       expected.map((attachment) => {
-        assertSafeIdentifier(attachment.vaultId, 'Tresor-ID');
-        assertSafeIdentifier(attachment.attachmentId, 'Anhangs-ID');
+        assertSafeIdentifier(attachment.vaultId, 'vaultId');
+        assertSafeIdentifier(attachment.attachmentId, 'attachmentId');
         return [`${attachment.vaultId}/${attachment.attachmentId}`, attachment] as const;
       }),
     );
@@ -1414,7 +1414,7 @@ export class AttachmentService {
             requireCurrentFormatVersion(
               parsedFooter.formatVersion,
               ATTACHMENT_VERSION,
-              'Kryptris-Anhangsabschluss',
+              'attachmentFooter',
             );
             if (
               parsedFooter.chunkCount !== expectedIndex ||
@@ -1491,8 +1491,8 @@ export class AttachmentService {
   }
 
   private attachmentPath(vaultId: string, attachmentId: string): string {
-    assertSafeIdentifier(vaultId, 'Tresor-ID');
-    assertSafeIdentifier(attachmentId, 'Anhangs-ID');
+    assertSafeIdentifier(vaultId, 'vaultId');
+    assertSafeIdentifier(attachmentId, 'attachmentId');
     return resolveInside(this.attachmentsDir, vaultId, `${attachmentId}.vatt`);
   }
 

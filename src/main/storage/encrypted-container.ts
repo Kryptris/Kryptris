@@ -1,4 +1,5 @@
 import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import { type AesGcmEnvelope, CryptoService } from '../security/crypto-service';
 
 export const ENCRYPTED_CONTAINER_VERSION = 1 as const;
@@ -28,7 +29,7 @@ function parseEnvelope(value: unknown): AesGcmEnvelope {
     typeof value.ciphertext !== 'string' ||
     typeof value.tag !== 'string'
   ) {
-    throw new VaultaError('CORRUPT_DATA', 'Der verschlüsselte Container ist beschädigt.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.container.damaged);
   }
   return {
     algorithm: value.algorithm,
@@ -53,13 +54,13 @@ export class EncryptedContainerCodec {
     try {
       parsed = JSON.parse(containerBytes.toString('utf8')) as unknown;
     } catch (error) {
-      throw new VaultaError('CORRUPT_DATA', 'Der verschlüsselte Container ist beschädigt.', null, {
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.container.damaged, {
         cause: error,
       });
     }
 
     if (!isRecord(parsed) || !isRecord(parsed.header)) {
-      throw new VaultaError('CORRUPT_DATA', 'Der verschlüsselte Container ist beschädigt.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.container.damaged);
     }
     const header = parsed.header;
     const expected = this.createHeader(kind, context);
@@ -70,7 +71,7 @@ export class EncryptedContainerCodec {
       header.cipher !== expected.cipher ||
       header.contextHash !== expected.contextHash
     ) {
-      throw new VaultaError('CORRUPT_DATA', 'Containerformat oder Kontext ist ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.container.formatOrContextInvalid);
     }
 
     return this.crypto.decrypt(parseEnvelope(parsed.payload), key, this.headerAad(expected));
@@ -85,7 +86,7 @@ export class EncryptedContainerCodec {
     try {
       return JSON.parse(plaintext.toString('utf8')) as T;
     } catch (error) {
-      throw new VaultaError('CORRUPT_DATA', 'Der Containerinhalt ist ungültig.', null, {
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.container.contentInvalid, {
         cause: error,
       });
     } finally {
@@ -95,7 +96,7 @@ export class EncryptedContainerCodec {
 
   private createHeader(kind: string, context: string): ContainerHeader {
     if (kind.length === 0 || context.length === 0) {
-      throw new VaultaError('INVALID_INPUT', 'Der Containerkontext ist unvollständig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.container.contextIncomplete);
     }
     return {
       magic: 'VAULTA-CONTAINER',

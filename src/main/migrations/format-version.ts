@@ -1,26 +1,25 @@
 import { VaultaError } from '../../shared/errors';
+import { messages, type FormatName } from '../../shared/i18n';
 
 export function requireCurrentFormatVersion(
   value: unknown,
   currentVersion: number,
-  formatName: string,
+  format: FormatName,
 ): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
-    throw new VaultaError('CORRUPT_DATA', `Die ${formatName}-Formatversion ist ungültig.`);
+    throw new VaultaError('CORRUPT_DATA', messages().errors.formatVersion.invalid.message(format));
   }
   if (value > currentVersion) {
+    const text = messages().errors.formatVersion.newer;
     throw new VaultaError(
       'UNSUPPORTED_FORMAT',
-      `${formatName} verwendet die neuere Formatversion ${value}; unterstützt wird Version ${currentVersion}.`,
-      'Öffne diese Daten mit einer neueren Kryptris-Version. Die Datei wurde nicht verändert.',
+      text.message(format, value, currentVersion),
+      text.action,
     );
   }
   if (value < currentVersion) {
-    throw new VaultaError(
-      'UNSUPPORTED_FORMAT',
-      `${formatName} verwendet Formatversion ${value}; dafür ist kein verlustfreier Migrationspfad registriert.`,
-      'Die Datei wurde nicht verändert. Stelle eine kompatible Kryptris-Version oder ein gültiges Backup bereit.',
-    );
+    const text = messages().errors.formatVersion.noMigrationPath;
+    throw new VaultaError('UNSUPPORTED_FORMAT', text.message(format, value), text.action);
   }
   return value;
 }

@@ -12,7 +12,8 @@ import {
 } from 'node:fs/promises';
 import path from 'node:path';
 
-import { VaultaError } from '../../shared/errors';
+import { VaultaError, type ErrorText } from '../../shared/errors';
+import { messages, type FormatName } from '../../shared/i18n';
 import {
   ForwardMigrationDispatcher,
   type ForwardMigrationStep,
@@ -67,7 +68,7 @@ export interface PersistentMigrationPayload {
 
 export interface PersistentFormatAdapter {
   readonly id: string;
-  readonly formatName: string;
+  readonly formatName: FormatName;
   readonly currentVersion: number;
   readonly matches: (relativePath: string) => boolean;
   readonly readVersion: (filePath: string) => Promise<number>;
@@ -89,7 +90,7 @@ export interface PersistentMigrationServiceOptions {
 
 export interface EmbeddedFormatInspector {
   readonly id: string;
-  readonly formatName: string;
+  readonly formatName: FormatName;
   readonly currentVersion: number;
   readonly matches: (relativePath: string) => boolean;
   readonly readVersion: (
@@ -333,7 +334,7 @@ export class PersistentMigrationService {
       if (matches.length > 1) {
         throw new VaultaError(
           'INTERNAL',
-          `Für ${relativePath} sind mehrere Migrationsadapter registriert.`,
+          messages().errors.migration.multipleAdapters.message(relativePath),
         );
       }
       const adapter = matches[0];
@@ -365,10 +366,7 @@ export class PersistentMigrationService {
       (await artifact.adapter.readVersionFromBytes(source, artifact.relativePath)) !==
       artifact.sourceVersion
     ) {
-      throw new VaultaError(
-        'CONFLICT',
-        'Persistente Daten wurden während der Migrationsvorbereitung verändert.',
-      );
+      throw VaultaError.from('CONFLICT', messages().errors.migration.dataChangedDuringPreparation);
     }
     let bytes: Buffer = source;
     if (artifact.plan.length > 0) {
@@ -379,7 +377,7 @@ export class PersistentMigrationService {
         assertAuthorized,
       });
       if (!result.migrated) {
-        throw new VaultaError('INTERNAL', 'Eine geplante Migration hat keine Änderung erzeugt.');
+        throw VaultaError.from('INTERNAL', messages().errors.migration.noChange);
       }
       bytes = result.value.bytes;
     }
@@ -387,17 +385,14 @@ export class PersistentMigrationService {
       if (embeddedArtifact.plan.length === 0) continue;
       const readVersionFromBytes = embeddedArtifact.inspector.readVersionFromBytes;
       if (readVersionFromBytes === undefined) {
-        throw new VaultaError('INTERNAL', 'Der eingebettete Migrationsadapter ist unvollständig.');
+        throw VaultaError.from('INTERNAL', messages().errors.migration.embeddedAdapterIncomplete);
       }
       assertAuthorized();
       if (
         (await readVersionFromBytes(bytes, artifact.relativePath, assertAuthorized)) !==
         embeddedArtifact.sourceVersion
       ) {
-        throw new VaultaError(
-          'CONFLICT',
-          'Eingebettete Daten wurden während der Migrationsvorbereitung verändert.',
-        );
+        throw VaultaError.from('CONFLICT', messages().errors.migration.embeddedDataChanged);
       }
       const result = await embeddedDispatcherFor(embeddedArtifact.inspector).migrate({
         relativePath: artifact.relativePath,
@@ -406,10 +401,7 @@ export class PersistentMigrationService {
         assertAuthorized,
       });
       if (!result.migrated) {
-        throw new VaultaError(
-          'INTERNAL',
-          'Eine geplante eingebettete Migration hat keine Änderung erzeugt.',
-        );
+        throw VaultaError.from('INTERNAL', messages().errors.migration.embeddedNoChange);
       }
       bytes = result.value.bytes;
     }
@@ -429,10 +421,7 @@ export class PersistentMigrationService {
   ): Promise<string> {
     assertAuthorized();
     if (!this.profileService.isUnlocked()) {
-      throw new VaultaError(
-        'LOCKED',
-        'Eine schreibende Datenmigration benötigt ein vollständig entsperrtes Profil.',
-      );
+      throw VaultaError.from('LOCKED', messages().errors.migration.needsUnlockedProfile);
     }
     const snapshotId = `${this.now().toISOString().replace(/[-:.]/gu, '')}-${randomUUID()}`;
     const snapshotPath = resolveInside(
@@ -470,7 +459,7 @@ export class PersistentMigrationService {
     const rootPath = resolveInside(this.rootDir, MIGRATION_TRANSACTION_DIRECTORY);
     await mkdir(rootPath, { mode: 0o700 }).catch((error) => {
       if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-        throw new VaultaError('CONFLICT', 'Es existiert bereits eine unvollständige Migration.');
+        throw VaultaError.from('CONFLICT', messages().errors.migration.incompleteExists);
       }
       throw error;
     });
@@ -489,10 +478,7 @@ export class PersistentMigrationService {
           rollbackHash.size !== artifact.source.size ||
           rollbackHash.sha256 !== artifact.source.sha256
         ) {
-          throw new VaultaError(
-            'CORRUPT_DATA',
-            'Eine Migrations-Rollbackdatei wurde nicht bytegenau geschrieben.',
-          );
+          throw VaultaError.from('CORRUPT_DATA', messages().errors.migration.rollbackNotExact);
         }
         files.push({
           relativePath: artifact.relativePath,
@@ -542,19 +528,16 @@ export class PersistentMigrationService {
     });
     if (transactionInfo === null) return;
     if (transactionInfo.isSymbolicLink() || !transactionInfo.isDirectory()) {
-      throw new VaultaError(
-        'UNSAFE_PATH',
-        'Das Migrations-Transaktionsverzeichnis ist kein reguläres Verzeichnis.',
-      );
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.migration.transactionDirectoryUnsafe);
     }
 
     const journalBytes = await this.readOptionalRegularFile(
       resolveInside(rootPath, MIGRATION_JOURNAL_FILE),
-      'Das Migrationsjournal ist keine reguläre Datei.',
+      messages().errors.migration.journalNotFile,
     );
     const terminalBytes = await this.readOptionalRegularFile(
       resolveInside(rootPath, MIGRATION_TERMINAL_FILE),
-      'Der Migrationsabschluss ist keine reguläre Datei.',
+      messages().errors.migration.terminalNotFile,
     );
 
     if (journalBytes === null) {
@@ -585,7 +568,7 @@ export class PersistentMigrationService {
       if (rollbackHash.size !== entry.sourceSize || rollbackHash.sha256 !== entry.sourceSha256) {
         throw new VaultaError(
           'CORRUPT_DATA',
-          `Die Rollbackdatei für ${entry.relativePath} ist unvollständig oder verändert.`,
+          messages().errors.migration.rollbackChanged.message(entry.relativePath),
         );
       }
     }
@@ -599,7 +582,7 @@ export class PersistentMigrationService {
       ) {
         throw new VaultaError(
           'CORRUPT_DATA',
-          `Die Rollbackdatei für ${entry.relativePath} wurde während der Recovery verändert.`,
+          messages().errors.migration.rollbackChangedDuringRecovery.message(entry.relativePath),
         );
       }
       const targetPath = this.resolveManagedTransactionPath(entry.relativePath);
@@ -608,7 +591,7 @@ export class PersistentMigrationService {
         if (restored.size !== entry.sourceSize || restored.sha256 !== entry.sourceSha256) {
           throw new VaultaError(
             'CORRUPT_DATA',
-            `Die Recovery für ${entry.relativePath} ist nicht bytegenau.`,
+            messages().errors.migration.recoveryNotExact.message(entry.relativePath),
           );
         }
       });
@@ -621,7 +604,7 @@ export class PersistentMigrationService {
       if (restored.size !== entry.sourceSize || restored.sha256 !== entry.sourceSha256) {
         throw new VaultaError(
           'CORRUPT_DATA',
-          `Die Recovery für ${entry.relativePath} konnte nicht bestätigt werden.`,
+          messages().errors.migration.recoveryNotConfirmed.message(entry.relativePath),
         );
       }
     }
@@ -643,7 +626,7 @@ export class PersistentMigrationService {
       if (installed.size !== expectedSize || installed.sha256 !== expectedHash) {
         throw new VaultaError(
           'CORRUPT_DATA',
-          `Der ${outcome === 'committed' ? 'Commit' : 'Rollback'} für ${entry.relativePath} ist unvollständig.`,
+          messages().errors.migration.outcomeIncomplete.message(outcome, entry.relativePath),
         );
       }
     }
@@ -684,7 +667,7 @@ export class PersistentMigrationService {
   }
 
   private parseMigrationJournal(bytes: Buffer): MigrationTransactionJournal {
-    const value = this.parseTransactionRecord(bytes, 'Das Migrationsjournal ist beschädigt.');
+    const value = this.parseTransactionRecord(bytes, messages().errors.migration.journalDamaged);
     if (
       value.format !== MIGRATION_TRANSACTION_FORMAT ||
       value.version !== MIGRATION_TRANSACTION_VERSION ||
@@ -695,7 +678,7 @@ export class PersistentMigrationService {
       !Array.isArray(value.files) ||
       value.files.length === 0
     ) {
-      throw new VaultaError('CORRUPT_DATA', 'Das Migrationsjournal ist ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.migration.journalInvalid);
     }
 
     const relativePaths = new Set<string>();
@@ -711,11 +694,11 @@ export class PersistentMigrationService {
         !isSafeFileSize(candidate.targetSize) ||
         !isSha256(candidate.targetSha256)
       ) {
-        throw new VaultaError('CORRUPT_DATA', 'Ein Migrationsjournaleintrag ist ungültig.');
+        throw VaultaError.from('CORRUPT_DATA', messages().errors.migration.journalEntryInvalid);
       }
       this.resolveManagedTransactionPath(candidate.relativePath);
       if (relativePaths.has(candidate.relativePath) || rollbackFiles.has(candidate.rollbackFile)) {
-        throw new VaultaError('CORRUPT_DATA', 'Das Migrationsjournal enthält doppelte Einträge.');
+        throw VaultaError.from('CORRUPT_DATA', messages().errors.migration.journalDuplicates);
       }
       relativePaths.add(candidate.relativePath);
       rollbackFiles.add(candidate.rollbackFile);
@@ -739,7 +722,7 @@ export class PersistentMigrationService {
   }
 
   private parseTerminalMarker(bytes: Buffer): MigrationTerminalMarker {
-    const value = this.parseTransactionRecord(bytes, 'Der Migrationsabschluss ist beschädigt.');
+    const value = this.parseTransactionRecord(bytes, messages().errors.migration.terminalDamaged);
     if (
       value.format !== 'vaulta-migration-terminal' ||
       value.version !== 1 ||
@@ -749,7 +732,7 @@ export class PersistentMigrationService {
       !isSha256(value.journalSha256) ||
       (value.outcome !== 'committed' && value.outcome !== 'rolled-back')
     ) {
-      throw new VaultaError('CORRUPT_DATA', 'Der Migrationsabschluss ist ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.migration.terminalInvalid);
     }
     return {
       format: 'vaulta-migration-terminal',
@@ -760,13 +743,13 @@ export class PersistentMigrationService {
     };
   }
 
-  private parseTransactionRecord(bytes: Buffer, message: string): Record<string, unknown> {
+  private parseTransactionRecord(bytes: Buffer, damaged: ErrorText): Record<string, unknown> {
     try {
       const value = JSON.parse(bytes.toString('utf8')) as unknown;
       if (!isRecord(value)) throw new Error('not a record');
       return value;
     } catch (error) {
-      throw new VaultaError('CORRUPT_DATA', message, null, { cause: error });
+      throw VaultaError.from('CORRUPT_DATA', damaged, { cause: error });
     }
   }
 
@@ -779,10 +762,7 @@ export class PersistentMigrationService {
       terminal.transactionId !== transaction.journal.transactionId ||
       terminal.journalSha256 !== expectedHash
     ) {
-      throw new VaultaError(
-        'CORRUPT_DATA',
-        'Der Migrationsabschluss gehört nicht zum vorhandenen Journal.',
-      );
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.migration.terminalMismatch);
     }
   }
 
@@ -801,7 +781,7 @@ export class PersistentMigrationService {
         relativePath.startsWith('attachments/')
       )
     ) {
-      throw new VaultaError('CORRUPT_DATA', 'Das Migrationsjournal enthält einen unsicheren Pfad.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.migration.journalUnsafePath);
     }
     return resolveInside(this.rootDir, ...relativePath.split('/'));
   }
@@ -814,19 +794,22 @@ export class PersistentMigrationService {
       relativePath.startsWith(`..${path.sep}`) ||
       path.isAbsolute(relativePath)
     ) {
-      throw new VaultaError('UNSAFE_PATH', 'Der Migrationspfad liegt außerhalb des Datenordners.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.migration.pathOutside);
     }
     return relativePath.split(path.sep).join('/');
   }
 
-  private async readOptionalRegularFile(filePath: string, message: string): Promise<Buffer | null> {
+  private async readOptionalRegularFile(
+    filePath: string,
+    notRegular: ErrorText,
+  ): Promise<Buffer | null> {
     const info = await lstat(filePath).catch((error) => {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
       throw error;
     });
     if (info === null) return null;
     if (info.isSymbolicLink() || !info.isFile()) {
-      throw new VaultaError('UNSAFE_PATH', message);
+      throw VaultaError.from('UNSAFE_PATH', notRegular);
     }
     return readFile(filePath);
   }
@@ -878,7 +861,7 @@ export class PersistentMigrationService {
       if (matches.length > 1) {
         throw new VaultaError(
           'INTERNAL',
-          `Für ${artifact.relativePath} sind mehrere eingebettete Migrationsadapter registriert.`,
+          messages().errors.migration.multipleEmbeddedAdapters.message(artifact.relativePath),
         );
       }
       const entries: DiscoveredEmbeddedArtifact[] = [];
@@ -909,7 +892,7 @@ export class PersistentMigrationService {
     if (actual.size !== artifact.source.size || actual.sha256 !== artifact.source.sha256) {
       throw new VaultaError(
         'CONFLICT',
-        `Die Migrationsquelle ${artifact.relativePath} wurde vor dem Commit verändert.`,
+        messages().errors.migration.sourceChanged.message(artifact.relativePath),
       );
     }
   }
@@ -926,19 +909,16 @@ export class PersistentMigrationService {
       relativeSnapshot.includes(path.sep) ||
       !relativeSnapshot.endsWith(MIGRATION_SNAPSHOT_EXTENSION)
     ) {
-      throw new VaultaError(
-        'UNSAFE_PATH',
-        'Der Migrations-Snapshot liegt außerhalb des Datenordners.',
-      );
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.migration.snapshotOutside);
     }
     const info = await lstat(resolvedSnapshot).catch((error) => {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-        throw new VaultaError('NOT_FOUND', 'Der Migrations-Snapshot wurde nicht gefunden.');
+        throw VaultaError.from('NOT_FOUND', messages().errors.migration.snapshotNotFound);
       }
       throw error;
     });
     if (info.isSymbolicLink() || !info.isFile()) {
-      throw new VaultaError('UNSAFE_PATH', 'Der Migrations-Snapshot ist keine reguläre Datei.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.migration.snapshotNotFile);
     }
     return resolvedSnapshot;
   }
@@ -960,7 +940,10 @@ export class PersistentMigrationService {
     });
     if (info === null) return;
     if (info.isSymbolicLink() || !info.isFile()) {
-      throw new VaultaError('UNSAFE_PATH', `${relativePath} ist keine reguläre Kryptris-Datei.`);
+      throw new VaultaError(
+        'UNSAFE_PATH',
+        messages().errors.migration.notRegularFile.message(relativePath),
+      );
     }
     results.add(relativePath);
   }
@@ -980,7 +963,7 @@ export class PersistentMigrationService {
         if (entry.isSymbolicLink()) {
           throw new VaultaError(
             'UNSAFE_PATH',
-            `${entryRelative} ist eine unzulässige symbolische Verknüpfung.`,
+            messages().errors.migration.symbolicLink.message(entryRelative),
           );
         }
         const entryPath = resolveInside(
@@ -998,23 +981,23 @@ export class PersistentMigrationService {
     const identifiers = new Set<string>();
     for (const adapter of this.adapters) {
       if (adapter.id.length === 0 || identifiers.has(adapter.id)) {
-        throw new VaultaError('INTERNAL', 'Migrationsadapter benötigen eindeutige IDs.');
+        throw VaultaError.from('INTERNAL', messages().errors.migration.adapterIdsNotUnique);
       }
       identifiers.add(adapter.id);
       dispatcherFor(adapter);
     }
     for (const inspector of this.embeddedInspectors) {
       if (inspector.id.length === 0 || identifiers.has(inspector.id)) {
-        throw new VaultaError('INTERNAL', 'Migrationsadapter benötigen eindeutige IDs.');
+        throw VaultaError.from('INTERNAL', messages().errors.migration.adapterIdsNotUnique);
       }
       identifiers.add(inspector.id);
       if (
         (inspector.migrations?.length ?? 0) > 0 &&
         (inspector.readVersionFromBytes === undefined || inspector.validateCurrent === undefined)
       ) {
-        throw new VaultaError(
+        throw VaultaError.from(
           'INTERNAL',
-          'Schreibende eingebettete Migrationsadapter benötigen Byte-Prüfung und Zielvalidierung.',
+          messages().errors.migration.embeddedAdapterChecksMissing,
         );
       }
       embeddedDispatcherFor(inspector);
@@ -1071,7 +1054,7 @@ export function createVaultDocumentEmbeddedMigrationAdapter(
 ): EmbeddedFormatInspector {
   return {
     id: 'vault-document',
-    formatName: 'Kryptris-Tresorinhalt',
+    formatName: 'vaultContent',
     currentVersion: VAULT_DOCUMENT_FORMAT_VERSION,
     matches: (relativePath) => /^vaults\/[A-Za-z0-9_-]+\.vaulta$/u.test(relativePath),
     readVersion: async (filePath, relativePath, assertAuthorized) => {
@@ -1117,7 +1100,7 @@ export function createVaultDocumentEmbeddedMigrationAdapter(
 function vaultIdFromRelativePath(relativePath: string): string {
   const match = /^vaults\/([A-Za-z0-9_-]+)\.vaulta$/u.exec(relativePath);
   if (match?.[1] === undefined) {
-    throw new VaultaError('INTERNAL', 'Der Tresor-Migrationspfad ist ungültig.');
+    throw VaultaError.from('INTERNAL', messages().errors.migration.vaultPathInvalid);
   }
   return match[1];
 }
@@ -1128,41 +1111,47 @@ function defaultAdapters(): readonly PersistentFormatAdapter[] {
 
 function profileAdapter(): PersistentFormatAdapter {
   const readVersionFromBytes = (bytes: Buffer): number => {
-    const value = parseJsonRecord(bytes, 'Das lokale Profil ist beschädigt.');
+    const value = parseJsonRecord(bytes, messages().errors.profile.damaged);
     if (value.format !== 'vaulta-profile') {
-      throw new VaultaError('CORRUPT_DATA', 'Das lokale Profilformat ist ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.migration.profileFormatInvalid);
     }
-    return readFormatVersion(value.version, 'Profil');
+    return readFormatVersion(
+      value.version,
+      () => messages().errors.migration.profileVersionInvalid,
+    );
   };
   return {
     id: 'profile-header',
-    formatName: 'Kryptris-Profil',
+    formatName: 'profile',
     currentVersion: PROFILE_FORMAT_VERSION,
     matches: (relativePath) => relativePath === 'profile.json',
     readVersion: async (filePath) => readVersionFromBytes(await readFile(filePath)),
     readVersionFromBytes,
     validateAtRest: async (filePath) => {
       parseStoredProfileHeader(
-        parseJsonRecord(await readFile(filePath), 'Das lokale Profil ist beschädigt.'),
+        parseJsonRecord(await readFile(filePath), messages().errors.profile.damaged),
       );
     },
     validateCurrent: (bytes) => {
-      parseStoredProfileHeader(parseJsonRecord(bytes, 'Das lokale Profil ist beschädigt.'));
+      parseStoredProfileHeader(parseJsonRecord(bytes, messages().errors.profile.damaged));
     },
   };
 }
 
 function encryptedContainerAdapter(): PersistentFormatAdapter {
   const readVersionFromBytes = (bytes: Buffer): number => {
-    const value = parseJsonRecord(bytes, 'Der verschlüsselte Container ist beschädigt.');
+    const value = parseJsonRecord(bytes, messages().errors.container.damaged);
     if (!isRecord(value.header) || value.header.magic !== 'VAULTA-CONTAINER') {
-      throw new VaultaError('CORRUPT_DATA', 'Das verschlüsselte Containerformat ist ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.migration.containerFormatInvalid);
     }
-    return readFormatVersion(value.header.version, 'Container');
+    return readFormatVersion(
+      value.header.version,
+      () => messages().errors.migration.containerVersionInvalid,
+    );
   };
   return {
     id: 'encrypted-container',
-    formatName: 'Kryptris-Container',
+    formatName: 'container',
     currentVersion: ENCRYPTED_CONTAINER_VERSION,
     matches: (relativePath) =>
       relativePath === 'audit.vaulta' || /^vaults\/[A-Za-z0-9_-]+\.vaulta$/u.test(relativePath),
@@ -1179,10 +1168,13 @@ function encryptedContainerAdapter(): PersistentFormatAdapter {
 
 function attachmentAdapter(): PersistentFormatAdapter {
   const readVersionFromBytes = (bytes: Buffer): number =>
-    readFormatVersion(parseAttachmentHeader(bytes).version, 'Anhang');
+    readFormatVersion(
+      parseAttachmentHeader(bytes).version,
+      () => messages().errors.migration.attachmentVersionInvalid,
+    );
   return {
     id: 'attachment',
-    formatName: 'Kryptris-Anhang',
+    formatName: 'attachment',
     currentVersion: ATTACHMENT_FORMAT_VERSION,
     matches: (relativePath) =>
       /^attachments\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+\.vatt$/u.test(relativePath),
@@ -1199,7 +1191,10 @@ function attachmentAdapter(): PersistentFormatAdapter {
 
 async function readAttachmentVersion(filePath: string): Promise<number> {
   const header = await readAttachmentHeader(filePath);
-  return readFormatVersion(header.version, 'Anhang');
+  return readFormatVersion(
+    header.version,
+    () => messages().errors.migration.attachmentVersionInvalid,
+  );
 }
 
 async function readAttachmentHeader(filePath: string): Promise<Record<string, unknown>> {
@@ -1207,21 +1202,21 @@ async function readAttachmentHeader(filePath: string): Promise<Record<string, un
   try {
     const prefix = await readExact(handle, 12, 0);
     if (!prefix.subarray(0, ATTACHMENT_MAGIC.length).equals(ATTACHMENT_MAGIC)) {
-      throw new VaultaError('CORRUPT_DATA', 'Das Anhangsformat ist ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.formatInvalid);
     }
     const headerLength = prefix.readUInt32BE(ATTACHMENT_MAGIC.length);
     if (headerLength <= 0 || headerLength > ATTACHMENT_HEADER_LIMIT) {
-      throw new VaultaError('CORRUPT_DATA', 'Der Anhangsheader ist ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.headerInvalid);
     }
     const headerBytes = await readExact(handle, headerLength, 12);
-    return parseJsonRecord(headerBytes, 'Der Anhangsheader ist ungültig.');
+    return parseJsonRecord(headerBytes, messages().errors.attachments.headerInvalid);
   } finally {
     await handle.close();
   }
 }
 
 function validateEncryptedContainer(bytes: Buffer): void {
-  const value = parseJsonRecord(bytes, 'Der verschlüsselte Container ist beschädigt.');
+  const value = parseJsonRecord(bytes, messages().errors.container.damaged);
   if (
     !isRecord(value.header) ||
     value.header.magic !== 'VAULTA-CONTAINER' ||
@@ -1232,7 +1227,7 @@ function validateEncryptedContainer(bytes: Buffer): void {
     typeof value.header.contextHash !== 'string' ||
     !isEnvelope(value.payload)
   ) {
-    throw new VaultaError('CORRUPT_DATA', 'Der verschlüsselte Container ist beschädigt.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.container.damaged);
   }
 }
 
@@ -1249,13 +1244,13 @@ function validateAttachmentHeader(header: Record<string, unknown>): void {
     Buffer.from(header.noncePrefix, 'base64').length !== 8 ||
     !isEnvelope(header.wrappedFileKey)
   ) {
-    throw new VaultaError('CORRUPT_DATA', 'Der Anhangsheader ist ungültig.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.headerInvalid);
   }
 }
 
 function parseAttachmentHeader(bytes: Buffer): Record<string, unknown> {
   if (bytes.length < 12 || !bytes.subarray(0, 8).equals(ATTACHMENT_MAGIC)) {
-    throw new VaultaError('CORRUPT_DATA', 'Das Anhangsformat ist ungültig.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.formatInvalid);
   }
   const headerLength = bytes.readUInt32BE(8);
   if (
@@ -1263,24 +1258,28 @@ function parseAttachmentHeader(bytes: Buffer): Record<string, unknown> {
     headerLength > ATTACHMENT_HEADER_LIMIT ||
     bytes.length < 12 + headerLength
   ) {
-    throw new VaultaError('CORRUPT_DATA', 'Der Anhangsheader ist ungültig.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.headerInvalid);
   }
-  return parseJsonRecord(bytes.subarray(12, 12 + headerLength), 'Der Anhangsheader ist ungültig.');
+  return parseJsonRecord(
+    bytes.subarray(12, 12 + headerLength),
+    messages().errors.attachments.headerInvalid,
+  );
 }
 
-function parseJsonRecord(bytes: Buffer, message: string): Record<string, unknown> {
+function parseJsonRecord(bytes: Buffer, damaged: ErrorText): Record<string, unknown> {
   try {
     const value = JSON.parse(bytes.toString('utf8')) as unknown;
     if (!isRecord(value)) throw new Error('not a record');
     return value;
   } catch (error) {
-    throw new VaultaError('CORRUPT_DATA', message, null, { cause: error });
+    throw VaultaError.from('CORRUPT_DATA', damaged, { cause: error });
   }
 }
 
-function readFormatVersion(value: unknown, label: string): number {
+/** The text is read only when the version is refused, in the language of that moment. */
+function readFormatVersion(value: unknown, invalid: () => ErrorText): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
-    throw new VaultaError('CORRUPT_DATA', `Die ${label}-Formatversion ist ungültig.`);
+    throw VaultaError.from('CORRUPT_DATA', invalid());
   }
   return value;
 }
@@ -1318,7 +1317,7 @@ async function hashRegularFile(
   assertAuthorized();
   const info = await lstat(filePath);
   if (info.isSymbolicLink() || !info.isFile()) {
-    throw new VaultaError('UNSAFE_PATH', 'Der Snapshot enthält keine reguläre Datei.');
+    throw VaultaError.from('UNSAFE_PATH', messages().errors.migration.snapshotFileNotRegular);
   }
   const handle = await open(filePath, constants.O_RDONLY);
   const hash = createHash('sha256');
@@ -1336,7 +1335,7 @@ async function hashRegularFile(
     await handle.close();
   }
   if (position !== info.size) {
-    throw new VaultaError('CONFLICT', 'Eine Snapshot-Datei änderte sich während der Prüfung.');
+    throw VaultaError.from('CONFLICT', messages().errors.migration.snapshotFileChanged);
   }
   return { size: position, sha256: hash.digest('hex') };
 }
@@ -1347,7 +1346,7 @@ async function readExact(handle: FileHandle, length: number, position: number): 
   while (read < length) {
     const result = await handle.read(buffer, read, length - read, position + read);
     if (result.bytesRead === 0) {
-      throw new VaultaError('CORRUPT_DATA', 'Die persistente Datei ist unvollständig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.migration.fileIncomplete);
     }
     read += result.bytesRead;
   }

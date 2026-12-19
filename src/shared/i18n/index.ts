@@ -3,10 +3,13 @@ import { en } from './en';
 
 export type {
   Argon2Parameter,
+  FormatName,
   GeneratorCharacterGroup,
+  IdentifierLabel,
   LoadFailure,
   MergeCollection,
   Messages,
+  TransactionOutcome,
   UnlockRestart,
 } from './de';
 

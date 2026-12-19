@@ -896,7 +896,7 @@ export class VaultaController {
         createVaultDocumentEmbeddedMigrationAdapter(this.vaults),
         {
           id: 'audit-document',
-          formatName: 'Kryptris-Aktivitätsprotokoll',
+          formatName: 'auditLog',
           currentVersion: AUDIT_DOCUMENT_FORMAT_VERSION,
           matches: (relativePath) => relativePath === 'audit.vaulta',
           readVersion: () => this.audit.inspectStoredDocumentFormatVersion(),
@@ -2898,13 +2898,13 @@ export class VaultaController {
             this.assertAuthenticated(epoch);
           };
           assertAuthorized();
-          context.reportProgress({ phase: 'Backup-Ziel wird geprüft', completed: 0, total: 1 });
+          context.reportProgress({ phase: 'backup-target', completed: 0, total: 1 });
           const health = await this.backupHealth.inspect(
             this.settings.backupFolder,
             assertAuthorized,
           );
           assertAuthorized();
-          context.reportProgress({ phase: 'Backup-Status ist aktuell', completed: 1, total: 1 });
+          context.reportProgress({ phase: 'backup-current', completed: 1, total: 1 });
           return health;
         },
       ),

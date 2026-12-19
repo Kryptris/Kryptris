@@ -47,6 +47,62 @@ const MERGE_COLLECTION_NAMES: Readonly<Record<MergeCollection, string>> = {
   attachments: 'Anhänge',
 };
 
+/** A stored file format, named in the errors about its format version. */
+export type FormatName =
+  | 'vaultContent'
+  | 'profile'
+  | 'container'
+  | 'attachment'
+  | 'attachmentHeader'
+  | 'attachmentFooter'
+  | 'auditLog';
+const FORMAT_NAMES: Readonly<Record<FormatName, string>> = {
+  vaultContent: 'Kryptris-Tresorinhalt',
+  profile: 'Kryptris-Profil',
+  container: 'Kryptris-Container',
+  attachment: 'Kryptris-Anhang',
+  attachmentHeader: 'Kryptris-Anhangsheader',
+  attachmentFooter: 'Kryptris-Anhangsabschluss',
+  auditLog: 'Kryptris-Aktivitätsprotokoll',
+};
+
+/** A technical identifier that becomes part of a file path, named in the error that refuses it. */
+export type IdentifierLabel =
+  | 'id'
+  | 'profileId'
+  | 'keyId'
+  | 'vaultId'
+  | 'sourceVaultId'
+  | 'targetVaultId'
+  | 'entryId'
+  | 'folderId'
+  | 'attachmentId'
+  | 'sourceAttachmentId'
+  | 'targetAttachmentId';
+const IDENTIFIER_LABELS: Readonly<Record<IdentifierLabel, string>> = {
+  id: 'ID',
+  profileId: 'Profil-ID',
+  keyId: 'Schlüssel-ID',
+  vaultId: 'Tresor-ID',
+  sourceVaultId: 'Quell-Tresor-ID',
+  targetVaultId: 'Ziel-Tresor-ID',
+  entryId: 'Eintrags-ID',
+  folderId: 'Ordner-ID',
+  attachmentId: 'Anhangs-ID',
+  sourceAttachmentId: 'Quell-Anhangs-ID',
+  targetAttachmentId: 'Ziel-Anhangs-ID',
+};
+
+/** How a file transaction ended: its changes kept, or undone. */
+export type TransactionOutcome = 'committed' | 'rolled-back';
+const TRANSACTION_OUTCOME_NAMES: Readonly<Record<TransactionOutcome, string>> = {
+  committed: 'Commit',
+  'rolled-back': 'Rollback',
+};
+/** What to do when other programs hold Kryptris files (the start of the sentence differs). */
+const CLOSE_LOCKING_PROGRAMS =
+  'Schließe Programme, die Kryptris-Dateien sperren (z. B. Virenscanner, OneDrive),';
+
 /** What the user can do about a vault whose file is missing or damaged. */
 const UNAVAILABLE_VAULT_ACTION =
   'Stelle den Tresor aus einem geprüften Backup wieder her oder öffne die Integritätsprüfung unter „Sicherheit“.';
@@ -4338,6 +4394,7 @@ export const de = {
         message:
           'Der redigierte Integritätsbericht ist abgelaufen. Bitte führe die Prüfung erneut aus.',
       },
+      timestampInvalid: { message: 'Der Zeitpunkt der Integritätsprüfung ist ungültig.' },
     },
     /** The local breach check as the controller runs it. */
     breach: {
@@ -4422,6 +4479,317 @@ export const de = {
     },
     settings: {
       damaged: { message: 'Die gespeicherten Einstellungen sind beschädigt.' },
+    },
+    /** The format version of a stored file, checked before it is read. */
+    formatVersion: {
+      invalid: {
+        message: (format: FormatName) => `Die ${FORMAT_NAMES[format]}-Formatversion ist ungültig.`,
+      },
+      // Sicherheitsaussage
+      newer: {
+        message: (format: FormatName, found: number, supported: number) =>
+          `${FORMAT_NAMES[format]} verwendet die neuere Formatversion ${String(found)}; unterstützt wird Version ${String(supported)}.`,
+        action: NEWER_VERSION_ACTION,
+      },
+      // Sicherheitsaussage
+      noMigrationPath: {
+        message: (format: FormatName, found: number) =>
+          `${FORMAT_NAMES[format]} verwendet Formatversion ${String(found)}; dafür ist kein verlustfreier Migrationspfad registriert.`,
+        action: `${FILE_UNCHANGED} Stelle eine kompatible Kryptris-Version oder ein gültiges Backup bereit.`,
+      },
+    },
+    /** Format migrations: the chain of steps and the transaction that installs their result. */
+    migration: {
+      formatVersionInvalid: {
+        message: (format: FormatName) => `${FORMAT_NAMES[format]}-Formatversion ist ungültig.`,
+      },
+      currentVersionInvalid: { message: 'Aktuelle Formatversion ist ungültig.' },
+      sourceVersionInvalid: { message: 'Quellversion ist ungültig.' },
+      targetVersionInvalid: { message: 'Zielversion ist ungültig.' },
+      stepNotSingle: {
+        message: (format: FormatName) =>
+          `${FORMAT_NAMES[format]}: Migrationen müssen genau eine Formatversion vorwärts führen.`,
+      },
+      chainContradictory: {
+        message: (format: FormatName) =>
+          `${FORMAT_NAMES[format]}: Die registrierte Migrationskette ist widersprüchlich.`,
+      },
+      stepWrongVersion: {
+        message: (format: FormatName, from: number, to: number, actual: number) =>
+          `${FORMAT_NAMES[format]}: Migration ${String(from)}→${String(to)} erzeugte Formatversion ${String(actual)}.`,
+      },
+      multipleAdapters: {
+        message: (relativePath: string) =>
+          `Für ${relativePath} sind mehrere Migrationsadapter registriert.`,
+      },
+      multipleEmbeddedAdapters: {
+        message: (relativePath: string) =>
+          `Für ${relativePath} sind mehrere eingebettete Migrationsadapter registriert.`,
+      },
+      dataChangedDuringPreparation: {
+        message: 'Persistente Daten wurden während der Migrationsvorbereitung verändert.',
+      },
+      noChange: { message: 'Eine geplante Migration hat keine Änderung erzeugt.' },
+      embeddedAdapterIncomplete: {
+        message: 'Der eingebettete Migrationsadapter ist unvollständig.',
+      },
+      embeddedDataChanged: {
+        message: 'Eingebettete Daten wurden während der Migrationsvorbereitung verändert.',
+      },
+      embeddedNoChange: {
+        message: 'Eine geplante eingebettete Migration hat keine Änderung erzeugt.',
+      },
+      // Sicherheitsaussage
+      needsUnlockedProfile: {
+        message: 'Eine schreibende Datenmigration benötigt ein vollständig entsperrtes Profil.',
+      },
+      incompleteExists: { message: 'Es existiert bereits eine unvollständige Migration.' },
+      rollbackNotExact: {
+        message: 'Eine Migrations-Rollbackdatei wurde nicht bytegenau geschrieben.',
+      },
+      transactionDirectoryUnsafe: {
+        message: 'Das Migrations-Transaktionsverzeichnis ist kein reguläres Verzeichnis.',
+      },
+      journalNotFile: { message: 'Das Migrationsjournal ist keine reguläre Datei.' },
+      terminalNotFile: { message: 'Der Migrationsabschluss ist keine reguläre Datei.' },
+      rollbackChanged: {
+        message: (relativePath: string) =>
+          `Die Rollbackdatei für ${relativePath} ist unvollständig oder verändert.`,
+      },
+      rollbackChangedDuringRecovery: {
+        message: (relativePath: string) =>
+          `Die Rollbackdatei für ${relativePath} wurde während der Recovery verändert.`,
+      },
+      recoveryNotExact: {
+        message: (relativePath: string) => `Die Recovery für ${relativePath} ist nicht bytegenau.`,
+      },
+      recoveryNotConfirmed: {
+        message: (relativePath: string) =>
+          `Die Recovery für ${relativePath} konnte nicht bestätigt werden.`,
+      },
+      outcomeIncomplete: {
+        message: (outcome: TransactionOutcome, relativePath: string) =>
+          `Der ${TRANSACTION_OUTCOME_NAMES[outcome]} für ${relativePath} ist unvollständig.`,
+      },
+      journalDamaged: { message: 'Das Migrationsjournal ist beschädigt.' },
+      journalInvalid: { message: 'Das Migrationsjournal ist ungültig.' },
+      journalEntryInvalid: { message: 'Ein Migrationsjournaleintrag ist ungültig.' },
+      journalDuplicates: { message: 'Das Migrationsjournal enthält doppelte Einträge.' },
+      terminalDamaged: { message: 'Der Migrationsabschluss ist beschädigt.' },
+      terminalInvalid: { message: 'Der Migrationsabschluss ist ungültig.' },
+      terminalMismatch: {
+        message: 'Der Migrationsabschluss gehört nicht zum vorhandenen Journal.',
+      },
+      journalUnsafePath: { message: 'Das Migrationsjournal enthält einen unsicheren Pfad.' },
+      pathOutside: { message: 'Der Migrationspfad liegt außerhalb des Datenordners.' },
+      sourceChanged: {
+        message: (relativePath: string) =>
+          `Die Migrationsquelle ${relativePath} wurde vor dem Commit verändert.`,
+      },
+      snapshotOutside: { message: 'Der Migrations-Snapshot liegt außerhalb des Datenordners.' },
+      snapshotNotFound: { message: 'Der Migrations-Snapshot wurde nicht gefunden.' },
+      snapshotNotFile: { message: 'Der Migrations-Snapshot ist keine reguläre Datei.' },
+      notRegularFile: {
+        message: (relativePath: string) => `${relativePath} ist keine reguläre Kryptris-Datei.`,
+      },
+      symbolicLink: {
+        message: (relativePath: string) =>
+          `${relativePath} ist eine unzulässige symbolische Verknüpfung.`,
+      },
+      adapterIdsNotUnique: { message: 'Migrationsadapter benötigen eindeutige IDs.' },
+      embeddedAdapterChecksMissing: {
+        message:
+          'Schreibende eingebettete Migrationsadapter benötigen Byte-Prüfung und Zielvalidierung.',
+      },
+      vaultPathInvalid: { message: 'Der Tresor-Migrationspfad ist ungültig.' },
+      profileFormatInvalid: { message: 'Das lokale Profilformat ist ungültig.' },
+      containerFormatInvalid: { message: 'Das verschlüsselte Containerformat ist ungültig.' },
+      profileVersionInvalid: { message: 'Die Profil-Formatversion ist ungültig.' },
+      containerVersionInvalid: { message: 'Die Container-Formatversion ist ungültig.' },
+      attachmentVersionInvalid: { message: 'Die Anhang-Formatversion ist ungültig.' },
+      snapshotFileNotRegular: { message: 'Der Snapshot enthält keine reguläre Datei.' },
+      snapshotFileChanged: { message: 'Eine Snapshot-Datei änderte sich während der Prüfung.' },
+      fileIncomplete: { message: 'Die persistente Datei ist unvollständig.' },
+    },
+    /** The transaction that changes several files of the data folder together. */
+    fileTransaction: {
+      // Sicherheitsaussage
+      rollbackFailed: {
+        message:
+          'Die Dateitransaktion ist fehlgeschlagen und konnte nicht vollständig zurückgesetzt werden.',
+        action: `Kryptris wurde gesperrt. ${CLOSE_LOCKING_PROGRAMS} und entsperre Kryptris dann erneut.`,
+      },
+      changeCount: {
+        message: (max: number) => `Eine Dateitransaktion benötigt 1 bis ${String(max)} Änderungen.`,
+      },
+      duplicatePath: {
+        message: (relativePath: string) =>
+          `Die Dateitransaktion enthält den Pfad ${relativePath} mehrfach.`,
+      },
+      contentsNotBuffer: { message: 'Der Schreibinhalt muss als Bytepuffer vorliegen.' },
+      unknownAction: { message: 'Die Dateitransaktion enthält eine unbekannte Aktion.' },
+      incompleteExists: { message: 'Es existiert bereits eine unvollständige Dateitransaktion.' },
+      rollbackNotExact: {
+        message: (relativePath: string) =>
+          `Die Rollbackdatei für ${relativePath} wurde nicht bytegenau erstellt.`,
+      },
+      newStateIncomplete: {
+        message: (relativePath: string) =>
+          `Der neue Dateistand für ${relativePath} ist unvollständig.`,
+      },
+      directoryUnsafe: {
+        message: 'Das technische Transaktionsverzeichnis ist kein reguläres Verzeichnis.',
+      },
+      rollbackChanged: {
+        message: (relativePath: string) =>
+          `Die Rollbackdatei für ${relativePath} ist unvollständig oder verändert.`,
+      },
+      recoveryNotExact: {
+        message: (relativePath: string) => `Die Recovery für ${relativePath} ist nicht bytegenau.`,
+      },
+      outcomeIncomplete: {
+        message: (outcome: TransactionOutcome, relativePath: string) =>
+          `Der ${TRANSACTION_OUTCOME_NAMES[outcome]} für ${relativePath} ist unvollständig.`,
+      },
+      journalDamaged: { message: 'Das technische Transaktionsjournal ist beschädigt.' },
+      journalInvalid: { message: 'Das technische Transaktionsjournal ist ungültig.' },
+      journalEntryInvalid: { message: 'Ein technischer Journaleintrag ist ungültig.' },
+      journalEntryContradictory: { message: 'Ein technischer Journaleintrag widerspricht sich.' },
+      journalDirectoryInvalid: { message: 'Das Journal enthält ein ungültiges Verzeichnis.' },
+      journalDirectoryUnexpected: {
+        message: 'Das Journal enthält ein unerwartetes Recovery-Verzeichnis.',
+      },
+      markerDamaged: { message: 'Der technische Commit-Marker ist beschädigt.' },
+      markerInvalid: { message: 'Der technische Commit-Marker ist ungültig.' },
+      markerMismatch: {
+        message: 'Der technische Commit-Marker gehört nicht zum vorhandenen Journal.',
+      },
+      unsafePath: { message: 'Die Dateitransaktion enthält einen unsicheren Pfad.' },
+      preparedSourceNotAbsolute: {
+        message: 'Die vorbereitete Transaktionsquelle muss einen absoluten Dateipfad besitzen.',
+      },
+      expectedVersionInvalid: { message: 'Die erwartete Dateiversion ist ungültig.' },
+      notExpectedGeneration: {
+        message: (relativePath: string) =>
+          `Die Datei ${relativePath} entspricht nicht mehr der erwarteten Generation.`,
+      },
+      changedDuringTransaction: {
+        message: (relativePath: string) =>
+          `Die Datei ${relativePath} wurde während der Transaktion verändert.`,
+      },
+      dataFolderMissing: { message: 'Der Datenordner für die Dateitransaktion fehlt.' },
+      dataFolderNotDirectory: { message: 'Der Datenordner ist kein reguläres Verzeichnis.' },
+      fileMissing: { message: (relativePath: string) => `Die Datei ${relativePath} fehlt.` },
+      pathHasLink: {
+        message: (relativePath: string) => `Der Pfad ${relativePath} enthält einen Link.`,
+      },
+      pathNotRegular: {
+        message: (relativePath: string) =>
+          `Der Pfad ${relativePath} enthält keinen regulären Datei-Pfad.`,
+      },
+      atomicWriteIncomplete: {
+        message: (relativePath: string) =>
+          `Für ${relativePath} existiert bereits ein unvollständiger atomarer Schreibvorgang.`,
+      },
+      atomicTemporaryExists: {
+        message: (relativePath: string) =>
+          `Für ${relativePath} existiert bereits eine atomare Temporärdatei.`,
+      },
+      recoveryDirectoryReplaced: { message: 'Ein Recovery-Verzeichnis wurde unerwartet ersetzt.' },
+      unexpectedFiles: {
+        message: 'Das technische Transaktionsverzeichnis enthält unerwartete Dateien.',
+      },
+      recordInvalid: { message: 'Ein technischer Transaktionsdatensatz ist ungültig.' },
+      sourceNotFile: { message: 'Die Transaktionsquelle ist keine reguläre Datei.' },
+      fileChangedWhileReading: {
+        message: 'Eine Transaktionsdatei wurde während des Lesens verändert.',
+      },
+      preparedSourceNotFile: {
+        message: 'Die vorbereitete Transaktionsquelle ist keine reguläre Datei.',
+      },
+      preparedSourceReplacedBeforeReading: {
+        message: 'Die vorbereitete Transaktionsquelle wurde vor dem Einlesen ausgetauscht.',
+      },
+      preparedSourceChangedWhileReading: {
+        message: 'Die vorbereitete Transaktionsquelle wurde während des Einlesens verändert.',
+      },
+      preparedSourceNotGeneration: {
+        message:
+          'Die vorbereitete Transaktionsquelle entspricht nicht mehr der geprüften Generation.',
+      },
+      preparedSourceReplacedBeforeCopying: {
+        message: 'Die vorbereitete Transaktionsquelle wurde vor dem Kopieren ausgetauscht.',
+      },
+      preparedSourceChangedWhileCopying: {
+        message: 'Die vorbereitete Transaktionsquelle wurde während des Kopierens verändert.',
+      },
+      preparedPathInvalid: { message: 'Der vorbereitete Transaktionspfad ist ungültig.' },
+      preparedSourceNotFound: {
+        message: 'Die vorbereitete Transaktionsquelle wurde nicht gefunden.',
+      },
+      preparedPathHasLink: {
+        message: 'Der vorbereitete Transaktionspfad enthält einen symbolischen Link.',
+      },
+      preparedPathNotRegular: {
+        message: 'Der vorbereitete Transaktionspfad ist kein regulärer Dateipfad.',
+      },
+      preparedFileIncomplete: {
+        message: 'Die vorbereitete Transaktionsdatei konnte nicht vollständig geschrieben werden.',
+      },
+      rollbackFileNotRegular: { message: 'Die Rollbackdatei ist keine reguläre Datei.' },
+      directoryReplaced: { message: 'Ein Transaktionsverzeichnis wurde unerwartet ersetzt.' },
+      // Sicherheitsaussage
+      recoveryRequired: {
+        message:
+          'Kryptris muss eine unterbrochene Dateiänderung abschließen, bevor der Tresor wieder geöffnet oder geändert werden kann.',
+        action: `${CLOSE_LOCKING_PROGRAMS} und versuche es erneut.`,
+      },
+    },
+    /** The encrypted container that holds the profile secrets, a vault or the activity log. */
+    container: {
+      damaged: { message: 'Der verschlüsselte Container ist beschädigt.' },
+      formatOrContextInvalid: { message: 'Containerformat oder Kontext ist ungültig.' },
+      contentInvalid: { message: 'Der Containerinhalt ist ungültig.' },
+      contextIncomplete: { message: 'Der Containerkontext ist unvollständig.' },
+    },
+    /** Paths inside the data folder and identifiers that become part of them. */
+    paths: {
+      unsafeIdentifier: {
+        message: (label: IdentifierLabel) =>
+          `${IDENTIFIER_LABELS[label]} enthält unzulässige Zeichen.`,
+      },
+      outsideDataFolder: { message: 'Der Dateipfad liegt außerhalb des Kryptris-Datenordners.' },
+      unsafeBackupPath: { message: 'Das Backup enthält einen unsicheren Dateipfad.' },
+    },
+    /** The file an unencrypted export writes. */
+    cleartextFile: {
+      targetInvalid: { message: 'Das Exportziel ist ungültig.' },
+      targetNotFile: { message: 'Das Exportziel ist keine reguläre Datei.' },
+      targetExists: { message: 'Am Exportziel existiert bereits eine Datei.' },
+      // Sicherheitsaussage
+      targetCreatedMeanwhile: {
+        message: 'Das Exportziel wurde zwischenzeitlich angelegt. Der Export wurde abgebrochen.',
+      },
+      openedTargetNotFile: { message: 'Das geöffnete Exportziel ist keine reguläre Datei.' },
+      protectedRootInvalid: { message: 'Die geschützte Verzeichniswurzel ist ungültig.' },
+      protectedRootUnavailable: {
+        message: 'Die geschützte Verzeichniswurzel ist nicht sicher verfügbar.',
+      },
+      targetUnresolvable: { message: 'Das Exportziel ist nicht sicher auflösbar.' },
+      // Sicherheitsaussage
+      targetProtected: {
+        message: 'Das Exportziel liegt in einem geschützten Kryptris-Datenordner.',
+      },
+    },
+    /** The coordinator of local analyses (security, data quality, duplicates, backup status). */
+    localJobs: {
+      cancelled: { message: 'Die lokale Auswertung wurde abgebrochen.' },
+      otherRevisionRunning: {
+        message: 'Für diese Auswertung läuft bereits eine andere Datenrevision.',
+      },
+      cacheKeyInvalid: { message: 'Der lokale Cache-Schlüssel ist ungültig.' },
+      requestInvalid: { message: 'Die lokale Auswertungsanfrage ist ungültig.' },
+      progressInvalid: { message: 'Ein lokaler Fortschrittswert ist ungültig.' },
     },
   },
   /** Texts that an import writes into the vault: stored data, in the language of the import. */

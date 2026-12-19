@@ -14,7 +14,8 @@ import {
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 
-import { VaultaError } from '../../shared/errors';
+import { VaultaError, type ErrorText } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import { AtomicFileWriter, type AtomicWriteGuard } from './atomic-file';
 import { retryTransient } from './fs-retry';
 import { resolveInside } from './path-safety';
@@ -277,12 +278,9 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
           );
           this.onRollbackFailed(recovered);
           if (recovered) throw error;
-          throw new VaultaError(
-            'CORRUPT_DATA',
-            'Die Dateitransaktion ist fehlgeschlagen und konnte nicht vollständig zurückgesetzt werden.',
-            'Kryptris wurde gesperrt. Schließe Programme, die Kryptris-Dateien sperren (z. B. Virenscanner, OneDrive), und entsperre Kryptris dann erneut.',
-            { cause: new AggregateError([error, rollbackError]) },
-          );
+          throw VaultaError.from('CORRUPT_DATA', messages().errors.fileTransaction.rollbackFailed, {
+            cause: new AggregateError([error, rollbackError]),
+          });
         }
       }
       throw error;
@@ -302,7 +300,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
     if (changes.length === 0 || changes.length > MAX_TRANSACTION_ENTRIES) {
       throw new VaultaError(
         'INVALID_INPUT',
-        `Eine Dateitransaktion benötigt 1 bis ${MAX_TRANSACTION_ENTRIES} Änderungen.`,
+        messages().errors.fileTransaction.changeCount.message(MAX_TRANSACTION_ENTRIES),
       );
     }
 
@@ -314,7 +312,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
       if (relativePaths.has(relativePath)) {
         throw new VaultaError(
           'INVALID_INPUT',
-          `Die Dateitransaktion enthält den Pfad ${relativePath} mehrfach.`,
+          messages().errors.fileTransaction.duplicatePath.message(relativePath),
         );
       }
       relativePaths.add(relativePath);
@@ -326,9 +324,9 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
 
       if (change.type === 'write') {
         if (!Buffer.isBuffer(change.contents)) {
-          throw new VaultaError(
+          throw VaultaError.from(
             'INVALID_INPUT',
-            'Der Schreibinhalt muss als Bytepuffer vorliegen.',
+            messages().errors.fileTransaction.contentsNotBuffer,
           );
         }
         const contents = Buffer.from(change.contents);
@@ -368,10 +366,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
           target: { exists: false, size: 0, sha256: null },
         });
       } else {
-        throw new VaultaError(
-          'INVALID_INPUT',
-          'Die Dateitransaktion enthält eine unbekannte Aktion.',
-        );
+        throw VaultaError.from('INVALID_INPUT', messages().errors.fileTransaction.unknownAction);
       }
     }
     return prepared;
@@ -384,10 +379,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
     const rootPath = resolveInside(this.rootDir, MULTI_FILE_TRANSACTION_DIRECTORY);
     await mkdir(rootPath, { mode: 0o700 }).catch((error) => {
       if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-        throw new VaultaError(
-          'CONFLICT',
-          'Es existiert bereits eine unvollständige Dateitransaktion.',
-        );
+        throw VaultaError.from('CONFLICT', messages().errors.fileTransaction.incompleteExists);
       }
       throw error;
     });
@@ -411,7 +403,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
           this.assertStateEquals(
             rollbackState,
             change.source,
-            `Die Rollbackdatei für ${change.relativePath} wurde nicht bytegenau erstellt.`,
+            messages().errors.fileTransaction.rollbackNotExact.message(change.relativePath),
           );
         }
         entries.push({
@@ -470,7 +462,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
           this.assertStateEquals(
             temporaryState,
             change.target,
-            `Der neue Dateistand für ${change.relativePath} ist unvollständig.`,
+            messages().errors.fileTransaction.newStateIncomplete.message(change.relativePath),
           );
         },
         async () => this.assertSourceState(change),
@@ -486,7 +478,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
           this.assertStateEquals(
             temporaryState,
             change.target,
-            `Der neue Dateistand für ${change.relativePath} ist unvollständig.`,
+            messages().errors.fileTransaction.newStateIncomplete.message(change.relativePath),
           );
         },
         async () => this.assertSourceState(change),
@@ -514,10 +506,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
     });
     if (transactionInfo === null) return { status: 'none', transactionId: null };
     if (transactionInfo.isSymbolicLink() || !transactionInfo.isDirectory()) {
-      throw new VaultaError(
-        'UNSAFE_PATH',
-        'Das technische Transaktionsverzeichnis ist kein reguläres Verzeichnis.',
-      );
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.fileTransaction.directoryUnsafe);
     }
 
     const journalBytes = await this.readOptionalTechnicalRecord(
@@ -557,7 +546,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
       this.assertStateEquals(
         rollbackState,
         this.sourceState(entry),
-        `Die Rollbackdatei für ${entry.relativePath} ist unvollständig oder verändert.`,
+        messages().errors.fileTransaction.rollbackChanged.message(entry.relativePath),
       );
     }
 
@@ -583,7 +572,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
           this.assertStateEquals(
             temporaryState,
             expected,
-            `Die Recovery für ${entry.relativePath} ist nicht bytegenau.`,
+            messages().errors.fileTransaction.recoveryNotExact.message(entry.relativePath),
           );
         },
       );
@@ -607,7 +596,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
       this.assertStateEquals(
         actual,
         expected,
-        `Der ${outcome === 'committed' ? 'Commit' : 'Rollback'} für ${entry.relativePath} ist unvollständig.`,
+        messages().errors.fileTransaction.outcomeIncomplete.message(outcome, entry.relativePath),
       );
     }
   }
@@ -632,7 +621,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
   }
 
   private parseJournal(bytes: Buffer): TransactionJournal {
-    const value = this.parseRecord(bytes, 'Das technische Transaktionsjournal ist beschädigt.');
+    const value = this.parseRecord(bytes, messages().errors.fileTransaction.journalDamaged);
     if (
       value.format !== JOURNAL_FORMAT ||
       value.version !== FORMAT_VERSION ||
@@ -644,7 +633,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
       value.entries.length === 0 ||
       value.entries.length > MAX_TRANSACTION_ENTRIES
     ) {
-      throw new VaultaError('CORRUPT_DATA', 'Das technische Transaktionsjournal ist ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.fileTransaction.journalInvalid);
     }
 
     const paths = new Set<string>();
@@ -666,7 +655,10 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
         (candidate.targetSha256 !== null &&
           (typeof candidate.targetSha256 !== 'string' || !SHA256.test(candidate.targetSha256)))
       ) {
-        throw new VaultaError('CORRUPT_DATA', 'Ein technischer Journaleintrag ist ungültig.');
+        throw VaultaError.from(
+          'CORRUPT_DATA',
+          messages().errors.fileTransaction.journalEntryInvalid,
+        );
       }
       const relativePath = this.normalizeRelativePath(candidate.relativePath, 'CORRUPT_DATA');
       const action: TransactionEntry['action'] = candidate.action;
@@ -686,7 +678,10 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
         (action === 'write' && !candidate.targetExists) ||
         (action === 'delete' && candidate.targetExists)
       ) {
-        throw new VaultaError('CORRUPT_DATA', 'Ein technischer Journaleintrag widerspricht sich.');
+        throw VaultaError.from(
+          'CORRUPT_DATA',
+          messages().errors.fileTransaction.journalEntryContradictory,
+        );
       }
       paths.add(relativePath);
       if (candidate.rollbackFile !== null) rollbackFiles.add(candidate.rollbackFile);
@@ -709,16 +704,19 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
       .map((entry) => entry.relativePath);
     const createdDirectories = value.createdDirectories.map((candidate) => {
       if (typeof candidate !== 'string') {
-        throw new VaultaError('CORRUPT_DATA', 'Das Journal enthält ein ungültiges Verzeichnis.');
+        throw VaultaError.from(
+          'CORRUPT_DATA',
+          messages().errors.fileTransaction.journalDirectoryInvalid,
+        );
       }
       const directory = this.normalizeRelativePath(candidate, 'CORRUPT_DATA');
       if (
         directories.has(directory) ||
         !writePaths.some((relativePath) => relativePath.startsWith(`${directory}/`))
       ) {
-        throw new VaultaError(
+        throw VaultaError.from(
           'CORRUPT_DATA',
-          'Das Journal enthält ein unerwartetes Recovery-Verzeichnis.',
+          messages().errors.fileTransaction.journalDirectoryUnexpected,
         );
       }
       directories.add(directory);
@@ -735,7 +733,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
   }
 
   private parseTerminalMarker(bytes: Buffer): TerminalMarker {
-    const value = this.parseRecord(bytes, 'Der technische Commit-Marker ist beschädigt.');
+    const value = this.parseRecord(bytes, messages().errors.fileTransaction.markerDamaged);
     if (
       value.format !== TERMINAL_FORMAT ||
       value.version !== FORMAT_VERSION ||
@@ -745,7 +743,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
       !SHA256.test(value.journalSha256) ||
       (value.outcome !== 'committed' && value.outcome !== 'rolled-back')
     ) {
-      throw new VaultaError('CORRUPT_DATA', 'Der technische Commit-Marker ist ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.fileTransaction.markerInvalid);
     }
     return {
       format: TERMINAL_FORMAT,
@@ -756,14 +754,14 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
     };
   }
 
-  private parseRecord(bytes: Buffer, message: string): Record<string, unknown> {
-    if (bytes.length > MAX_RECORD_BYTES) throw new VaultaError('CORRUPT_DATA', message);
+  private parseRecord(bytes: Buffer, damaged: ErrorText): Record<string, unknown> {
+    if (bytes.length > MAX_RECORD_BYTES) throw VaultaError.from('CORRUPT_DATA', damaged);
     try {
       const value = JSON.parse(bytes.toString('utf8')) as unknown;
       if (!isRecord(value)) throw new Error('record expected');
       return value;
     } catch (error) {
-      throw new VaultaError('CORRUPT_DATA', message, null, { cause: error });
+      throw VaultaError.from('CORRUPT_DATA', damaged, { cause: error });
     }
   }
 
@@ -776,10 +774,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
       marker.transactionId !== transaction.journal.transactionId ||
       marker.journalSha256 !== journalSha256
     ) {
-      throw new VaultaError(
-        'CORRUPT_DATA',
-        'Der technische Commit-Marker gehört nicht zum vorhandenen Journal.',
-      );
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.fileTransaction.markerMismatch);
     }
   }
 
@@ -813,7 +808,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
       value === MULTI_FILE_TRANSACTION_DIRECTORY ||
       value.startsWith(`${MULTI_FILE_TRANSACTION_DIRECTORY}/`)
     ) {
-      throw new VaultaError(errorCode, 'Die Dateitransaktion enthält einen unsicheren Pfad.');
+      throw VaultaError.from(errorCode, messages().errors.fileTransaction.unsafePath);
     }
     this.resolveTransactionTarget(value);
     return value;
@@ -827,9 +822,9 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
       value.includes('\0') ||
       !path.isAbsolute(value)
     ) {
-      throw new VaultaError(
+      throw VaultaError.from(
         'INVALID_INPUT',
-        'Die vorbereitete Transaktionsquelle muss einen absoluten Dateipfad besitzen.',
+        messages().errors.fileTransaction.preparedSourceNotAbsolute,
       );
     }
     return path.resolve(value);
@@ -843,7 +838,10 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
     if (value === undefined || value === null) return value;
     const normalized = value.toLowerCase();
     if (!SHA256.test(normalized)) {
-      throw new VaultaError('INVALID_INPUT', 'Die erwartete Dateiversion ist ungültig.');
+      throw VaultaError.from(
+        'INVALID_INPUT',
+        messages().errors.fileTransaction.expectedVersionInvalid,
+      );
     }
     return normalized;
   }
@@ -858,7 +856,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
     if (expectedSha256 !== null && actual.exists && actual.sha256 === expectedSha256) return;
     throw new VaultaError(
       'CONFLICT',
-      `Die Datei ${relativePath} entspricht nicht mehr der erwarteten Generation.`,
+      messages().errors.fileTransaction.notExpectedGeneration.message(relativePath),
     );
   }
 
@@ -867,7 +865,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
     this.assertStateEquals(
       actual,
       change.source,
-      `Die Datei ${change.relativePath} wurde während der Transaktion verändert.`,
+      messages().errors.fileTransaction.changedDuringTransaction.message(change.relativePath),
       'CONFLICT',
     );
   }
@@ -906,12 +904,15 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
   private async assertRootSafe(): Promise<void> {
     const info = await lstat(this.rootDir).catch((error) => {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-        throw new VaultaError('NOT_FOUND', 'Der Datenordner für die Dateitransaktion fehlt.');
+        throw VaultaError.from('NOT_FOUND', messages().errors.fileTransaction.dataFolderMissing);
       }
       throw error;
     });
     if (info.isSymbolicLink() || !info.isDirectory()) {
-      throw new VaultaError('UNSAFE_PATH', 'Der Datenordner ist kein reguläres Verzeichnis.');
+      throw VaultaError.from(
+        'UNSAFE_PATH',
+        messages().errors.fileTransaction.dataFolderNotDirectory,
+      );
     }
   }
 
@@ -929,18 +930,24 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
       });
       if (info === null) {
         if (index === segments.length - 1 && !allowMissingTarget) {
-          throw new VaultaError('NOT_FOUND', `Die Datei ${relativePath} fehlt.`);
+          throw new VaultaError(
+            'NOT_FOUND',
+            messages().errors.fileTransaction.fileMissing.message(relativePath),
+          );
         }
         continue;
       }
       if (info.isSymbolicLink()) {
-        throw new VaultaError('UNSAFE_PATH', `Der Pfad ${relativePath} enthält einen Link.`);
+        throw new VaultaError(
+          'UNSAFE_PATH',
+          messages().errors.fileTransaction.pathHasLink.message(relativePath),
+        );
       }
       const isTarget = index === segments.length - 1;
       if ((isTarget && !info.isFile()) || (!isTarget && !info.isDirectory())) {
         throw new VaultaError(
           'UNSAFE_PATH',
-          `Der Pfad ${relativePath} enthält keinen regulären Datei-Pfad.`,
+          messages().errors.fileTransaction.pathNotRegular.message(relativePath),
         );
       }
     }
@@ -955,7 +962,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
     if (previousInfo !== null) {
       throw new VaultaError(
         'CONFLICT',
-        `Für ${relativePath} existiert bereits ein unvollständiger atomarer Schreibvorgang.`,
+        messages().errors.fileTransaction.atomicWriteIncomplete.message(relativePath),
       );
     }
     const directory = path.dirname(targetPath);
@@ -968,7 +975,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
     if (entries.some((entry) => entry.name.startsWith(prefix))) {
       throw new VaultaError(
         'CONFLICT',
-        `Für ${relativePath} existiert bereits eine atomare Temporärdatei.`,
+        messages().errors.fileTransaction.atomicTemporaryExists.message(relativePath),
       );
     }
   }
@@ -1007,7 +1014,10 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
       });
       if (info === null) continue;
       if (info.isSymbolicLink() || !info.isDirectory()) {
-        throw new VaultaError('UNSAFE_PATH', 'Ein Recovery-Verzeichnis wurde unerwartet ersetzt.');
+        throw VaultaError.from(
+          'UNSAFE_PATH',
+          messages().errors.fileTransaction.recoveryDirectoryReplaced,
+        );
       }
       await rmdir(directory).catch((error) => {
         if ((error as NodeJS.ErrnoException).code === 'ENOTEMPTY') return;
@@ -1043,10 +1053,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
         ROLLBACK_FILE.test(entry.name) ||
         TECHNICAL_TEMP_FILE.test(entry.name);
       if (!isKnown || entry.isSymbolicLink() || !entry.isFile()) {
-        throw new VaultaError(
-          'UNSAFE_PATH',
-          'Das technische Transaktionsverzeichnis enthält unerwartete Dateien.',
-        );
+        throw VaultaError.from('UNSAFE_PATH', messages().errors.fileTransaction.unexpectedFiles);
       }
     }
 
@@ -1103,7 +1110,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
     });
     if (info === null) return null;
     if (info.isSymbolicLink() || !info.isFile() || info.size > MAX_RECORD_BYTES) {
-      throw new VaultaError('UNSAFE_PATH', 'Ein technischer Transaktionsdatensatz ist ungültig.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.fileTransaction.recordInvalid);
     }
     return readFile(filePath);
   }
@@ -1115,7 +1122,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
     });
     if (pathInfo === null) return { exists: false, size: 0, sha256: null };
     if (pathInfo.isSymbolicLink() || !pathInfo.isFile()) {
-      throw new VaultaError('UNSAFE_PATH', 'Die Transaktionsquelle ist keine reguläre Datei.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.fileTransaction.sourceNotFile);
     }
     let handle: FileHandle | null = null;
     try {
@@ -1129,7 +1136,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
     try {
       const info = await handle.stat();
       if (!info.isFile()) {
-        throw new VaultaError('UNSAFE_PATH', 'Die Transaktionsquelle ist keine reguläre Datei.');
+        throw VaultaError.from('UNSAFE_PATH', messages().errors.fileTransaction.sourceNotFile);
       }
       const hash = createHash('sha256');
       const chunk = Buffer.allocUnsafe(HASH_CHUNK_BYTES);
@@ -1142,9 +1149,9 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
       }
       const after = await handle.stat();
       if (after.size !== info.size || size !== info.size) {
-        throw new VaultaError(
+        throw VaultaError.from(
           'CONFLICT',
-          'Eine Transaktionsdatei wurde während des Lesens verändert.',
+          messages().errors.fileTransaction.fileChangedWhileReading,
         );
       }
       return { exists: true, size, sha256: hash.digest('hex') };
@@ -1161,9 +1168,9 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
     await assertAuthorized?.();
     const pathInfo = await lstat(sourcePath);
     if (pathInfo.isSymbolicLink() || !pathInfo.isFile()) {
-      throw new VaultaError(
+      throw VaultaError.from(
         'UNSAFE_PATH',
-        'Die vorbereitete Transaktionsquelle ist keine reguläre Datei.',
+        messages().errors.fileTransaction.preparedSourceNotFile,
       );
     }
 
@@ -1172,9 +1179,9 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
     try {
       const before = await source.stat();
       if (!before.isFile() || !sameFileIdentity(pathInfo, before)) {
-        throw new VaultaError(
+        throw VaultaError.from(
           'CONFLICT',
-          'Die vorbereitete Transaktionsquelle wurde vor dem Einlesen ausgetauscht.',
+          messages().errors.fileTransaction.preparedSourceReplacedBeforeReading,
         );
       }
       const hash = createHash('sha256');
@@ -1195,9 +1202,9 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
         !sameFileIdentity(after, afterPath) ||
         size !== after.size
       ) {
-        throw new VaultaError(
+        throw VaultaError.from(
           'CONFLICT',
-          'Die vorbereitete Transaktionsquelle wurde während des Einlesens verändert.',
+          messages().errors.fileTransaction.preparedSourceChangedWhileReading,
         );
       }
       await assertAuthorized?.();
@@ -1226,9 +1233,9 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
       current.sha256 !== change.preparedFile.sha256 ||
       !sameFileIdentity(current.identity, change.preparedFile.identity)
     ) {
-      throw new VaultaError(
+      throw VaultaError.from(
         'CONFLICT',
-        'Die vorbereitete Transaktionsquelle entspricht nicht mehr der geprüften Generation.',
+        messages().errors.fileTransaction.preparedSourceNotGeneration,
       );
     }
   }
@@ -1243,15 +1250,15 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
     await assertAuthorized?.();
     const pathInfo = await lstat(sourcePath);
     if (pathInfo.isSymbolicLink() || !pathInfo.isFile()) {
-      throw new VaultaError(
+      throw VaultaError.from(
         'UNSAFE_PATH',
-        'Die vorbereitete Transaktionsquelle ist keine reguläre Datei.',
+        messages().errors.fileTransaction.preparedSourceNotFile,
       );
     }
     if (!sameFileIdentity(pathInfo, change.preparedFile.identity)) {
-      throw new VaultaError(
+      throw VaultaError.from(
         'CONFLICT',
-        'Die vorbereitete Transaktionsquelle wurde vor dem Kopieren ausgetauscht.',
+        messages().errors.fileTransaction.preparedSourceReplacedBeforeCopying,
       );
     }
 
@@ -1260,9 +1267,9 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
     try {
       const before = await source.stat();
       if (!before.isFile() || !sameFileIdentity(pathInfo, before)) {
-        throw new VaultaError(
+        throw VaultaError.from(
           'CONFLICT',
-          'Die vorbereitete Transaktionsquelle wurde vor dem Kopieren ausgetauscht.',
+          messages().errors.fileTransaction.preparedSourceReplacedBeforeCopying,
         );
       }
       const hash = createHash('sha256');
@@ -1289,9 +1296,9 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
         size !== change.preparedFile.size ||
         sha256 !== change.preparedFile.sha256
       ) {
-        throw new VaultaError(
+        throw VaultaError.from(
           'CONFLICT',
-          'Die vorbereitete Transaktionsquelle wurde während des Kopierens verändert.',
+          messages().errors.fileTransaction.preparedSourceChangedWhileCopying,
         );
       }
       await assertAuthorized?.();
@@ -1305,7 +1312,7 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
     const parsed = path.parse(sourcePath);
     const relative = path.relative(parsed.root, sourcePath);
     if (relative.length === 0 || relative === '..' || relative.startsWith(`..${path.sep}`)) {
-      throw new VaultaError('UNSAFE_PATH', 'Der vorbereitete Transaktionspfad ist ungültig.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.fileTransaction.preparedPathInvalid);
     }
     const segments = relative.split(path.sep).filter((segment) => segment.length > 0);
     let current = parsed.root;
@@ -1313,24 +1320,24 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
       current = path.join(current, segment);
       const info = await lstat(current).catch((error) => {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-          throw new VaultaError(
+          throw VaultaError.from(
             'NOT_FOUND',
-            'Die vorbereitete Transaktionsquelle wurde nicht gefunden.',
+            messages().errors.fileTransaction.preparedSourceNotFound,
           );
         }
         throw error;
       });
       if (info.isSymbolicLink()) {
-        throw new VaultaError(
+        throw VaultaError.from(
           'UNSAFE_PATH',
-          'Der vorbereitete Transaktionspfad enthält einen symbolischen Link.',
+          messages().errors.fileTransaction.preparedPathHasLink,
         );
       }
       const isSource = index === segments.length - 1;
       if ((isSource && !info.isFile()) || (!isSource && !info.isDirectory())) {
-        throw new VaultaError(
+        throw VaultaError.from(
           'UNSAFE_PATH',
-          'Der vorbereitete Transaktionspfad ist kein regulärer Dateipfad.',
+          messages().errors.fileTransaction.preparedPathNotRegular,
         );
       }
     }
@@ -1341,9 +1348,9 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
     while (offset < data.length) {
       const { bytesWritten } = await target.write(data, offset, data.length - offset, null);
       if (bytesWritten === 0) {
-        throw new VaultaError(
+        throw VaultaError.from(
           'INTERNAL',
-          'Die vorbereitete Transaktionsdatei konnte nicht vollständig geschrieben werden.',
+          messages().errors.fileTransaction.preparedFileIncomplete,
         );
       }
       offset += bytesWritten;
@@ -1355,7 +1362,10 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
     try {
       const info = await source.stat();
       if (!info.isFile()) {
-        throw new VaultaError('UNSAFE_PATH', 'Die Rollbackdatei ist keine reguläre Datei.');
+        throw VaultaError.from(
+          'UNSAFE_PATH',
+          messages().errors.fileTransaction.rollbackFileNotRegular,
+        );
       }
       const chunk = Buffer.allocUnsafe(HASH_CHUNK_BYTES);
       for (;;) {
@@ -1399,17 +1409,16 @@ export class MultiFileTransactionService implements AtomicWriteGuard {
     });
     if (info === null) return;
     if (info.isSymbolicLink() || !info.isDirectory()) {
-      throw new VaultaError('UNSAFE_PATH', 'Ein Transaktionsverzeichnis wurde unerwartet ersetzt.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.fileTransaction.directoryReplaced);
     }
     await this.syncDirectory(directory);
   }
 }
 
 function recoveryRequiredError(cause?: unknown): VaultaError {
-  return new VaultaError(
+  return VaultaError.from(
     'CONFLICT',
-    'Kryptris muss eine unterbrochene Dateiänderung abschließen, bevor der Tresor wieder geöffnet oder geändert werden kann.',
-    'Schließe Programme, die Kryptris-Dateien sperren (z. B. Virenscanner, OneDrive), und versuche es erneut.',
+    messages().errors.fileTransaction.recoveryRequired,
     cause === undefined ? undefined : { cause },
   );
 }

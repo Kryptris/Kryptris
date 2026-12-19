@@ -1,4 +1,5 @@
-import { VaultaError } from '../../shared/errors';
+import { VaultaError, type ErrorText } from '../../shared/errors';
+import { messages, type FormatName } from '../../shared/i18n';
 
 export interface ForwardMigrationStep<T> {
   readonly fromVersion: number;
@@ -15,7 +16,7 @@ export interface ForwardMigrationResult<T> {
 }
 
 export interface ForwardMigrationDispatcherOptions<T> {
-  readonly formatName: string;
+  readonly formatName: FormatName;
   readonly currentVersion: number;
   readonly readVersion: (value: T) => number;
   readonly validateCurrent: (value: T) => Promise<void> | void;
@@ -28,7 +29,7 @@ export interface ForwardMigrationDispatcherOptions<T> {
  * owned by {@link PersistentMigrationService}.
  */
 export class ForwardMigrationDispatcher<T> {
-  private readonly formatName: string;
+  private readonly formatName: FormatName;
   private readonly currentVersion: number;
   private readonly readVersion: (value: T) => number;
   private readonly validateCurrent: (value: T) => Promise<void> | void;
@@ -36,23 +37,32 @@ export class ForwardMigrationDispatcher<T> {
 
   public constructor(options: ForwardMigrationDispatcherOptions<T>) {
     this.formatName = options.formatName;
-    this.currentVersion = requireVersion(options.currentVersion, 'Aktuelle Formatversion');
+    this.currentVersion = requireVersion(
+      options.currentVersion,
+      () => messages().errors.migration.currentVersionInvalid,
+    );
     this.readVersion = options.readVersion;
     this.validateCurrent = options.validateCurrent;
 
     for (const step of options.steps ?? []) {
-      const fromVersion = requireVersion(step.fromVersion, 'Quellversion');
-      const toVersion = requireVersion(step.toVersion, 'Zielversion');
+      const fromVersion = requireVersion(
+        step.fromVersion,
+        () => messages().errors.migration.sourceVersionInvalid,
+      );
+      const toVersion = requireVersion(
+        step.toVersion,
+        () => messages().errors.migration.targetVersionInvalid,
+      );
       if (toVersion !== fromVersion + 1) {
         throw new VaultaError(
           'INTERNAL',
-          `${this.formatName}: Migrationen müssen genau eine Formatversion vorwärts führen.`,
+          messages().errors.migration.stepNotSingle.message(this.formatName),
         );
       }
       if (toVersion > this.currentVersion || this.steps.has(fromVersion)) {
         throw new VaultaError(
           'INTERNAL',
-          `${this.formatName}: Die registrierte Migrationskette ist widersprüchlich.`,
+          messages().errors.migration.chainContradictory.message(this.formatName),
         );
       }
       this.steps.set(fromVersion, step);
@@ -60,12 +70,13 @@ export class ForwardMigrationDispatcher<T> {
   }
 
   public plan(sourceVersion: number): readonly ForwardMigrationStep<T>[] {
-    let version = requireVersion(sourceVersion, `${this.formatName}-Formatversion`);
+    let version = requireVersion(sourceVersion, () => this.formatVersionInvalid());
     if (version > this.currentVersion) {
+      const text = messages().errors.formatVersion.newer;
       throw new VaultaError(
         'UNSUPPORTED_FORMAT',
-        `${this.formatName} verwendet die neuere Formatversion ${version}; unterstützt wird Version ${this.currentVersion}.`,
-        'Öffne diese Daten mit einer neueren Kryptris-Version. Die Datei wurde nicht verändert.',
+        text.message(this.formatName, version, this.currentVersion),
+        text.action,
       );
     }
 
@@ -73,10 +84,11 @@ export class ForwardMigrationDispatcher<T> {
     while (version < this.currentVersion) {
       const step = this.steps.get(version);
       if (step === undefined) {
+        const text = messages().errors.formatVersion.noMigrationPath;
         throw new VaultaError(
           'UNSUPPORTED_FORMAT',
-          `${this.formatName} verwendet Formatversion ${version}; dafür ist kein verlustfreier Migrationspfad registriert.`,
-          'Die Datei wurde nicht verändert. Stelle eine kompatible Kryptris-Version oder ein gültiges Backup bereit.',
+          text.message(this.formatName, version),
+          text.action,
         );
       }
       plan.push(step);
@@ -86,9 +98,8 @@ export class ForwardMigrationDispatcher<T> {
   }
 
   public async migrate(value: T): Promise<ForwardMigrationResult<T>> {
-    const sourceVersion = requireVersion(
-      this.readVersion(value),
-      `${this.formatName}-Formatversion`,
+    const sourceVersion = requireVersion(this.readVersion(value), () =>
+      this.formatVersionInvalid(),
     );
     const plan = this.plan(sourceVersion);
     let migrated = value;
@@ -96,14 +107,18 @@ export class ForwardMigrationDispatcher<T> {
 
     for (const step of plan) {
       migrated = await step.migrate(migrated);
-      const actualVersion = requireVersion(
-        this.readVersion(migrated),
-        `${this.formatName}-Formatversion`,
+      const actualVersion = requireVersion(this.readVersion(migrated), () =>
+        this.formatVersionInvalid(),
       );
       if (actualVersion !== step.toVersion) {
         throw new VaultaError(
           'INTERNAL',
-          `${this.formatName}: Migration ${step.fromVersion}→${step.toVersion} erzeugte Formatversion ${actualVersion}.`,
+          messages().errors.migration.stepWrongVersion.message(
+            this.formatName,
+            step.fromVersion,
+            step.toVersion,
+            actualVersion,
+          ),
         );
       }
       appliedVersions.push(step.toVersion);
@@ -118,11 +133,16 @@ export class ForwardMigrationDispatcher<T> {
       appliedVersions,
     };
   }
+
+  private formatVersionInvalid(): ErrorText {
+    return { message: messages().errors.migration.formatVersionInvalid.message(this.formatName) };
+  }
 }
 
-function requireVersion(value: number, label: string): number {
+/** The text is read only when the version is refused, in the language of that moment. */
+function requireVersion(value: number, invalid: () => ErrorText): number {
   if (!Number.isSafeInteger(value) || value < 0) {
-    throw new VaultaError('CORRUPT_DATA', `${label} ist ungültig.`);
+    throw VaultaError.from('CORRUPT_DATA', invalid());
   }
   return value;
 }

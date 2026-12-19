@@ -33,10 +33,13 @@
  */
 import type {
   Argon2Parameter,
+  FormatName,
   GeneratorCharacterGroup,
+  IdentifierLabel,
   LoadFailure,
   MergeCollection,
   Messages,
+  TransactionOutcome,
   UnlockRestart,
 } from './de';
 import { listFor, pluralFor } from './shape';
@@ -105,6 +108,38 @@ const MERGE_COLLECTION_NAMES: Readonly<Record<MergeCollection, string>> = {
   addresses: 'Addresses',
   attachments: 'Attachments',
 };
+
+/** Lower case after "the": "The format version of the Kryptris profile is invalid." */
+const FORMAT_NAMES: Readonly<Record<FormatName, string>> = {
+  vaultContent: 'Kryptris vault content',
+  profile: 'Kryptris profile',
+  container: 'Kryptris container',
+  attachment: 'Kryptris attachment',
+  attachmentHeader: 'Kryptris attachment header',
+  attachmentFooter: 'closing record of the Kryptris attachment',
+  auditLog: 'Kryptris activity log',
+};
+/** Lower case after "the": "The vault ID contains characters that are not allowed." */
+const IDENTIFIER_LABELS: Readonly<Record<IdentifierLabel, string>> = {
+  id: 'ID',
+  profileId: 'profile ID',
+  keyId: 'key ID',
+  vaultId: 'vault ID',
+  sourceVaultId: 'source vault ID',
+  targetVaultId: 'target vault ID',
+  entryId: 'entry ID',
+  folderId: 'folder ID',
+  attachmentId: 'attachment ID',
+  sourceAttachmentId: 'source attachment ID',
+  targetAttachmentId: 'target attachment ID',
+};
+const TRANSACTION_OUTCOME_NAMES: Readonly<Record<TransactionOutcome, string>> = {
+  committed: 'commit',
+  'rolled-back': 'rollback',
+};
+/** What to do when other programs hold Kryptris files (the end of the sentence differs). */
+const CLOSE_LOCKING_PROGRAMS =
+  'Close programs that lock Kryptris files (for example a virus scanner or OneDrive)';
 
 export const en: Messages = {
   meta: { endonym: 'English', locale: LOCALE, chromiumLang: 'en-US' },
@@ -4102,6 +4137,7 @@ export const en: Messages = {
       reportExpired: {
         message: 'The redacted integrity report has expired. Please run the check again.',
       },
+      timestampInvalid: { message: 'The time of the integrity check is invalid.' },
     },
     breach: {
       notSetUp: { message: 'No list has been set up for the local breach check yet.' },
@@ -4170,6 +4206,301 @@ export const en: Messages = {
     },
     settings: {
       damaged: { message: 'The saved settings are damaged.' },
+    },
+    formatVersion: {
+      invalid: {
+        message: (format: FormatName) =>
+          `The format version of the ${FORMAT_NAMES[format]} is invalid.`,
+      },
+      // Sicherheitsaussage
+      newer: {
+        message: (format: FormatName, found: number, supported: number) =>
+          `The ${FORMAT_NAMES[format]} uses the newer format version ${String(found)}; version ${String(supported)} is supported.`,
+        action: NEWER_VERSION_ACTION,
+      },
+      // Sicherheitsaussage
+      noMigrationPath: {
+        message: (format: FormatName, found: number) =>
+          `The ${FORMAT_NAMES[format]} uses format version ${String(found)}, for which no lossless migration path is registered.`,
+        action: `${FILE_UNCHANGED} Provide a compatible version of Kryptris or a valid backup.`,
+      },
+    },
+    migration: {
+      formatVersionInvalid: {
+        message: (format: FormatName) =>
+          `The format version of the ${FORMAT_NAMES[format]} is invalid.`,
+      },
+      currentVersionInvalid: { message: 'The current format version is invalid.' },
+      sourceVersionInvalid: { message: 'The source version is invalid.' },
+      targetVersionInvalid: { message: 'The target version is invalid.' },
+      stepNotSingle: {
+        message: (format: FormatName) =>
+          `${capitalise(FORMAT_NAMES[format])}: each migration must move exactly one format version forward.`,
+      },
+      chainContradictory: {
+        message: (format: FormatName) =>
+          `${capitalise(FORMAT_NAMES[format])}: the registered migration chain is contradictory.`,
+      },
+      stepWrongVersion: {
+        message: (format: FormatName, from: number, to: number, actual: number) =>
+          `${capitalise(FORMAT_NAMES[format])}: migration ${String(from)}→${String(to)} produced format version ${String(actual)}.`,
+      },
+      multipleAdapters: {
+        message: (relativePath: string) =>
+          `Several migration adapters are registered for ${relativePath}.`,
+      },
+      multipleEmbeddedAdapters: {
+        message: (relativePath: string) =>
+          `Several embedded migration adapters are registered for ${relativePath}.`,
+      },
+      dataChangedDuringPreparation: {
+        message: 'Stored data was changed while the migration was being prepared.',
+      },
+      noChange: { message: 'A planned migration did not change anything.' },
+      embeddedAdapterIncomplete: { message: 'The embedded migration adapter is incomplete.' },
+      embeddedDataChanged: {
+        message: 'Embedded data was changed while the migration was being prepared.',
+      },
+      embeddedNoChange: { message: 'A planned embedded migration did not change anything.' },
+      // Sicherheitsaussage
+      needsUnlockedProfile: {
+        message: 'A data migration that writes needs a fully unlocked profile.',
+      },
+      incompleteExists: { message: 'An incomplete migration already exists.' },
+      rollbackNotExact: {
+        message: 'A rollback file of the migration was not written byte for byte.',
+      },
+      transactionDirectoryUnsafe: {
+        message: 'The transaction folder of the migration is not a regular folder.',
+      },
+      journalNotFile: { message: 'The migration journal is not a regular file.' },
+      terminalNotFile: { message: 'The completion record of the migration is not a regular file.' },
+      rollbackChanged: {
+        message: (relativePath: string) =>
+          `The rollback file for ${relativePath} is incomplete or has been changed.`,
+      },
+      rollbackChangedDuringRecovery: {
+        message: (relativePath: string) =>
+          `The rollback file for ${relativePath} was changed while the migration was being undone.`,
+      },
+      recoveryNotExact: {
+        message: (relativePath: string) =>
+          `The restored state of ${relativePath} does not match byte for byte.`,
+      },
+      recoveryNotConfirmed: {
+        message: (relativePath: string) =>
+          `The restored state of ${relativePath} could not be confirmed.`,
+      },
+      outcomeIncomplete: {
+        message: (outcome: TransactionOutcome, relativePath: string) =>
+          `The ${TRANSACTION_OUTCOME_NAMES[outcome]} for ${relativePath} is incomplete.`,
+      },
+      journalDamaged: { message: 'The migration journal is damaged.' },
+      journalInvalid: { message: 'The migration journal is invalid.' },
+      journalEntryInvalid: { message: 'An entry of the migration journal is invalid.' },
+      journalDuplicates: { message: 'The migration journal contains duplicate entries.' },
+      terminalDamaged: { message: 'The completion record of the migration is damaged.' },
+      terminalInvalid: { message: 'The completion record of the migration is invalid.' },
+      terminalMismatch: {
+        message: 'The completion record of the migration does not belong to the existing journal.',
+      },
+      journalUnsafePath: { message: 'The migration journal contains an unsafe path.' },
+      pathOutside: { message: 'The migration path is outside the data folder.' },
+      sourceChanged: {
+        message: (relativePath: string) =>
+          `The migration source ${relativePath} was changed before the commit.`,
+      },
+      snapshotOutside: { message: 'The migration snapshot is outside the data folder.' },
+      snapshotNotFound: { message: 'The migration snapshot was not found.' },
+      snapshotNotFile: { message: 'The migration snapshot is not a regular file.' },
+      notRegularFile: {
+        message: (relativePath: string) => `${relativePath} is not a regular Kryptris file.`,
+      },
+      symbolicLink: {
+        message: (relativePath: string) =>
+          `${relativePath} is a symbolic link, which is not allowed.`,
+      },
+      adapterIdsNotUnique: { message: 'Migration adapters need unique IDs.' },
+      embeddedAdapterChecksMissing: {
+        message:
+          'Embedded migration adapters that write need a byte check and a validation of the result.',
+      },
+      vaultPathInvalid: { message: 'The migration path of the vault is invalid.' },
+      profileFormatInvalid: { message: 'The format of the local profile is invalid.' },
+      containerFormatInvalid: { message: 'The format of the encrypted container is invalid.' },
+      profileVersionInvalid: { message: 'The format version of the profile is invalid.' },
+      containerVersionInvalid: { message: 'The format version of the container is invalid.' },
+      attachmentVersionInvalid: { message: 'The format version of the attachment is invalid.' },
+      snapshotFileNotRegular: { message: 'The snapshot contains a file that is not regular.' },
+      snapshotFileChanged: { message: 'A snapshot file changed while it was being checked.' },
+      fileIncomplete: { message: 'The stored file is incomplete.' },
+    },
+    fileTransaction: {
+      // Sicherheitsaussage
+      rollbackFailed: {
+        message: 'The file transaction failed and could not be fully undone.',
+        action: `Kryptris has been locked. ${CLOSE_LOCKING_PROGRAMS}, then unlock Kryptris again.`,
+      },
+      changeCount: {
+        message: (max: number) => `A file transaction needs between 1 and ${number(max)} changes.`,
+      },
+      duplicatePath: {
+        message: (relativePath: string) =>
+          `The file transaction contains the path ${relativePath} more than once.`,
+      },
+      contentsNotBuffer: { message: 'The content to write must be a byte buffer.' },
+      unknownAction: { message: 'The file transaction contains an unknown action.' },
+      incompleteExists: { message: 'An incomplete file transaction already exists.' },
+      rollbackNotExact: {
+        message: (relativePath: string) =>
+          `The rollback file for ${relativePath} was not created byte for byte.`,
+      },
+      newStateIncomplete: {
+        message: (relativePath: string) => `The new state of ${relativePath} is incomplete.`,
+      },
+      directoryUnsafe: { message: 'The technical transaction folder is not a regular folder.' },
+      rollbackChanged: {
+        message: (relativePath: string) =>
+          `The rollback file for ${relativePath} is incomplete or has been changed.`,
+      },
+      recoveryNotExact: {
+        message: (relativePath: string) =>
+          `The restored state of ${relativePath} does not match byte for byte.`,
+      },
+      outcomeIncomplete: {
+        message: (outcome: TransactionOutcome, relativePath: string) =>
+          `The ${TRANSACTION_OUTCOME_NAMES[outcome]} for ${relativePath} is incomplete.`,
+      },
+      journalDamaged: { message: 'The technical transaction journal is damaged.' },
+      journalInvalid: { message: 'The technical transaction journal is invalid.' },
+      journalEntryInvalid: { message: 'A technical journal entry is invalid.' },
+      journalEntryContradictory: { message: 'A technical journal entry contradicts itself.' },
+      journalDirectoryInvalid: { message: 'The journal contains an invalid folder.' },
+      journalDirectoryUnexpected: {
+        message: 'The journal contains an unexpected folder to clean up.',
+      },
+      markerDamaged: { message: 'The technical commit marker is damaged.' },
+      markerInvalid: { message: 'The technical commit marker is invalid.' },
+      markerMismatch: {
+        message: 'The technical commit marker does not belong to the existing journal.',
+      },
+      unsafePath: { message: 'The file transaction contains an unsafe path.' },
+      preparedSourceNotAbsolute: {
+        message: 'The prepared source of the transaction must have an absolute file path.',
+      },
+      expectedVersionInvalid: { message: 'The expected version of the file is invalid.' },
+      notExpectedGeneration: {
+        message: (relativePath: string) =>
+          `The file ${relativePath} no longer matches the expected generation.`,
+      },
+      changedDuringTransaction: {
+        message: (relativePath: string) =>
+          `The file ${relativePath} was changed during the transaction.`,
+      },
+      dataFolderMissing: { message: 'The data folder for the file transaction is missing.' },
+      dataFolderNotDirectory: { message: 'The data folder is not a regular folder.' },
+      fileMissing: { message: (relativePath: string) => `The file ${relativePath} is missing.` },
+      pathHasLink: {
+        message: (relativePath: string) => `The path ${relativePath} contains a link.`,
+      },
+      pathNotRegular: {
+        message: (relativePath: string) =>
+          `The path ${relativePath} does not lead to a regular file.`,
+      },
+      atomicWriteIncomplete: {
+        message: (relativePath: string) =>
+          `An incomplete atomic write already exists for ${relativePath}.`,
+      },
+      atomicTemporaryExists: {
+        message: (relativePath: string) =>
+          `An atomic temporary file already exists for ${relativePath}.`,
+      },
+      recoveryDirectoryReplaced: {
+        message: 'A folder to clean up was replaced unexpectedly.',
+      },
+      unexpectedFiles: { message: 'The technical transaction folder contains unexpected files.' },
+      recordInvalid: { message: 'A technical transaction record is invalid.' },
+      sourceNotFile: { message: 'The source of the transaction is not a regular file.' },
+      fileChangedWhileReading: { message: 'A transaction file was changed while it was read.' },
+      preparedSourceNotFile: {
+        message: 'The prepared source of the transaction is not a regular file.',
+      },
+      preparedSourceReplacedBeforeReading: {
+        message: 'The prepared source of the transaction was replaced before it was read.',
+      },
+      preparedSourceChangedWhileReading: {
+        message: 'The prepared source of the transaction was changed while it was read.',
+      },
+      preparedSourceNotGeneration: {
+        message: 'The prepared source of the transaction no longer matches the checked generation.',
+      },
+      preparedSourceReplacedBeforeCopying: {
+        message: 'The prepared source of the transaction was replaced before it was copied.',
+      },
+      preparedSourceChangedWhileCopying: {
+        message: 'The prepared source of the transaction was changed while it was copied.',
+      },
+      preparedPathInvalid: { message: 'The prepared path of the transaction is invalid.' },
+      preparedSourceNotFound: {
+        message: 'The prepared source of the transaction was not found.',
+      },
+      preparedPathHasLink: {
+        message: 'The prepared path of the transaction contains a symbolic link.',
+      },
+      preparedPathNotRegular: {
+        message: 'The prepared path of the transaction does not lead to a regular file.',
+      },
+      preparedFileIncomplete: {
+        message: 'The prepared transaction file could not be written completely.',
+      },
+      rollbackFileNotRegular: { message: 'The rollback file is not a regular file.' },
+      directoryReplaced: { message: 'A transaction folder was replaced unexpectedly.' },
+      // Sicherheitsaussage
+      recoveryRequired: {
+        message:
+          'Kryptris must complete an interrupted file change before the vault can be opened or changed again.',
+        action: `${CLOSE_LOCKING_PROGRAMS} and try again.`,
+      },
+    },
+    container: {
+      damaged: { message: 'The encrypted container is damaged.' },
+      formatOrContextInvalid: { message: 'The container format or context is invalid.' },
+      contentInvalid: { message: 'The content of the container is invalid.' },
+      contextIncomplete: { message: 'The container context is incomplete.' },
+    },
+    paths: {
+      unsafeIdentifier: {
+        message: (label: IdentifierLabel) =>
+          `The ${IDENTIFIER_LABELS[label]} contains characters that are not allowed.`,
+      },
+      outsideDataFolder: { message: 'The file path is outside the Kryptris data folder.' },
+      unsafeBackupPath: { message: 'The backup contains an unsafe file path.' },
+    },
+    cleartextFile: {
+      targetInvalid: { message: 'The export destination is invalid.' },
+      targetNotFile: { message: 'The export destination is not a regular file.' },
+      targetExists: { message: 'A file already exists at the export destination.' },
+      // Sicherheitsaussage
+      targetCreatedMeanwhile: {
+        message: 'The export destination was created in the meantime. The export was cancelled.',
+      },
+      openedTargetNotFile: { message: 'The opened export destination is not a regular file.' },
+      protectedRootInvalid: { message: 'The protected root folder is invalid.' },
+      protectedRootUnavailable: { message: 'The protected root folder is not safely available.' },
+      targetUnresolvable: { message: 'The export destination cannot be resolved safely.' },
+      // Sicherheitsaussage
+      targetProtected: {
+        message: 'The export destination is inside a protected Kryptris data folder.',
+      },
+    },
+    localJobs: {
+      cancelled: { message: 'The local analysis was cancelled.' },
+      otherRevisionRunning: {
+        message: 'This analysis is already running for another revision of the data.',
+      },
+      cacheKeyInvalid: { message: 'The local cache key is invalid.' },
+      requestInvalid: { message: 'The request for a local analysis is invalid.' },
+      progressInvalid: { message: 'A local progress value is invalid.' },
     },
   },
   imports: {

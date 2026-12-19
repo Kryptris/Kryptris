@@ -11,6 +11,7 @@ vi.mock('node:fs/promises', async (importOriginal) =>
 import { AtomicFileWriter } from '../../src/main/storage/atomic-file';
 import { setTransientRetryPolicy } from '../../src/main/storage/fs-retry';
 import { MultiFileTransactionService } from '../../src/main/storage/multi-file-transaction';
+import { setLanguage } from '../../src/shared/i18n';
 import { faults } from './fs-faults';
 
 const FAST_RETRY = { attempts: 10, initialDelayMs: 1, maxDelayMs: 4, totalMs: 2_000 };
@@ -180,6 +181,41 @@ describe('Fehlgeschlagenes Zurücksetzen einer Mehrdatei-Änderung', () => {
     await expect(readFile(two, 'utf8')).resolves.toBe('zwei-alt');
     await guarded.writeFile(one, Buffer.from('später'));
     await expect(readFile(one, 'utf8')).resolves.toBe('später');
+  });
+
+  it('nennt Sperre und Abhilfe in der Sprache, die beim Fehlschlag gilt', async () => {
+    const { one, transactions, changes } = await twoVaults();
+    faults.push({
+      op: 'rename:dest',
+      match: /vaults[\\/](one|two)\.vaulta$/u,
+      code: 'EPERM',
+      skip: 1,
+    });
+    setLanguage('en');
+
+    await expect(transactions.execute(changes)).rejects.toMatchObject({
+      code: 'CORRUPT_DATA',
+      message: 'The file transaction failed and could not be fully undone.',
+      action:
+        'Kryptris has been locked. Close programs that lock Kryptris files (for example a virus scanner or OneDrive), then unlock Kryptris again.',
+    });
+    faults.length = 0;
+    const guarded = new AtomicFileWriter({}, transactions);
+    await expect(guarded.writeFile(one, Buffer.from('later'))).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message:
+        'Kryptris must complete an interrupted file change before the vault can be opened or changed again.',
+      action:
+        'Close programs that lock Kryptris files (for example a virus scanner or OneDrive) and try again.',
+    });
+    setLanguage('de');
+    await expect(guarded.writeFile(one, Buffer.from('später'))).rejects.toMatchObject({
+      message:
+        'Kryptris muss eine unterbrochene Dateiänderung abschließen, bevor der Tresor wieder geöffnet oder geändert werden kann.',
+      action:
+        'Schließe Programme, die Kryptris-Dateien sperren (z. B. Virenscanner, OneDrive), und versuche es erneut.',
+    });
+    await transactions.completePendingRecovery();
   });
 
   it('meldet den ursprünglichen Fehler, wenn der sofortige zweite Versuch alles zurücksetzt', async () => {

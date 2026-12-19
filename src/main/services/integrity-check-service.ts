@@ -1,4 +1,5 @@
 import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import type {
   AttachmentMetadata,
   IntegrityFindingCode,
@@ -116,7 +117,7 @@ export class IntegrityCheckService {
   public async scan(options: IntegrityScanOptions = {}): Promise<IntegrityCoreReport> {
     const generatedAt = this.now();
     if (Number.isNaN(generatedAt.getTime())) {
-      throw new VaultaError('INVALID_INPUT', 'Der Zeitpunkt der Integritätsprüfung ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.integrity.timestampInvalid);
     }
     const assertAuthorized = options.assertAuthorized ?? (() => undefined);
     const yieldControl =

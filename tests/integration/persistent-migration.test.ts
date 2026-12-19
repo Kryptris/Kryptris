@@ -295,7 +295,7 @@ function testAdapter(): PersistentFormatAdapter {
   };
   return {
     id: 'migration-test-fixture',
-    formatName: 'Migrations-Testfixture',
+    formatName: 'attachment',
     currentVersion: 2,
     matches: (relativePath: string) => relativePath === 'vaults/state.migration-test',
     readVersion: async (filePath: string) => readVersionFromBytes(await readFile(filePath)),

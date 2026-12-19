@@ -58,7 +58,7 @@ describe('ForwardMigrationDispatcher', () => {
     expect(
       () =>
         new ForwardMigrationDispatcher<Buffer>({
-          formatName: 'Testformat',
+          formatName: 'attachment',
           currentVersion: 3,
           readVersion,
           validateCurrent: () => undefined,
@@ -82,7 +82,7 @@ async function captureVaultaError(promise: Promise<unknown>): Promise<VaultaErro
 
 function createFixtureDispatcher() {
   return new ForwardMigrationDispatcher<Buffer>({
-    formatName: 'Fixture-Format',
+    formatName: 'attachment',
     currentVersion: 3,
     readVersion,
     validateCurrent: (bytes) => {

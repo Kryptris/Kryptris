@@ -3,6 +3,7 @@ import { lstat, mkdir, open, realpath, rm, type FileHandle } from 'node:fs/promi
 import path from 'node:path';
 
 import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 
 export interface CleartextFileWriteOptions {
   replaceExisting?: boolean;
@@ -23,7 +24,7 @@ export async function writeExclusiveCleartextFile(
   options: CleartextFileWriteOptions = {},
 ): Promise<void> {
   if (!path.isAbsolute(destinationPath) || path.basename(destinationPath).length === 0) {
-    throw new VaultaError('UNSAFE_PATH', 'Das Exportziel ist ungültig.');
+    throw VaultaError.from('UNSAFE_PATH', messages().errors.cleartextFile.targetInvalid);
   }
 
   const resolvedDestination = path.resolve(destinationPath);
@@ -37,10 +38,10 @@ export async function writeExclusiveCleartextFile(
 
   if (existing !== null) {
     if (existing.isSymbolicLink() || !existing.isFile()) {
-      throw new VaultaError('UNSAFE_PATH', 'Das Exportziel ist keine reguläre Datei.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.cleartextFile.targetNotFile);
     }
     if (options.replaceExisting !== true) {
-      throw new VaultaError('CONFLICT', 'Am Exportziel existiert bereits eine Datei.');
+      throw VaultaError.from('CONFLICT', messages().errors.cleartextFile.targetExists);
     }
     await rm(resolvedDestination, { force: true });
   }
@@ -54,10 +55,7 @@ export async function writeExclusiveCleartextFile(
     );
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-      throw new VaultaError(
-        'CONFLICT',
-        'Das Exportziel wurde zwischenzeitlich angelegt. Der Export wurde abgebrochen.',
-      );
+      throw VaultaError.from('CONFLICT', messages().errors.cleartextFile.targetCreatedMeanwhile);
     }
     throw error;
   }
@@ -66,7 +64,7 @@ export async function writeExclusiveCleartextFile(
   try {
     const openedFile = await handle.stat();
     if (!openedFile.isFile()) {
-      throw new VaultaError('UNSAFE_PATH', 'Das geöffnete Exportziel ist keine reguläre Datei.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.cleartextFile.openedTargetNotFile);
     }
     await writer(handle);
     await handle.sync();
@@ -86,7 +84,7 @@ async function assertOutsideForbiddenRoots(
   const canonicalDestination = await resolveProjectedCanonicalPath(destinationPath);
   for (const forbiddenRoot of forbiddenRoots) {
     if (!path.isAbsolute(forbiddenRoot)) {
-      throw new VaultaError('UNSAFE_PATH', 'Die geschützte Verzeichniswurzel ist ungültig.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.cleartextFile.protectedRootInvalid);
     }
 
     const resolvedRoot = path.resolve(forbiddenRoot);
@@ -99,9 +97,9 @@ async function assertOutsideForbiddenRoots(
       canonicalRoot = await realpath(resolvedRoot);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-        throw new VaultaError(
+        throw VaultaError.from(
           'UNSAFE_PATH',
-          'Die geschützte Verzeichniswurzel ist nicht sicher verfügbar.',
+          messages().errors.cleartextFile.protectedRootUnavailable,
         );
       }
       throw error;
@@ -127,7 +125,7 @@ async function resolveProjectedCanonicalPath(destinationPath: string): Promise<s
 
     const parent = path.dirname(existingAncestor);
     if (parent === existingAncestor) {
-      throw new VaultaError('UNSAFE_PATH', 'Das Exportziel ist nicht sicher auflösbar.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.cleartextFile.targetUnresolvable);
     }
     existingAncestor = parent;
   }
@@ -146,8 +144,5 @@ function isInsideOrEqual(root: string, candidate: string): boolean {
 }
 
 function forbiddenDestination(): VaultaError {
-  return new VaultaError(
-    'UNSAFE_PATH',
-    'Das Exportziel liegt in einem geschützten Kryptris-Datenordner.',
-  );
+  return VaultaError.from('UNSAFE_PATH', messages().errors.cleartextFile.targetProtected);
 }

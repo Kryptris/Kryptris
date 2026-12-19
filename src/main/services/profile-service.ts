@@ -281,10 +281,8 @@ export function parseStoredProfileHeader(value: unknown): StoredProfileHeader {
       mac: value.publicFactorData.mac,
     },
   };
-  assertSafeIdentifier(header.profileId, 'Profil-ID');
-  header.access.additionalKeyWraps.forEach((item) =>
-    assertSafeIdentifier(item.keyId, 'Schlüssel-ID'),
-  );
+  assertSafeIdentifier(header.profileId, 'profileId');
+  header.access.additionalKeyWraps.forEach((item) => assertSafeIdentifier(item.keyId, 'keyId'));
   return header;
 }
 
@@ -1013,7 +1011,7 @@ export class ProfileService {
   }
 
   public async addAdditionalKeyWrap(input: AddAdditionalKeyWrapInput): Promise<void> {
-    assertSafeIdentifier(input.keyId, 'Schlüssel-ID');
+    assertSafeIdentifier(input.keyId, 'keyId');
     if (input.secret.length < 16) {
       throw VaultaError.from('INVALID_INPUT', messages().errors.profile.additionalSecretTooShort);
     }
@@ -1062,7 +1060,7 @@ export class ProfileService {
   public async commitFactorState(input: ProfileFactorStateUpdate): Promise<void> {
     this.validateNamespace(input.namespace);
     if (input.keyMutation !== undefined) {
-      assertSafeIdentifier(input.keyMutation.keyId, 'Schlüssel-ID');
+      assertSafeIdentifier(input.keyMutation.keyId, 'keyId');
       if (input.keyMutation.type === 'add' && input.keyMutation.secret.length < 16) {
         throw VaultaError.from('INVALID_INPUT', messages().errors.profile.additionalSecretTooShort);
       }
@@ -1160,7 +1158,7 @@ export class ProfileService {
     keyId: string,
     options: { restoreMasterOnlyAccess: boolean } = { restoreMasterOnlyAccess: false },
   ): Promise<void> {
-    assertSafeIdentifier(keyId, 'Schlüssel-ID');
+    assertSafeIdentifier(keyId, 'keyId');
     await this.writes.run(async () => {
       const header = await this.readPublicHeader();
       const remaining = header.access.additionalKeyWraps.filter((item) => item.keyId !== keyId);

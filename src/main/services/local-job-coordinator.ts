@@ -1,4 +1,5 @@
 import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 
 export interface LocalJobProgress {
   readonly phase: string;
@@ -36,7 +37,7 @@ interface CachedJob<T = unknown> {
 }
 
 function cancelled(): VaultaError {
-  return new VaultaError('CANCELLED', 'Die lokale Auswertung wurde abgebrochen.');
+  return VaultaError.from('CANCELLED', messages().errors.localJobs.cancelled);
 }
 
 /** Coordinates expensive local scans and gives lock/cancel a synchronous priority signal. */
@@ -60,10 +61,7 @@ export class LocalJobCoordinator {
     if (current !== undefined) {
       if (current.revision !== request.revision) {
         current.controller.abort();
-        throw new VaultaError(
-          'CONFLICT',
-          'Für diese Auswertung läuft bereits eine andere Datenrevision.',
-        );
+        throw VaultaError.from('CONFLICT', messages().errors.localJobs.otherRevisionRunning);
       }
       current.requestIds.add(request.requestId);
       this.requestToJob.set(request.requestId, request.jobKey);
@@ -171,7 +169,7 @@ export class LocalJobCoordinator {
    */
   public cacheResult<T>(jobKey: string, revision: string, value: T): void {
     if (jobKey.length < 1 || jobKey.length > 200 || revision.length < 1 || revision.length > 500) {
-      throw new VaultaError('INVALID_INPUT', 'Der lokale Cache-Schlüssel ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.localJobs.cacheKeyInvalid);
     }
     if (!this.cache.has(jobKey)) return;
     this.cache.set(jobKey, { revision, value: structuredClone(value) });
@@ -212,7 +210,7 @@ export class LocalJobCoordinator {
       request.revision.length > 500 ||
       this.requestToJob.has(request.requestId)
     ) {
-      throw new VaultaError('INVALID_INPUT', 'Die lokale Auswertungsanfrage ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.localJobs.requestInvalid);
     }
   }
 
@@ -226,7 +224,7 @@ export class LocalJobCoordinator {
       progress.total < 0 ||
       progress.completed > progress.total
     ) {
-      throw new VaultaError('INTERNAL', 'Ein lokaler Fortschrittswert ist ungültig.');
+      throw VaultaError.from('INTERNAL', messages().errors.localJobs.progressInvalid);
     }
   }
 }

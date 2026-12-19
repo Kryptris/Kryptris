@@ -389,7 +389,7 @@ function parseBackupProfileHeader(value: unknown): BackupProfileHeader {
       wrappedProfileKey: value.recovery.wrappedProfileKey,
     };
   }
-  assertSafeIdentifier(value.profileId, 'Profil-ID');
+  assertSafeIdentifier(value.profileId, 'profileId');
   return {
     format: 'vaulta-backup-profile-access',
     version: 1,

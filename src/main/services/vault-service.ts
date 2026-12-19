@@ -217,7 +217,7 @@ function parseVaultKeyRegistry(value: ProtectedMetadataValue | null): VaultKeyRe
   }
   const registry: VaultKeyRegistry = {};
   for (const [id, encodedKey] of Object.entries(value)) {
-    assertSafeIdentifier(id, 'Tresor-ID');
+    assertSafeIdentifier(id, 'vaultId');
     if (typeof encodedKey !== 'string' || Buffer.from(encodedKey, 'base64').length !== 32) {
       throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultContent.keyDamaged);
     }
@@ -392,7 +392,7 @@ export class VaultService {
           throw VaultaError.from('CONFLICT', messages().errors.vaultContent.unconfirmedFile);
         }
         const id = entry.name.slice(0, -VAULT_EXTENSION.length);
-        assertSafeIdentifier(id, 'Tresor-ID');
+        assertSafeIdentifier(id, 'vaultId');
         return id;
       })
       .sort();
@@ -444,7 +444,7 @@ export class VaultService {
       }
       const vaultId = entry.name.slice(0, -VAULT_EXTENSION.length);
       try {
-        assertSafeIdentifier(vaultId, 'Tresor-ID');
+        assertSafeIdentifier(vaultId, 'vaultId');
       } catch {
         invalidEntryCount += 1;
         continue;
@@ -477,7 +477,7 @@ export class VaultService {
     vaultId: string,
     assertAuthorized: () => void = () => undefined,
   ): Promise<VaultDocument> {
-    assertSafeIdentifier(vaultId, 'Tresor-ID');
+    assertSafeIdentifier(vaultId, 'vaultId');
     assertAuthorized();
     const document = await this.readVaultFromStorage(vaultId, assertAuthorized);
     assertAuthorized();
@@ -488,7 +488,7 @@ export class VaultService {
     vaultId: string,
     operation: (vaultKey: Buffer) => Promise<T> | T,
   ): Promise<T> {
-    assertSafeIdentifier(vaultId, 'Tresor-ID');
+    assertSafeIdentifier(vaultId, 'vaultId');
     const key = await this.getVaultKey(vaultId);
     try {
       return await operation(key);
@@ -534,7 +534,7 @@ export class VaultService {
   }
 
   public async readVault(vaultId: string): Promise<VaultDocument> {
-    assertSafeIdentifier(vaultId, 'Tresor-ID');
+    assertSafeIdentifier(vaultId, 'vaultId');
     const cached = this.documentCache.get(vaultId);
     if (cached !== undefined) return structuredClone(cached);
 
@@ -577,7 +577,7 @@ export class VaultService {
     if (unique.length === 0) {
       throw VaultaError.from('INVALID_INPUT', messages().errors.vault.lockAtLeastOne);
     }
-    unique.forEach((vaultId) => assertSafeIdentifier(vaultId, 'Tresor-ID'));
+    unique.forEach((vaultId) => assertSafeIdentifier(vaultId, 'vaultId'));
 
     const acquire = async (index: number): Promise<T> => {
       const vaultId = unique[index];
@@ -602,7 +602,7 @@ export class VaultService {
    * changing the live file or decrypted cache.
    */
   public async prepareDocumentWrite(document: VaultDocument): Promise<PreparedVaultDocumentWrite> {
-    assertSafeIdentifier(document.id, 'Tresor-ID');
+    assertSafeIdentifier(document.id, 'vaultId');
     parseVaultDocumentV2(document, document.id);
     const target = this.vaultPath(document.id);
     const sourceBytes = await this.readVaultBytes(target).catch((error) => {
@@ -639,7 +639,7 @@ export class VaultService {
    * `ProfileService.withExclusiveWrite` until that commit has completed.
    */
   public async prepareNewVaultWrite(document: VaultDocument): Promise<PreparedNewVaultWrite> {
-    assertSafeIdentifier(document.id, 'Tresor-ID');
+    assertSafeIdentifier(document.id, 'vaultId');
     this.validateVaultAppearance(document.name, document.color);
     parseVaultDocumentV2(document, document.id);
 
@@ -751,7 +751,7 @@ export class VaultService {
   }
 
   public async inspectStoredDocumentFormatVersion(vaultId: string): Promise<number> {
-    assertSafeIdentifier(vaultId, 'Tresor-ID');
+    assertSafeIdentifier(vaultId, 'vaultId');
     return this.inspectDocumentBytes(vaultId, await this.readVaultBytes(this.vaultPath(vaultId)));
   }
 
@@ -761,7 +761,7 @@ export class VaultService {
     bytes: Buffer,
     assertAuthorized: () => void = () => undefined,
   ): Promise<number> {
-    assertSafeIdentifier(vaultId, 'Tresor-ID');
+    assertSafeIdentifier(vaultId, 'vaultId');
     assertAuthorized();
     const key = await this.getVaultKey(vaultId);
     try {
@@ -789,7 +789,7 @@ export class VaultService {
     bytes: Buffer,
     assertAuthorized: () => void = () => undefined,
   ): Promise<number> {
-    assertSafeIdentifier(vaultId, 'Tresor-ID');
+    assertSafeIdentifier(vaultId, 'vaultId');
     assertAuthorized();
     const key = await this.getVaultKey(vaultId);
     try {
@@ -824,7 +824,7 @@ export class VaultService {
     bytes: Buffer,
     assertAuthorized: () => void = () => undefined,
   ): Promise<void> {
-    assertSafeIdentifier(vaultId, 'Tresor-ID');
+    assertSafeIdentifier(vaultId, 'vaultId');
     assertAuthorized();
     const key = await this.getVaultKey(vaultId);
     try {
@@ -850,7 +850,7 @@ export class VaultService {
     bytes: Buffer,
     assertAuthorized: () => void = () => undefined,
   ): Promise<Buffer> {
-    assertSafeIdentifier(vaultId, 'Tresor-ID');
+    assertSafeIdentifier(vaultId, 'vaultId');
     assertAuthorized();
     const key = await this.getVaultKey(vaultId);
     try {
@@ -905,7 +905,7 @@ export class VaultService {
   }
 
   public async replaceVault(document: VaultDocument): Promise<void> {
-    assertSafeIdentifier(document.id, 'Tresor-ID');
+    assertSafeIdentifier(document.id, 'vaultId');
     parseVaultDocumentV2(document, document.id);
     const generation = this.sessionGeneration;
     await this.executorFor(document.id).run(async () => {
@@ -924,7 +924,7 @@ export class VaultService {
   }
 
   public async deleteVault(vaultId: string): Promise<void> {
-    assertSafeIdentifier(vaultId, 'Tresor-ID');
+    assertSafeIdentifier(vaultId, 'vaultId');
     await this.registryWrites.run(async () => {
       const registry = await this.readKeyRegistry();
       if (registry[vaultId] === undefined) {
@@ -942,7 +942,7 @@ export class VaultService {
     assertValidEntryInput(input);
     return this.mutateVault(vaultId, (document) => {
       const id = input.id ?? randomUUID();
-      assertSafeIdentifier(id, 'Eintrags-ID');
+      assertSafeIdentifier(id, 'entryId');
       if (document.entries.some((entry) => entry.id === id)) {
         throw VaultaError.from('CONFLICT', messages().errors.entries.idExists);
       }
@@ -974,7 +974,7 @@ export class VaultService {
     entryId: string,
     input: EntryInput,
   ): Promise<VaultEntry> {
-    assertSafeIdentifier(entryId, 'Eintrags-ID');
+    assertSafeIdentifier(entryId, 'entryId');
     assertValidEntryInput(input);
     return this.mutateVault(vaultId, (document) => {
       const existing = requireEntry(document, entryId);
@@ -1039,7 +1039,7 @@ export class VaultService {
     mutation: (document: VaultDocument) => T | Promise<T>,
     kind: Exclude<VaultCommitKind, 'entries'> = 'content',
   ): Promise<T> {
-    assertSafeIdentifier(vaultId, 'Tresor-ID');
+    assertSafeIdentifier(vaultId, 'vaultId');
     const generation = this.sessionGeneration;
     return this.executorFor(vaultId).run(async () => {
       const document = await this.readVault(vaultId);
@@ -1092,7 +1092,7 @@ export class VaultService {
   }
 
   private vaultPath(vaultId: string): string {
-    assertSafeIdentifier(vaultId, 'Tresor-ID');
+    assertSafeIdentifier(vaultId, 'vaultId');
     return resolveInside(this.vaultsDir, `${vaultId}${VAULT_EXTENSION}`);
   }
 

@@ -18,7 +18,11 @@ export type BackgroundWarningKind =
   /** The Argon2id worker could not start; a derivation ran in the main process. */
   | 'derivation-in-process'
   /** An uncaught exception that locked the session; never hidden by an earlier 'internal'. */
-  | 'internal-lock';
+  | 'internal-lock'
+  /** ADR 0012: the bridge is switched on but does not listen (name taken, start failed). */
+  | 'browser-bridge'
+  /** ADR 0012: the relay's registration failed or points to another relay. */
+  | 'browser-registration';
 
 /** A lock or a cancel ends a job on purpose; that is not a failure to tell the user about. */
 function isDeliberateStop(cause: unknown): boolean {

@@ -656,6 +656,46 @@ export function registerIpcHandlers(options: RegisterHandlersOptions): void {
   );
   registerSafeHandler(
     context,
+    IPC_CHANNELS.browserStatus,
+    requestSchema<undefined>(IPC_CHANNELS.browserStatus),
+    () => controller.getBrowserBridgeStatus(),
+  );
+  registerSafeHandler(
+    context,
+    IPC_CHANNELS.browserSetEnabled,
+    requestSchema<Parameters<VaultaApi['browser']['setEnabled']>[0]>(
+      IPC_CHANNELS.browserSetEnabled,
+    ),
+    (input) => controller.setBrowserBridgeEnabled(input),
+  );
+  registerSafeHandler(
+    context,
+    IPC_CHANNELS.browserConfirmReregistration,
+    requestSchema<undefined>(IPC_CHANNELS.browserConfirmReregistration),
+    () => controller.confirmBrowserReregistration(),
+  );
+  registerSafeHandler(
+    context,
+    IPC_CHANNELS.browserRevoke,
+    requestSchema<Parameters<VaultaApi['browser']['revoke']>[0]>(IPC_CHANNELS.browserRevoke),
+    (input) => controller.revokeBrowserPairing(input),
+  );
+  registerSafeHandler(
+    context,
+    IPC_CHANNELS.browserResume,
+    requestSchema<Parameters<VaultaApi['browser']['resume']>[0]>(IPC_CHANNELS.browserResume),
+    (input) => controller.resumeBrowserPairing(input),
+  );
+  registerSafeHandler(
+    context,
+    IPC_CHANNELS.browserAnswerPairing,
+    requestSchema<Parameters<VaultaApi['browser']['answerPairing']>[0]>(
+      IPC_CHANNELS.browserAnswerPairing,
+    ),
+    (input) => controller.answerBrowserPairing(input),
+  );
+  registerSafeHandler(
+    context,
     IPC_CHANNELS.recoveryRotate,
     requestSchema<Parameters<VaultaApi['factors']['rotateRecovery']>[0]>(
       IPC_CHANNELS.recoveryRotate,

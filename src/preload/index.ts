@@ -6,6 +6,7 @@ import type {
   AppState,
   AutoLockDeadlineEvent,
   BackgroundWarningEvent,
+  BrowserPairingRequestDto,
   LocalJobProgressEvent,
   VaultChangedEvent,
 } from '../shared/models';
@@ -280,6 +281,14 @@ const api: VaultaApi = {
     rotateRecovery: (input) => invoke(IPC_CHANNELS.recoveryRotate, input),
     completeRecoveryRotation: (input) => invoke(IPC_CHANNELS.recoveryRotateComplete, input),
   },
+  browser: {
+    status: () => invoke(IPC_CHANNELS.browserStatus),
+    setEnabled: (input) => invoke(IPC_CHANNELS.browserSetEnabled, input),
+    confirmReregistration: () => invoke(IPC_CHANNELS.browserConfirmReregistration),
+    revoke: (input) => invoke(IPC_CHANNELS.browserRevoke, input),
+    resume: (input) => invoke(IPC_CHANNELS.browserResume, input),
+    answerPairing: (input) => invoke(IPC_CHANNELS.browserAnswerPairing, input),
+  },
   templates: {
     list: () => invoke(IPC_CHANNELS.templateList),
     save: (input) => invoke(IPC_CHANNELS.templateSave, input),
@@ -324,6 +333,10 @@ const api: VaultaApi = {
     onBackgroundWarning,
     onLocalJobProgress: (callback) =>
       onEvent<LocalJobProgressEvent>(IPC_CHANNELS.eventLocalJobProgress, callback),
+    onBrowserPairingRequest: (callback) =>
+      onEvent<BrowserPairingRequestDto | null>(IPC_CHANNELS.eventBrowserPairingRequest, callback),
+    onBrowserBridgeChanged: (callback) =>
+      onEvent<void>(IPC_CHANNELS.eventBrowserBridgeChanged, callback),
   },
 };
 

@@ -97,6 +97,7 @@ describe('IPC-Kanalabdeckung', () => {
       api.audit,
       api.settings,
       api.factors,
+      api.browser,
       api.templates,
       api.reports,
       api.productivity,
@@ -117,6 +118,8 @@ describe('IPC-Kanalabdeckung', () => {
       api.events.onClipboardCleared(() => undefined),
       api.events.onBackgroundWarning(() => undefined),
       api.events.onLocalJobProgress(() => undefined),
+      api.events.onBrowserPairingRequest(() => undefined),
+      api.events.onBrowserBridgeChanged(() => undefined),
     ];
     for (const unsubscribe of unsubscribers) unsubscribe();
 

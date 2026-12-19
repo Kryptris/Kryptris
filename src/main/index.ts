@@ -17,6 +17,7 @@ import {
 import { toVaultaError } from '../shared/errors';
 import {
   APP_ID,
+  BROWSER_BRIDGE_AVAILABLE,
   BUILD_VARIANT,
   DATA_DIR_NAME,
   LANGUAGE_CHOICE_AVAILABLE,
@@ -45,8 +46,10 @@ import {
 import { IPC_CHANNELS } from '../shared/ipc';
 import { loadStoredLanguage, settleFirstLanguage, switchLanguage } from './language-preference';
 import type { AppState } from '../shared/models';
+import { BrowserHostRegistration, createRegExe } from './browser-registration';
 import { registerIpcHandlers } from './ipc/register-handlers';
 import { handleUncaughtException, handleUnhandledRejection } from './process-failures';
+import { browserPipeName, createBrowserPipeLoader } from './native/browser-pipe';
 import { RendererRecovery } from './renderer-recovery';
 import { RendererServer } from './renderer-server';
 import { BackgroundWarningDelivery } from './services/background-warnings';
@@ -58,7 +61,7 @@ import {
 } from './services/windows-integration-service';
 import { createKryptrisTrayIcon } from './tray-icon';
 import { TrustedActivityReporter } from './trusted-activity-reporter';
-import { VaultaController } from './vaulta-controller';
+import { type BrowserBridgeAdapters, VaultaController } from './vaulta-controller';
 
 let mainWindow: BrowserWindow | null = null;
 let controller: VaultaController | null = null;
@@ -173,6 +176,50 @@ function windowsHelloDeviceDir(e2eDataRoot: string | undefined): string | null {
   const localAppData = process.env.LOCALAPPDATA;
   if (localAppData === undefined || !path.isAbsolute(localAppData)) return null;
   return path.join(localAppData, DATA_DIR_NAME, 'device');
+}
+
+/** Handover notifications stay referenced until closed, so Windows can still show them. */
+const shownNotifications = new Set<Notification>();
+
+/** The Windows notification of a handover (ADR 0012); its text never names the host. */
+function notifyHandover(text: string): void {
+  if (!Notification.isSupported()) return;
+  const notification = new Notification({ title: PRODUCT_NAME, body: text });
+  shownNotifications.add(notification);
+  notification.on('close', () => shownNotifications.delete(notification));
+  notification.show();
+}
+
+/**
+ * ADR 0012: the browser bridge exists only while BROWSER_BRIDGE_AVAILABLE is on. The registration
+ * writes HKCU through reg.exe; the pipe name follows %APPDATA% as the relay derives it.
+ */
+function browserBridgeAdapters(): BrowserBridgeAdapters | null {
+  if (!BROWSER_BRIDGE_AVAILABLE) return null;
+  return {
+    registration: new BrowserHostRegistration({
+      execPath: process.execPath,
+      resourcesPath: process.resourcesPath,
+      appData: app.getPath('appData'),
+      localAppData: process.env.LOCALAPPDATA,
+      dataFolder: app.getPath('userData'),
+      registry: createRegExe(),
+    }),
+    loadTransport: createBrowserPipeLoader(),
+    pipeName: () => {
+      const appData = process.env.APPDATA;
+      return appData === undefined || appData === '' ? null : browserPipeName(appData);
+    },
+    notify: notifyHandover,
+    // The dialog does not take the focus; the taskbar button flashes until it ends.
+    flash: (on) => {
+      const window = mainWindow;
+      if (window === null || window.isDestroyed()) return;
+      window.flashFrame(on && !window.isFocused());
+    },
+    onPairingRequest: (request) => sendValue(IPC_CHANNELS.eventBrowserPairingRequest, request),
+    onChanged: () => sendEvent(IPC_CHANNELS.eventBrowserBridgeChanged),
+  };
 }
 
 function showMainWindow(): void {
@@ -462,6 +509,7 @@ async function createWindow(): Promise<void> {
       // Only the e2e-flags build has a fake; every other build loads the native module.
       ...(e2eWindowsHello === null ? {} : { loadAdapter: () => e2eWindowsHello }),
     },
+    browserBridge: browserBridgeAdapters(),
   });
   // Created once the reporter exists; its warning waits for the page like every other one.
   windowsIntegration.initialize();

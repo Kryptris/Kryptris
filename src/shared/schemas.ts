@@ -683,6 +683,9 @@ const keyAssertionSchema = z
   .object({ response: webauthnAssertionSchema, prfResult: z.string().max(512).optional() })
   .strict();
 
+/** A pairing ID of the browser bridge: 16 bytes in base64url (ADR 0012). */
+const browserPairingIdSchema = z.string().regex(/^[A-Za-z0-9_-]{22}$/u);
+
 export const IPC_REQUEST_SCHEMAS: Record<string, z.ZodType> = {
   'vaulta:system:state': z.undefined(),
   'vaulta:system:lock': z.undefined(),
@@ -958,6 +961,20 @@ export const IPC_REQUEST_SCHEMAS: Record<string, z.ZodType> = {
     .object({ masterPassword: z.string().min(1).max(1_024) })
     .strict(),
   'vaulta:factor:windows-hello-disable': z.undefined(),
+  'vaulta:browser:status': z.undefined(),
+  'vaulta:browser:set-enabled': z
+    .object({ enabled: z.boolean(), masterPassword: z.string().min(1).max(1_024).optional() })
+    .strict(),
+  'vaulta:browser:confirm-reregistration': z.undefined(),
+  'vaulta:browser:revoke': z.object({ pairingId: browserPairingIdSchema }).strict(),
+  'vaulta:browser:resume': z.object({ pairingId: browserPairingIdSchema }).strict(),
+  'vaulta:browser:answer-pairing': z
+    .object({
+      requestId: idSchema,
+      accept: z.boolean(),
+      browserName: z.string().max(60).optional(),
+    })
+    .strict(),
   'vaulta:recovery:rotate': z.object({ masterPassword: z.string().min(1).max(1_024) }).strict(),
   'vaulta:recovery:rotate-complete': z
     .object({

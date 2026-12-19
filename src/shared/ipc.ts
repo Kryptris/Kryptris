@@ -9,6 +9,8 @@ import type {
   BackupCreateResult,
   BackupCreateSkippingResult,
   BreachListStatusDto,
+  BrowserBridgeStatusDto,
+  BrowserPairingRequestDto,
   BreachScanReportDto,
   BatchEntryInput,
   BatchEntryResult,
@@ -160,6 +162,12 @@ export const IPC_CHANNELS = {
   factorKeyUnlockDisable: 'vaulta:factor:key-unlock-disable',
   factorWindowsHelloEnable: 'vaulta:factor:windows-hello-enable',
   factorWindowsHelloDisable: 'vaulta:factor:windows-hello-disable',
+  browserStatus: 'vaulta:browser:status',
+  browserSetEnabled: 'vaulta:browser:set-enabled',
+  browserConfirmReregistration: 'vaulta:browser:confirm-reregistration',
+  browserRevoke: 'vaulta:browser:revoke',
+  browserResume: 'vaulta:browser:resume',
+  browserAnswerPairing: 'vaulta:browser:answer-pairing',
   recoveryRotate: 'vaulta:recovery:rotate',
   recoveryRotateComplete: 'vaulta:recovery:rotate-complete',
   templateList: 'vaulta:template:list',
@@ -192,6 +200,8 @@ export const IPC_CHANNELS = {
   eventClipboardCleared: 'vaulta:event:clipboard-cleared',
   eventBackgroundWarning: 'vaulta:event:background-warning',
   eventLocalJobProgress: 'vaulta:event:local-job-progress',
+  eventBrowserPairingRequest: 'vaulta:event:browser-pairing-request',
+  eventBrowserBridgeChanged: 'vaulta:event:browser-bridge-changed',
 } as const;
 
 export interface VaultaApi {
@@ -435,6 +445,31 @@ export interface VaultaApi {
       confirmation: Record<string, string>;
     }): Promise<void>;
   };
+  /**
+   * ADR 0012: the browser connection. Every channel answers FEATURE_DISABLED while
+   * BROWSER_BRIDGE_AVAILABLE is off, and LOCKED while Kryptris is locked.
+   */
+  browser: {
+    /** The switch, the registration, the connected browsers and the open pairing request. */
+    status(): Promise<BrowserBridgeStatusDto>;
+    /** On needs the master password again; off does not and disconnects every browser. */
+    setEnabled(input: {
+      enabled: boolean;
+      masterPassword?: string;
+    }): Promise<BrowserBridgeStatusDto>;
+    /** Lets keys that point to another Kryptris point to this installation. */
+    confirmReregistration(): Promise<BrowserBridgeStatusDto>;
+    /** "Trennen". */
+    revoke(input: { pairingId: string }): Promise<BrowserBridgeStatusDto>;
+    /** "Wieder aktivieren" after a pause. */
+    resume(input: { pairingId: string }): Promise<BrowserBridgeStatusDto>;
+    /** "Verbinden" counts only 1.5 s after the request was shown; "Ablehnen" at once. */
+    answerPairing(input: {
+      requestId: string;
+      accept: boolean;
+      browserName?: string;
+    }): Promise<void>;
+  };
   templates: {
     list(): Promise<EntryTemplate[]>;
     save(
@@ -506,6 +541,12 @@ export interface VaultaApi {
     onClipboardCleared(callback: () => void): () => void;
     onBackgroundWarning(callback: (warning: BackgroundWarningEvent) => void): () => void;
     onLocalJobProgress(callback: (event: LocalJobProgressEvent) => void): () => void;
+    /** The open request of „Browser-Erweiterung verbinden?“, or null once it ended. */
+    onBrowserPairingRequest(
+      callback: (request: BrowserPairingRequestDto | null) => void,
+    ): () => void;
+    /** The switch, a pairing or the handovers changed; the list reads the status again. */
+    onBrowserBridgeChanged(callback: () => void): () => void;
   };
 }
 

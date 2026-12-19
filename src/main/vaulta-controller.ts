@@ -16,6 +16,7 @@ import QRCode from 'qrcode';
 
 import { type ErrorText, toVaultaError, VaultaError } from '../shared/errors';
 import {
+  BROWSER_BRIDGE_AVAILABLE,
   HELLO_CREDENTIAL_PREFIX,
   KEY_UNLOCK_AVAILABLE,
   WINDOWS_HELLO_AVAILABLE,
@@ -39,6 +40,8 @@ import {
   type BackupCreateSkippingResult,
   type BackupInfo,
   type BackupNeedsConfirmation,
+  type BrowserBridgeStatusDto,
+  type BrowserPairingRequestDto,
   type UnusableAttachmentItem,
   type BatchEntryInput,
   type BatchEntryResult,
@@ -91,6 +94,8 @@ import { isSecurityWeakeningSettingsChange } from '../shared/settings-security';
 import { normalizeTags } from '../shared/tags';
 import { reportDiagnostic } from './diagnostics/diagnostics';
 import { pathAfterMove } from './data-folder';
+import { RegistryError } from './browser-registration';
+import type { PipeTransport } from './native/browser-pipe';
 import { createWindowsHelloLoader, type WindowsHelloAdapter } from './native/windows-hello';
 import {
   AttachmentService,
@@ -106,6 +111,17 @@ import {
 } from './services/audit-service';
 import { AutoLockService } from './services/auto-lock-service';
 import { BackgroundWarnings, type BackgroundWarningKind } from './services/background-warnings';
+import {
+  BrowserBridgeError,
+  BrowserBridgeService,
+  type BrowserLoginCandidate,
+} from './services/browser-bridge-service';
+import {
+  BrowserBridgeSetup,
+  BrowserRegistrationBlockedError,
+  type BrowserBridgeSetupOptions,
+} from './services/browser-bridge-setup';
+import { BrowserPairingAnswerError, BrowserPairingPrompt } from './services/browser-pairing-prompt';
 import { BackupHealthService } from './services/backup-health-service';
 import { BackupService } from './services/backup-service';
 import {
@@ -463,6 +479,32 @@ export interface VaultaControllerOptions {
     readonly deviceDir: string | null;
     readonly loadAdapter?: () => WindowsHelloAdapter | null;
   };
+  /**
+   * ADR 0012: what the browser bridge needs from the desktop: the registration of the relay, the
+   * pipe, the Windows notification of a handover, the taskbar flash and the renderer's events.
+   * Only used while BROWSER_BRIDGE_AVAILABLE is on; without it the bridge does not exist.
+   */
+  browserBridge?: BrowserBridgeAdapters | null;
+}
+
+export interface BrowserBridgeAdapters {
+  readonly registration: BrowserBridgeSetupOptions['registration'];
+  readonly loadTransport: () => PipeTransport | null;
+  readonly pipeName: () => string | null;
+  /** A Windows notification; the text never names the host. */
+  readonly notify: (text: string) => void;
+  /** Flashes the taskbar button instead of taking the focus. */
+  readonly flash: (on: boolean) => void;
+  /** The open request of the dialog „Browser-Erweiterung verbinden?“, or null once it ended. */
+  readonly onPairingRequest: (request: BrowserPairingRequestDto | null) => void;
+  /** The switch, a pairing or the handovers changed. */
+  readonly onChanged: () => void;
+}
+
+interface BrowserBridgeParts {
+  readonly service: BrowserBridgeService;
+  readonly setup: BrowserBridgeSetup;
+  readonly prompt: BrowserPairingPrompt;
 }
 
 /**
@@ -820,6 +862,10 @@ export class VaultaController {
   private readonly settingsOperations = new SerialExecutor();
   private readonly productivityOperations = new SerialExecutor();
   private readonly backupOperations = new SerialExecutor();
+  /** ADR 0012; null while BROWSER_BRIDGE_AVAILABLE is off or main passed no adapters. */
+  private readonly browserBridge: BrowserBridgeParts | null;
+  /** A recovery or a restored backup ends every pairing before the bridge listens again. */
+  private forgetBrowserPairingsOnUnlock = false;
   private readonly importMappingProfileOperations = new SerialExecutor();
   private readonly vaultPackageOperations = new SerialExecutor();
   private readonly breachOperations = new SerialExecutor();
@@ -945,6 +991,10 @@ export class VaultaController {
     this.removeDerivationFallbackListener = setDerivationFallbackListener(() =>
       this.reportDerivationInProcess(),
     );
+    this.browserBridge =
+      BROWSER_BRIDGE_AVAILABLE && options.browserBridge
+        ? this.createBrowserBridge(options.browserBridge)
+        : null;
   }
 
   /** The Argon2id worker could not start; the derivation runs in the main process instead. */
@@ -1040,6 +1090,9 @@ export class VaultaController {
   public dispose(): void {
     // Quitting must not wait for an open Windows Hello prompt (ADR 0011).
     this.cancelWindowsHelloPrompt();
+    // quitApplication locked first; this only covers a quit that skipped it.
+    this.browserBridge?.prompt.cancel();
+    void this.browserBridge?.setup.lock().catch(() => undefined);
     this.removeDerivationFallbackListener();
     this.authorizedBackupFolder = null;
     this.pendingSkippingBackup = null;
@@ -1188,6 +1241,16 @@ export class VaultaController {
       this.productivity = new ProductivityService();
       attempt(() => this.importVaults.clear());
       attempt(() => this.pendingVaultNames.clear());
+      // ADR 0012: the pipe closes and every session ends while the profile can still finish a
+      // pairing it is writing; the bridge answers nothing once the session was reset above.
+      attempt(() => this.browserBridge?.prompt.cancel());
+      if (this.browserBridge !== null) {
+        try {
+          await this.browserBridge.setup.lock();
+        } catch (error) {
+          failures.push(error);
+        }
+      }
     } finally {
       this.authentication.reset();
       attempt(() => this.vaults.clearCachedDocuments?.());
@@ -1623,6 +1686,237 @@ export class VaultaController {
     });
   }
 
+  // -------------------------------------------------------------------------------------------
+  // Browser bridge (ADR 0012)
+
+  private createBrowserBridge(adapters: BrowserBridgeAdapters): BrowserBridgeParts {
+    const prompt = new BrowserPairingPrompt({
+      show: adapters.onPairingRequest,
+      flash: adapters.flash,
+    });
+    const service = new BrowserBridgeService({
+      store: this.profile,
+      logins: {
+        candidates: () => this.browserLoginCandidates(),
+        get: (entryId) => this.browserLogin(entryId),
+      },
+      loadTransport: adapters.loadTransport,
+      pipeName: adapters.pipeName,
+      isUnlocked: () => this.authentication.isAuthenticated(this.profile.isUnlocked()),
+      verifyMasterPassword: async (password) => {
+        if (!(await this.profile.verifyMasterPassword(password))) {
+          throw VaultaError.from('AUTH_FAILED', messages().errors.masterPassword.wrong);
+        }
+      },
+      confirmPairing: prompt.confirm,
+      notify: adapters.notify,
+      // Entry ID and pairing ID only: no address and no browser name (ADR 0001, invariant 7).
+      recordHandover: async ({ entryId, pairingId }) => {
+        await this.audit.record({ type: 'browser-credentials-handed-over', entryId, pairingId });
+      },
+      onUnavailable: (code) =>
+        this.backgroundWarnings.report(
+          'browser-bridge',
+          code === 'squatted'
+            ? messages().browserBridge.warnings.squatted
+            : messages().browserBridge.warnings.notListening,
+          new BrowserBridgeError(code === 'squatted' ? 'squatted' : 'start-failed'),
+        ),
+      onChanged: adapters.onChanged,
+    });
+    const setup = new BrowserBridgeSetup({
+      bridge: service,
+      registration: adapters.registration,
+      onStale: () => {
+        this.backgroundWarnings.report(
+          'browser-registration',
+          messages().browserBridge.warnings.stale,
+        );
+        adapters.onChanged();
+      },
+      report: (error) =>
+        this.backgroundWarnings.report(
+          'browser-registration',
+          messages().browserBridge.warnings.registration,
+          error,
+        ),
+    });
+    return { service, setup, prompt };
+  }
+
+  /** Login entries outside the trash, without passwords. */
+  private async browserLoginCandidates(): Promise<BrowserLoginCandidate[]> {
+    const documents = await this.readAllVaults();
+    return documents.flatMap((document) =>
+      document.entries.flatMap((entry) =>
+        entry.deletedAt === null && entry.data.type === 'credential'
+          ? [
+              {
+                entryId: entry.id,
+                title: entry.title,
+                username: entry.data.value.username,
+                websites: [...entry.data.value.websites],
+              },
+            ]
+          : [],
+      ),
+    );
+  }
+
+  private async browserLogin(
+    entryId: string,
+  ): Promise<{ websites: string[]; username: string; password: string } | null> {
+    for (const document of await this.readAllVaults()) {
+      const entry = document.entries.find((candidate) => candidate.id === entryId);
+      if (entry === undefined) continue;
+      if (entry.deletedAt !== null || entry.data.type !== 'credential') return null;
+      const { websites, username, password } = entry.data.value;
+      return { websites: [...websites], username, password };
+    }
+    return null;
+  }
+
+  /**
+   * After every unlock (ADR 0012): first the pairings a recovery or a restored backup ended,
+   * then the bridge listens if switched on and the registration follows the switch. Runs
+   * beside the unlock; a failure goes to the error log and the bridge stays silent.
+   */
+  private syncBrowserBridgeAfterUnlock(): void {
+    const bridge = this.browserBridge;
+    if (bridge === null) return;
+    void (async () => {
+      if (this.forgetBrowserPairingsOnUnlock) {
+        await bridge.service.forgetPairings();
+        if (this.authentication.isAuthenticated(this.profile.isUnlocked())) {
+          this.forgetBrowserPairingsOnUnlock = false;
+        }
+      }
+      await bridge.setup.afterUnlock();
+    })().catch((error: unknown) =>
+      reportDiagnostic('browser-bridge.failed', error, { reason: 'after-unlock' }),
+    );
+  }
+
+  private requireBrowserBridge(): BrowserBridgeParts {
+    if (this.browserBridge === null) {
+      throw new VaultaError('FEATURE_DISABLED', messages().browserBridge.blocked['feature-off']);
+    }
+    return this.browserBridge;
+  }
+
+  /** The setting, the connected browsers and the open pairing request; never a secret. */
+  public async getBrowserBridgeStatus(): Promise<BrowserBridgeStatusDto> {
+    const bridge = this.requireBrowserBridge();
+    const epoch = this.requireUnlocked();
+    const status = await this.browserBridgeCall(() => bridge.setup.status());
+    const pairings = await bridge.service.pairings();
+    this.assertAuthenticated(epoch);
+    const registration = status.registration;
+    return {
+      enabled: status.enabled,
+      listening: status.listening,
+      registration: registration.state,
+      blocker: registration.state === 'unavailable' ? registration.reason : null,
+      pairings,
+      handovers: bridge.service.handovers(),
+      pairingRequest: bridge.prompt.current(),
+    };
+  }
+
+  /** On needs the master password again (it weakens the protection); off does not. */
+  public async setBrowserBridgeEnabled(input: {
+    enabled: boolean;
+    masterPassword?: string;
+  }): Promise<BrowserBridgeStatusDto> {
+    const bridge = this.requireBrowserBridge();
+    const epoch = this.requireUnlocked();
+    await this.browserBridgeCall(() =>
+      bridge.setup.setEnabled(input.enabled, input.masterPassword ?? ''),
+    );
+    this.assertAuthenticated(epoch);
+    return this.getBrowserBridgeStatus();
+  }
+
+  /** The user confirmed that keys pointing to another relay may point here. */
+  public async confirmBrowserReregistration(): Promise<BrowserBridgeStatusDto> {
+    const bridge = this.requireBrowserBridge();
+    const epoch = this.requireUnlocked();
+    await this.browserBridgeCall(() => bridge.setup.confirmReregistration());
+    this.assertAuthenticated(epoch);
+    return this.getBrowserBridgeStatus();
+  }
+
+  /** "Trennen": the pairing ends at once. */
+  public async revokeBrowserPairing(input: { pairingId: string }): Promise<BrowserBridgeStatusDto> {
+    const bridge = this.requireBrowserBridge();
+    const epoch = this.requireUnlocked();
+    await this.browserBridgeCall(() => bridge.service.revoke(input.pairingId));
+    this.assertAuthenticated(epoch);
+    return this.getBrowserBridgeStatus();
+  }
+
+  /** "Wieder aktivieren" after a pause. */
+  public async resumeBrowserPairing(input: { pairingId: string }): Promise<BrowserBridgeStatusDto> {
+    const bridge = this.requireBrowserBridge();
+    const epoch = this.requireUnlocked();
+    await this.browserBridgeCall(() => bridge.service.resume(input.pairingId));
+    this.assertAuthenticated(epoch);
+    return this.getBrowserBridgeStatus();
+  }
+
+  /** "Verbinden" (with the browser name) or "Ablehnen" in the pairing dialog. */
+  public async answerBrowserPairing(input: {
+    requestId: string;
+    accept: boolean;
+    browserName?: string;
+  }): Promise<void> {
+    const bridge = this.requireBrowserBridge();
+    this.requireUnlocked();
+    await this.browserBridgeCall(() => {
+      bridge.prompt.answer(input);
+      return Promise.resolve();
+    });
+  }
+
+  /** The bridge's own errors carry codes only; the user gets the catalogue's text. */
+  private async browserBridgeCall<T>(operation: () => Promise<T>): Promise<T> {
+    try {
+      return await operation();
+    } catch (error) {
+      throw this.toBrowserBridgeError(error);
+    }
+  }
+
+  private toBrowserBridgeError(error: unknown): unknown {
+    const text = messages().browserBridge;
+    if (error instanceof BrowserRegistrationBlockedError) {
+      return error.reason === 'stale-unconfirmed'
+        ? VaultaError.from('CONFLICT', text.errors.staleUnconfirmed)
+        : new VaultaError('FEATURE_DISABLED', text.blocked[error.reason]);
+    }
+    if (error instanceof BrowserBridgeError) {
+      switch (error.code) {
+        case 'locked':
+          return VaultaError.from('LOCKED', text.errors.locked, { cause: error });
+        case 'not-found':
+          return VaultaError.from('NOT_FOUND', text.errors.notFound, { cause: error });
+        case 'squatted':
+          return VaultaError.from('CONFLICT', text.warnings.squatted, { cause: error });
+        default:
+          return VaultaError.from('INTERNAL', text.errors.startFailed, { cause: error });
+      }
+    }
+    if (error instanceof BrowserPairingAnswerError) {
+      return error.code === 'too-early'
+        ? VaultaError.from('CONFLICT', text.errors.tooEarly, { cause: error })
+        : VaultaError.from('NOT_FOUND', text.errors.pairingEnded, { cause: error });
+    }
+    if (error instanceof RegistryError) {
+      return VaultaError.from('INTERNAL', text.warnings.registration, { cause: error });
+    }
+    return error;
+  }
+
   public async recover(input: RecoverInput): Promise<AppState> {
     return this.authenticationOperations.run(async () => {
       this.assertNoStartupProblem();
@@ -1640,6 +1934,8 @@ export class VaultaController {
         await this.audit.record({ type: 'unlocked' });
         this.authentication.assertEpoch(epoch);
         this.authentication.complete(this.profile.isUnlocked(), epoch);
+        // ADR 0012: a recovery ends every pairing.
+        this.forgetBrowserPairingsOnUnlock = true;
         this.startAuthenticatedServices();
         this.resetUnlockFailures();
         // The recovery dropped every factor with the header's factor data (ADR 0011).
@@ -4749,6 +5045,8 @@ export class VaultaController {
       );
     });
     this.authentication.assertEpoch(epoch);
+    // ADR 0012: a restored backup ends every pairing, also those it brought back.
+    if (finalized) this.forgetBrowserPairingsOnUnlock = true;
     if (finalized && missingAttachments > 0) {
       this.missingAttachmentsAfterRestore = missingAttachments;
     }
@@ -4895,6 +5193,7 @@ export class VaultaController {
     this.configureAutomaticBackups();
     this.configureTrashRetention();
     this.armDayChangeSignal();
+    this.syncBrowserBridgeAfterUnlock();
   }
 
   /** A count only: the warning is pushed, so it never names an entry or a file. */

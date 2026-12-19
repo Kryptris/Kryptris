@@ -11,6 +11,7 @@ import type { VaultaApi } from '../../../src/shared/ipc';
 import {
   DEFAULT_SETTINGS,
   type AppState,
+  type BrowserBridgeStatusDto,
   type EntryDetail,
   type EntrySummary,
   type SecurityCenterCardId,
@@ -99,6 +100,17 @@ export const entryDetail: EntryDetail = {
   createdAt: '2026-07-14T02:00:00.000Z',
   updatedAt: '2026-07-14T02:00:00.000Z',
   deletedAt: null,
+};
+
+/** The browser bridge switched off, registrable, with nothing connected (ADR 0012). */
+export const DISABLED_BROWSER_BRIDGE: BrowserBridgeStatusDto = {
+  enabled: false,
+  listening: false,
+  registration: 'unregistered',
+  blocker: null,
+  pairings: [],
+  handovers: [],
+  pairingRequest: null,
 };
 
 type EventName = keyof VaultaApi['events'];
@@ -453,6 +465,14 @@ export function createApi(state: AppState): VaultaApi {
       get: vi.fn(async () => EXISTING_PROFILE_SETTINGS),
       update: vi.fn(async ({ settings }) => settings),
     },
+    browser: {
+      status: vi.fn(async () => ({ ...DISABLED_BROWSER_BRIDGE })),
+      setEnabled: vi.fn(async ({ enabled }) => ({ ...DISABLED_BROWSER_BRIDGE, enabled })),
+      confirmReregistration: vi.fn(async () => ({ ...DISABLED_BROWSER_BRIDGE })),
+      revoke: vi.fn(async () => ({ ...DISABLED_BROWSER_BRIDGE })),
+      resume: vi.fn(async () => ({ ...DISABLED_BROWSER_BRIDGE })),
+      answerPairing: vi.fn(async () => undefined),
+    },
     factors: {
       status: vi.fn(async () => state.factorStatus),
       beginTotp: vi.fn(async () => ({
@@ -585,6 +605,8 @@ export function createApi(state: AppState): VaultaApi {
       onClipboardCleared: subscribe('onClipboardCleared'),
       onBackgroundWarning: subscribe('onBackgroundWarning'),
       onLocalJobProgress: subscribe('onLocalJobProgress'),
+      onBrowserPairingRequest: subscribe('onBrowserPairingRequest'),
+      onBrowserBridgeChanged: subscribe('onBrowserBridgeChanged'),
     },
   };
   // The mocks stay plain vi.fn, so a test can replace their implementation. The announcement is

@@ -1,0 +1,116 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  BrowserPairingAnswerError,
+  BrowserPairingPrompt,
+  type BrowserPairingRequest,
+  PAIRING_CONNECT_DELAY_MS,
+} from '../../src/main/services/browser-pairing-prompt';
+
+function setup() {
+  let clock = 1_000;
+  const shown: Array<BrowserPairingRequest | null> = [];
+  const flash = vi.fn<(on: boolean) => void>();
+  const prompt = new BrowserPairingPrompt({
+    show: (request) => shown.push(request),
+    flash,
+    now: () => clock,
+  });
+  const controller = new AbortController();
+  const decision = prompt.confirm({ code: '123456', signal: controller.signal });
+  const request = shown[0] as BrowserPairingRequest;
+  return {
+    prompt,
+    shown,
+    flash,
+    controller,
+    decision,
+    request,
+    advance: (ms: number) => {
+      clock += ms;
+    },
+  };
+}
+
+describe('BrowserPairingPrompt (ADR 0012)', () => {
+  it('zeigt die Anfrage mit dem Code und lässt die Taskleiste blinken', () => {
+    const { prompt, request, flash } = setup();
+    expect(request).toEqual({ requestId: expect.any(String) as unknown, code: '123456' });
+    expect(prompt.current()).toEqual(request);
+    expect(flash).toHaveBeenCalledWith(true);
+  });
+
+  it('nimmt „Verbinden“ erst nach 1,5 Sekunden an', async () => {
+    const { prompt, request, decision, advance, shown, flash } = setup();
+    advance(PAIRING_CONNECT_DELAY_MS - 1);
+    expect(() =>
+      prompt.answer({ requestId: request.requestId, accept: true, browserName: 'Chrome' }),
+    ).toThrow(new BrowserPairingAnswerError('too-early'));
+    expect(prompt.current()).toEqual(request);
+
+    advance(1);
+    prompt.answer({ requestId: request.requestId, accept: true, browserName: '  Chrome  ' });
+    await expect(decision).resolves.toEqual({ browserName: 'Chrome' });
+    expect(prompt.current()).toBeNull();
+    expect(shown.at(-1)).toBeNull();
+    expect(flash).toHaveBeenLastCalledWith(false);
+  });
+
+  it('kürzt den Browsernamen auf 60 Zeichen', async () => {
+    const { prompt, request, decision, advance } = setup();
+    advance(PAIRING_CONNECT_DELAY_MS);
+    prompt.answer({ requestId: request.requestId, accept: true, browserName: 'x'.repeat(80) });
+    await expect(decision).resolves.toEqual({ browserName: 'x'.repeat(60) });
+  });
+
+  it('lässt „Ablehnen“ sofort zu', async () => {
+    const { prompt, request, decision } = setup();
+    prompt.answer({ requestId: request.requestId, accept: false });
+    await expect(decision).resolves.toBeNull();
+  });
+
+  it('weist eine Antwort auf eine nicht offene Anfrage zurück', async () => {
+    const { prompt, request, decision, advance } = setup();
+    advance(PAIRING_CONNECT_DELAY_MS);
+    expect(() => prompt.answer({ requestId: 'eine-andere-anfrage', accept: true })).toThrow(
+      new BrowserPairingAnswerError('not-open'),
+    );
+    prompt.answer({ requestId: request.requestId, accept: false });
+    await expect(decision).resolves.toBeNull();
+    expect(() => prompt.answer({ requestId: request.requestId, accept: true })).toThrow(
+      new BrowserPairingAnswerError('not-open'),
+    );
+  });
+
+  it('endet als abgelehnt bei Zeitablauf, Sperre oder einer neueren Anfrage', async () => {
+    const first = setup();
+    first.controller.abort();
+    await expect(first.decision).resolves.toBeNull();
+    expect(first.prompt.current()).toBeNull();
+    expect(first.shown.at(-1)).toBeNull();
+
+    const second = setup();
+    second.prompt.cancel();
+    await expect(second.decision).resolves.toBeNull();
+    expect(second.flash).toHaveBeenLastCalledWith(false);
+
+    const third = setup();
+    const newer = third.prompt.confirm({ code: '654321', signal: new AbortController().signal });
+    await expect(third.decision).resolves.toBeNull();
+    expect(third.prompt.current()).toMatchObject({ code: '654321' });
+    third.prompt.cancel();
+    await expect(newer).resolves.toBeNull();
+  });
+
+  it('zeigt nichts für ein bereits abgebrochenes Signal', async () => {
+    const shown: Array<BrowserPairingRequest | null> = [];
+    const prompt = new BrowserPairingPrompt({
+      show: (request) => shown.push(request),
+      flash: vi.fn(),
+    });
+    const controller = new AbortController();
+    controller.abort();
+    await expect(prompt.confirm({ code: '111111', signal: controller.signal })).resolves.toBeNull();
+    expect(shown).toEqual([]);
+  });
+});

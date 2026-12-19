@@ -870,6 +870,53 @@ export interface AuditEvent {
   pairingId?: string;
 }
 
+/** ADR 0012: why this copy of Kryptris cannot register the browser relay. */
+export type BrowserRegistrationBlocker =
+  | 'feature-off'
+  | 'not-windows'
+  | 'not-installed'
+  | 'legacy-data-folder'
+  | 'no-extension-ids'
+  | 'relay-missing'
+  | 'relay-mismatch';
+
+/** A connected browser in "Verbundene Browser"; never the pairing secret. */
+export interface BrowserPairingDto {
+  pairingId: string;
+  browserName: string;
+  createdAt: string;
+  paused: boolean;
+  lastUsedAt: string | null;
+}
+
+/** A handover since the unlock, with the host; in main's memory only (ADR 0012). */
+export interface BrowserHandoverDto {
+  at: string;
+  pairingId: string;
+  browserName: string;
+  host: string;
+}
+
+/** The open request of the dialog "Browser-Erweiterung verbinden?". */
+export interface BrowserPairingRequestDto {
+  requestId: string;
+  /** The six digits shown to be typed into the extension; no secret. */
+  code: string;
+}
+
+/** What the setting "Browser-Anbindung (Chrome und Edge)" and its list show. */
+export interface BrowserBridgeStatusDto {
+  enabled: boolean;
+  listening: boolean;
+  /** `stale`: a key points to another relay and is replaced only after a confirmation. */
+  registration: 'registered' | 'unregistered' | 'stale' | 'unavailable';
+  /** Why this copy cannot register; null when it can. */
+  blocker: BrowserRegistrationBlocker | null;
+  pairings: BrowserPairingDto[];
+  handovers: BrowserHandoverDto[];
+  pairingRequest: BrowserPairingRequestDto | null;
+}
+
 export interface BackupRotation {
   daily: number;
   weekly: number;

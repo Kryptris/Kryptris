@@ -150,6 +150,8 @@ export interface BrowserBridgeOptions {
    * (`squatted` or a Windows error code).
    */
   onUnavailable?: (code: string) => void;
+  /** The switch, a pairing or the handovers changed; "Verbundene Browser" reads them again. */
+  onChanged?: () => void;
   now?: () => number;
   pairingTimeoutMs?: number;
 }
@@ -924,6 +926,7 @@ export class BrowserBridgeService {
       },
       ...this.handoverList,
     ].slice(0, MAX_HANDOVERS);
+    this.changed();
     try {
       this.options.notify(
         messages().desktop.notifications.credentialsHandedOver(current.browserName),
@@ -975,6 +978,15 @@ export class BrowserBridgeService {
     const parsed = storedBridgeSchema.parse(next);
     await this.options.store.setProtectedMetadata(BROWSER_PAIRINGS_NAMESPACE, parsed);
     this.bridge = parsed;
+    this.changed();
+  }
+
+  private changed(): void {
+    try {
+      this.options.onChanged?.();
+    } catch {
+      // Telling the settings must not undo a write or a handover.
+    }
   }
 
   /** Changes of the switch and the pairings run one after another. */

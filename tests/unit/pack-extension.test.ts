@@ -1,0 +1,87 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+import { afterEach, describe, expect, it } from 'vitest';
+import yauzl from 'yauzl';
+
+interface PackExtensionModule {
+  extensionFiles(dir: string): string[];
+  writeExtensionZip(dir: string, zipPath: string): Promise<string[]>;
+  packExtension(dir: string, zipPath: string): Promise<string[]>;
+}
+
+const pack = (await import(
+  pathToFileURL(path.resolve('scripts/pack-extension.mjs')).href
+)) as PackExtensionModule;
+
+const directories: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(directories.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
+async function extensionFolder(): Promise<{ root: string; dir: string }> {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'kryptris-pack-extension-'));
+  directories.push(root);
+  const dir = path.join(root, 'dist-extension');
+  for (const [name, text] of Object.entries({
+    'sw.js': 'self;',
+    'popup.html': '<!doctype html>',
+    'manifest.json': '{"manifest_version":3}',
+    '_locales/en/messages.json': '{}',
+    'assets/popup.js': 'x;',
+  })) {
+    await mkdir(path.dirname(path.join(dir, name)), { recursive: true });
+    await writeFile(path.join(dir, name), text);
+  }
+  return { root, dir };
+}
+
+function entries(zipPath: string): Promise<Array<{ name: string; time: number }>> {
+  return new Promise((resolve, reject) => {
+    yauzl.open(zipPath, { lazyEntries: true }, (error, zip) => {
+      if (error !== null) {
+        reject(error);
+        return;
+      }
+      const found: Array<{ name: string; time: number }> = [];
+      zip.on('entry', (entry: yauzl.Entry) => {
+        found.push({ name: entry.fileName, time: entry.getLastModDate().getFullYear() });
+        zip.readEntry();
+      });
+      zip.on('end', () => resolve(found));
+      zip.on('error', reject);
+      zip.readEntry();
+    });
+  });
+}
+
+describe('pack-extension.mjs', () => {
+  it('packt die Dateien an die Wurzel, manifest.json zuerst, mit festen Zeitstempeln', async () => {
+    const { root, dir } = await extensionFolder();
+    const first = path.join(root, 'a.zip');
+    const second = path.join(root, 'b.zip');
+    const files = await pack.writeExtensionZip(dir, first);
+    expect(files).toEqual([
+      'manifest.json',
+      '_locales/en/messages.json',
+      'assets/popup.js',
+      'popup.html',
+      'sw.js',
+    ]);
+    expect(await entries(first)).toEqual(files.map((name) => ({ name, time: 1980 })));
+    await pack.writeExtensionZip(dir, second);
+    // Same build, same bytes.
+    expect(await readFile(second)).toEqual(await readFile(first));
+    // Never overwrites an existing ZIP.
+    await expect(pack.writeExtensionZip(dir, first)).rejects.toMatchObject({ code: 'EEXIST' });
+  });
+
+  it('lehnt einen Ordner ab, den check-extension.mjs für die Release-Variante ablehnt', async () => {
+    const { root, dir } = await extensionFolder();
+    await expect(pack.packExtension(dir, path.join(root, 'c.zip'))).rejects.toThrow(dir);
+    await expect(readFile(path.join(root, 'c.zip'))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+});

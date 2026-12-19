@@ -8,9 +8,12 @@ Verteilungsweg: Kryptris hat keine Update-Prüfung und baut keine Netzwerkverbin
 
 - Versionen folgen Semantic Versioning. 2.0.0 ist die erste allgemein öffentliche Version (Lizenz
   GPL-3.0-or-later, Datenordner `%APPDATA%\Kryptris`).
-- Ausgeliefert werden genau fünf Dateien: `Kryptris-<v>-x64-Setup.exe`,
-  `Kryptris-<v>-arm64-Setup.exe`, `Kryptris-<v>-x64.zip`, `Kryptris-<v>-arm64.zip` und
-  `SHA256SUMS.txt`. Der Workflow lehnt jede Abweichung ab.
+- Ausgeliefert werden genau sechs Dateien: `Kryptris-<v>-x64-Setup.exe`,
+  `Kryptris-<v>-arm64-Setup.exe`, `Kryptris-<v>-x64.zip`, `Kryptris-<v>-arm64.zip`,
+  `Kryptris-<v>-browser-extension.zip` und `SHA256SUMS.txt`. Der Workflow lehnt jede Abweichung
+  ab. Das Erweiterungs-ZIP ist der Release-Build von `dist-extension/` für den Upload in die
+  Stores (ADR 0012), nicht Teil der App; `scripts/pack-extension.mjs` lehnt die Testvariante und
+  eine andere Version als die von `package.json` ab.
 - Gebaut wird ausschließlich von `.github/workflows/windows-release.yml` auf von GitHub gehosteten
   Runnern, nie lokal: `windows-2025` verpackt, `windows-11-arm` baut das arm64-Modul und prüft das
   arm64-Paket.
@@ -99,8 +102,9 @@ er aus `preflight`):
    `helloOpen('kryptris-ci-missing')` mit 10 Sekunden Frist auf; der Schritt hat 5 Minuten.
 9. „NSIS deinstallieren und Datenerhalt prüfen“: Der Uninstaller entfernt das Programmverzeichnis,
    `%APPDATA%\Kryptris` mit der Kontrolldatei bleibt.
-10. `pnpm security:scan-artifacts`, `SHA256SUMS.txt` erzeugen und die fünf Dateien als
-    Workflow-Artefakt `kryptris-windows-<tag>` hochladen. Solange `BROWSER_BRIDGE_AVAILABLE` aus ist, darf kein
+10. „Release-Erweiterung als eigenes ZIP verpacken“, `pnpm security:scan-artifacts`,
+    `SHA256SUMS.txt` erzeugen und die sechs Dateien als Workflow-Artefakt
+    `kryptris-windows-<tag>` hochladen. Solange `BROWSER_BRIDGE_AVAILABLE` aus ist, darf kein
     Paketbaum und kein Installer `resources/browser-host` enthalten.
 
 Job `packaged-smoke-arm64` (`windows-11-arm`, nach `build`): prüft das arm64-ZIP aus dem Artefakt
@@ -200,8 +204,8 @@ Dafür gibt es die Liste in Schritt 2.
 
 ### 4. Entwurf prüfen und veröffentlichen
 
-1. Auf der Releases-Seite den Entwurf öffnen: Text der Release Notes, genau fünf Dateien.
-2. Die fünf Dateien aus dem Entwurf herunterladen, mit `SHA256SUMS.txt` prüfen (Befehl im README),
+1. Auf der Releases-Seite den Entwurf öffnen: Text der Release Notes, genau sechs Dateien.
+2. Die sechs Dateien aus dem Entwurf herunterladen, mit `SHA256SUMS.txt` prüfen (Befehl im README),
    den x64-Installer einmal installieren, starten und deinstallieren.
 3. „Set as the latest release“ wählen und „Publish release“. Mit eingeschalteter Unveränderlichkeit
    von Releases lassen sich Dateien und Tag danach nicht mehr ändern.
@@ -223,12 +227,13 @@ Internetverbindung.
 
 ## Download
 
-| Datei                                       | Für                                           |
-| ------------------------------------------- | --------------------------------------------- |
-| `Kryptris-<version>-x64-Setup.exe`          | die meisten PCs (Intel/AMD), mit Installation |
-| `Kryptris-<version>-arm64-Setup.exe`        | Windows auf ARM, mit Installation             |
-| `Kryptris-<version>-x64.zip` / `-arm64.zip` | ohne Installation                             |
-| `SHA256SUMS.txt`                            | Prüfsummen                                    |
+| Datei                                       | Für                                                 |
+| ------------------------------------------- | --------------------------------------------------- |
+| `Kryptris-<version>-x64-Setup.exe`          | die meisten PCs (Intel/AMD), mit Installation       |
+| `Kryptris-<version>-arm64-Setup.exe`        | Windows auf ARM, mit Installation                   |
+| `Kryptris-<version>-x64.zip` / `-arm64.zip` | ohne Installation                                   |
+| `Kryptris-<version>-browser-extension.zip`  | die Browser-Erweiterung zum Vergleich mit dem Store |
+| `SHA256SUMS.txt`                            | Prüfsummen                                          |
 
 Prüfe den Download mit `SHA256SUMS.txt`, wie im
 [README](https://github.com/Kryptris/Kryptris#download-prüfen) beschrieben.

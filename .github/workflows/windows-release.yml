@@ -498,6 +498,14 @@ jobs:
           if (!(Test-Path -LiteralPath $sentinel -PathType Leaf)) {
             throw 'Der NSIS-Uninstaller hat trotz Produktentscheidung lokale Nutzerdaten entfernt.'
           }
+      - name: Release-Erweiterung als eigenes ZIP verpacken
+        shell: pwsh
+        run: |
+          # The store upload of the release extension (dist-extension from pnpm make), not part of
+          # the app. pack-extension.mjs refuses the test variant and a version other than package.json.
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          node scripts/pack-extension.mjs dist-extension "release/Kryptris-$version-browser-extension.zip"
+          if ($LASTEXITCODE -ne 0) { throw 'Die Release-Erweiterung ließ sich nicht verpacken.' }
       - run: pnpm security:scan-artifacts
       - name: SHA-256-Prüfsummen erzeugen
         shell: pwsh
@@ -507,7 +515,8 @@ jobs:
             "Kryptris-$version-x64-Setup.exe",
             "Kryptris-$version-arm64-Setup.exe",
             "Kryptris-$version-x64.zip",
-            "Kryptris-$version-arm64.zip"
+            "Kryptris-$version-arm64.zip",
+            "Kryptris-$version-browser-extension.zip"
           )
           $actual = @(Get-ChildItem -Path release -File | Where-Object { $_.Extension -in '.exe', '.zip' } | Select-Object -ExpandProperty Name | Sort-Object)
           $difference = @(Compare-Object -ReferenceObject ($expected | Sort-Object) -DifferenceObject $actual)
@@ -829,11 +838,11 @@ jobs:
           tag="${{ needs.build.outputs.release_tag }}"
           version="${tag#v}"
           cd release
-          expected=("Kryptris-$version-x64-Setup.exe" "Kryptris-$version-arm64-Setup.exe" "Kryptris-$version-x64.zip" "Kryptris-$version-arm64.zip" "SHA256SUMS.txt")
+          expected=("Kryptris-$version-x64-Setup.exe" "Kryptris-$version-arm64-Setup.exe" "Kryptris-$version-x64.zip" "Kryptris-$version-arm64.zip" "Kryptris-$version-browser-extension.zip" "SHA256SUMS.txt")
           for artifact in "${expected[@]}"; do
             test -f "$artifact" || { echo "Fehlendes Release-Artefakt: $artifact" >&2; exit 1; }
           done
-          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 5
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 6
           sha256sum --check SHA256SUMS.txt
       - name: Release-Entwurf mit kuratierten Release Notes anlegen
         shell: bash
@@ -860,5 +869,6 @@ jobs:
             "release/Kryptris-$version-arm64-Setup.exe" \
             "release/Kryptris-$version-x64.zip" \
             "release/Kryptris-$version-arm64.zip" \
+            "release/Kryptris-$version-browser-extension.zip" \
             release/SHA256SUMS.txt \
             --verify-tag --draft --notes-file "$notes"

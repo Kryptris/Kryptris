@@ -363,7 +363,7 @@ describe('release workflows', () => {
     expect(experimental).not.toMatch(/gh release|contents: write|pnpm make/u);
   });
 
-  it('packs the browser relay only into the test build, not into the release package', () => {
+  it('packs the browser relay only into the test build and ships the release extension', () => {
     // ADR 0012: the relay ships only where the bridge can be switched on (step 9 moves it into
     // package.json together with BROWSER_BRIDGE_AVAILABLE).
     const builder = readFileSync('electron-builder.experimental.cjs', 'utf8');
@@ -413,6 +413,26 @@ describe('release workflows', () => {
     expect(step(build, 'Windows-Metadaten, WER-Hilfsdatei und NSIS-Nutzlast prüfen')).toContain(
       "-like 'Path = resources\\browser-host*' }).Count -ne 0) {",
     );
+
+    // The release extension: its own ZIP next to the installers, in SHA256SUMS and the draft.
+    const pack = step(build, 'Release-Erweiterung als eigenes ZIP verpacken');
+    expect(pack).toContain(
+      'node scripts/pack-extension.mjs dist-extension "release/Kryptris-$version-browser-extension.zip"',
+    );
+    expect(pack).not.toContain('dist-extension-test');
+    const sums = step(build, 'SHA-256-Prüfsummen erzeugen');
+    expect(sums).toContain('"Kryptris-$version-browser-extension.zip"');
+    const order2 = [pack, '- run: pnpm security:scan-artifacts', sums].map((part) =>
+      build.indexOf(part),
+    );
+    expect(order2).toEqual([...order2].sort((a, b) => a - b));
+    const verify = step(release, 'Heruntergeladene Release-Artefakte verifizieren');
+    expect(verify).toContain('"Kryptris-$version-browser-extension.zip" "SHA256SUMS.txt")');
+    expect(verify).toContain('-eq 6');
+    expect(step(release, 'Release-Entwurf mit kuratierten Release Notes anlegen')).toContain(
+      '"release/Kryptris-$version-browser-extension.zip" \\\n',
+    );
+    expect(release).not.toContain('extension-test.zip');
   });
 
   it('build, lint, check and load the native module on x64 and on arm64 (stage 7-3)', () => {

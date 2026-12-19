@@ -27,8 +27,8 @@ Kryptris ist freie Software unter der GNU General Public License Version 3 oder 
 - optional: Symbol im Infobereich, Autostart, lokale Erinnerungen
 - ab der nächsten Version: Entsperren mit Windows Hello statt Master-Passwort
   (Schnellentsperrung, siehe [Grenzen](#grenzen))
-- in Arbeit, nur in experimentellen Testbuilds: eine englische Oberfläche (siehe
-  [Sprachen](#sprachen))
+- ab der nächsten Version: die ganze App auf Deutsch oder Englisch, wählbar schon auf dem ersten
+  Bildschirm (siehe [Sprachen](#sprachen))
 
 ## Herunterladen
 
@@ -174,6 +174,7 @@ eingeben.
     security\                selbst importierte Datenleckliste (nur nach einem Import)
   logs\kryptris-fehler.jsonl lokales Fehlerprotokoll ohne Inhalte (wird nie gesendet)
   data-folder-note.json      Merker zum Ordnerumzug, ohne Inhalte (nur nach Umzug oder Umzugsversuch)
+  preferences.json           gewählte Sprache, unverschlüsselt (ab der nächsten Version)
   ...                        Arbeitsdateien der Programmoberfläche (Chromium)
 ```
 
@@ -233,20 +234,17 @@ Tresoren ohne Rückfrage. Kryptris selbst ruft ihn nie auf.
 
 ## Sprachen
 
-Die veröffentlichte Version ist deutsch und zeigt noch keine Sprachauswahl. Eine englische
-Oberfläche ist in Arbeit: Die Texte der App liegen inzwischen auf Deutsch und Englisch vor,
-auswählen lässt sich die Sprache aber bisher nur in experimentellen Testbuilds („Kryptris
-Experimentell“), die nicht veröffentlicht werden. Freigegeben wird die Auswahl erst nach der
-Abnahme unter Windows, zusammen mit einem zweisprachigen Installer
-([ADR 0013](docs/architecture/adr-0013-ui-languages.md)).
+Ab der nächsten Version gibt es Kryptris auf Deutsch und Englisch: Oberfläche, Fehlermeldungen,
+Dateidialoge, Benachrichtigungen, Infobereich und Installer
+([ADR 0013](docs/architecture/adr-0013-ui-languages.md)). Die veröffentlichte Version 2.0.0 ist nur
+deutsch.
 
-So funktioniert die Auswahl im Testbuild:
+So funktioniert die Auswahl:
 
 - Beim ersten Start wählt Kryptris die Anzeigesprache von Windows vor: Deutsch, wenn die erste
   bevorzugte Sprache von Windows Deutsch ist (auch Deutsch für Österreich oder die Schweiz), sonst
-  Englisch. Liegen dabei schon Tresordaten im Datenordner, etwa aus einem älteren Testbuild (nach
-  der Freigabe: nach einem Update von 2.0), bleibt Kryptris deutsch. Ein späterer Wechsel der
-  Windows-Sprache ändert die Sprache von Kryptris nicht.
+  Englisch. Liegen dabei schon Tresordaten im Datenordner, etwa nach einem Update von 2.0.0, bleibt
+  Kryptris deutsch. Ein späterer Wechsel der Windows-Sprache ändert die Sprache von Kryptris nicht.
 - Umschalten kannst du oben auf jeder Anmeldeseite (etwa Einrichtung und Entsperren) und unter
   Einstellungen › Erweitert › Sprache. Der Wechsel wirkt sofort, ohne Neustart und ohne
   Master-Passwort, auch wenn Kryptris gesperrt ist.
@@ -269,6 +267,8 @@ Bekannte Grenzen:
 - Passphrasen aus dem Generator bestehen auch in der englischen Oberfläche aus deutschen Wörtern;
   die Passwortstärke bewertet mit denselben Wörterbüchern wie bisher.
 - Dokumentation, README und Changelog gibt es nur auf Deutsch.
+- Kryptris 2.0.0 kennt die Sprachauswahl nicht: Wer zu 2.0.0 zurückkehrt, sieht Kryptris deutsch.
+  `preferences.json` bleibt dabei liegen und gilt nach dem nächsten Update wieder.
 
 ## Grenzen
 

@@ -33,6 +33,14 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   einem anderen PC oder nach einem wiederhergestellten Backup richtest du Windows Hello neu ein.
   Kryptris selbst baut dafür keine Verbindung auf. Kryptris 2.0.0 öffnet ein Profil mit
   eingerichtetem Windows Hello nur mit dem Wiederherstellungsschlüssel.
+- Englische Oberfläche ([ADR 0013](docs/architecture/adr-0013-ui-languages.md)): Kryptris gibt es
+  jetzt auf Deutsch und Englisch, mit Fehlermeldungen, Dateidialogen, Benachrichtigungen, dem Menü
+  im Infobereich und den Stufen der Passwortstärke. Beim ersten Start wählt Kryptris die
+  Anzeigesprache von Windows vor; nach einem Update von 2.0.0 bleibt Kryptris deutsch. Umschalten
+  kannst du oben auf jeder Anmeldeseite und unter Einstellungen › Erweitert › Sprache, sofort und
+  auch gesperrt; die Datumsauswahl folgt erst nach einem Neustart. Die Sprache steht unverschlüsselt
+  in `preferences.json` neben dem Ordner `data`, die Datei enthält nur die Sprache und gehört nicht
+  zu Backups. Dokumentation, README und Changelog bleiben deutsch.
 
 ### Geändert
 
@@ -104,10 +112,9 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   offene Abfragen abbrechen, damit Beenden und Sperren nicht auf sie warten. Das Modul liefert nur Rohdaten und Fehlercodes, die Kryptografie bleibt in TypeScript. Die CI ruft in
   x64 und arm64 jede Funktion auf, die ohne Nutzer auskommt, mit festen Zeitlimits.
 - Die Schnellentsperrung mit Windows Hello (siehe „Hinzugefügt“) ist nach der Abnahme mit echter
-  Hardware unter Windows auch in Release-Builds eingeschaltet. Die CI prüft den Release-Build jetzt
-  mit `check-build-variant.cjs --release-features`: Direktentsperrung und Windows Hello an,
-  Browser-Anbindung und Sprachauswahl aus. Die automatischen Tests nutzen weiter ein nachgebildetes
-  Windows Hello; ohne Windows Hello zeigt der Release-Build die Funktion als nicht verfügbar.
+  Hardware unter Windows auch in Release-Builds eingeschaltet. Die automatischen Tests nutzen weiter
+  ein nachgebildetes Windows Hello; ohne Windows Hello zeigt der Release-Build die Funktion als
+  nicht verfügbar.
 - Das native Modul liegt jetzt in jedem Paket unter `resources\native\kryptris_native.node` (x64 und
   arm64, noch unsigniert wie `Kryptris.exe`); Kryptris lädt es unter Windows für die
   Schnellentsperrung. `THIRD_PARTY_NOTICES.txt` nennt dafür die Rust-Crates und die
@@ -144,21 +151,16 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   Eintrag „Anmeldedaten für Browser freigegeben“ im Aktivitätsprotokoll.
   Tests mit der nachgebildeten Pipe decken gesperrtes Kryptris, unbekannte und pausierte Kopplungen,
   fremde Origins, Subdomains, `http`, abgelaufene Suchfenster und Grenzen ab.
-- Englische Oberfläche, in Release-Builds noch nicht sichtbar (ADR 0013): Alle Texte der App, auch
-  Fehlermeldungen, Dateidialoge, Benachrichtigungen, das Menü im Infobereich und die Stufen der
-  Passwortstärke, kommen jetzt aus einem deutschen und einem englischen Katalog. Experimentelle
-  Testbuilds und die automatischen Tests haben eine Sprachauswahl auf den Anmeldeseiten und unter
-  Einstellungen › Erweitert › Sprache. Der erste Start wählt die Anzeigesprache von Windows vor; mit
-  vorhandenen Tresordaten bleibt Kryptris deutsch. Ein Wechsel wirkt sofort, auch gesperrt; die
-  Datumsauswahl folgt erst nach einem Neustart. Die Sprache steht unverschlüsselt in
-  `preferences.json` neben dem Ordner `data`, die Datei enthält nur die Sprache und gehört nicht zu
-  Backups. Beim Klartextexport und beim Export eines privaten Schlüssels nimmt der Hauptprozess das
-  Bestätigungswort jeder Sprache an, also auch „EXPORT“ und „EXPORT PRIVATE KEY“, und zwar schon in
-  der Release-Version; die Oberfläche verlangt das Wort der angezeigten Sprache. Die Release-Version
-  bleibt deutsch, liest und schreibt `preferences.json` nicht und zeigt keine Auswahl.
-  Freigeschaltet wird die englische Oberfläche zusammen mit einem zweisprachigen Installer erst nach
+- Alle Texte der App kommen jetzt aus einem deutschen und einem englischen Katalog (ADR 0013). Beim
+  Klartextexport und beim Export eines privaten Schlüssels nimmt der Hauptprozess das
+  Bestätigungswort jeder Sprache an, also auch „EXPORT“ und „EXPORT PRIVATE KEY“; die Oberfläche
+  verlangt das Wort der angezeigten Sprache. Die englische Oberfläche (siehe „Hinzugefügt“) ist nach
   der Abnahme unter Windows und der Durchsicht aller Sicherheitsaussagen in beiden Sprachen
-  ([Liste](docs/i18n-sicherheitsaussagen.md)).
+  ([Liste](docs/i18n-sicherheitsaussagen.md)) auch in Release-Builds eingeschaltet, zusammen mit dem
+  zweisprachigen Installer. Die CI prüft den Release-Build jetzt mit
+  `check-build-variant.cjs --release-features`: Direktentsperrung, Windows Hello und Sprachauswahl
+  an, Browser-Anbindung aus. Die E2E-Tests legen `preferences.json` mit `de` an und laufen so auch
+  auf einem englischen Windows deutsch.
 
 ## [2.0.0] – 2026-12-17
 

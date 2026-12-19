@@ -77,9 +77,9 @@ Stand: 19. Dezember 2026. Nach der Handabnahme in Release-Builds eingeschaltet
       (ungültige Eingaben scheitern wie auf jedem Kanal vorher mit `INVALID_INPUT`); Integration
       und UI `key-unlock` belegen das
 - [x] die Release-Variante schaltet diese Funktion ein: `check-build-variant --release-features`
-      verlangt `KEY_UNLOCK_AVAILABLE` an (seit Stufe 7-4 auch Windows Hello) und Browser-Anbindung
-      und Sprachauswahl aus; Unit `key-unlock-release-main` prüft den Release-Main, E2E
-      `key-unlock` den Release-Build
+      verlangt `KEY_UNLOCK_AVAILABLE` an (seit Stufe 7-4 auch Windows Hello, seit der Freischaltung
+      der Sprachen auch die Sprachauswahl) und die Browser-Anbindung aus; Unit
+      `key-unlock-release-main` prüft den Release-Main, E2E `key-unlock` den Release-Build
 - [x] fünf neue Kanäle in der Allowlist mit strikten zod-Schemas (unbekannte Felder abgelehnt,
       Größen begrenzt); der Renderer übergibt nur Assertion, PRF-Ergebnis und Kennungen
 - [x] Einrichten verlangt eine entsperrte Sitzung und das Master-Passwort; Ausschalten verlangt
@@ -127,8 +127,9 @@ Stand: 19. Dezember 2026. Nach der Handabnahme in Release-Builds eingeschaltet
       und der Lader kehrt vor `process.dlopen` zurück. Unit `windows-hello-loader`, Integration und
       UI `windows-hello` belegen das
 - [x] die Release-Variante schaltet Windows Hello ein: `check-build-variant --release-features`
-      verlangt `WINDOWS_HELLO_AVAILABLE` und `KEY_UNLOCK_AVAILABLE` an und Browser-Anbindung und
-      Sprachauswahl aus. Unit `windows-hello-release-main` prüft den Release-Main mit
+      verlangt `WINDOWS_HELLO_AVAILABLE` und `KEY_UNLOCK_AVAILABLE` an (seit der Freischaltung der
+      Sprachen auch die Sprachauswahl) und die Browser-Anbindung aus. Unit
+      `windows-hello-release-main` prüft den Release-Main mit
       `process.dlopen` als Spion: Er lädt `kryptris_native.node` aus `resources/native/`, keiner
       der drei Einstiege antwortet mit `FEATURE_DISABLED`, und ohne Windows Hello oder ohne
       ladbares Modul zeigt er es nur als nicht verfügbar. E2E `windows-hello` prüft das im
@@ -186,13 +187,22 @@ hat der Inhaber am selben Tag ebenfalls bestanden.
 
 ## Nachtrag: Sprachen der Oberfläche
 
-Stand: 19. Dezember 2026. In Arbeit; in Release-Builds ist `LANGUAGE_CHOICE_AVAILABLE` aus.
-Entwurf in [ADR 0013](architecture/adr-0013-ui-languages.md).
+Stand: 19. Dezember 2026. Nach der Handabnahme in Release-Builds eingeschaltet
+(`LANGUAGE_CHOICE_AVAILABLE` an). Entwurf in [ADR 0013](architecture/adr-0013-ui-languages.md).
 
-- [x] Release-Variante inert bis auf die Bestätigungswörter (siehe unten): Kryptris ist deutsch,
-      liest und schreibt keine `preferences.json`, setzt kein `--lang` und zeigt keine Auswahl;
-      `system.getLanguage` antwortet `de`, `system.setLanguage` `FEATURE_DISABLED` (Unit
-      `ipc-language`, `main-startup-data-folder`, UI `language`, E2E `language` im Release-Build)
+- [x] bei ausgeschaltetem Schalter (bis zur Freischaltung die Release-Variante) inert bis auf die
+      Bestätigungswörter (siehe unten): Kryptris ist deutsch, liest und schreibt keine
+      `preferences.json`, setzt kein `--lang` und zeigt keine Auswahl; `system.getLanguage`
+      antwortet `de`, `system.setLanguage` `FEATURE_DISABLED` (Unit `ipc-language`,
+      `main-startup-data-folder`, UI `language`)
+- [x] die Release-Variante schaltet die Sprachauswahl ein: `check-build-variant --release-features`
+      verlangt `LANGUAGE_CHOICE_AVAILABLE`, `KEY_UNLOCK_AVAILABLE` und `WINDOWS_HELLO_AVAILABLE` an
+      und die Browser-Anbindung aus. Unit `language-release-main` startet den Release-Main wie die
+      installierte App: Er liest `preferences.json` in `%APPDATA%\Kryptris` vor `ready` und setzt
+      `--lang`, ein Profil von 2.0.0 ohne Datei startet auch auf englischem Windows deutsch und
+      schreibt `de`, ein erster Start folgt der Anzeigesprache von Windows, und
+      `system.setLanguage` speichert und schaltet um statt `FEATURE_DISABLED`. E2E `language` prüft
+      die Auswahl im Release-Build
 - [x] `preferences.json` liegt im Ordner der Sitzung neben `data\`, nicht darin: unverschlüsselt,
       Inhalt nur `{"version":1,"language":"de"}` beziehungsweise `"en"`, kein Feld von
       `VaultaSettings`, nicht in Backups. Sie verrät nur die gewählte Sprache. Geschrieben wird in
@@ -234,13 +244,15 @@ Bewusst angenommene Restrisiken:
 - Die Datumsauswahl und andere eingebaute Steuerelemente von Chromium folgen `--lang` erst nach
   einem Neustart.
 
-Offen bis zur Handabnahme unter Windows ([docs/acceptance.md](acceptance.md)): die Erkennung der
-Anzeigesprache auf deutschem und englischem Windows, `--lang` nach einem Neustart, Dateidialoge,
-Rückfrage vor dem Wiederherstellen, Infobereich und Benachrichtigungen in beiden Sprachen, Windows
-Hello in der englischen Oberfläche, die Rückfrage nach wiederholten Abstürzen der Anzeige und die
-Sprache des Installers. Das Fehlerfenster „Kryptris konnte nicht gestartet werden“ lässt sich von
-Hand nicht gezielt auslösen; seinen Titel prüfen nur die Katalogtests (Unit `user-copy`,
-`i18n-catalogue`), die Meldung darin kommt aus denselben Fehlertexten wie in der Oberfläche.
+Mit der Handabnahme unter Windows vom 19. Dezember 2026 bestanden
+([docs/acceptance.md](acceptance.md)): die Erkennung der Anzeigesprache auf deutschem und englischem
+Windows, `--lang` nach einem Neustart, Dateidialoge, Rückfrage vor dem Wiederherstellen,
+Infobereich und Benachrichtigungen in beiden Sprachen, Windows Hello in der englischen Oberfläche,
+die Rückfrage nach wiederholten Abstürzen der Anzeige und die Sprache des Installers. Die Liste der
+Sicherheitsaussagen, auch die vier danach geänderten Zeilen, hat der Inhaber am selben Tag
+freigegeben. Das Fehlerfenster „Kryptris konnte nicht gestartet werden“ lässt sich von Hand nicht
+gezielt auslösen; seinen Titel prüfen nur die Katalogtests (Unit `user-copy`, `i18n-catalogue`),
+die Meldung darin kommt aus denselben Fehlertexten wie in der Oberfläche.
 
 ## Befundklassen
 

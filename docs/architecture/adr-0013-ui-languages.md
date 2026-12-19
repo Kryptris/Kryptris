@@ -1,8 +1,8 @@
 # ADR 0013: Sprachen der Oberfläche
 
-- Status: angenommen; in Arbeit. **Noch nicht freigegeben:** In der Release-Variante ist
-  `LANGUAGE_CHOICE_AVAILABLE` aus, bis alle Texte in den Katalogen stehen und der Projektinhaber
-  die Abnahme in [docs/acceptance.md](../acceptance.md) bestanden hat
+- Status: angenommen; nach der Abnahme des Projektinhabers in
+  [docs/acceptance.md](../acceptance.md) und der Freigabe der Sicherheitsaussagen ist
+  `LANGUAGE_CHOICE_AVAILABLE` seit dem 19. Dezember 2026 auch in der Release-Variante eingeschaltet
 - Datum: 18. Dezember 2026
 - Bezug: Entscheidung des Projektinhabers „Deutsch und Englisch für die ganze App“; ADR 0004,
   0008, 0009, 0012
@@ -124,7 +124,7 @@ Testbuild `%APPDATA%\Kryptris-Experimentell`), `KRYPTRIS_E2E_DATA_DIR` in E2E-L�
   `0o600`.
 - Die Datei zieht mit dem Umbenennen von `Vaulta` nach `Kryptris` mit um wie
   `data-folder-note.json`. Die Schritte B1 und B2 in `windows-release.yml` starten die
-  installierte App im echten `%APPDATA%`; nach der Freigabe entsteht dabei `preferences.json` im
+  installierte App im echten `%APPDATA%`; seit der Freigabe entsteht dabei `preferences.json` im
   jeweiligen Sitzungsordner. Die Schritte prüfen nur `preserve.sentinel`, die Sperrdatei und das
   Fehlerprotokoll und bleiben unverändert.
 - Eine fehlende, beschädigte oder unbekannte Datei ergibt „keine gespeicherte Sprache“.
@@ -194,8 +194,10 @@ englischen Oberfläche „Trash“.
 
 ### Solange der Schalter aus ist
 
-`LANGUAGE_CHOICE_AVAILABLE` ist in der Release-Variante `false` und in `experimental` und
-`e2e-flags` `true`. Ist er aus, gilt:
+`LANGUAGE_CHOICE_AVAILABLE` war bis zum 19. Dezember 2026 in der Release-Variante `false` und ist
+in `experimental` und `e2e-flags` `true`. Seit der Abnahme ist er auch in der Release-Variante
+`true`; `check-build-variant.cjs --release-features` verlangt ihn dort an, und
+`tests/unit/language-release-main.test.ts` prüft den Release-Main. Ist er aus, gilt:
 
 - Kryptris ist immer deutsch. Es liest und schreibt keine `preferences.json` und setzt kein
   `--lang`.
@@ -205,7 +207,7 @@ englischen Oberfläche „Trash“.
 Die Texte ziehen Bereich für Bereich in die Kataloge um, während der Schalter aus ist. Main bleibt
 so jederzeit veröffentlichbar, und eine halb übersetzte englische Oberfläche erreicht nie ein
 Release. Der zweisprachige Installer und das Einschalten gehen im **selben Release** hinaus, als
-zwei aufeinanderfolgende Commits am Ende.
+zwei Commits am Ende. Beide stehen seit dem 19. Dezember 2026 auf `main`.
 
 ### Installer
 
@@ -219,8 +221,9 @@ zwei aufeinanderfolgende Commits am Ende.
   dem 19. Dezember 2026 in `package.json`; `tests/unit/release-metadata.test.ts` prüft die Liste
   und dass die erste erzeugte `LangString` englisch ist.
 - Zwischen dem zweisprachigen Installer und dem Einschalten von `LANGUAGE_CHOICE_AVAILABLE` im
-  Release geht kein Release hinaus (siehe `docs/release.md`, Vorbereiten). Muss vorher eines
-  hinaus, wird der zweisprachige Installer dafür zurückgenommen.
+  Release geht kein Release hinaus (siehe `docs/release.md`, Vorbereiten). Seit dem 19. Dezember
+  2026 ist beides auf `main`; der zweisprachige Installer und die Sprachauswahl gehen also im
+  selben Release hinaus.
 - `language: "1031"` bleibt. Es wählt nur den Block der Versionsinformationen;
   `Assert-VersionInfo` in `windows-release.yml` bleibt gültig.
 - Bekannte Grenze (Metadaten bleiben deutsch): Die `FileDescription` der Setup.exe ist die

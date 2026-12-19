@@ -1,7 +1,8 @@
 /**
  * ADR 0013: the language of the interface. `pnpm test:e2e` runs the release build, where the
- * switch is off; `pnpm test:e2e-flags` runs dist-e2e-flags/ with the picker on the first screen,
- * on the lock screen and in Settings › Erweitert. There one walk visits the views in English (the
+ * switch is on since 19 Dec 2026: the picker on the first screen switches and keeps the language.
+ * `pnpm test:e2e-flags` runs dist-e2e-flags/ with the picker on the first screen, on the lock
+ * screen and in Settings › Erweitert. There one walk visits the views in English (the
  * lists, details, editor, generator, batch toolbar, quick access, Security, every tool and every
  * settings tab) and finds no German-looking text (the heuristic of tests/unit/german-text.ts), then
  * switches back to German and keeps the choice over restarts. tests/ui/english-smoke.test.tsx
@@ -204,31 +205,51 @@ async function expectEnglish(
   expect(german, `Deutsch wirkender Text: ${view}`).toEqual([]);
 }
 
-test('zeigt im Release-Build keine Sprachauswahl und lehnt einen Wechsel ab', async () => {
-  test.skip(E2E_FLAGS_BUILD, 'Nur im Release-Build (Schalter aus).');
+test('zeigt im Release-Build die Sprachauswahl, wechselt die Sprache und behält sie', async () => {
+  test.skip(
+    E2E_FLAGS_BUILD,
+    'Nur im Release-Build; der e2e-flags-Build durchläuft unten alle Ansichten.',
+  );
   test.setTimeout(120_000);
-  const testRoot = await mkdtemp(path.join(os.tmpdir(), 'kryptris-language-off-'));
+  const testRoot = await mkdtemp(path.join(os.tmpdir(), 'kryptris-language-release-'));
   const userData = path.join(testRoot, 'user-data');
   let app: VaultaElectronApp | undefined;
   try {
-    // A stored English choice is ignored while the switch is off.
+    // A stored English choice holds in the release build since the switch-on of 19 Dec 2026.
     await storeLanguage(userData, 'en');
     app = await launchVaulta(userData);
-    const page = await app.firstWindow();
-    await waitForSetupScreen(page);
+    let page = await app.firstWindow();
+    await waitForSetupScreen(page, 'en');
 
-    await expect(page.getByRole('combobox', { name: PICKER })).toHaveCount(0);
-    await expect(page.getByLabel('Name des ersten Tresors')).toHaveValue('Privat');
+    const picker = page.getByRole('combobox', { name: PICKER });
+    await expect(picker).toHaveValue('en');
+    expect(await pageLanguage(page)).toBe('en');
+    const vaultName = page.getByLabel(VAULT_NAME);
+    await expect(vaultName).toHaveValue(en.setup.defaultVaultName);
+    await expectSetupLayout(app, page);
+    expect(await page.evaluate(() => window.vaulta.system.getLanguage())).toBe('en');
+
+    // The first screen switches to German, live, and stores the choice.
+    await picker.selectOption('de');
+    await expect(page.getByRole('heading', { name: de.setup.title })).toBeVisible();
+    await expect(vaultName).toHaveValue(de.setup.defaultVaultName);
     expect(await pageLanguage(page)).toBe('de');
+    expect(await storedLanguage(userData)).toEqual({ version: 1, language: 'de' });
+
+    // After a restart the choice holds, and main takes a switch instead of FEATURE_DISABLED.
+    await closeVaulta(app);
+    app = await launchVaulta(userData);
+    page = await app.firstWindow();
+    await waitForSetupScreen(page);
+    await expect(page.getByRole('combobox', { name: PICKER })).toHaveValue('de');
     expect(
-      await page.evaluate(async () => ({
-        language: await window.vaulta.system.getLanguage(),
-        switched: await window.vaulta.system.setLanguage({ language: 'en' }).then(
-          () => 'ok',
-          (error: unknown) => (error as { code?: string }).code,
+      await page.evaluate(() =>
+        window.vaulta.system.setLanguage({ language: 'en' }).then(
+          (state) => ({ hasProfile: state.hasProfile }),
+          (error: unknown) => ({ code: (error as { code?: string }).code }),
         ),
-      })),
-    ).toEqual({ language: 'de', switched: 'FEATURE_DISABLED' });
+      ),
+    ).toEqual({ hasProfile: false });
     expect(await storedLanguage(userData)).toEqual({ version: 1, language: 'en' });
   } finally {
     if (app) await closeVaulta(app);

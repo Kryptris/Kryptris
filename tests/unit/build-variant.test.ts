@@ -94,16 +94,17 @@ function checkVariant(args: string[], variant?: string) {
 }
 
 describe('write-features.mjs', () => {
-  it('schaltet im Release-Build nur Direktentsperrung und Windows Hello ein und behält die Identität von 2.0.0', () => {
+  it('schaltet im Release-Build alles außer der Browser-Anbindung ein und behält die Identität von 2.0.0', () => {
     const release = generator.featuresFor();
     expect(generator.featuresFor('')).toEqual(release);
     expect(release).toEqual({
       BUILD_VARIANT: 'release',
-      // Both accepted by the owner on 19 Dec 2026 (docs/acceptance.md, Stufe 7-2 and 7-4).
+      // All three accepted by the owner on 19 Dec 2026 (docs/acceptance.md, Stufe 7-2, Stufe 7-4
+      // and the languages of the interface).
       KEY_UNLOCK_AVAILABLE: true,
       WINDOWS_HELLO_AVAILABLE: true,
       BROWSER_BRIDGE_AVAILABLE: false,
-      LANGUAGE_CHOICE_AVAILABLE: false,
+      LANGUAGE_CHOICE_AVAILABLE: true,
       APP_ID: 'de.kryptris.desktop',
       PRODUCT_NAME: 'Kryptris',
       DATA_DIR_NAME: 'Kryptris',
@@ -266,7 +267,8 @@ describe('check-build-variant.cjs', () => {
     expect(wrong.stderr).toContain('Build-Variante ist experimental, erwartet release');
     const on = checkVariant(['--variant=experimental', '--release-features', experimental]);
     expect(on.status).toBe(1);
-    expect(on.stderr).toContain(`Eingeschaltete Funktionen: ${FLAGS.slice(2).join(', ')}`);
+    expect(on.stderr).toContain('Eingeschaltete Funktionen: BROWSER_BRIDGE_AVAILABLE');
+    expect(on.stderr).not.toContain('LANGUAGE_CHOICE_AVAILABLE');
     expect(on.stderr).not.toContain('Ausgeschaltete Funktionen');
     const empty = await tempDir();
     const missing = checkVariant(['--variant=release', empty]);
@@ -307,8 +309,23 @@ describe('check-build-variant.cjs', () => {
     expect(checkVariant(['--variant=release', '--release-features', bridge]).stderr).toContain(
       'Eingeschaltete Funktionen: BROWSER_BRIDGE_AVAILABLE',
     );
+    const languageOff = await withFeatures(
+      release.replace(
+        'exports.LANGUAGE_CHOICE_AVAILABLE = true;',
+        'exports.LANGUAGE_CHOICE_AVAILABLE = false;',
+      ),
+    );
+    const languageOffResult = checkVariant([
+      '--variant=release',
+      '--release-features',
+      languageOff,
+    ]);
+    expect(languageOffResult.status).toBe(1);
+    expect(languageOffResult.stderr).toContain(
+      'Ausgeschaltete Funktionen: LANGUAGE_CHOICE_AVAILABLE',
+    );
     const missing = await withFeatures(
-      release.replace(/^exports\.LANGUAGE_CHOICE_AVAILABLE = false;$/mu, ''),
+      release.replace(/^exports\.LANGUAGE_CHOICE_AVAILABLE = true;$/mu, ''),
     );
     expect(checkVariant(['--variant=release', '--release-features', missing]).stderr).toContain(
       'Schalter fehlen: LANGUAGE_CHOICE_AVAILABLE',

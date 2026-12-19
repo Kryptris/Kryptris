@@ -168,7 +168,7 @@ describe('release workflows', () => {
     );
   });
 
-  it('run the e2e specs in CI once switched off and once with every switch on', () => {
+  it('run the e2e specs in CI once with the release switches and once with every switch on', () => {
     const e2e = job(ci, 'e2e');
     const flags = step(e2e, 'E2E mit eingeschalteten Stufe-7-Funktionen (e2e-flags)');
     expect(flags).toContain('run: pnpm test:e2e-flags');

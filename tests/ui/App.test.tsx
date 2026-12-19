@@ -5479,7 +5479,9 @@ describe('Vaulta Renderer', () => {
 
     expect(countBridgeCalls(api)).toBe(calls);
     expect(screen.queryByText('Einträge konnten nicht geladen werden')).not.toBeInTheDocument();
-    expect(screen.queryByRole('option')).not.toBeInTheDocument();
+    // No entry list stays. The language picker of the lock screen is a combobox with options of
+    // its own (ADR 0013), so the check is on the list, not on any option.
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
   it('lädt im StrictMode Liste und Detail, ohne dass etwas hängen bleibt', async () => {

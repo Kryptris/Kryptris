@@ -136,9 +136,10 @@ Dafür gibt es die Liste in Schritt 2.
 6. Sprachen: Ist `installerLanguages` in `package.json` zweisprachig, muss
    `LANGUAGE_CHOICE_AVAILABLE` in der Release-Variante eingeschaltet sein
    (`scripts/write-features.mjs`), sonst bekäme ein englisches Windows einen englischen Installer
-   und danach eine nur deutsche App. Ist die Sprachauswahl noch nicht freigegeben, wird der
-   zweisprachige Installer für dieses Release zurückgenommen
-   ([ADR 0013](architecture/adr-0013-ui-languages.md)).
+   und danach eine nur deutsche App. Seit dem 19. Dezember 2026 ist beides auf `main`: Der
+   zweisprachige Installer und die Sprachauswahl gehen im selben Release hinaus
+   ([ADR 0013](architecture/adr-0013-ui-languages.md)). Der Prüfschritt bleibt; wird die
+   Sprachauswahl je wieder ausgeschaltet, wird auch der zweisprachige Installer zurückgenommen.
 7. Commit „Release 2.0.0“, Push nach `main`, CI abwarten.
 
 ### 2. Probebau ohne Veröffentlichung
@@ -289,15 +290,17 @@ So entsteht ein Testbuild:
 Für Tests in der CI gibt es die Variante `e2e-flags` mit allen Stufe-7-Schaltern an und den
 Testattrappen aus `src/e2e-support`. Sie entsteht nur mit `pnpm build:e2e-flags` in
 `dist-e2e-flags/`. Der Job `verify` baut sie und belegt damit, dass die Suche nach der Markierung
-die Attrappen findet. Der Job `e2e` führt nach `pnpm test:e2e` (Release-Build, Direktentsperrung
-und Windows Hello an) noch `pnpm test:e2e-flags` aus: Das baut `dist-e2e-flags/` und startet die
-Specs, die einen eingeschalteten Schalter brauchen (seit Stufe 7-2 `tests/e2e/key-unlock.spec.ts`
-mit dem virtuellen Sicherheitsschlüssel von Chromium über CDP, seit der Freischaltung vom
-19.12.2026 auch im Release-Build, seit Stufe 7-4 `tests/e2e/windows-hello.spec.ts` mit dem
-nachgebildeten Windows Hello, das der Main-Prozess dieser Variante statt des nativen Moduls
-nutzt). Im Release-Build prüft `windows-hello.spec.ts` seit der Freischaltung vom 19.12.2026, dass
-Kryptris ohne Windows Hello den Schalter als nicht verfügbar zeigt; das nicht verpackte Electron
-der CI findet kein natives Modul.
+die Attrappen findet. Der Job `e2e` führt nach `pnpm test:e2e` (Release-Build, Direktentsperrung,
+Windows Hello und Sprachauswahl an) noch `pnpm test:e2e-flags` aus: Das baut `dist-e2e-flags/` und
+startet die Specs, die einen eingeschalteten Schalter brauchen (seit Stufe 7-2
+`tests/e2e/key-unlock.spec.ts` mit dem virtuellen Sicherheitsschlüssel von Chromium über CDP, seit
+der Freischaltung vom 19.12.2026 auch im Release-Build, seit Stufe 7-4
+`tests/e2e/windows-hello.spec.ts` mit dem nachgebildeten Windows Hello, das der Main-Prozess dieser
+Variante statt des nativen Moduls nutzt). Im Release-Build prüft `windows-hello.spec.ts` seit der
+Freischaltung vom 19.12.2026, dass Kryptris ohne Windows Hello den Schalter als nicht verfügbar
+zeigt; das nicht verpackte Electron der CI findet kein natives Modul. `tests/e2e/language.spec.ts`
+wechselt seit der Freischaltung vom 19.12.2026 auch im Release-Build die Sprache auf dem ersten
+Bildschirm.
 `pnpm build` und `windows-release.yml` lehnen jeden Build ab, der die Markierung der Attrappen oder
 eine Datei aus `src/e2e-support` enthält. ESLint lässt Importe aus diesem Ordner nur in den
 generierten Dateien zu: `src/shared/features.generated.ts` (Markierung) und

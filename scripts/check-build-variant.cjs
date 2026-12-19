@@ -23,7 +23,7 @@ const RELEASE_FEATURES = new Map([
   ['KEY_UNLOCK_AVAILABLE', true],
   ['WINDOWS_HELLO_AVAILABLE', true],
   ['BROWSER_BRIDGE_AVAILABLE', false],
-  ['LANGUAGE_CHOICE_AVAILABLE', false],
+  ['LANGUAGE_CHOICE_AVAILABLE', true],
 ]);
 /** tsc emits each `export const` of the generated file as one such line. */
 const EXPORT_LINE = /^exports\.([A-Z_]+) = (?:'([^']*)'|"([^"]*)"|(true|false));$/gmu;

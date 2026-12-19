@@ -82,7 +82,7 @@ jobs:
         # Builds dist-e2e-flags/ and runs the specs that need a switch on, with Chromium's virtual
         # authenticator (CDP) as the security key. The release run above runs key unlock, checks
         # that Windows Hello is on but unavailable without the native module (unpackaged
-        # Electron), and checks the language choice off.
+        # Electron), and switches the language on the first screen.
         run: pnpm test:e2e-flags
       - name: E2E-Läufe ließen den echten AppData-Ordner unberührt
         shell: pwsh

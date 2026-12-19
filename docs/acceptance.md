@@ -376,8 +376,8 @@ zeigte weder die Schaltfläche noch den Schalter, und alle fünf neuen Kanäle a
 `FEATURE_DISABLED`. Nach der bestandenen Handabnahme vom 19. Dezember 2026 hat ein eigener
 Commit den Schalter auch in der Release-Variante eingeschaltet. Seitdem verlangt
 `node scripts/check-build-variant.cjs --variant=release --release-features dist` dort diesen
-Schalter an (seit der Freischaltung von Stufe 7-4 auch Windows Hello) und Browser-Anbindung und
-Sprachauswahl aus.
+Schalter an (seit der Freischaltung von Stufe 7-4 auch Windows Hello, seit der Freischaltung der
+Sprachen auch die Sprachauswahl) und die Browser-Anbindung aus.
 
 ### Lokale Prüfungen
 
@@ -449,8 +449,9 @@ unsigniert unter `resources\native\kryptris_native.node` im Paket lag
 1 bis 19) hat ein eigener Commit den Schalter auch in der Release-Variante eingeschaltet;
 ausgeliefert wird das Modul unsigniert (F4, [Erweiterungsplan](extensions.md) Abschnitt 13.2).
 Seitdem verlangt `node scripts/check-build-variant.cjs --variant=release --release-features dist`
-dort Direktentsperrung und Windows Hello an und Browser-Anbindung und Sprachauswahl aus. Zeile 0
-mit dem Installer der Release-Variante hat der Inhaber am selben Tag ebenfalls bestanden.
+dort Direktentsperrung und Windows Hello an (seit der Freischaltung der Sprachen auch die
+Sprachauswahl) und die Browser-Anbindung aus. Zeile 0 mit dem Installer der Release-Variante hat
+der Inhaber am selben Tag ebenfalls bestanden.
 
 ### Lokale Prüfungen
 
@@ -553,14 +554,13 @@ Wiederherstellungsschlüssel.
 
 Stand: 19. Dezember 2026
 
-**In Arbeit, in Release-Builds ausgeschaltet.** Kryptris bekommt eine englische Oberfläche neben
-der deutschen ([ADR 0013](architecture/adr-0013-ui-languages.md)). Der Schalter
-`LANGUAGE_CHOICE_AVAILABLE` ist nur in den Varianten `experimental` und `e2e-flags` an. In der
-Release-Variante ist Kryptris immer deutsch, liest und schreibt keine `preferences.json` und zeigt
-keine Sprachauswahl; `system.setLanguage` antwortet mit `FEATURE_DISABLED`. Die Texte stehen
-inzwischen in den Katalogen, und der Installer ist zweisprachig (Zeile 8). Das Einschalten folgt
-im selben Release wie der Installer; bis dahin geht von `main` kein Release hinaus. Es folgt erst
-nach der Handabnahme unten und den drei Bedingungen aus ADR 0013:
+**Nach der Handabnahme in Release-Builds eingeschaltet.** Kryptris hat eine englische Oberfläche
+neben der deutschen ([ADR 0013](architecture/adr-0013-ui-languages.md)). Seit dem 19. Dezember 2026
+ist der Schalter `LANGUAGE_CHOICE_AVAILABLE` auch in der Release-Variante an, im selben Release wie
+der zweisprachige Installer (Zeile 8). Der Release-Build liest und schreibt `preferences.json`,
+zeigt die Sprachauswahl auf den Anmeldeseiten und unter Einstellungen › Erweitert, und
+`system.setLanguage` speichert und schaltet um. Eingeschaltet wurde er nach der Handabnahme unten,
+der Freigabe der Sicherheitsaussagen und den drei Bedingungen aus ADR 0013:
 `tests/fixtures/i18n-pending.json` ist leer, die englischen Tests von Renderer und Main bestehen,
 und die übrigen Literale außerhalb der Kataloge sind einmal von Hand durchgesehen.
 
@@ -588,16 +588,28 @@ und die übrigen Literale außerhalb der Kataloge sind einmal von Hand durchgese
   electron-builder. In der deutschen Fassung bleiben `appClosing` und einige fest eingebaute
   Fehlermeldungen der Vorlage englisch, wie schon beim rein deutschen Installer. Den echten
   Installer baut nur `windows-release.yml`.
+- Mit der Freischaltung (19. Dezember 2026): `pnpm format:check`, `pnpm lint`, `pnpm typecheck`,
+  `pnpm build`, `node scripts/check-build-variant.cjs --variant=release --release-features dist`,
+  `pnpm audit:prod`, `pnpm licenses:prod` und die Rust-Prüfungen bestanden; `pnpm test`:
+  203 Testdateien bestanden, 1 übersprungen; 2.291 Tests bestanden, 4 übersprungen. Darunter Unit
+  `language-release-main`: Der Release-Main liest eine gespeicherte Sprache und setzt `--lang`, ein
+  Profil von 2.0.0 ohne `preferences.json` startet auch unter englischem Windows deutsch und
+  speichert `de`, eine Neuinstallation folgt der Sprache von Windows, und `system.setLanguage`
+  speichert und schaltet um. Die übrigen Literale außerhalb der Kataloge sind von Hand
+  durchgesehen: Deutsch steht dort nur noch in Fehlern für Entwickler, die nie angezeigt werden, in
+  Spaltennamen des Imports und in Testdaten. Playwright unter Linux: Im Release-Build wechselt die
+  Sprachauswahl auf dem ersten Bildschirm die Sprache und behält sie nach einem Neustart (1/1); in
+  `dist-e2e-flags` weiter alle Ansichten auf Englisch (1/1).
 
 ### Handabnahme unter Windows
 
 Mit einem Build aus `windows-release.yml` desselben Stands, auf dem der Schalter an ist: der
 ZIP-Testbuild (Variante `experimental`) für die Zeilen 1 bis 7 und 9 bis 13, für Zeile 8 der
-Installer der Release-Variante (dort ist der Schalter aus; die Sprache des Installers hängt nicht
-von ihm ab). Je eine VM mit deutschem und mit englischem Windows 11, für Zeile 12 ein PC mit
-eingerichtetem Windows Hello. Nur ein Testprofil mit erfundenen Daten verwenden. Die Sprache steht
-in `preferences.json` im Datenordner (`%APPDATA%\Kryptris-Experimentell` beziehungsweise
-`%APPDATA%\Kryptris`).
+Installer der Release-Variante (dort war der Schalter beim Probebau noch aus; die Sprache des
+Installers hängt nicht von ihm ab). Je eine VM mit deutschem und mit englischem Windows 11, für
+Zeile 12 ein PC mit eingerichtetem Windows Hello. Nur ein Testprofil mit erfundenen Daten
+verwenden. Die Sprache steht in `preferences.json` im Datenordner
+(`%APPDATA%\Kryptris-Experimentell` beziehungsweise `%APPDATA%\Kryptris`).
 
 | Nr. | Schritt                                                                                                                                                                                                  | Erwartung                                                                                                                                                              | Ergebnis                        |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |

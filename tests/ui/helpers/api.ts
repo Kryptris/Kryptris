@@ -229,7 +229,7 @@ export function createApi(state: AppState): VaultaApi {
       lock: vi.fn(async () => undefined),
       clearClipboard: vi.fn(async () => true),
       openErrorLog: vi.fn(async () => ({ empty: false })),
-      // German, as main answers while LANGUAGE_CHOICE_AVAILABLE is off (ADR 0013).
+      // German: the tests run in German (ADR 0013); a case that needs English says so.
       getLanguage: vi.fn(async () => 'de' as const),
       setLanguage: vi.fn(async () => state),
     },

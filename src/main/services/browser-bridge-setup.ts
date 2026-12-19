@@ -16,7 +16,8 @@ import type { BrowserBridgeService } from './browser-bridge-service';
  *   registration is written again while the switch is on, and what points to this installation
  *   is removed while it is off.
  * - Switching on needs the master password (BrowserBridgeService) and a copy that can register;
- *   a failed registration switches the bridge off again if it was off before.
+ *   a failed registration switches the bridge off again if it was off before and removes what
+ *   the failed write left behind.
  * - Keys that point to another relay are never replaced on their own: the state is `stale`, the
  *   user gets a warning, and `confirmReregistration` replaces them.
  * - With BROWSER_BRIDGE_AVAILABLE off nothing here touches the bridge, the registry or a file.
@@ -110,14 +111,28 @@ export class BrowserBridgeSetup {
     try {
       state = await this.options.registration.register(false);
     } catch (error) {
-      if (!wasEnabled) await this.options.bridge.setEnabled(false);
+      if (!wasEnabled) await this.rollBack();
       throw error;
     }
     if (state.state === 'unavailable') {
-      if (!wasEnabled) await this.options.bridge.setEnabled(false);
+      if (!wasEnabled) await this.rollBack();
       throw new BrowserRegistrationBlockedError(state.reason);
     }
     return this.status();
+  }
+
+  /**
+   * Switching on failed: off again, and what the failed write left behind (the manifest, the
+   * first key) goes, too. unregister removes only what points to this installation.
+   */
+  private async rollBack(): Promise<void> {
+    await this.options.bridge.setEnabled(false);
+    try {
+      await this.options.registration.unregister();
+    } catch (error) {
+      // The switch is off; the next unlock removes what is left.
+      this.options.report(error);
+    }
   }
 
   /** The user confirmed that keys pointing to another relay may point here. */

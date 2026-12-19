@@ -42,6 +42,10 @@ class FakeRegistration {
   public current: RegistrationState = { state: 'unregistered' };
   public foreignKeys = false;
   public failWrite: Error | null = null;
+  /** Like reg add failing on the second key: the manifest and the first key are written. */
+  public failAfterPartialWrite: Error | null = null;
+  /** What a real write would have left in HKCU and %APPDATA%. */
+  public written = false;
   public readonly calls: string[] = [];
 
   public blocker(): Promise<RegistrationBlocker | null> {
@@ -60,6 +64,10 @@ class FakeRegistration {
   public register(replaceStale: boolean): Promise<RegistrationState> {
     this.calls.push(`register:${String(replaceStale)}`);
     if (this.failWrite !== null) return Promise.reject(this.failWrite);
+    if (this.failAfterPartialWrite !== null) {
+      this.written = true;
+      return Promise.reject(this.failAfterPartialWrite);
+    }
     if (this.blocked !== null)
       return Promise.resolve({ state: 'unavailable', reason: this.blocked });
     if (this.foreignKeys && !replaceStale) {
@@ -74,6 +82,7 @@ class FakeRegistration {
   public unregister(): Promise<RegistrationState> {
     this.calls.push('unregister');
     if (this.failWrite !== null) return Promise.reject(this.failWrite);
+    this.written = false;
     this.current = this.foreignKeys ? { state: 'stale' } : { state: 'unregistered' };
     return Promise.resolve(this.current);
   }
@@ -155,11 +164,26 @@ describe('BrowserBridgeSetup', () => {
   });
 
   it('switches off again when the registration fails after switching on', async () => {
-    const { bridge, registration, service } = setup();
+    const { bridge, registration, report, service } = setup();
     registration.failWrite = new Error('reg-not-started');
     await expect(service.setEnabled(true, 'Master')).rejects.toBe(registration.failWrite);
     expect(bridge.calls).toEqual(['setEnabled:true:Master', 'setEnabled:false:']);
     expect(bridge.enabled).toBe(false);
+    // The clean-up fails the same way; that is reported, the original error is thrown.
+    expect(registration.calls).toEqual(['blocker', 'register:false', 'unregister']);
+    expect(report).toHaveBeenCalledWith(registration.failWrite);
+  });
+
+  it('removes what a write that failed halfway left behind', async () => {
+    const { bridge, registration, report, service } = setup();
+    registration.failAfterPartialWrite = new Error('reg-add-failed');
+    await expect(service.setEnabled(true, 'Master')).rejects.toBe(
+      registration.failAfterPartialWrite,
+    );
+    expect(bridge.enabled).toBe(false);
+    expect(registration.calls).toEqual(['blocker', 'register:false', 'unregister']);
+    expect(registration.written).toBe(false);
+    expect(report).not.toHaveBeenCalled();
   });
 
   it('keeps a switch that was already on when registering again fails', async () => {
@@ -169,6 +193,8 @@ describe('BrowserBridgeSetup', () => {
     await expect(service.setEnabled(true, 'Master')).rejects.toBe(registration.failWrite);
     expect(bridge.calls).toEqual(['setEnabled:true:Master']);
     expect(bridge.enabled).toBe(true);
+    // A switch that stays on keeps its registration for the next unlock to repair.
+    expect(registration.calls).toEqual(['blocker', 'register:false']);
   });
 
   it('does not register when the master password is wrong', async () => {

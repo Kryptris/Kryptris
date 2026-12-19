@@ -272,7 +272,10 @@ Direktentsperrung, den Klartextexport, die Offline-Zusagen und die Backup-Texte.
 - Main und Renderer teilen sich die Schlüssel, wo sie dasselbe sagen.
 - Vor dem Einschalten liest der Projektinhaber die Liste aller Sicherheitsaussagen nebeneinander
   (Deutsch neben Englisch, aus einer Suche über `de.ts` und `en.ts`) und gibt sie frei. Ein
-  geänderter englischer Satz mit dieser Markierung braucht dieselbe Durchsicht.
+  geänderter englischer Satz mit dieser Markierung braucht dieselbe Durchsicht. Die Liste steht in
+  [i18n-sicherheitsaussagen.md](../i18n-sicherheitsaussagen.md); `scripts/security-statements.mjs`
+  erzeugt sie, und `tests/unit/security-statements.test.ts` schlägt fehl, wenn sie nicht mehr zu
+  den Katalogen passt.
 
 ### Schutz vor Rückfällen
 

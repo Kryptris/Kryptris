@@ -161,6 +161,60 @@ Gesicht, Fingerabdruck und PIN, die Abfrage vor dem Kryptris-Fenster, PIN-Änder
 zurückgesetzte PIN, Remotedesktop, der TPM-Nachweis mit und ohne (v)TPM und ob Windows dafür das
 Netz nutzt.
 
+## Nachtrag: Sprachen der Oberfläche
+
+Stand: 19. Dezember 2026. In Arbeit; in Release-Builds ist `LANGUAGE_CHOICE_AVAILABLE` aus.
+Entwurf in [ADR 0013](architecture/adr-0013-ui-languages.md).
+
+- [x] Release-Variante inert: Kryptris ist deutsch, liest und schreibt keine `preferences.json`,
+      setzt kein `--lang` und zeigt keine Auswahl; `system.getLanguage` antwortet `de`,
+      `system.setLanguage` `FEATURE_DISABLED` (Unit `ipc-language`, `main-startup-data-folder`, UI
+      `language`, E2E `language` im Release-Build)
+- [x] `preferences.json` liegt im Ordner der Sitzung neben `data\`, nicht darin: unverschlüsselt,
+      Inhalt nur `{"version":1,"language":"de"}` beziehungsweise `"en"`, kein Feld von
+      `VaultaSettings`, nicht in Backups. Sie verrät nur die gewählte Sprache. Geschrieben wird in
+      eine temporäre Datei mit `0o600`, dann umbenannt; Kryptris legt dafür keinen Ordner an
+      (Unit `language-preference`)
+- [x] Der Inhalt der Datei wird vor jeder Verwendung gegen `LANGUAGES` geprüft. Eine beschädigte
+      oder unbekannte Datei gilt als fehlend. `--lang` erhält nie den Text der Datei, sondern
+      `meta.chromiumLang` des Katalogs (`de` oder `en-US`). Eine Datei, die sich nicht lesen lässt,
+      wird nicht überschrieben; der Fehler steht ohne Pfad unter `startup.language` im
+      Fehlerprotokoll (Unit `language-preference`, `main-startup-data-folder`)
+- [x] Kanal `vaulta:system:set-language`: Schema `{ language: 'de' | 'en' }` strikt, keine weiteren
+      Felder. Er geht gesperrt und ohne Profil, ohne Master-Passwort und ohne Eintrag im
+      Aktivitätsprotokoll; ein kompromittierter Renderer kann damit nur die Sprache der Oberfläche
+      ändern. Scheitert das Speichern, bleibt die Sprache unverändert (Unit `ipc-language`,
+      `ipc-channel-coverage`)
+- [x] Bestätigungswörter (D15): Klartextexport und Export eines privaten Schlüssels prüft Main mit
+      `isPhraseOfAnyLanguage()` gegen das Wort jedes Katalogs, also „EXPORTIEREN“ oder „EXPORT“
+      und „PRIVATEN SCHLÜSSEL EXPORTIEREN“ oder „EXPORT PRIVATE KEY“; jedes andere Wort wird
+      abgelehnt. Das Wort ist eine Prüfung der Absicht, kein Geheimnis. Die bestätigte Warnung des
+      Klartextexports und das Master-Passwort bleiben nötig (Integration
+      `vaulta-controller-robustness`)
+- [x] Gespeicherte Daten werden beim Umschalten nicht umgeschrieben. Das Aktivitätsprotokoll
+      speichert weiter die feste deutsche Zusammenfassung und zeigt sie nach Typ in der aktuellen
+      Sprache (Integration `vaulta-controller-language`)
+- [x] Ein Wechsel verwirft die Anzeigetexte in den Caches von Main, auch im entsperrten Zustand;
+      danach liefert Main nur Texte der neuen Sprache (Integration `vaulta-controller-language`)
+- [x] Sicherheitsaussagen tragen in beiden Katalogen `// Sicherheitsaussage`; ein Test verlangt
+      dieselben Schlüssel in beiden Sprachen (Unit `i18n-catalogue`). Die Liste zur Durchsicht,
+      Deutsch neben Englisch, steht in [i18n-sicherheitsaussagen.md](i18n-sicherheitsaussagen.md)
+      und wird mit den Katalogen geprüft (Unit `security-statements`)
+
+Bewusst angenommene Restrisiken:
+
+- Wer in den Datenordner schreiben kann, kann die Sprache der Oberfläche ändern. Er kann damit
+  keine Prüfung umgehen.
+- Ein falsch übersetzter englischer Sicherheitstext kann Nutzerinnen und Nutzer in die Irre führen.
+  Deshalb liest der Projektinhaber vor dem Einschalten jede Sicherheitsaussage in beiden Sprachen.
+- Die Datumsauswahl und andere eingebaute Steuerelemente von Chromium folgen `--lang` erst nach
+  einem Neustart.
+
+Offen bis zur Handabnahme unter Windows ([docs/acceptance.md](acceptance.md)): die Erkennung der
+Anzeigesprache auf deutschem und englischem Windows, `--lang` nach einem Neustart, Dateidialoge,
+Rückfrage vor dem Wiederherstellen, Infobereich und Benachrichtigungen in beiden Sprachen, Windows
+Hello in der englischen Oberfläche und die Sprache des Installers.
+
 ## Befundklassen
 
 - kritisch: Entschlüsselung, Codeausführung oder Secret-Leak ohne gültigen Zugang

@@ -25,6 +25,7 @@ Kryptris ist freie Software unter der GNU General Public License Version 3 oder 
 - optional: Symbol im Infobereich, Autostart, lokale Erinnerungen
 - in Arbeit, nur in experimentellen Testbuilds: Entsperren allein mit Sicherheitsschlüssel und
   dessen PIN sowie Entsperren mit Windows Hello statt Master-Passwort (siehe [Grenzen](#grenzen))
+  und eine englische Oberfläche (siehe [Sprachen](#sprachen))
 
 ## Herunterladen
 
@@ -223,6 +224,42 @@ Tresoren ohne Rückfrage. Kryptris selbst ruft ihn nie auf.
   Freigabe geprüft und hier ergänzt. Die zugehörige Gerätedatei liegt nur in `%LOCALAPPDATA%` und
   nie in einem Backup.
 
+## Sprachen
+
+Die veröffentlichte Version ist deutsch und zeigt noch keine Sprachauswahl. Eine englische
+Oberfläche ist in Arbeit: Die Texte der App liegen inzwischen auf Deutsch und Englisch vor,
+auswählen lässt sich die Sprache aber bisher nur in experimentellen Testbuilds („Kryptris
+Experimentell“), die nicht veröffentlicht werden. Freigegeben wird die Auswahl erst nach der
+Abnahme unter Windows, zusammen mit einem zweisprachigen Installer
+([ADR 0013](docs/architecture/adr-0013-ui-languages.md)).
+
+So funktioniert die Auswahl im Testbuild:
+
+- Beim ersten Start wählt Kryptris die Anzeigesprache von Windows vor: Deutsch, wenn die erste
+  bevorzugte Sprache von Windows Deutsch ist (auch Deutsch für Österreich oder die Schweiz), sonst
+  Englisch. Liegen dabei schon Tresordaten im Datenordner, etwa nach einem Update, bleibt
+  Kryptris deutsch. Ein späterer Wechsel der Windows-Sprache ändert die Sprache von Kryptris nicht.
+- Umschalten kannst du oben auf jeder Anmeldeseite (etwa Einrichtung und Entsperren) und unter
+  Einstellungen › Erweitert › Sprache. Der Wechsel wirkt sofort, ohne Neustart und ohne
+  Master-Passwort, auch wenn Kryptris gesperrt ist.
+- Die gewählte Sprache steht in `preferences.json` im Datenordner, neben `data\` und nicht darin.
+  Die Datei ist unverschlüsselt, enthält nur die Sprache und gehört nicht zu Backups.
+
+Bekannte Grenzen:
+
+- Die Datumsauswahl und andere eingebaute Steuerelemente der Programmoberfläche (Chromium) wechseln
+  erst beim nächsten Start von Kryptris. Die Knöpfe der Windows-Dateidialoge und die Abfragen von
+  Windows Hello und Sicherheitsschlüsseln zeigt Windows in seiner eigenen Sprache.
+- Der Installer ist bisher nur deutsch. Auch mit dem zweisprachigen Installer bleiben die
+  Dateieigenschaften der `Setup.exe` (die Beschreibung in den Eigenschaften der Datei) deutsch.
+- Gespeicherte Daten werden nie übersetzt: Namen, die Kryptris beim Anlegen vorgeschlagen hat
+  (etwa der erste Tresor „Privat“ oder „Private“), bleiben in der Sprache, in der sie angelegt
+  wurden. Das Aktivitätsprotokoll zeigt seine Einträge in der aktuellen Sprache an.
+- Meldungen, die vor dem Umschalten erschienen sind, bleiben in ihrer Sprache.
+- Passphrasen aus dem Generator bestehen auch in der englischen Oberfläche aus deutschen Wörtern;
+  die Passwortstärke bewertet mit denselben Wörterbüchern wie bisher.
+- Dokumentation, README und Changelog gibt es nur auf Deutsch.
+
 ## Grenzen
 
 Kryptris schützt deine Daten auf einem ausgeschalteten oder gesperrten Rechner und erkennt
@@ -359,6 +396,9 @@ committe sie;
 `pnpm licenses:prod` schlägt sonst fehl. Dasselbe gilt für `native/rust-std-licenses.json` nach
 einem Wechsel der Rust-Version in `native/rust-toolchain.toml`: neu erzeugen mit
 `node scripts/rust-std-notices.mjs` ([ADR 0010](docs/architecture/adr-0010-native-rust-components.md)).
+Ändert sich ein Text mit dem Kommentar `// Sicherheitsaussage` in `src/shared/i18n`, erzeuge die
+Liste für die Durchsicht neu mit `node scripts/security-statements.mjs`
+([Sicherheitsaussagen](docs/i18n-sicherheitsaussagen.md)); sonst schlägt `pnpm verify` fehl.
 
 `pnpm test:e2e` testet immer den unmittelbar zuvor gebauten Workspace. Der Windows-Release-Workflow
 startet den Paket-Test direkt über Playwright mit `VAULTA_E2E_MODE=packaged` und

@@ -501,29 +501,42 @@ Wiederherstellungsschlüssel.
 
 ## Sprachen der Oberfläche – Deutsch und Englisch
 
-Stand: 18. Dezember 2026
+Stand: 19. Dezember 2026
 
 **In Arbeit, in Release-Builds ausgeschaltet.** Kryptris bekommt eine englische Oberfläche neben
 der deutschen ([ADR 0013](architecture/adr-0013-ui-languages.md)). Der Schalter
 `LANGUAGE_CHOICE_AVAILABLE` ist nur in den Varianten `experimental` und `e2e-flags` an. In der
 Release-Variante ist Kryptris immer deutsch, liest und schreibt keine `preferences.json` und zeigt
-keine Sprachauswahl; `system.setLanguage` antwortet mit `FEATURE_DISABLED`. Die Texte ziehen
-Bereich für Bereich in die Kataloge um. Der zweisprachige Installer und das Einschalten folgen im
+keine Sprachauswahl; `system.setLanguage` antwortet mit `FEATURE_DISABLED`. Die Texte stehen
+inzwischen in den Katalogen. Der zweisprachige Installer und das Einschalten folgen im
 selben Release, erst nach der Handabnahme unten und den drei Bedingungen aus ADR 0013:
 `tests/fixtures/i18n-pending.json` ist leer, die englischen Tests von Renderer und Main bestehen,
 und die übrigen Literale außerhalb der Kataloge sind einmal von Hand durchgesehen.
 
 ### Lokale Prüfungen
 
-Werden mit den Commits ergänzt, die Sprachauswahl und Texte bringen.
+- `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm build` und
+  `node scripts/check-build-variant.cjs --variant=release --features-off dist` bestanden.
+- `pnpm test`: 201 Testdateien bestanden, 1 übersprungen; 2.277 Tests bestanden, 4 übersprungen.
+  `tests/fixtures/i18n-pending.json` ist `{}`.
+- Playwright in Electron 45.8.0 unter Linux (xvfb):
+  - Release-Build: keine Sprachauswahl, ein Wechsel wird abgelehnt (1/1);
+  - `dist-e2e-flags`: Einrichtung auf Englisch, danach jede Ansicht (Liste, Eintrag, Editor,
+    Generator, Sicherheit mit Dubletten, Datenqualität und Bericht, Werkzeuge mit Import, Vorlagen,
+    Aktivitätsprotokoll, Hilfe, Über Kryptris, Sichern & Exportieren, die Verwaltungsdialoge und
+    alle vier Reiter der Einstellungen) ohne deutsch wirkenden Text; Wechsel zu Deutsch und zurück
+    in den Einstellungen; nach einem Neustart englisch, Wechsel zu Deutsch auf dem
+    Sperrbildschirm, nach einem weiteren Neustart deutsch (1/1).
+- Sicherheitsaussagen: 317 Markierungen in jedem Katalog, 329 Texte in der Liste (siehe unten).
 
 ### Handabnahme unter Windows
 
 Mit einem Build aus `windows-release.yml` desselben Stands, auf dem der Schalter an ist: der
-ZIP-Testbuild (Variante `experimental`) für die Zeilen 1 bis 7 und 9, der Installer für Zeile 8.
-Je eine VM mit deutschem und mit englischem Windows 11. Nur ein Testprofil mit erfundenen Daten
-verwenden. Die Sprache steht in `preferences.json` im Datenordner
-(`%APPDATA%\Kryptris-Experimentell` beziehungsweise `%APPDATA%\Kryptris`).
+ZIP-Testbuild (Variante `experimental`) für die Zeilen 1 bis 7 und 9 bis 12, der Installer für
+Zeile 8. Je eine VM mit deutschem und mit englischem Windows 11, für Zeile 12 ein PC mit
+eingerichtetem Windows Hello. Nur ein Testprofil mit erfundenen Daten verwenden. Die Sprache steht
+in `preferences.json` im Datenordner (`%APPDATA%\Kryptris-Experimentell` beziehungsweise
+`%APPDATA%\Kryptris`).
 
 | Nr. | Schritt                                                                                                                                                                                                  | Erwartung                                                                                                                                                              | Ergebnis |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
@@ -536,13 +549,20 @@ verwenden. Die Sprache steht in `preferences.json` im Datenordner
 | 7   | Eine Erinnerung auslösen, je einmal in beiden Sprachen                                                                                                                                                   | Benachrichtigung in der gewählten Sprache; sie nennt keinen Inhalt                                                                                                     | offen    |
 | 8   | Installer auf beiden VMs starten                                                                                                                                                                         | Installer auf dem deutschen Windows deutsch, auf dem englischen englisch; kein Sprachdialog. Ergebnis für ein Windows mit `de-AT` oder `de-CH` notieren, falls möglich | offen    |
 | 9   | Auf dem englischen Windows den Ordner `%APPDATA%\Kryptris` einer Installation von 2.0 (mit Tresor, ohne `preferences.json`) nach `%APPDATA%\Kryptris-Experimentell` kopieren, dann den Testbuild starten | Kryptris startet deutsch und schreibt `de` in `preferences.json`                                                                                                       | offen    |
+| 10  | In beiden Sprachen ein Backup speichern (Werkzeuge › Sichern & Exportieren › Backup) und eine Importdatei öffnen                                                                                         | Titel und Dateitypen der Dateidialoge in der gewählten Sprache, Dateiendungen unverändert; die Knöpfe des Dialogs zeigt Windows in seiner Sprache                      | offen    |
+| 11  | Auf Englisch ein Backup wiederherstellen, bis die Rückfrage vor dem Ersetzen erscheint, dann „Cancel“                                                                                                    | Rückfrage vollständig englisch, „Cancel“ ist vorausgewählt; nach dem Abbruch bleiben die Daten unverändert                                                             | offen    |
+| 12  | Auf Englisch Windows Hello einrichten, sperren, mit „Unlock with Windows Hello“ entsperren, beim nächsten Mal die Abfrage abbrechen                                                                      | Texte von Kryptris englisch, auch nach dem Abbruch; die Abfrage selbst zeigt Windows in seiner Sprache                                                                 | offen    |
 
 Die Benachrichtigung bei der Übergabe an den Browser (ADR 0012) lässt sich erst mit der
 Browser-Erweiterung aus Autofill Teil 2 auslösen. Ihre Prüfung in beiden Sprachen gehört deshalb in
 die Abnahme von Teil 2.
 
 Vor dem Einschalten liest der Projektinhaber außerdem die Liste aller Texte mit der Markierung
-`// Sicherheitsaussage`, Deutsch neben Englisch, und gibt sie frei.
+`// Sicherheitsaussage`, Deutsch neben Englisch, und gibt sie frei:
+[Sicherheitsaussagen: Deutsch neben Englisch](i18n-sicherheitsaussagen.md). Die Liste entsteht mit
+`node scripts/security-statements.mjs` aus `src/shared/i18n/de.ts` und `en.ts`; der Test
+`tests/unit/security-statements.test.ts` schlägt fehl, wenn sie nicht mehr zu den Katalogen passt.
+Ändert sich danach ein markierter Text, braucht er dieselbe Durchsicht. Ergebnis: offen.
 
 ## Festgelegte Produktentscheidungen
 

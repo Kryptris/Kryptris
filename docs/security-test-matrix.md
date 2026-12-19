@@ -1,6 +1,6 @@
 # Kryptris Security-Testmatrix
 
-Stand: 18. Dezember 2026
+Stand: 19. Dezember 2026
 
 Diese Matrix ist Bestandteil der Abnahme. Automatisierte Fälle laufen in CI;
 Hardware-/Windows-Integrationsfälle werden vor einem öffentlichen Tag auf frischen Windows-10- und
@@ -76,6 +76,19 @@ Windows-11-Benutzerprofilen wiederholt.
 | Windows Hello   | Gerätedatei oder `.node` an falscher Stelle               | Scan schlägt fehl; nur `resources/native/kryptris_native.node` erlaubt                   | Unit `artifact-scanner`, `check-asar`                       |
 | Windows Hello   | gepacktes Modul unter x64 und ARM64                       | lädt in der App (x64 installiert, ARM64 aus ZIP); fehlender Name abgelehnt               | `windows-release.yml`, `packaged-native.spec.ts`            |
 | Windows Hello   | echte Abfragen, TPM, Remotedesktop, Netz beim Einrichten  | Handmatrix Stufe 7-4 bestanden                                                           | manuelle Abnahme (offen)                                    |
+| Sprache         | Schalter aus (Release-Build)                              | immer deutsch; ohne `preferences.json`, `--lang` und Auswahl; Wechsel `FEATURE_DISABLED` | Unit `ipc-language`, `main-startup-data-folder`; UI/E2E     |
+| Sprache         | `set-language` mit anderer Sprache oder Zusatzfeld        | Schema-Ablehnung; nichts gespeichert                                                     | Unit `ipc-language`, `ipc-channel-coverage`                 |
+| Sprache         | Wechsel gesperrt oder ohne Profil                         | gespeichert und umgeschaltet; kein Master-Passwort, kein Aktivitätseintrag               | Unit `ipc-language`                                         |
+| Sprache         | Speichern der Sprache scheitert                           | Sprache unverändert; Fehler am Abschnitt                                                 | Unit `language-preference`, `ipc-language`; UI `language`   |
+| Sprache         | `preferences.json` beschädigt, unbekannt, nicht lesbar    | keine Wahl; nicht lesbare Datei bleibt stehen, kein `--lang`                             | Unit `language-preference`, `main-startup-data-folder`      |
+| Sprache         | Fehler aus Main nach einem Wechsel                        | Meldung/Abhilfe in der Sprache beim Werfen; über IPC nur Code, Meldung, Abhilfe          | Unit `to-vaulta-error`, `safe-handler`, `*-errors`          |
+| Sprache         | Dateidialoge, Rückfrage vor Restore, Hinweise             | beim Anzeigen in der aktuellen Sprache; Dateiendungen, Knöpfe und Abbruch gleich         | Integration `vaulta-controller-desktop-language`            |
+| Sprache         | Infobereich und Erinnerung nach einem Wechsel             | neu beschriftet, Zustand unverändert; Erinnerung ohne Inhalt                             | Unit `windows-integration-service`, Erinnerungsdienst       |
+| Sprache         | Wechsel im entsperrten Zustand                            | Anzeige-Caches verworfen; gespeichertes Aktivitätsprotokoll bleibt deutsch               | Integration `vaulta-controller-language`                    |
+| Sprache         | Bestätigungswort Klartext- und Schlüsselexport            | Wort jedes Katalogs angenommen, jedes andere abgelehnt                                   | Integration `vaulta-controller-robustness`                  |
+| Sprache         | Sicherheitsaussagen in beiden Katalogen                   | dieselben markierten Schlüssel; Liste zur Durchsicht aktuell                             | Unit `i18n-catalogue`, `security-statements`                |
+| Sprache         | englische Oberfläche aller Ansichten                      | kein deutsch wirkender Text außer selbst eingegebenen Daten                              | UI `english-smoke`; E2E `language` (`dist-e2e-flags`)       |
+| Sprache         | Erkennung, `--lang`, Dialoge, Infobereich, Installer      | Handabnahme Sprachen bestanden                                                           | manuelle Abnahme (offen)                                    |
 | Faktor-State    | Crash/Parallelität beim Hinzufügen oder Entfernen         | Wrap, Public- und Protected-State atomar in einer Generation                             | Integration `profile-factor-transaction`                    |
 | Import          | alle benannten Formate                                    | Vorschau, Mapping, Fehler und Dubletten nachvollziehbar                                  | Fixture-/Property-Tests                                     |
 | Import          | Formeln/HTML/überlange Felder                             | neutralisiert/abgelehnt; keine Ausführung                                                | Property-/UI-Test                                           |

@@ -7,6 +7,8 @@
 export interface PageProbe {
   /** `location.origin` of the top frame. */
   origin: string;
+  /** `location.protocol` of the top frame; a blob: document has an https origin. */
+  protocol: string;
   /** The document's own origin differs, as in a sandboxed document (CSP or iframe `sandbox`). */
   opaque: boolean;
   /** Exactly one visible, editable password field. */
@@ -27,6 +29,7 @@ export function probePage(): PageProbe {
   ).filter(editable);
   return {
     origin: location.origin,
+    protocol: location.protocol,
     // self.origin is "null" in a sandboxed document while location.origin still names the URL.
     opaque: self.origin !== location.origin || window.top !== window,
     fillable: passwords.length === 1,
@@ -40,6 +43,8 @@ export function probePage(): PageProbe {
  */
 export function fillLogin(expectedOrigin: string, username: string, password: string): FillOutcome {
   if (location.origin !== expectedOrigin) return 'origin-changed';
+  // A blob: (or other) document of the same origin is not the page the user opened.
+  if (location.protocol !== 'https:') return 'origin-changed';
   if (self.origin !== location.origin || window.top !== window) return 'opaque';
   const editable = (input: HTMLInputElement): boolean => {
     if (input.disabled || input.readOnly) return false;

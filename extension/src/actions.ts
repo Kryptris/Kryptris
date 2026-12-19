@@ -87,22 +87,37 @@ async function probe(tabId: number) {
   }
 }
 
-/** Checks the tab: an https URL and a top frame with exactly that, non-opaque origin. */
-export async function inspectTab(tab: chrome.tabs.Tab): Promise<Target> {
-  if (tab.id === undefined || tab.url === undefined) throw new ActionError('unsupported');
-  let tabOrigin: string;
+/**
+ * The origin of a tab's address, only for a plain https address. The whole address is checked
+ * before its origin is taken: `new URL('blob:https://bank.example/…').origin` is
+ * `https://bank.example`, and userinfo disappears from an origin too; both are refused (ADR 0012).
+ */
+function tabOrigin(address: string): string {
+  let url: URL;
   try {
-    tabOrigin = new URL(tab.url).origin;
+    url = new URL(address);
   } catch {
     throw new ActionError('unsupported');
   }
-  const normalized = normalizeRequestOrigin(tabOrigin);
+  if (url.protocol === 'http:') throw new ActionError('not-https');
+  if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') {
+    throw new ActionError('unsupported');
+  }
+  return url.origin;
+}
+
+/** Checks the tab: an https URL and a top frame with exactly that, non-opaque origin. */
+export async function inspectTab(tab: chrome.tabs.Tab): Promise<Target> {
+  if (tab.id === undefined || tab.url === undefined) throw new ActionError('unsupported');
+  const normalized = normalizeRequestOrigin(tabOrigin(tab.url));
   if (!normalized.ok) {
     throw new ActionError(normalized.reason === 'not-https' ? 'not-https' : 'unsupported');
   }
   const page = await probe(tab.id);
   if (page === null) throw new ActionError('unsupported');
   if (page.opaque) throw new ActionError('sandboxed');
+  // The document itself, not only its origin: a blob: document has the origin of its creator.
+  if (page.protocol !== 'https:') throw new ActionError('unsupported');
   const pageOrigin = normalizeRequestOrigin(page.origin);
   if (!pageOrigin.ok || pageOrigin.origin !== normalized.origin) {
     throw new ActionError('origin-changed');

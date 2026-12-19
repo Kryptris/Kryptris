@@ -119,7 +119,12 @@ describe('Seitenfunktionen der Erweiterung', () => {
 
   it('meldet die Origin des obersten Frames und ob genau ein Passwortfeld da ist', () => {
     page('<form><input id="user"><input id="pass" type="PASSWORD"></form>');
-    expect(probePage()).toEqual({ origin: ORIGIN, opaque: false, fillable: true });
+    expect(probePage()).toEqual({
+      origin: ORIGIN,
+      protocol: 'https:',
+      opaque: false,
+      fillable: true,
+    });
   });
 
   it('enthält keinen Netzwerkcode und keine äußeren Bezüge', () => {

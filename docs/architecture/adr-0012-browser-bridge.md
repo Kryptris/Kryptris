@@ -361,15 +361,19 @@ Gefüllt wird nur bei **exakt gleicher Origin** aus Schema, Host und Port, und n
 - Seiten über `http` bekommen nur den Hinweis „Diese Seite verwendet kein HTTPS.“ und werden nie
   gefüllt.
 
-Die Erweiterung füllt nur den obersten Frame (`frameIds: [0]`, isolierte Welt), prüft unmittelbar
-vor dem Füllen `location.origin` erneut gegen die Origin der Anfrage und die Adresse des Tabs,
-lehnt die opake Origin `null` und ein abgeschottetes Dokument ab (dort ist `self.origin` `null`,
-während `location.origin` noch die Adresse zeigt), füllt nur das sichtbare
-Passwortfeld und das Text- oder E-Mail-Feld davor, löst `input` und `change` aus und sendet das
-Formular nie ab. Das Fenster der Erweiterung zeigt den Host in Punycode, damit IDN-Doppelgänger
-auffallen. Kryptris selbst kann nicht prüfen, welche Seite der Benutzer gerade sieht; die
-Origin-Prüfung in Kryptris schützt vor Fehlern der Erweiterung und vor allem, was nicht `https`
-ist, nicht vor einer bösartigen Erweiterung (dafür Abschnitt „Grenzen, Pause und Hinweise“).
+Die Erweiterung prüft die ganze Adresse des Tabs, bevor sie deren Origin nimmt: `new URL()` macht
+aus `blob:https://bank.example/…` die Origin `https://bank.example` und lässt Benutzerinformation
+weg, beides lehnt sie deshalb vorher ab. Sie füllt nur den obersten Frame (`frameIds: [0]`,
+isolierte Welt), prüft unmittelbar vor dem Füllen `location.origin` erneut gegen die Origin der
+Anfrage und die Adresse des Tabs, lehnt die opake Origin `null`, ein abgeschottetes Dokument (dort
+ist `self.origin` `null`, während `location.origin` noch die Adresse zeigt) und ein Dokument ab,
+das selbst nicht `https` ist (ein `blob:`-Dokument trägt die Origin der Seite, die es erzeugt hat),
+füllt nur das sichtbare Passwortfeld und das Text- oder E-Mail-Feld davor, löst `input` und
+`change` aus und sendet das Formular nie ab. Das Fenster der Erweiterung zeigt den Host in
+Punycode, damit IDN-Doppelgänger auffallen. Kryptris selbst kann nicht prüfen, welche Seite der
+Benutzer gerade sieht; die Origin-Prüfung in Kryptris schützt vor Fehlern der Erweiterung und vor
+allem, was nicht `https` ist, nicht vor einer bösartigen Erweiterung (dafür Abschnitt „Grenzen,
+Pause und Hinweise“).
 
 ## Grenzen, Pause und Hinweise
 

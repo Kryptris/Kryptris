@@ -390,43 +390,128 @@ In dieser Reihenfolge, die erste vor dem ersten Push von `SECURITY.md`:
 
 ## Signatur über die SignPath Foundation (später)
 
-Die erste öffentliche Version erscheint unsigniert. Danach soll Kryptris über das kostenlose
-Open-Source-Programm der [SignPath Foundation](https://signpath.org/) signiert werden. Deren
-Bedingungen ([signpath.org/terms](https://signpath.org/terms)) und der Stand von Kryptris:
+Bis einschließlich 2.0.0 erscheint Kryptris unsigniert. Signiert werden soll über das kostenlose
+Open-Source-Programm der [SignPath Foundation](https://signpath.org/). Bedingungen:
+[signpath.org/terms](https://signpath.org/terms), Bewerbung:
+[signpath.org/apply](https://signpath.org/apply) (Stand beider Seiten: 19. Dezember 2026).
 
-| Bedingung                                                                                                                               | Stand / zu tun                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| OSI-Lizenz für alle Bestandteile, kein kommerzielles Dual-Licensing                                                                     | GPL-3.0-or-later; `pnpm licenses:prod` prüft die Lizenzen aller ausgelieferten Pakete gegen eine Allowlist. Daten in `@zxcvbn-ts/language-*` stehen unter CC BY 4.0 (EFF-Wortliste), ODC-BY (OpenSubtitles/OPUS) oder sind gemeinfrei (Passwortsammlung von Mark Burnett); sie sind in `THIRD_PARTY_NOTICES.txt` aufgeführt und bei der Bewerbung offenzulegen                                                                                                                                                                                                                                                               |
-| kein proprietärer Code                                                                                                                  | keiner; Electron und Chromium sind Open Source                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| keine Schadsoftware, keine „Hacking-Tools“                                                                                              | die Seite Sicherheit bewertet nur eigene Einträge und scannt weder System noch Netz; bei der Bewerbung so beschreiben                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| Projekt aktiv gepflegt                                                                                                                  | Commits, Issues, Releases                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| bereits in der zu signierenden Form veröffentlicht                                                                                      | erfüllt mit 2.0.0 (NSIS und ZIP)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| Funktion auf der Download-Seite beschrieben                                                                                             | README und Release Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Deinstallation vorhanden und beschrieben                                                                                                | NSIS-Uninstaller; README „Deinstallieren“                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| Systemänderungen nur mit Hinweis                                                                                                        | Autostart nur auf ausdrücklichen Wunsch                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| Datenschutz                                                                                                                             | README „Datenschutz“: keine Datenübertragung; in die „Code signing policy“ übernehmen                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| Binärdateien nachvollziehbar aus dem Quellcode gebaut                                                                                   | nur `windows-release.yml` auf GitHub-gehosteten Runnern, `--frozen-lockfile`, Actions auf Commits gepinnt                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| MFA für alle Teammitglieder (GitHub und SignPath)                                                                                       | Organisation: Zwei-Faktor-Anmeldung verpflichtend                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| Rollen Autoren, Reviewer, Freigebende                                                                                                   | in der Code signing policy benennen (bei einer Person: alle Rollen bei ihr)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| „Code signing policy“ auf der Projektseite mit dem Satz „Free code signing provided by SignPath.io, certificate by SignPath Foundation“ | Abschnitt im README und Link in den Release Notes, erst nach der Zusage einfügen                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| Produktname und Produktversion in allen signierten Dateien gesetzt und gleich                                                           | `Kryptris.exe` und beide Installer tragen ProductName „Kryptris“, CompanyName „Kryptris“, Version und Copyright (der Workflow prüft sie). Für den Uninstaller ist das nicht geprüft. Die Dateibeschreibung der Installer ist die Paketbeschreibung aus `package.json`. Die Versionsressource von `Kryptris.exe` ist als Sprache 1033 (Englisch, USA) eingetragen. Das native Modul `kryptris_native.node` trägt ProductName und CompanyName „Kryptris“, die Version und die Dateibeschreibung „Kryptris (natives Modul)“; der Workflow prüft das für x64 und ARM64 vor dem Packen                                            |
-| nur eigene Binärdateien signieren                                                                                                       | nur `Kryptris.exe`, die Installer, `Uninstall Kryptris.exe` und seit Stufe 7-4 das native Modul `resources\native\kryptris_native.node` (eigener Code aus `native/kryptris-native`). `Kryptris_wer.dll`, `ffmpeg.dll` und die übrigen DLLs stammen aus Electron und Chromium und haben keine Kryptris-Versionsangaben; sie werden nicht signiert (electron-builder: `signDlls: false`, `signExts` prüfen). electron-builder signiert das Modul nur mit dem Eintrag `".node"` in `win.signExts`; ohne ihn bleibt es unsigniert, obwohl `Kryptris.exe` signiert ist. Der Artefakt-Scan lässt nur dieses eine Node-API-Modul zu |
-| jede Signatur manuell freigegeben                                                                                                       | SignPath-Freigabe pro Release; der Workflow legt ohnehin nur einen Entwurf an                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| Reputation des Projekts                                                                                                                 | wird von SignPath geprüft; ein öffentliches Release mit Dokumentation ist Voraussetzung                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Bedingung                                      | Stand bei Kryptris                               |
+| ---------------------------------------------- | ------------------------------------------------ |
+| OSI-Lizenz, kein Dual-Licensing                | GPL-3.0-or-later, `pnpm licenses:prod`           |
+| kein proprietärer Code                         | keiner seit 2.0.0; zu v1.x siehe unten           |
+| keine Schadsoftware, keine Hacking-Tools       | die Seite Sicherheit prüft nur eigene Einträge   |
+| aktiv gepflegt                                 | Commits, Releases                                |
+| in der zu signierenden Form veröffentlicht     | 2.0.0 (NSIS, ZIP, Modul); das Relay noch nicht   |
+| Funktion auf der Download-Seite beschrieben    | README, Release Notes                            |
+| Deinstallation, Systemänderungen angekündigt   | NSIS-Uninstaller; Autostart nur auf Wunsch       |
+| Datenschutz                                    | README „Datenschutz“ und die Policy              |
+| nachvollziehbar aus dem Quellcode gebaut       | `windows-release.yml` auf GitHub-Runnern         |
+| MFA für alle (GitHub und SignPath)             | 2FA-Pflicht der Organisation: Inhaber prüft      |
+| Rollen Authors, Reviewers, Approvers           | alle drei: @TDSTOS                               |
+| „Code signing policy“ auf Start-/Release-Seite | README-Abschnitt, Link in jeder Release Note     |
+| Produktname und Produktversion überall gleich  | „Kryptris“, genau die Version aus `package.json` |
+| nur eigene Binärdateien                        | siehe „Was signiert wird“                        |
+| jede Signatur von Hand freigegeben             | zwei Freigaben in SignPath je Release            |
+| Reputation                                     | junges Projekt, Ablehnung möglich                |
 
-Schritte, wenn es so weit ist:
+Zur Lizenz: Daten in `@zxcvbn-ts/language-*` stehen unter CC BY 4.0 (EFF-Wortliste), ODC-BY
+(OpenSubtitles/OPUS) oder sind gemeinfrei (Passwortsammlung von Mark Burnett). Sie stehen in
+`THIRD_PARTY_NOTICES.txt` und werden in der Bewerbung offengelegt, ebenso dass `Kryptris.exe` das
+vorgebaute `electron.exe` mit eigenen Ressourcen und Fuses ist.
 
-1. Bewerbung über das Formular der SignPath Foundation mit Link zum Repository, zur Releases-Seite
-   und zu dieser Tabelle.
-2. Nach der Zusage: SignPath-Projekt mit Artefakt-Konfiguration (Einschränkungen für Produktname und
-   -version) und einer Signaturrichtlinie mit manueller Freigabe anlegen; GitHub als
-   vertrauenswürdiges Build-System verbinden.
-3. Workflow erweitern: Nach `pnpm make` die unsignierten Dateien als Artefakt hochladen, mit der
-   offiziellen SignPath-GitHub-Action einen Signaturauftrag stellen, die signierten Dateien
-   herunterladen und erst danach Metadaten-, Installations- und Umzugsprüfungen, Fuse-Prüfung und
-   `SHA256SUMS.txt` ausführen. Zum Auftrag gehört `kryptris_native.node` beider Architekturen.
-   Der Schritt „Natives Modul in beiden Paketbäumen prüfen“ vergleicht das gepackte Modul mit
-   `native/dist`; er muss vor dem Signaturauftrag laufen, weil die Signatur den Hash ändert. Der API-Schlüssel liegt nur als Secret in einer geschützten
-   Environment mit Freigabe.
-4. Erst dann `"signExecutable"` umstellen und den README-Abschnitt zu SmartScreen anpassen.
-   SmartScreen kann auch signierte Dateien anfangs noch warnen, bis das Zertifikat Reputation hat.
+Die Releases v1.0.0 und v1.1.0 erschienen vor dem Wechsel zur GPL ohne Lizenz (`UNLICENSED`). Sie
+bleiben als Historie auf der Releases-Seite, bekommen den Hinweis, dass sie nicht quelloffen
+sind, nicht unter der GPL stehen und nicht signiert werden, und sind in der Bewerbung genannt.
+
+### Was signiert wird
+
+Alle Dateien je Architektur (x64 und arm64), in zwei Aufträgen pro Release:
+
+- Auftrag 1: `Kryptris.exe`, das native Modul `resources\native\kryptris_native.node`,
+  `Uninstall Kryptris.exe` und, sobald es ausgeliefert wird, das Relay
+  `kryptris-browser-host.exe`.
+- Auftrag 2: die Installer `Kryptris-<v>-<arch>-Setup.exe`.
+
+Nicht signiert werden:
+
+- die DLLs von Electron und Chromium (`Kryptris_wer.dll`, `ffmpeg.dll`, `libEGL.dll` und andere):
+  Sie stammen nicht aus diesem Projekt. electron-builder 26.18.1 signiert ohne `win.signExts` nur
+  `.exe`-Dateien; eine Option `signDlls` gibt es nicht, `win.sign` erst ab Version 27.
+- `elevate.exe` aus electron-builder: Es fällt mit `nsis.packElevateHelper: false` aus dem Paket
+  (siehe unten).
+- die ZIP-Dateien: Sie entstehen aus den signierten Bäumen, ihr Inhalt ist signiert.
+- die Browser-Erweiterung: Chrome Web Store und Edge-Add-ons signieren sie; sie kommt in keinen
+  SignPath-Auftrag.
+- der Testbuild „Kryptris Experimentell“ (Job `experimental`): nie. Die Einschränkung auf den
+  Produktnamen „Kryptris“ würde ihn ohnehin ablehnen.
+
+Alle signierten Dateien tragen ProductName „Kryptris“ und als `FileVersion` und `ProductVersion`
+genau die Version aus `package.json`: `Kryptris.exe` über `scripts/set-product-version.cjs`,
+Modul und Relay über ihr `build.rs`, Installer und Uninstaller über electron-builder. Der Workflow
+prüft Programm, Installer und Module; den Uninstaller prüft er erst mit dem Hook unten. Ob SignPath
+den Text oder den numerischen Wert (überall `2.0.0.0`) vergleicht, wird bei der Einrichtung
+geklärt.
+
+### Ablauf im Workflow nach der Zusage
+
+SignPath kann einen NSIS-Installer nicht von innen signieren. Deshalb wird in zwei Stufen gebaut:
+
+1. `electron-builder --win --dir` für x64 und arm64. Fuses, ASAR, Hinweise, Variante, VERSIONINFO
+   und das **unsignierte** Modul gegen `native/dist` prüfen; die Signatur ändert die Hashes.
+2. Je Architektur ein Wegwerf-NSIS-Lauf mit `--prepackaged`, in dem ein eigener Hook
+   (`win.signtoolOptions.sign`, Modus `capture`) den Uninstaller `…Setup.__uninstaller.exe`
+   herauskopiert. Nur in den Hook-Läufen ist `signExecutable` an, mit `signingHashAlgorithms`
+   `sha256`.
+3. Auftrag 1 (Programm, Modul, Uninstaller, später Relay) als GitHub-Artefakt hochladen und mit
+   `signpath/github-action-submit-signing-request` (auf einen Commit gepinnt) einreichen. Nach der
+   Freigabe in SignPath die Signaturen prüfen und die Dateien zurückkopieren.
+4. Finaler Lauf `electron-builder --win nsis zip --prepackaged` aus den signierten Bäumen; der Hook
+   setzt im Modus `inject` den signierten Uninstaller ein.
+5. Auftrag 2 mit beiden `Setup.exe`, Freigabe, prüfen, zurückkopieren.
+6. Danach wie heute: Metadaten und NSIS-Nutzlast (das Modul jetzt gegen das signierte),
+   Installation, Umzug, E2E, Deinstallation, Artefakt-Scan, `SHA256SUMS.txt` über die signierten
+   Dateien, Entwurf. Dazu `Get-AuthenticodeSignature` für jede signierte Datei, auch im Installer
+   und im ZIP.
+
+`nsis.packElevateHelper: false` gilt in beiden NSIS-Läufen, sonst legt electron-builder
+`elevate.exe` in den vorgebauten Baum und damit ins ZIP. Vorher unsigniert prüfen, ob die
+Installation „nur für mich“ und „für alle Benutzer“ ohne `elevate.exe` funktioniert und ob der
+Uninstaller in beiden Läufen bytegleich entsteht. `"signExecutable": false` bleibt die
+Grundeinstellung. Jedes Release braucht damit zwei Freigaben in SignPath; das Zeitlimit des Jobs
+muss die Wartezeit abdecken. Der API-Schlüssel liegt nur als Secret in einer Environment
+`signpath`, die nur `main` und Tags `v*` zulässt.
+
+### Reihenfolge
+
+1. Vor der Bewerbung: README-Abschnitt „Code signing policy“ in Variante A („beantragt“). Er nennt
+   die SignPath Foundation, wie es das Formular für die Download-Seite verlangt, aber noch nicht
+   den Satz „Free code signing provided by SignPath.io, certificate by SignPath Foundation“; der
+   gilt erst nach der Zusage. Die Release Notes verlinken den Abschnitt.
+2. Inhaber: 2FA-Pflicht der Organisation bestätigen (Organisation › Settings › Authentication
+   security), Bewerbung über das Formular. Rollen: @TDSTOS als Author, Reviewer und Approver.
+3. Nach der Zusage: SignPath-Konto mit MFA, Projekt mit zwei Artefakt-Konfigurationen
+   (Einschränkungen auf Produktname und Produktversion), Signaturrichtlinie mit Freigabe von Hand,
+   GitHub als vertrauenswürdiges Build-System mit Origin verification.
+4. Workflow wie oben umbauen, Probelauf per „Run workflow“ von `main` ohne Veröffentlichung.
+5. Mit dem ersten signierten Release: README auf Variante B umstellen (mit dem Pflichtsatz und dem
+   Herausgeber „SignPath Foundation“), dazu SmartScreen-Abschnitt, `SECURITY.md` und die Vorlage
+   der Release Notes.
+
+### Risiken und offene Fragen
+
+- **Herausgeber:** Das Zertifikat lautet auf die SignPath Foundation. Windows zeigt sie als
+  Herausgeber, nicht „Kryptris“; README und `SECURITY.md` müssen das erklären.
+- **SmartScreen:** Auch signierte Dateien können anfangs warnen, bis Datei oder Zertifikat
+  Reputation haben.
+- **Intelligente App-Steuerung:** ungeprüft, ob die signierte Version mit unsignierten
+  Electron-DLLs startet; vor der README-Änderung unter Windows 11 testen.
+- **Origin verification und `cache: pnpm`:** SignPath nennt „Prevent caching from previous
+  (possibly unverified) builds“ als typische Prüfung. Im signierenden Job ohne Cache bauen oder
+  nachfragen.
+- **Tag-Läufe:** Ob „Allowed branch names“ (`main`) Läufe aus einem Tag `v*` zulässt, ist offen.
+  Sonst wird nur per „Run workflow“ von `main` signiert.
+- **`.node` als `<pe-file>`:** Die Endung fehlt in der Liste von SignPath, andere Projekte signieren
+  `.node` trotzdem; mit einer Beispieldatei bestätigen.
+- **Reputation und Widerruf:** Es gibt keinen Anspruch auf Aufnahme. Bei Verstößen kann die
+  Foundation pausieren und das Zertifikat widerrufen; deshalb nur eigene Dateien, nur aus dem
+  Workflow, jede Signatur von Hand freigegeben.

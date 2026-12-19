@@ -4969,7 +4969,7 @@ body:has(.modal-backdrop) .toast-region {
 
 .browser-pairing__code > strong {
   font-family: var(--font-mono);
-  font-size: 1.75rem;
+  font-size: var(--font-size-display);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.2em;
 }

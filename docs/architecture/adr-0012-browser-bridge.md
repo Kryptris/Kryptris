@@ -247,10 +247,14 @@ Beide Seiten erzeugen für jede Kopplung ein neues X25519-Schlüsselpaar und neu
 2. Kryptris → Erweiterung: `pair-app { pairingId, appPub, nA }`. Kryptris zeigt den Dialog
    „Browser-Erweiterung verbinden?“: Es lässt die Taskleiste blinken statt den Fokus zu nehmen,
    der Dialog hat keine Standardschaltfläche, „Verbinden“ wird erst nach 1,5 Sekunden aktiv, und
-   Eingabe oder Leertaste in dieser Zeit bewirken nichts. Höchstens eine offene Kopplung zugleich,
-   Ablauf nach zwei Minuten, Sperren bricht sie ab. Höchstens 5 Kopplungsversuche in 10 Minuten:
-   Jedes angenommene `pair-commit` zählt, auch wenn die Gegenstelle danach ohne `pair-reveal`
-   abbricht; darüber antwortet Kryptris mit `error { RATE_LIMITED }`.
+   Eingabe oder Leertaste in dieser Zeit bewirken nichts. Die 1,5 Sekunden prüft auch Main: Es
+   nimmt „Verbinden“ erst so lange nach dem Senden der Anfrage an den Renderer an, auch wenn ein
+   Renderer früher antwortet; „Ablehnen“, Schließen und Escape lehnen sofort ab. Der Dialog hat
+   ein Feld für den Browsernamen (höchstens 60 Zeichen, leer gilt „Browser“). Höchstens eine
+   offene Kopplung zugleich, Ablauf nach zwei Minuten, Sperren bricht sie ab. Höchstens 5
+   Kopplungsversuche in 10 Minuten: Jedes angenommene `pair-commit` zählt, auch wenn die
+   Gegenstelle danach ohne `pair-reveal` abbricht; darüber antwortet Kryptris mit
+   `error { RATE_LIMITED }`.
 3. Erweiterung → Kryptris: `pair-reveal { extPub, nE }`. Kryptris prüft `h`; passt es nicht,
    bricht die Kopplung ab. Sonst antwortet es mit `pair-shown` (ohne Inhalt, unverschlüsselt und
    nicht authentisiert) und zeigt den Code.
@@ -355,8 +359,9 @@ Benutzers oder eines Administrators, also außerhalb des Modells.
 ### Anfragen
 
 - `find { origin }` → `find-result { matches: [{ entryId, title, username }] }`, höchstens 20
-  Treffer, nie Passwörter. Treffer sind Anmeldedaten-Einträge außerhalb des Papierkorbs, deren
-  Website nach der Origin-Regel genau passt.
+  Treffer, nie Passwörter. Treffer sind Anmeldedaten-Einträge außerhalb des Papierkorbs, von
+  deren Websites eine nach der Origin-Regel genau passt; jede Website eines Eintrags wird einzeln
+  geprüft.
 - `get { entryId, origin }` → `get-result { username, password }`. Erlaubt nur bis 60 Sekunden
   nach einem `find` derselben Kopplung für dieselbe Origin; Kryptris prüft die Origin dabei am
   Eintrag erneut.
@@ -467,9 +472,9 @@ liegt und das NSIS-Deinstallationsprogramm daneben liegt, also bei der Installat
 eigenen Benutzer am vorgeschlagenen Ort. Verglichen werden kanonische Pfade (lange Namen statt
 der Kurznamen im 8.3-Format, Ziel eines Verbindungspunkts). Das Installationsprogramm bietet auch
 eine Installation für alle Benutzer und einen selbst gewählten Ordner an. Die ZIP-Version und
-diese beiden Fälle zeigen stattdessen: „Die Browser-Anbindung ist nur verfügbar, wenn Kryptris
-mit dem Installationsprogramm für dein Benutzerkonto am vorgeschlagenen Ort installiert ist
-(nicht in der ZIP-Version).“
+diese beiden Fälle zeigen stattdessen: „Nur in der installierten Version: Die Browser-Anbindung
+braucht Kryptris, mit dem Installationsprogramm für dein Benutzerkonto am vorgeschlagenen Ort
+installiert, nicht die ZIP-Version.“
 
 Gründe: Eine ZIP-Kopie lässt sich verschieben, mehrfach entpacken und löschen, ohne dass jemand
 die Registry-Einträge aufräumt; sie würden dann auf ein fehlendes oder fremdes Relay zeigen. Nur
@@ -605,4 +610,10 @@ dass eine getrennte Kopplung mit einem älteren Backup zurückkehrt.
   der Test von außen am Elternprozess (`cmd.exe` unter `chrome.exe` oder `chrome.exe`); das
   ausgelieferte Relay enthält dafür nichts. Nur x64: Playwright bringt Chromium für Windows nur als
   x64 mit; das arm64-Relay prüft `pipe-smoke` am Pipe-Server.
+- UI `browser-bridge` (Einstellung, Dialog mit Sperrzeit und abgefangenen Tasten, Liste,
+  Rückfrage vor dem Umstellen) und Integration `browser-bridge` über den Controller (Kanäle,
+  Hinweis in der Sprache der Oberfläche, Protokoll ohne Adresse). Playwright in Electron
+  (`tests/e2e/browser-bridge.spec.ts`): im Release-Build nichts sichtbar und keine Pipe, in
+  `dist-e2e-flags` Kopplung über den Dialog mit einer nachgebildeten Pipe, Suche, Übergabe,
+  Trennen und Sperren.
 - Handabnahme in Chrome und Edge auf echten Anmeldeseiten ([docs/acceptance.md](../acceptance.md)).

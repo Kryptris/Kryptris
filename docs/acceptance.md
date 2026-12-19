@@ -528,8 +528,8 @@ der deutschen ([ADR 0013](architecture/adr-0013-ui-languages.md)). Der Schalter
 Release-Variante ist Kryptris immer deutsch, liest und schreibt keine `preferences.json` und zeigt
 keine Sprachauswahl; `system.setLanguage` antwortet mit `FEATURE_DISABLED`. Die Texte stehen
 inzwischen in den Katalogen, und der Installer ist zweisprachig (Zeile 8). Das Einschalten folgt
-im selben Release wie der Installer, erst nach der Handabnahme unten und den drei Bedingungen aus
-ADR 0013:
+im selben Release wie der Installer; bis dahin geht von `main` kein Release hinaus. Es folgt erst
+nach der Handabnahme unten und den drei Bedingungen aus ADR 0013:
 `tests/fixtures/i18n-pending.json` ist leer, die englischen Tests von Renderer und Main bestehen,
 und die übrigen Literale außerhalb der Kataloge sind einmal von Hand durchgesehen.
 
@@ -552,9 +552,11 @@ und die übrigen Literale außerhalb der Kataloge sind einmal von Hand durchgese
   (siehe unten).
 - Installer (19. Dezember 2026): `installerLanguages` ist `["en_US", "de_DE"]`, ohne
   Sprachdialog; `tests/unit/release-metadata.test.ts` prüft über electron-builder die Sprachen und
-  ihre Reihenfolge (Englisch zuerst, also Rückfall). Unter Linux übersetzt `makensis` 3.0.4.1 ein
-  Probeskript mit beiden Sprachen und allen Texten von electron-builder in Deutsch und Englisch.
-  Den echten Installer baut nur `windows-release.yml`.
+  dass die erste erzeugte `LangString` englisch ist (Rückfall für andere Anzeigesprachen). Unter
+  Linux übersetzt `makensis` 3.0.4.1 ein Probeskript mit beiden Sprachen und den Texten von
+  electron-builder. In der deutschen Fassung bleiben `appClosing` und einige fest eingebaute
+  Fehlermeldungen der Vorlage englisch, wie schon beim rein deutschen Installer. Den echten
+  Installer baut nur `windows-release.yml`.
 
 ### Handabnahme unter Windows
 

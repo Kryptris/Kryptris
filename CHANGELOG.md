@@ -32,8 +32,7 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   Ein Code nach einer abgelaufenen oder verworfenen Abfrage zählt nicht als Fehlversuch.
 - Der Installer spricht Deutsch oder Englisch, je nach Anzeigesprache von Windows, und fragt nicht
   nach der Sprache: deutsch bei deutscher Anzeigesprache (laut NSIS auch Deutsch für Österreich
-  oder die Schweiz), sonst englisch. Die Dateieigenschaften der `Setup.exe` bleiben deutsch. Die
-  englische Oberfläche der App selbst kommt erst mit der Freigabe der Sprachauswahl.
+  oder die Schweiz), sonst englisch. Die Dateieigenschaften der `Setup.exe` bleiben deutsch.
 
 ### Behoben
 

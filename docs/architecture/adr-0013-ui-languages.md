@@ -211,9 +211,16 @@ zwei aufeinanderfolgende Commits am Ende.
 
 - `build.nsis.installerLanguages: ["en_US", "de_DE"]`, ohne Sprachdialog. NSIS nimmt die
   Anzeigesprache von Windows, wenn sie in der Liste steht, sonst eine Sprache mit derselben
-  Hauptsprache (`de-AT` und `de-CH` also Deutsch), sonst den ersten Eintrag (Englisch); so steht
-  es im Abschnitt 4.10 „Multiple Languages“ der NSIS-Dokumentation. Seit dem 19. Dezember 2026 in
-  `package.json`; `tests/unit/release-metadata.test.ts` prüft Liste und Reihenfolge.
+  Hauptsprache (`de-AT` und `de-CH` also Deutsch); so steht es im Abschnitt 4.10 „Multiple
+  Languages“ der NSIS-Dokumentation. Sonst nimmt NSIS die Sprache, die das Skript als erste
+  anlegt. Das ist Englisch, weil electron-builder die Texte aus `messages.yml` und
+  `assistedMessages.yml` vor `addLangs` einbindet und dort jeweils zuerst die englische
+  `LangString` (1033) schreibt; die Reihenfolge in `installerLanguages` entscheidet das nicht. Seit
+  dem 19. Dezember 2026 in `package.json`; `tests/unit/release-metadata.test.ts` prüft die Liste
+  und dass die erste erzeugte `LangString` englisch ist.
+- Zwischen dem zweisprachigen Installer und dem Einschalten von `LANGUAGE_CHOICE_AVAILABLE` im
+  Release geht kein Release hinaus (siehe `docs/release.md`, Vorbereiten). Muss vorher eines
+  hinaus, wird der zweisprachige Installer dafür zurückgenommen.
 - `language: "1031"` bleibt. Es wählt nur den Block der Versionsinformationen;
   `Assert-VersionInfo` in `windows-release.yml` bleibt gültig.
 - Bekannte Grenze (Metadaten bleiben deutsch): Die `FileDescription` der Setup.exe ist die

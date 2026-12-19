@@ -133,7 +133,13 @@ Dafür gibt es die Liste in Schritt 2.
    Paket (etwa `electron@…`). Ein solcher Eintrag umgeht die Wartezeit für frisch veröffentlichte
    Versionen; er wird entfernt, sobald die Version alt genug ist, und
    `pnpm install --frozen-lockfile` muss danach ohne ihn durchlaufen.
-6. Commit „Release 2.0.0“, Push nach `main`, CI abwarten.
+6. Sprachen: Ist `installerLanguages` in `package.json` zweisprachig, muss
+   `LANGUAGE_CHOICE_AVAILABLE` in der Release-Variante eingeschaltet sein
+   (`scripts/write-features.mjs`), sonst bekäme ein englisches Windows einen englischen Installer
+   und danach eine nur deutsche App. Ist die Sprachauswahl noch nicht freigegeben, wird der
+   zweisprachige Installer für dieses Release zurückgenommen
+   ([ADR 0013](architecture/adr-0013-ui-languages.md)).
+7. Commit „Release 2.0.0“, Push nach `main`, CI abwarten.
 
 ### 2. Probebau ohne Veröffentlichung
 

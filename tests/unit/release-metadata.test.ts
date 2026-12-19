@@ -1,5 +1,7 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
@@ -35,7 +37,7 @@ describe('release metadata', () => {
     expect(manifest.build?.nsis?.artifactName).toBe('Kryptris-${version}-${arch}-Setup.${ext}');
   });
 
-  it('builds a German and English NSIS installer without a language selector', () => {
+  it('builds a German and English NSIS installer without a language selector', async () => {
     const nsis = manifest.build?.nsis ?? {};
     expect(nsis.installerLanguages).toEqual(['en_US', 'de_DE']);
     // language only selects the version-info block of the Setup exe; its metadata stays German.
@@ -50,21 +52,24 @@ describe('release metadata', () => {
     const requireFromBuilder = createRequire(
       createRequire(import.meta.url).resolve('electron-builder'),
     );
-    const { LangConfigurator, createAddLangsMacro } = requireFromBuilder(
-      'app-builder-lib/out/targets/nsis/nsisLang',
-    ) as {
-      LangConfigurator: new (options: unknown) => { langs: string[]; isMultiLang: boolean };
-      createAddLangsMacro: (
-        generator: { macro: (name: string, lines: string[]) => void },
-        configurator: unknown,
-      ) => void;
-    };
+    const { LangConfigurator, createAddLangsMacro, addCustomMessageFileInclude } =
+      requireFromBuilder('app-builder-lib/out/targets/nsis/nsisLang') as {
+        LangConfigurator: new (options: unknown) => { langs: string[]; isMultiLang: boolean };
+        createAddLangsMacro: (
+          generator: { macro: (name: string, lines: string[]) => void },
+          configurator: unknown,
+        ) => void;
+        addCustomMessageFileInclude: (
+          input: string,
+          packager: { getTempFile: (name: string) => Promise<string> },
+          generator: { include: (file: string) => void },
+          configurator: unknown,
+        ) => Promise<void>;
+      };
     const configurator = new LangConfigurator(nsis);
     expect(configurator.isMultiLang).toBe(true);
     expect(configurator.langs).toEqual(['en_US', 'de_DE']);
 
-    // NSIS picks the Windows UI language on an exact match, then on the primary language (so
-    // de-AT and de-CH get German), else the first language inserted: English must come first.
     const macros: Record<string, string[]> = {};
     createAddLangsMacro(
       {
@@ -78,6 +83,42 @@ describe('release metadata', () => {
       '!insertmacro MUI_LANGUAGE "English"',
       '!insertmacro MUI_LANGUAGE "German"',
     ]);
+
+    // NSIS picks the Windows UI language on an exact match, then on the primary language (so
+    // de-AT and de-CH get German), else the first language table the script creates. That is
+    // not the order of installerLanguages: electron-builder includes the LangStrings of
+    // messages.yml and assistedMessages.yml in the script header, before addLangs, so the
+    // first LangString creates the first table. It must be English (LCID 1033).
+    const scratch = mkdtempSync(join(tmpdir(), 'kryptris-nsis-lang-'));
+    try {
+      for (const input of ['messages.yml', 'assistedMessages.yml']) {
+        const file = join(scratch, `${input}.nsh`);
+        let included: string | undefined;
+        await addCustomMessageFileInclude(
+          input,
+          {
+            getTempFile: () => {
+              writeFileSync(file, '');
+              return Promise.resolve(file);
+            },
+          },
+          {
+            include: (path) => {
+              included = path;
+            },
+          },
+          configurator,
+        );
+        expect(included, input).toBe(file);
+        const lcids = [...readFileSync(file, 'utf8').matchAll(/^LangString \S+ (\d+) /gmu)].map(
+          (match) => match[1],
+        );
+        expect(lcids[0], input).toBe('1033');
+        expect(new Set(lcids), input).toEqual(new Set(['1033', '1031']));
+      }
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
   });
 });
 

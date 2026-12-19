@@ -196,10 +196,73 @@ describe('release workflows', () => {
     expect(scripts['test:e2e-extension']).toBe(
       'npm run build:extension-test && playwright test --config playwright.extension.config.ts',
     );
-    // The Electron runs leave the extension spec to this job.
+    // The Electron runs leave both extension specs to their jobs.
     expect(readFileSync('playwright.config.ts', 'utf8')).toContain(
-      "testIgnore: 'extension.spec.ts'",
+      "testIgnore: ['extension.spec.ts', 'extension-windows.spec.ts']",
     );
+    expect(readFileSync('playwright.extension.config.ts', 'utf8')).toContain(
+      "testMatch: ['extension.spec.ts', 'extension-windows.spec.ts']",
+    );
+  });
+
+  it('run the extension on Windows with the real relay in both launch modes (step 7)', () => {
+    const x64 = job(ci, 'native-x64');
+    const relay = step(x64, 'Relay der Testvariante e2e-flags bauen (x64)');
+    expect(relay).toContain('KRYPTRIS_BUILD_VARIANT: e2e-flags\n');
+    expect(relay).toContain('run: node scripts/build-native.mjs --arch=x64 --browser-host');
+    const install = step(x64, 'Playwright-Chromium installieren (Erweiterung unter Windows)');
+    expect(install).toContain('run: pnpm exec playwright install chromium');
+    const spec = step(
+      x64,
+      'Browser-Erweiterung mit echtem Relay und Pipe-Server (x64, beide Startarten)',
+    );
+    expect(spec).toContain("KRYPTRIS_E2E_WINDOWS_HOST: '1'\n");
+    expect(spec).toContain("(Resolve-Path 'native/dist/x64/kryptris_native.node').Path");
+    expect(spec).toContain(
+      "(Resolve-Path 'native/dist/browser-host/x64/kryptris-browser-host.exe').Path",
+    );
+    expect(spec).toContain('pnpm test:e2e-extension\n');
+    expect(spec).toContain('if ($LASTEXITCODE -ne 0) { throw');
+    expect(spec).toContain('timeout-minutes: 15\n');
+    const cleanup = step(x64, 'Registry-Einträge des Erweiterungstests entfernen');
+    expect(cleanup).toContain('if: always()\n');
+    expect(cleanup).toContain(
+      "foreach ($browser in @('Google\\Chrome', 'Chromium', 'Google\\Chrome for Testing'))",
+    );
+    expect(cleanup).toContain('NativeMessagingHosts\\org.kryptris.browser.e2e');
+    expect(cleanup).toContain('HKCU:\\Software\\Policies\\$browser');
+    expect(cleanup).toContain("-Name 'NativeHostsExecutablesLaunchDirectly'");
+    expect(cleanup).toContain('throw "Nicht entfernt:');
+    // The release relay is built and checked first; the test relay replaces it only afterwards,
+    // and the cleanup is the last step of the job.
+    const order = [
+      step(x64, 'Relay für x64 bauen und prüfen'),
+      step(x64, 'Pipe-Server mit dem Relay prüfen (x64)'),
+      relay,
+      install,
+      spec,
+      cleanup,
+    ].map((part) => x64.indexOf(part));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(x64.trimEnd().endsWith(cleanup.trimEnd())).toBe(true);
+
+    // The spec, the host name, the pipe prefix and the keys agree with the variant and the step.
+    const windowsSpec = readFileSync('tests/e2e/extension-windows.spec.ts', 'utf8');
+    const support = readFileSync('tests/e2e/extension-support.ts', 'utf8');
+    const host = readFileSync('tests/e2e/windows-native-host.ts', 'utf8');
+    const variant = readFileSync('scripts/write-features.mjs', 'utf8');
+    const e2e = variant.slice(variant.indexOf("'e2e-flags': {"));
+    expect(e2e).toContain("BROWSER_HOST_NAME: 'org.kryptris.browser.e2e',");
+    expect(support).toContain("export const HOST_NAME = 'org.kryptris.browser.e2e';");
+    expect(e2e).toContain("PIPE_PREFIX: 'kryptris-browser-e2e-',");
+    expect(windowsSpec).toContain("const E2E_PIPE_PREFIX = 'kryptris-browser-e2e-';");
+    expect(windowsSpec).toContain("process.env.KRYPTRIS_E2E_WINDOWS_HOST !== '1'");
+    expect(windowsSpec).toContain("{ mode: 'cmd', policy: 0,");
+    expect(windowsSpec).toContain("{ mode: 'direct', policy: 1,");
+    expect(host).toContain(
+      "export const BROWSER_KEYS = ['Google\\\\Chrome', 'Chromium', 'Google\\\\Chrome for Testing'] as const;",
+    );
+    expect(host).toContain("export const LAUNCH_POLICY = 'NativeHostsExecutablesLaunchDirectly';");
   });
 
   it('build the release variant only, without fakes, from a tag push or a release dispatch', () => {

@@ -176,6 +176,15 @@ Das ist dieselbe Grenze wie beim Master-Passwort, das solche Software ohnehin mi
   zum Beispiel `org.kryptris.browser`). Konsolenprogramm, damit es in beiden Startarten der Browser
   (direkt oder über `cmd.exe`, Richtlinie `NativeHostsExecutablesLaunchDirectly`) unsichtbar
   bleibt.
+- **Geklärt in Schritt 7 (Chromium-Quelltext, `launch_context_win.cc`):** Chromium sucht erst in
+  HKCU, dann in HKLM. Google Chrome liest nur `Software\Google\Chrome\NativeMessagingHosts`;
+  Chromium und Chrome for Testing lesen zuerst `Software\Chromium\NativeMessagingHosts`, dann
+  denselben Chrome-Schlüssel. Den Schlüssel unter `Google\Chrome` finden also auch sie; Edge liest
+  laut Microsoft zuerst seinen eigenen, dann `Chromium` und `Google\Chrome`. Die Richtlinie
+  `NativeHostsExecutablesLaunchDirectly` (DWORD 0 oder 1) gilt auch aus
+  `HKCU\Software\Policies\<Produkt>` auf einem PC ohne Domäne oder Geräteverwaltung, weil
+  Chromium dort nur als `sensitive` markierte Richtlinien verwirft; ohne Richtlinie startet
+  Chromium heute über `cmd.exe` (Feature `LaunchWindowsNativeHostsDirectly` standardmäßig aus).
 - Liest je Rahmen die 4-Byte-Länge (Little Endian), lehnt 0 und mehr als 64 KiB ab, bevor es
   Speicher anlegt, und reicht den Rahmen unverändert weiter. Es versteht kein JSON, entschlüsselt
   nichts, schreibt nichts in Dateien oder Protokolle und gibt nichts auf stderr aus.
@@ -577,10 +586,17 @@ dass eine getrennte Kopplung mit einem älteren Backup zurückkehrt.
   `FEATURE_DISABLED` bei ausgeschaltetem Schalter.
 - Playwright unter Linux mit Chromium, der entpackten Testvariante und einem Host-Ersatz in Node,
   der an den echten `BrowserBridgeService` weiterreicht (`tests/e2e/extension.spec.ts`, CI-Job
-  `e2e-extension`, Deutsch und Englisch), dazu ein Windows-Job mit dem echten Relay in beiden
-  Startarten. Das Fenster öffnet der Test über seine Adresse; den echten Klick auf das Symbol und
-  damit `activeTab` kann Playwright nicht auslösen, das prüft die Handabnahme. Die Kopplung läuft
-  im eigenen Tab zu Ende, nachdem das Fenster geschlossen und ein anderer Tab vorn ist; dass ein
-  echtes Fenster beim Wechsel zu Kryptris schließt und der Tab bleibt, prüft ebenfalls die
-  Handabnahme.
+  `e2e-extension`, Deutsch und Englisch). Das Fenster öffnet der Test über seine Adresse; den
+  echten Klick auf das Symbol und damit `activeTab` kann Playwright nicht auslösen, das prüft die
+  Handabnahme. Die Kopplung läuft im eigenen Tab zu Ende, nachdem das Fenster geschlossen und ein
+  anderer Tab vorn ist; dass ein echtes Fenster beim Wechsel zu Kryptris schließt und der Tab
+  bleibt, prüft ebenfalls die Handabnahme.
+- Playwright unter Windows (`tests/e2e/extension-windows.spec.ts`, Job `native-x64`): Chrome for
+  Testing findet das echte Relay der Testvariante über die HKCU-Schlüssel unter `Google\Chrome`,
+  `Chromium` und `Google\Chrome for Testing`, das Relay reicht an den nativen Pipe-Server durch.
+  Kopplung, Suche und Füllen laufen je einmal mit `NativeHostsExecutablesLaunchDirectly` 0 und 1
+  unter `HKCU\Software\Policies`. Dass das Relay wirklich in der geprüften Startart lief, sieht
+  der Test von außen am Elternprozess (`cmd.exe` unter `chrome.exe` oder `chrome.exe`); das
+  ausgelieferte Relay enthält dafür nichts. Nur x64: Playwright bringt Chromium für Windows nur als
+  x64 mit; das arm64-Relay prüft `pipe-smoke` am Pipe-Server.
 - Handabnahme in Chrome und Edge auf echten Anmeldeseiten ([docs/acceptance.md](../acceptance.md)).

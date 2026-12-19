@@ -169,6 +169,11 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   der Kopplung in IndexedDB); der Artefakt-Scan lehnt die Testvariante ab. Ein CI-Job unter Linux
   testet die Erweiterung in Chromium mit dem echten Dienst der Anbindung. Ihre Sicherheitsaussagen
   stehen zur Durchsicht in der [Liste](docs/i18n-sicherheitsaussagen.md#browser-erweiterung).
+- Die Windows-CI testet die Erweiterung jetzt auch mit dem echten Relay und dem Pipe-Server des
+  nativen Moduls (x64): Chrome for Testing findet das Relay über die Registry, Kopplung, Suche und
+  Füllen laufen einmal mit Start über `cmd.exe` und einmal mit direktem Start (Richtlinie
+  `NativeHostsExecutablesLaunchDirectly`), und der Test prüft am Elternprozess, dass das Relay
+  wirklich so gestartet wurde. Der Job entfernt seine Registry-Einträge und Richtlinien wieder.
 
 ## [2.0.0] – 2026-12-17
 

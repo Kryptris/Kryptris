@@ -100,8 +100,8 @@ jobs:
   e2e-extension:
     # The browser extension (ADR 0012) in Chromium with a Node stub as native host that forwards to
     # the real BrowserBridgeService over a Unix socket. Linux, because Chromium looks up the host
-    # manifest in the test profile there and needs no registry entry; the Windows relay is tested
-    # in native-x64 and native-arm64.
+    # manifest in the test profile there and needs no registry entry; native-x64 runs the
+    # extension with the registry, the real relay and the native pipe server.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -272,6 +272,56 @@ jobs:
           $relay = (Resolve-Path 'native/dist/browser-host/x64/kryptris-browser-host.exe').Path
           node scripts/pipe-smoke.mjs --arch=x64 $module $relay
           if ($LASTEXITCODE -ne 0) { throw 'Der Pipe-Server hat eine Prüfung nicht bestanden.' }
+      - name: Relay der Testvariante e2e-flags bauen (x64)
+        # The Windows extension spec needs the relay with the pipe prefix of the e2e-flags variant,
+        # so it can never reach the pipe of an installed Kryptris. It replaces the release relay in
+        # native/dist/browser-host/x64/ after every check of that one.
+        env:
+          KRYPTRIS_BUILD_VARIANT: e2e-flags
+        run: node scripts/build-native.mjs --arch=x64 --browser-host
+      - name: Playwright-Chromium installieren (Erweiterung unter Windows)
+        run: pnpm exec playwright install chromium
+      - name: Browser-Erweiterung mit echtem Relay und Pipe-Server (x64, beide Startarten)
+        # ADR 0012, step 7: tests/e2e/extension-windows.spec.ts registers the host under
+        # HKCU\Software\{Google\Chrome,Chromium,Google\Chrome for Testing}\NativeMessagingHosts and
+        # runs pairing, find, get and fill once with NativeHostsExecutablesLaunchDirectly 0
+        # (through cmd.exe) and once with 1 (directly) under HKCU\Software\Policies\..., and
+        # checks the parent of each relay. Only x64: Playwright ships Chromium for Windows only as
+        # x64, and native-arm64 runs the arm64 relay against the pipe server already.
+        timeout-minutes: 15
+        shell: pwsh
+        env:
+          KRYPTRIS_E2E_WINDOWS_HOST: '1'
+        run: |
+          $env:KRYPTRIS_E2E_NATIVE_MODULE = (Resolve-Path 'native/dist/x64/kryptris_native.node').Path
+          $env:KRYPTRIS_E2E_RELAY = (Resolve-Path 'native/dist/browser-host/x64/kryptris-browser-host.exe').Path
+          pnpm test:e2e-extension
+          if ($LASTEXITCODE -ne 0) { throw 'Die Browser-Erweiterung hat unter Windows eine Prüfung nicht bestanden.' }
+      - name: Registry-Einträge des Erweiterungstests entfernen
+        # Also after a failure or a cancelled run: the spec removes its own entries in afterAll,
+        # this step removes whatever is left and fails if anything remains.
+        if: always()
+        shell: pwsh
+        run: |
+          Get-Process -Name 'kryptris-browser-host' -ErrorAction SilentlyContinue | Stop-Process -Force
+          $left = @()
+          foreach ($browser in @('Google\Chrome', 'Chromium', 'Google\Chrome for Testing')) {
+            $hostKey = "HKCU:\Software\$browser\NativeMessagingHosts\org.kryptris.browser.e2e"
+            if (Test-Path -LiteralPath $hostKey) {
+              Write-Host "Entferne $hostKey"
+              Remove-Item -LiteralPath $hostKey -Recurse -Force
+            }
+            $policyKey = "HKCU:\Software\Policies\$browser"
+            if (Test-Path -LiteralPath $policyKey) {
+              Get-ItemProperty -LiteralPath $policyKey | Format-List | Out-String | Write-Host
+              Remove-ItemProperty -LiteralPath $policyKey -Name 'NativeHostsExecutablesLaunchDirectly' -ErrorAction SilentlyContinue
+              $key = Get-Item -LiteralPath $policyKey
+              if ($key.ValueCount -eq 0 -and $key.SubKeyCount -eq 0) { Remove-Item -LiteralPath $policyKey -Force }
+            }
+            if (Test-Path -LiteralPath $hostKey) { $left += $hostKey }
+            if ((Test-Path -LiteralPath $policyKey) -and $null -ne (Get-ItemProperty -LiteralPath $policyKey -Name 'NativeHostsExecutablesLaunchDirectly' -ErrorAction SilentlyContinue)) { $left += "$policyKey\NativeHostsExecutablesLaunchDirectly" }
+          }
+          if ($left.Count -ne 0) { throw "Nicht entfernt: $($left -join ', ')" }
 
   native-arm64:
     # GitHub's Windows 11 ARM64 runner: builds and loads the arm64 module natively.

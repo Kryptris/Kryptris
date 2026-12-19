@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
-import { VaultaError } from '../../shared/errors';
+import { type ErrorText, VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import type {
   BatchEntryInput,
   BatchEntryResult,
@@ -75,10 +76,11 @@ export class ProductivityService {
 
   public saveSavedView(input: SavedViewInput): SavedViewRecord {
     const name = input.name.normalize('NFKC').trim().replace(/\s+/gu, ' ');
-    if (name.length < 1 || name.length > 200) throw invalid('Der Ansichtsname ist ungültig.');
+    if (name.length < 1 || name.length > 200)
+      throw invalid(messages().errors.savedViews.nameInvalid);
     const existing = input.id === undefined ? undefined : this.savedViews.get(input.id);
     if (input.id !== undefined && (existing === undefined || existing.vaultId !== input.vaultId)) {
-      throw new VaultaError('NOT_FOUND', 'Die gespeicherte Ansicht wurde nicht gefunden.');
+      throw VaultaError.from('NOT_FOUND', messages().errors.savedViews.notFound);
     }
     const duplicate = [...this.savedViews.values()].some(
       (view) =>
@@ -86,8 +88,7 @@ export class ProductivityService {
         view.id !== input.id &&
         view.name.normalize('NFKC').toLocaleLowerCase('de') === name.toLocaleLowerCase('de'),
     );
-    if (duplicate)
-      throw new VaultaError('CONFLICT', 'Eine Ansicht mit diesem Namen existiert bereits.');
+    if (duplicate) throw VaultaError.from('CONFLICT', messages().errors.savedViews.nameExists);
 
     const timestamp = this.now().toISOString();
     const order =
@@ -116,7 +117,7 @@ export class ProductivityService {
       new Set(orderedIds).size !== orderedIds.length ||
       JSON.stringify(current) !== JSON.stringify(requested)
     ) {
-      throw invalid('Die Sortierung passt nicht zu den gespeicherten Ansichten.');
+      throw invalid(messages().errors.savedViews.orderMismatch);
     }
     const timestamp = this.now().toISOString();
     orderedIds.forEach((id, order) => {
@@ -130,7 +131,7 @@ export class ProductivityService {
   public deleteSavedView(vaultId: string, id: string): void {
     const view = this.savedViews.get(id);
     if (view === undefined || view.vaultId !== vaultId) {
-      throw new VaultaError('NOT_FOUND', 'Die gespeicherte Ansicht wurde nicht gefunden.');
+      throw VaultaError.from('NOT_FOUND', messages().errors.savedViews.notFound);
     }
     this.savedViews.delete(id);
     this.compactSavedViewOrder(vaultId);
@@ -162,11 +163,11 @@ export class ProductivityService {
     const targetName = normalizeTagName(targetTag);
     const targetKey = normalizeTagKey(targetName);
     if (sourceKey.length === 0 || targetName.length === 0)
-      throw invalid('Der Tagname ist ungültig.');
+      throw invalid(messages().errors.tags.nameInvalid);
     const known = new Set(document.entries.flatMap((entry) => entry.tags.map(normalizeTagKey)));
-    if (!known.has(sourceKey)) throw new VaultaError('NOT_FOUND', 'Der Tag wurde nicht gefunden.');
+    if (!known.has(sourceKey)) throw VaultaError.from('NOT_FOUND', messages().errors.tags.notFound);
     if (sourceKey !== targetKey && known.has(targetKey)) {
-      throw new VaultaError('CONFLICT', 'Der Ziel-Tag existiert bereits. Verwende Zusammenführen.');
+      throw VaultaError.from('CONFLICT', messages().errors.tags.targetExists);
     }
     return this.rewriteTags(document, new Set([sourceKey]), targetName);
   }
@@ -179,12 +180,12 @@ export class ProductivityService {
     const sourceKeys = new Set(sourceTags.map(normalizeTagKey));
     const targetName = normalizeTagName(targetTag);
     if (sourceKeys.size === 0 || sourceKeys.has('') || targetName.length === 0) {
-      throw invalid('Die Tag-Auswahl ist ungültig.');
+      throw invalid(messages().errors.tags.selectionInvalid);
     }
     const known = new Set(document.entries.flatMap((entry) => entry.tags.map(normalizeTagKey)));
     const missing = [...sourceKeys].filter((key) => !known.has(key));
     if (missing.length > 0)
-      throw new VaultaError('NOT_FOUND', 'Mindestens ein Tag wurde nicht gefunden.');
+      throw VaultaError.from('NOT_FOUND', messages().errors.tags.someNotFound);
     sourceKeys.add(normalizeTagKey(targetName));
     return this.rewriteTags(document, sourceKeys, targetName);
   }
@@ -194,7 +195,7 @@ export class ProductivityService {
     const known = document.entries.some((entry) =>
       entry.tags.some((item) => normalizeTagKey(item) === sourceKey),
     );
-    if (!known) throw new VaultaError('NOT_FOUND', 'Der Tag wurde nicht gefunden.');
+    if (!known) throw VaultaError.from('NOT_FOUND', messages().errors.tags.notFound);
     const timestamp = this.now().toISOString();
     const affected: string[] = [];
     for (const entry of document.entries) {
@@ -208,22 +209,18 @@ export class ProductivityService {
   }
 
   public applyBatch(document: VaultDocument, input: BatchEntryInput): BatchMutationResult {
-    if (input.vaultId !== document.id)
-      throw invalid('Batch-Aktion und Tresor passen nicht zusammen.');
+    if (input.vaultId !== document.id) throw invalid(messages().errors.batch.vaultMismatch);
     if (input.entryIds.length === 0 || new Set(input.entryIds).size !== input.entryIds.length) {
-      throw invalid('Die Batch-Auswahl ist ungültig.');
+      throw invalid(messages().errors.batch.selectionInvalid);
     }
     if (input.action.type === 'copy-to-vault' || input.action.type === 'move-to-vault') {
-      throw new VaultaError(
-        'UNSUPPORTED_FORMAT',
-        'Tresorübergreifendes Kopieren und Verschieben wird durch den separaten Transfer-Service bereitgestellt.',
-      );
+      throw VaultaError.from('UNSUPPORTED_FORMAT', messages().errors.batch.crossVault);
     }
     const byId = new Map(document.entries.map((entry) => [entry.id, entry]));
     const selected = input.entryIds.map((id) => {
       const entry = byId.get(id);
       if (entry === undefined)
-        throw new VaultaError('NOT_FOUND', 'Ein ausgewählter Eintrag wurde nicht gefunden.');
+        throw VaultaError.from('NOT_FOUND', messages().errors.entries.selectedNotFound);
       return entry;
     });
     this.validateBatchState(document, selected, input);
@@ -308,31 +305,25 @@ export class ProductivityService {
       action.folderId !== null &&
       !document.folders.some((folder) => folder.id === action.folderId)
     ) {
-      throw new VaultaError('NOT_FOUND', 'Der Zielordner wurde nicht gefunden.');
+      throw VaultaError.from('NOT_FOUND', messages().errors.batch.folderNotFound);
     }
     if (action.type === 'trash' && entries.some((entry) => entry.deletedAt !== null)) {
-      throw new VaultaError(
-        'CONFLICT',
-        'Bereits gelöschte Einträge können nicht erneut verschoben werden.',
-      );
+      throw VaultaError.from('CONFLICT', messages().errors.batch.alreadyTrashed);
     }
     if (
       ['favorite', 'tags-add', 'tags-remove', 'folder-set'].includes(action.type) &&
       entries.some((entry) => entry.deletedAt !== null)
     ) {
-      throw new VaultaError(
-        'CONFLICT',
-        'Einträge im Papierkorb können nur wiederhergestellt oder endgültig gelöscht werden.',
-      );
+      throw VaultaError.from('CONFLICT', messages().errors.batch.trashedRestoreOrPurge);
     }
     if (
       (action.type === 'restore' || action.type === 'purge') &&
       entries.some((entry) => entry.deletedAt === null)
     ) {
-      throw new VaultaError('CONFLICT', 'Diese Aktion gilt nur für Einträge im Papierkorb.');
+      throw VaultaError.from('CONFLICT', messages().errors.batch.trashOnly);
     }
     if (action.type === 'purge' && action.confirmationCount !== entries.length) {
-      throw invalid('Die bestätigte Anzahl stimmt nicht mit der Auswahl überein.');
+      throw invalid(messages().errors.batch.countMismatch);
     }
   }
 
@@ -380,6 +371,6 @@ function sameTags(left: readonly string[], right: readonly string[]): boolean {
   );
 }
 
-function invalid(message: string): VaultaError {
-  return new VaultaError('INVALID_INPUT', message);
+function invalid(text: ErrorText): VaultaError {
+  return VaultaError.from('INVALID_INPUT', text);
 }

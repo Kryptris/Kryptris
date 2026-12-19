@@ -5,6 +5,7 @@ export type {
   Argon2Parameter,
   GeneratorCharacterGroup,
   LoadFailure,
+  MergeCollection,
   Messages,
   UnlockRestart,
 } from './de';

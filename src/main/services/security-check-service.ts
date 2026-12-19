@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { VaultaError } from '../../shared/errors';
+import { type ErrorText, VaultaError } from '../../shared/errors';
 import { messages } from '../../shared/i18n';
 import type {
   SecurityFinding,
@@ -58,7 +58,7 @@ export class SecurityCheckService {
     const state = this.createState(entries, options);
     const batchSize = options.batchSize ?? ASYNC_BATCH_SIZE;
     if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 10_000) {
-      throw invalid('Die Batchgröße der Sicherheitsprüfung ist ungültig.');
+      throw invalid(messages().errors.securityCheck.batchSize);
     }
     const assertAuthorized = options.assertAuthorized ?? (() => undefined);
     const yieldControl = options.yieldControl ?? yieldToEventLoop;
@@ -89,9 +89,9 @@ export class SecurityCheckService {
   ): SecurityScanState {
     const now = options.now ?? new Date();
     const oldAfterDays = options.oldAfterDays ?? 365;
-    if (Number.isNaN(now.getTime())) throw invalid('Der Prüfzeitpunkt ist ungültig.');
+    if (Number.isNaN(now.getTime())) throw invalid(messages().errors.check.time);
     if (!Number.isInteger(oldAfterDays) || oldAfterDays < 30 || oldAfterDays > 3_650) {
-      throw invalid('Der Zeitraum für alte Passwörter ist ungültig.');
+      throw invalid(messages().errors.securityCheck.oldPasswordPeriod);
     }
     return {
       now,
@@ -316,6 +316,6 @@ function compareFindings(left: SecurityFinding, right: SecurityFinding): number 
   );
 }
 
-function invalid(message: string): VaultaError {
-  return new VaultaError('INVALID_INPUT', message);
+function invalid(text: ErrorText): VaultaError {
+  return VaultaError.from('INVALID_INPUT', text);
 }

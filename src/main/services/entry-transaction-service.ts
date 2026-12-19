@@ -3,6 +3,7 @@ import { lstat, mkdir, readdir, rm, rmdir } from 'node:fs/promises';
 import path from 'node:path';
 
 import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import type {
   AuditEventType,
   BatchEntryInput,
@@ -83,10 +84,10 @@ export class EntryTransactionService {
     assertAuthorized: () => void = () => undefined,
   ): Promise<CrossVaultTransferResult> {
     if (input.vaultId === input.action.targetVaultId) {
-      throw new VaultaError('INVALID_INPUT', 'Quell- und Ziel-Tresor müssen verschieden sein.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.transfer.sameVault);
     }
     if (input.entryIds.length === 0 || new Set(input.entryIds).size !== input.entryIds.length) {
-      throw new VaultaError('INVALID_INPUT', 'Die Eintragsauswahl ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.entries.selectionInvalid);
     }
 
     return this.vaults.withExclusiveVaults(
@@ -99,10 +100,7 @@ export class EntryTransactionService {
           assertAuthorized();
           const selected = this.requireSelectedEntries(source, input.entryIds);
           if (selected.some((entry) => entry.deletedAt !== null)) {
-            throw new VaultaError(
-              'CONFLICT',
-              'Einträge im Papierkorb können nicht zwischen Tresoren übertragen werden.',
-            );
+            throw VaultaError.from('CONFLICT', messages().errors.transfer.trashedEntries);
           }
           const stagingDirectory = await this.createStagingDirectory();
           const sensitiveBuffers: Buffer[] = [];
@@ -262,10 +260,7 @@ export class EntryTransactionService {
           metadata.size !== attachment.size ||
           metadata.sha256.toLowerCase() !== attachment.sha256.toLowerCase()
         ) {
-          throw new VaultaError(
-            'CORRUPT_DATA',
-            'Anhangsmetadaten und authentifizierter Inhalt stimmen nicht überein.',
-          );
+          throw VaultaError.from('CORRUPT_DATA', messages().errors.transfer.attachmentMismatch);
         }
         targetAttachments.push(metadata);
         attachmentChanges.push({
@@ -316,7 +311,7 @@ export class EntryTransactionService {
     return entryIds.map((entryId) => {
       const entry = entries.get(entryId);
       if (entry === undefined) {
-        throw new VaultaError('NOT_FOUND', 'Ein ausgewählter Eintrag wurde nicht gefunden.');
+        throw VaultaError.from('NOT_FOUND', messages().errors.entries.selectedNotFound);
       }
       return entry;
     });
@@ -342,7 +337,7 @@ export class EntryTransactionService {
     });
     if (current === null) await mkdir(this.stagingRoot, { mode: 0o700 });
     else if (current.isSymbolicLink() || !current.isDirectory()) {
-      throw new VaultaError('UNSAFE_PATH', 'Das Transfer-Staging ist kein reguläres Verzeichnis.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.transfer.stagingNotDirectory);
     }
     const runDirectory = resolveInside(this.stagingRoot, randomUUID());
     await mkdir(runDirectory, { mode: 0o700 });
@@ -358,10 +353,7 @@ export class EntryTransactionService {
       path.isAbsolute(relative) ||
       relative.includes(path.sep)
     ) {
-      throw new VaultaError(
-        'UNSAFE_PATH',
-        'Das Transfer-Staging liegt außerhalb des Datenordners.',
-      );
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.transfer.stagingOutside);
     }
     await this.assertSafeStagingTree(directory);
     await rm(directory, { recursive: true, force: true });
@@ -378,7 +370,7 @@ export class EntryTransactionService {
     });
     if (info === null) return;
     if (info.isSymbolicLink() || !info.isDirectory()) {
-      throw new VaultaError('UNSAFE_PATH', 'Das Transfer-Staging ist kein reguläres Verzeichnis.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.transfer.stagingNotDirectory);
     }
     await this.assertSafeStagingTree(this.stagingRoot);
     await rm(this.stagingRoot, { recursive: true, force: true });
@@ -389,14 +381,14 @@ export class EntryTransactionService {
     for (const entry of entries) {
       const entryPath = resolveInside(directory, entry.name);
       if (entry.isSymbolicLink()) {
-        throw new VaultaError('UNSAFE_PATH', 'Das Transfer-Staging enthält einen Link.');
+        throw VaultaError.from('UNSAFE_PATH', messages().errors.transfer.stagingLink);
       }
       if (entry.isDirectory()) {
         await this.assertSafeStagingTree(entryPath);
         continue;
       }
       if (!entry.isFile() || !entry.name.endsWith(ATTACHMENT_FILE_EXTENSION)) {
-        throw new VaultaError('UNSAFE_PATH', 'Das Transfer-Staging enthält eine unbekannte Datei.');
+        throw VaultaError.from('UNSAFE_PATH', messages().errors.transfer.stagingUnknownFile);
       }
     }
   }

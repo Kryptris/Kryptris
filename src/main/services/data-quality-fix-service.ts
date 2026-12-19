@@ -1,3 +1,5 @@
+import type { ErrorText } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import type { SavedViewRecord, VaultDocument, VaultEntry } from '../../shared/models';
 import {
   DataQualityError,
@@ -158,7 +160,7 @@ function validateEnvelope(input: DataQualityFixSnapshot, plan: DataQualityFixPla
     !Array.isArray(input.document.entries) ||
     !Array.isArray(input.savedViews)
   ) {
-    throw invalidInput('Die Datenqualitäts-Snapshots sind ungültig.');
+    throw invalidInput(messages().errors.dataQuality.snapshotsInvalid);
   }
   if (
     !isRecord(plan) ||
@@ -336,7 +338,8 @@ function prepareAttachmentUpdate(
     attachment.id === attachmentId ? [index] : [],
   );
   if (attachmentIndexes.length === 0) throw staleReference();
-  if (attachmentIndexes.length !== 1) throw invalidInput('Attachment-IDs sind nicht eindeutig.');
+  if (attachmentIndexes.length !== 1)
+    throw invalidInput(messages().errors.dataQuality.attachmentIdsNotUnique);
   return {
     kind: 'update-attachment-metadata',
     entryIndex,
@@ -361,10 +364,10 @@ function requireEntryById(
     entry.id === entryId ? [index] : [],
   );
   if (indexes.length === 0) throw staleReference();
-  if (indexes.length !== 1) throw invalidInput('Eintrags-IDs sind nicht eindeutig.');
+  if (indexes.length !== 1) throw invalidInput(messages().errors.dataQuality.entryIdsNotUnique);
   const entry = input.document.entries[indexes[0]!]!;
   if (entry.vaultId !== vaultId || entry.vaultId !== input.document.id) {
-    throw invalidInput('Der Eintrag gehört nicht zum Tresor-Dokument.');
+    throw invalidInput(messages().errors.dataQuality.entryNotInDocument);
   }
   if (entry.updatedAt !== updatedAt) throw staleReference();
   return indexes[0]!;
@@ -379,7 +382,7 @@ function requireSavedViewIndex(
     view.id === reference.savedViewId && view.vaultId === reference.vaultId ? [index] : [],
   );
   if (indexes.length === 0) throw staleReference();
-  if (indexes.length !== 1) throw invalidInput('Saved-View-IDs sind nicht eindeutig.');
+  if (indexes.length !== 1) throw invalidInput(messages().errors.dataQuality.savedViewIdsNotUnique);
   if (input.savedViews[indexes[0]!]!.updatedAt !== reference.updatedAt) throw staleReference();
   return indexes[0]!;
 }
@@ -481,7 +484,7 @@ function cloneSnapshot(input: DataQualityFixSnapshot): {
 function validateNow(value: Date | undefined): Date {
   const now = value ?? new Date();
   if (Number.isNaN(now.getTime())) {
-    throw invalidInput('Der Änderungszeitpunkt ist ungültig.');
+    throw invalidInput(messages().errors.dataQuality.changeTime);
   }
   return new Date(now.getTime());
 }
@@ -500,19 +503,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function invalidInput(message: string): DataQualityError {
-  return new DataQualityError('INVALID_INPUT', message);
+function invalidInput(text: ErrorText): DataQualityError {
+  return new DataQualityError('INVALID_INPUT', text.message);
 }
 
 function inconsistentPlan(): DataQualityError {
-  return invalidInput('Der Datenqualitäts-Fixplan ist inkonsistent.');
+  return invalidInput(messages().errors.dataQuality.planInconsistent);
 }
 
 function staleReference(): DataQualityError {
-  return new DataQualityError(
-    'STALE_REFERENCE',
-    'Der Datenqualitäts-Fixplan ist nicht mehr aktuell.',
-  );
+  return new DataQualityError('STALE_REFERENCE', messages().errors.dataQuality.planStale.message);
 }
 
 function impossibleState(): Error {

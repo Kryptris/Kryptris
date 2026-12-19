@@ -1,4 +1,5 @@
 import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 
 const DEFAULT_SWEEP_INTERVAL_MS = 60 * 60 * 1_000;
 const DAY_MS = 24 * 60 * 60 * 1_000;
@@ -34,7 +35,7 @@ export class TrashRetentionService {
     this.cancelScheduled = options.cancelScheduled ?? ((timer) => clearTimeout(timer));
     this.onError = options.onError ?? (() => undefined);
     if (!Number.isSafeInteger(this.sweepIntervalMs) || this.sweepIntervalMs < 1) {
-      throw new VaultaError('INVALID_INPUT', 'Das Papierkorb-Prüfintervall ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.trash.checkInterval);
     }
   }
 
@@ -45,7 +46,7 @@ export class TrashRetentionService {
     this.stop();
     if (retentionDays === null) return;
     if (!Number.isSafeInteger(retentionDays) || retentionDays < 1 || retentionDays > 3_650) {
-      throw new VaultaError('INVALID_INPUT', 'Die Papierkorb-Aufbewahrung ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.trash.retention);
     }
     const generation = this.generation;
     this.timer = this.schedule(
@@ -74,7 +75,7 @@ export class TrashRetentionService {
     this.running = true;
     const assertActive = () => {
       if (generation !== this.generation) {
-        throw new VaultaError('CANCELLED', 'Die Papierkorb-Prüfung wurde abgebrochen.');
+        throw VaultaError.from('CANCELLED', messages().errors.trash.checkCancelled);
       }
     };
     try {

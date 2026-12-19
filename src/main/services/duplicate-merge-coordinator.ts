@@ -3,6 +3,7 @@ import { lstat, mkdir, readdir, rm, rmdir } from 'node:fs/promises';
 import path from 'node:path';
 
 import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import type {
   AttachmentMetadata,
   CustomField,
@@ -207,7 +208,7 @@ export class DuplicateMergeCoordinator {
         (attachment) => attachment.id === copy.sourceAttachmentId,
       );
       if (source === undefined) {
-        throw new VaultaError('CONFLICT', 'Der zu übernehmende Anhang ist nicht mehr vorhanden.');
+        throw VaultaError.from('CONFLICT', messages().errors.duplicates.attachmentGone);
       }
       await this.attachments.verifyMetadata(copy.sourceVaultId, source, assertAuthorized);
       const stagingPath = resolveInside(
@@ -225,10 +226,7 @@ export class DuplicateMergeCoordinator {
         assertAuthorized,
       });
       if (metadata.size !== source.size || metadata.sha256 !== source.sha256) {
-        throw new VaultaError(
-          'CORRUPT_DATA',
-          'Der neu verschlüsselte Anhang stimmt nicht mit seinen Metadaten überein.',
-        );
+        throw VaultaError.from('CORRUPT_DATA', messages().errors.duplicates.reencryptedMismatch);
       }
       replaceAttachmentMetadata(plan.survivor, metadata);
       changes.push({
@@ -342,10 +340,7 @@ export class DuplicateMergeCoordinator {
       input.survivor.vaultId === input.duplicate.vaultId &&
       input.survivor.entryId === input.duplicate.entryId
     ) {
-      throw new VaultaError(
-        'INVALID_INPUT',
-        'Ein Eintrag kann nicht mit sich selbst verschmolzen werden.',
-      );
+      throw VaultaError.from('INVALID_INPUT', messages().errors.duplicates.mergeIntoItself);
     }
     for (const reference of [input.survivor, input.duplicate]) {
       if (
@@ -353,7 +348,7 @@ export class DuplicateMergeCoordinator {
         !reference.entryId ||
         !Number.isFinite(Date.parse(reference.updatedAt))
       ) {
-        throw new VaultaError('INVALID_INPUT', 'Eine Dublettenreferenz ist ungültig.');
+        throw VaultaError.from('INVALID_INPUT', messages().errors.duplicates.referenceInvalid);
       }
     }
   }
@@ -362,10 +357,7 @@ export class DuplicateMergeCoordinator {
     if (left.vaultId !== right.vaultId) return;
     const leftIds = new Set(left.attachments.map((attachment) => attachment.id));
     if (right.attachments.some((attachment) => leftIds.has(attachment.id))) {
-      throw new VaultaError(
-        'CORRUPT_DATA',
-        'Ein Anhang wird im selben Tresor von mehreren Einträgen referenziert.',
-      );
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.duplicates.attachmentShared);
     }
   }
 
@@ -376,7 +368,7 @@ export class DuplicateMergeCoordinator {
     });
     if (current === null) await mkdir(this.stagingRoot, { mode: 0o700 });
     else if (current.isSymbolicLink() || !current.isDirectory()) {
-      throw new VaultaError('UNSAFE_PATH', 'Das Dubletten-Staging ist kein reguläres Verzeichnis.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.duplicates.stagingNotDirectory);
     }
     const directory = resolveInside(this.stagingRoot, randomUUID());
     await mkdir(directory, { mode: 0o700 });
@@ -391,10 +383,7 @@ export class DuplicateMergeCoordinator {
       relative.startsWith('..') ||
       path.isAbsolute(relative)
     ) {
-      throw new VaultaError(
-        'UNSAFE_PATH',
-        'Das Dubletten-Staging liegt außerhalb des Datenordners.',
-      );
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.duplicates.stagingOutside);
     }
     await assertSafeStagingTree(directory);
     await rm(directory, { recursive: true, force: true });
@@ -411,7 +400,7 @@ export class DuplicateMergeCoordinator {
     });
     if (info === null) return;
     if (info.isSymbolicLink() || !info.isDirectory()) {
-      throw new VaultaError('UNSAFE_PATH', 'Das Dubletten-Staging ist kein reguläres Verzeichnis.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.duplicates.stagingNotDirectory);
     }
     await assertSafeStagingTree(this.stagingRoot);
     await rm(this.stagingRoot, { recursive: true, force: true });
@@ -420,35 +409,36 @@ export class DuplicateMergeCoordinator {
 
 function requireDocument(documents: Map<string, VaultDocument>, vaultId: string): VaultDocument {
   const document = documents.get(vaultId);
-  if (document === undefined)
-    throw new VaultaError('NOT_FOUND', 'Der Tresor wurde nicht gefunden.');
+  if (document === undefined) throw VaultaError.from('NOT_FOUND', messages().errors.vault.notFound);
   return document;
 }
 
 function requireRevision(document: VaultDocument, reference: DuplicateEntryReference): VaultEntry {
   const entry = document.entries.find((candidate) => candidate.id === reference.entryId);
-  if (entry === undefined) throw new VaultaError('NOT_FOUND', 'Der Eintrag wurde nicht gefunden.');
+  if (entry === undefined) throw VaultaError.from('NOT_FOUND', messages().errors.entries.notFound);
   if (entry.updatedAt !== reference.updatedAt || entry.deletedAt !== null) {
-    throw new VaultaError('CONFLICT', 'Die Dublette wurde seit der Vorschau verändert.');
+    throw VaultaError.from('CONFLICT', messages().errors.duplicates.changedSincePreview);
   }
   return entry;
 }
 
 function replaceEntry(document: VaultDocument, replacement: VaultEntry): void {
   const index = document.entries.findIndex((entry) => entry.id === replacement.id);
-  if (index < 0) throw new VaultaError('CONFLICT', 'Ein Merge-Eintrag ist nicht mehr vorhanden.');
+  if (index < 0) throw VaultaError.from('CONFLICT', messages().errors.duplicates.mergeEntryGone);
   document.entries[index] = replacement;
 }
 
 function replaceAttachmentMetadata(entry: VaultEntry, metadata: AttachmentMetadata): void {
   const index = entry.attachments.findIndex((attachment) => attachment.id === metadata.id);
-  if (index < 0) throw new VaultaError('INTERNAL', 'Ein vorbereiteter Anhang fehlt im Merge-Plan.');
+  if (index < 0)
+    throw VaultaError.from('INTERNAL', messages().errors.duplicates.preparedAttachmentMissing);
   entry.attachments[index] = metadata;
 }
 
 function requireAttachment(entry: VaultEntry, id: string): AttachmentMetadata {
   const attachment = entry.attachments.find((candidate) => candidate.id === id);
-  if (attachment === undefined) throw new VaultaError('CONFLICT', 'Ein Merge-Anhang fehlt.');
+  if (attachment === undefined)
+    throw VaultaError.from('CONFLICT', messages().errors.duplicates.mergeAttachmentMissing);
   return attachment;
 }
 
@@ -524,14 +514,14 @@ async function assertSafeStagingTree(directory: string): Promise<void> {
   for (const entry of entries) {
     const entryPath = resolveInside(directory, entry.name);
     if (entry.isSymbolicLink()) {
-      throw new VaultaError('UNSAFE_PATH', 'Das Dubletten-Staging enthält einen Link.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.duplicates.stagingLink);
     }
     if (entry.isDirectory()) {
       await assertSafeStagingTree(entryPath);
       continue;
     }
     if (!entry.isFile() || !entry.name.endsWith(ATTACHMENT_EXTENSION)) {
-      throw new VaultaError('UNSAFE_PATH', 'Das Dubletten-Staging enthält eine unbekannte Datei.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.duplicates.stagingUnknownFile);
     }
   }
 }

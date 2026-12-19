@@ -35,6 +35,7 @@ import type {
   Argon2Parameter,
   GeneratorCharacterGroup,
   LoadFailure,
+  MergeCollection,
   Messages,
   UnlockRestart,
 } from './de';
@@ -91,6 +92,19 @@ const UNREADABLE_VAULT_NAME = 'Unreadable vault';
 const UNAVAILABLE_VAULT_IN_LIST_ACTION = `The vault appears in the vault list as “${UNREADABLE_VAULT_NAME}”. Restore it from a verified backup.`;
 const STARTUP_PROBLEM_ACTION =
   'Restore a verified backup. Kryptris has not changed the existing files.';
+/** What to do about a file in a data folder that belongs to no vault or entry. */
+const INTEGRITY_CHECK_ACTION =
+  'Open the integrity check under “Security” or restore a verified backup.';
+/** A file format Kryptris refuses: it has left the file as it was. */
+const FILE_UNCHANGED = 'The file has not been changed.';
+const NEWER_VERSION_ACTION =
+  'Open this data with a newer version of Kryptris. The file has not been changed.';
+/** Capitalised: they begin the sentence. */
+const MERGE_COLLECTION_NAMES: Readonly<Record<MergeCollection, string>> = {
+  customFields: 'Custom fields',
+  addresses: 'Addresses',
+  attachments: 'Attachments',
+};
 
 export const en: Messages = {
   meta: { endonym: 'English', locale: LOCALE, chromiumLang: 'en-US' },
@@ -3358,6 +3372,10 @@ export const en: Messages = {
         message: 'The activity log is damaged.',
         action: 'Restore the activity log from a verified backup.',
       },
+      maxSize: { message: 'The maximum size of the log is invalid.' },
+      retention: { message: 'The retention period of the log is invalid.' },
+      eventRequired: { message: 'At least one activity log event is required.' },
+      excerptInvalid: { message: 'The requested part of the log is invalid.' },
     },
     session: {
       alreadyUnlocked: { message: 'Kryptris is already unlocked.' },
@@ -3655,6 +3673,326 @@ export const en: Messages = {
           `A passphrase must consist of ${number(min)} to ${number(max)} words.`,
       },
       separator: { message: 'The separator is too long or contains control characters.' },
+    },
+    vaultContent: {
+      containerDamaged: { message: 'The vault container is damaged.' },
+      versionInvalid: { message: 'The format version of the Kryptris vault content is invalid.' },
+      // Sicherheitsaussage
+      newerVersion: {
+        message: (found: number, supported: number) =>
+          `The Kryptris vault content uses the newer format version ${String(found)}; version ${String(supported)} is supported.`,
+        action: NEWER_VERSION_ACTION,
+      },
+      // Sicherheitsaussage
+      v1ReaderVersion: {
+        message: (found: number) =>
+          `The V1 reader does not accept vault content in format version ${String(found)}.`,
+        action: FILE_UNCHANGED,
+      },
+      v1Invalid: { message: 'The V1 vault content is invalid.' },
+      // Sicherheitsaussage
+      needsMigration: {
+        message: (found: number, target: number) =>
+          `The vault content uses format version ${String(found)} and must be migrated to version ${String(target)} before normal use.`,
+        action: FILE_UNCHANGED,
+      },
+      v2Invalid: { message: 'The V2 vault content is invalid.' },
+      // Sicherheitsaussage
+      noMigrationNeeded: {
+        message: 'The V2 vault content does not need a migration from V1 to V2.',
+        action: FILE_UNCHANGED,
+      },
+      keyRegistryDamaged: { message: 'The registry of vault keys is damaged.' },
+      keyDamaged: { message: 'A stored vault key is damaged.' },
+      unconfirmedFile: {
+        message: 'The vault storage contains a file state that was not confirmed.',
+      },
+      strayFile: {
+        message: 'The vault folder contains a file that belongs to no vault.',
+        action: INTEGRITY_CHECK_ACTION,
+      },
+    },
+    vault: {
+      notFound: { message: 'The vault was not found.' },
+      notFoundOrErased: {
+        message: 'The vault was not found or has been cryptographically erased.',
+      },
+      idExists: { message: 'A vault with this technical ID already exists.' },
+      lockAtLeastOne: { message: 'At least one vault must be locked.' },
+      nameLength: {
+        message: (max: number) =>
+          `The vault name must be between 1 and ${number(max)} characters long.`,
+      },
+      colorInvalid: { message: 'The vault colour must be a valid hex colour.' },
+    },
+    entries: {
+      notFound: { message: 'The entry was not found.' },
+      invalidValues: { message: 'The entry contains invalid values.' },
+      idExists: { message: 'An entry with this ID already exists.' },
+      selectedNotFound: { message: 'A selected entry was not found.' },
+      selectionInvalid: { message: 'The selection of entries is invalid.' },
+      fieldNotFound: { message: 'The field was not found.' },
+      addressNotFound: { message: 'The address was not found.' },
+      fieldPathInvalid: { message: 'The field path is invalid.' },
+      listInvalidated: { message: 'The entry list has become invalid in the meantime.' },
+      listBatchSize: { message: 'The batch size of the entry list is invalid.' },
+    },
+    transfer: {
+      sameVault: { message: 'The source and target vaults must be different.' },
+      trashedEntries: {
+        message: 'Entries in the trash cannot be transferred between vaults.',
+      },
+      attachmentMismatch: {
+        message: 'The attachment metadata and the authenticated content do not match.',
+      },
+      stagingNotDirectory: { message: 'The transfer staging area is not a regular folder.' },
+      stagingOutside: { message: 'The transfer staging area is outside the data folder.' },
+      stagingLink: { message: 'The transfer staging area contains a link.' },
+      stagingUnknownFile: { message: 'The transfer staging area contains an unknown file.' },
+    },
+    lifecycle: {
+      rotationInterval: { message: 'The rotation interval is invalid.' },
+      twoFactorStatus: { message: 'The local two-factor status is invalid.' },
+      nextRotationDate: { message: 'The next rotation date is invalid.' },
+      reminderDate: { message: 'The reminder date is invalid.' },
+      timestamp: { message: 'A lifecycle timestamp is invalid.' },
+      date: { message: 'A lifecycle date is invalid.' },
+    },
+    attachments: {
+      missing: { message: 'The file of an attachment is missing.' },
+      damaged: { message: 'An attachment is damaged.' },
+      unnamedEntryAction: (vault: string) =>
+        `Open the vault “${vault}” and start the backup again; Kryptris then names the entry. Or restore the attachment from a backup.`,
+      namedEntryAction: (entry: string, vault: string) =>
+        `Remove the attachment from “${entry}” in the vault “${vault}” or restore it from a backup.`,
+      keyDamaged: { message: 'The attachment key is damaged.' },
+      headerInvalid: { message: 'The attachment header is invalid.' },
+      headerDamaged: { message: 'The attachment header is damaged.' },
+      nonceInvalid: { message: 'The attachment nonce is invalid.' },
+      incomplete: { message: 'The encrypted attachment is incomplete.' },
+      chunkSize: { message: 'The attachment chunk size is invalid.' },
+      regularFileOnly: { message: 'Only regular files can be chosen as attachments.' },
+      fileTooLarge: { message: 'The file exceeds the permitted size limit.' },
+      nameInvalid: { message: 'The attachment name is invalid.' },
+      mediaTypeInvalid: { message: 'The media type of the attachment is invalid.' },
+      grewWhileReading: { message: 'The file grew beyond the size limit while it was being read.' },
+      targetIdNotNew: { message: 'The target attachment ID must be new.' },
+      stagingPathNotAbsolute: { message: 'The staging path must be absolute.' },
+      sourceAsStaging: { message: 'The source attachment must not be the staging target.' },
+      reencryptedMismatch: {
+        message: 'The re-encrypted attachment does not match its source.',
+      },
+      targetVaultKeyInvalid: { message: 'The key of the target vault is invalid.' },
+      packageStagingNotOwned: {
+        message: 'The package staging path does not belong to the Kryptris controller.',
+      },
+      stagingIsLive: { message: 'The staging path must not be a live attachment.' },
+      packageAttachmentTooLarge: { message: 'The package attachment exceeds the size limit.' },
+      timeInvalid: { message: 'The attachment time is invalid.' },
+      packageAttachmentMismatch: {
+        message: 'The encrypted package attachment does not match the verified content.',
+      },
+      previewLimit: { message: 'The preview limit is invalid.' },
+      tooLargeForPreview: { message: 'The attachment is too large for a preview.' },
+      metadataInvalid: { message: 'The attachment metadata is invalid.' },
+      metadataContentMismatch: {
+        message: 'The attachment metadata and the authenticated file content do not match.',
+      },
+      integrityInterval: { message: 'The interval of the integrity check is invalid.' },
+      storageInvalidState: { message: 'The attachment storage is in an invalid state.' },
+      referencedTwice: { message: 'An attachment is referenced more than once.' },
+      unconfirmedFile: {
+        message: 'The attachment storage contains a file state that was not confirmed.',
+      },
+      strayFile: {
+        message: 'The attachment folder contains a file that belongs to no entry.',
+        action: INTEGRITY_CHECK_ACTION,
+      },
+      packageStagingUnsafe: { message: 'The package staging folder is not safe.' },
+      packageStagingReplaced: { message: 'The package staging folder has been replaced.' },
+      stagedFileNotRegular: { message: 'The staged package attachment is not a regular file.' },
+      stagedFileUnsafe: { message: 'The staged package attachment is not safe.' },
+      stagedFileReplaced: { message: 'The staged package attachment has been replaced.' },
+      tooManyChunks: { message: 'The attachment contains too many chunks.' },
+      encryptedNotFound: { message: 'The encrypted attachment was not found.' },
+      formatInvalid: { message: 'The attachment format is invalid.' },
+      chunksOutOfOrder: { message: 'The attachment chunks are out of order or invalid.' },
+      chunkLength: { message: 'An attachment chunk has an invalid length.' },
+      footerDamaged: { message: 'The closing record of the attachment is damaged.' },
+      footerInvalid: { message: 'The closing record of the attachment is invalid.' },
+      // Sicherheitsaussage
+      truncated: { message: 'The attachment has been truncated or altered.' },
+      footerMissing: { message: 'The authenticated closing record of the attachment is missing.' },
+    },
+    trash: {
+      checkInterval: { message: 'The check interval of the trash is invalid.' },
+      retention: { message: 'The retention period of the trash is invalid.' },
+      checkCancelled: { message: 'The trash check was cancelled.' },
+    },
+    templates: {
+      notFound: { message: 'The template was not found.' },
+      dataMismatch: { message: 'The initial data does not match the entry type of the template.' },
+      nameLength: {
+        message: (max: number) =>
+          `The template name must be between 1 and ${number(max)} characters long.`,
+      },
+      typeInvalid: { message: 'The entry type of the template is invalid.' },
+      tooManyFields: {
+        message: (max: number) =>
+          plural(max, {
+            one: `A template can contain at most ${number(max)} field.`,
+            other: `A template can contain at most ${number(max)} fields.`,
+          }),
+      },
+      fieldLabelInvalid: { message: 'A field label is invalid.' },
+      fieldLabelsNotUnique: { message: 'Field labels must be unique.' },
+      toggleDefaultMissing: {
+        message: (label: string) => `The field “${label}” needs an on/off default value.`,
+      },
+      numberDefaultMissing: {
+        message: (label: string) => `The field “${label}” needs a numeric default value.`,
+      },
+      defaultInvalid: {
+        message: (label: string) => `The default value for “${label}” is invalid.`,
+      },
+    },
+    savedViews: {
+      nameInvalid: { message: 'The view name is invalid.' },
+      notFound: { message: 'The saved view was not found.' },
+      nameExists: { message: 'A view with this name already exists.' },
+      orderMismatch: { message: 'The order does not match the saved views.' },
+    },
+    tags: {
+      nameInvalid: { message: 'The tag name is invalid.' },
+      notFound: { message: 'The tag was not found.' },
+      targetExists: { message: 'The target tag already exists. Use Merge.' },
+      selectionInvalid: { message: 'The selection of tags is invalid.' },
+      someNotFound: { message: 'At least one tag was not found.' },
+    },
+    batch: {
+      vaultMismatch: { message: 'The batch action and the vault do not match.' },
+      selectionInvalid: { message: 'The batch selection is invalid.' },
+      crossVault: {
+        message: 'Copying and moving between vaults is handled by the separate transfer service.',
+      },
+      folderNotFound: { message: 'The target folder was not found.' },
+      alreadyTrashed: {
+        message: 'Entries that are already deleted cannot be moved to the trash again.',
+      },
+      trashedRestoreOrPurge: {
+        message: 'Entries in the trash can only be restored or permanently deleted.',
+      },
+      trashOnly: { message: 'This action only applies to entries in the trash.' },
+      countMismatch: { message: 'The confirmed number does not match the selection.' },
+    },
+    duplicates: {
+      foreignFolder: { message: 'A folder from another vault cannot be taken over directly.' },
+      comparisonStartFailed: { message: 'The protected duplicate comparison could not start.' },
+      comparisonInactive: { message: 'The duplicate comparison is no longer active.' },
+      referenceRepeated: { message: 'An entry reference was passed more than once.' },
+      fieldDecisionInvalid: { message: 'A field choice is invalid for this entry type.' },
+      fieldDecisionRepeated: { message: 'A field choice was given more than once.' },
+      collectionDecisionInvalid: { message: 'A collection choice is invalid for this entry type.' },
+      collectionDecisionRepeated: { message: 'A collection choice was given more than once.' },
+      fieldMappingMismatch: {
+        message: 'A field mapping of the merge does not match the entry type.',
+      },
+      customFieldIdCollision: {
+        message: 'An ID collision between custom fields needs a new target ID.',
+      },
+      customFieldTargetIdTaken: { message: 'A target ID for custom fields is already in use.' },
+      addressIdCollision: { message: 'An ID collision between addresses needs a new target ID.' },
+      addressTargetIdTaken: { message: 'A target ID for addresses is already in use.' },
+      attachmentNeedsReservedId: {
+        message: 'An attachment that is taken over needs a new target ID reserved beforehand.',
+      },
+      attachmentTargetIdTaken: { message: 'A target ID for attachments is already in use.' },
+      replacementConflict: {
+        message: 'An ID replacement was given more than once or contradicts another.',
+      },
+      replacementForeign: {
+        message: 'At least one ID replacement does not belong to the chosen merge.',
+      },
+      verifiedAttachmentUnionOnly: {
+        message: 'Verified duplicate attachments are only allowed when both are combined.',
+      },
+      verifiedAttachmentRepeated: {
+        message: 'A verified duplicate attachment was given more than once.',
+      },
+      verifiedAttachmentMismatch: {
+        message: 'A verified duplicate attachment does not match the metadata.',
+      },
+      comparisonValueInvalid: { message: 'A protected comparison value is invalid.' },
+      mergeWithItself: { message: 'An entry cannot be merged with itself.' },
+      mergeSameTypeOnly: { message: 'Only entries of the same type can be merged.' },
+      mergeTrashed: { message: 'Entries in the trash cannot be merged.' },
+      ambiguousId: {
+        message: (collection: MergeCollection) =>
+          `${MERGE_COLLECTION_NAMES[collection]} contain an ambiguous ID.`,
+      },
+      localIdInvalid: { message: 'A local ID is invalid.' },
+      mergeTime: { message: 'The merge time is invalid.' },
+      candidateLimit: { message: 'The candidate limit is invalid.' },
+      scanCancelled: { message: 'The duplicate scan was cancelled.' },
+      attachmentGone: { message: 'The attachment to be taken over no longer exists.' },
+      reencryptedMismatch: {
+        message: 'The re-encrypted attachment does not match its metadata.',
+      },
+      mergeIntoItself: { message: 'An entry cannot be merged with itself.' },
+      referenceInvalid: { message: 'A duplicate reference is invalid.' },
+      attachmentShared: {
+        message: 'An attachment is referenced by several entries in the same vault.',
+      },
+      stagingNotDirectory: { message: 'The duplicate staging area is not a regular folder.' },
+      stagingOutside: { message: 'The duplicate staging area is outside the data folder.' },
+      stagingLink: { message: 'The duplicate staging area contains a link.' },
+      stagingUnknownFile: { message: 'The duplicate staging area contains an unknown file.' },
+      changedSincePreview: { message: 'The duplicate has changed since the preview.' },
+      mergeEntryGone: { message: 'An entry of the merge no longer exists.' },
+      preparedAttachmentMissing: {
+        message: 'A prepared attachment is missing from the merge plan.',
+      },
+      mergeAttachmentMissing: { message: 'An attachment of the merge is missing.' },
+    },
+    dataQuality: {
+      findingGone: { message: 'The finding no longer exists in the current revision.' },
+      findingStale: { message: 'The finding does not refer to the current revision.' },
+      fixCodeMismatch: { message: 'The fix code does not match the current finding.' },
+      notFixable: { message: 'No safe automatic fix is allowed for this finding.' },
+      documentInvalid: { message: 'The vault document is invalid.' },
+      batchSize: { message: 'The batch size is invalid.' },
+      attachmentResultInvalid: {
+        message: 'The authenticated check result of an attachment is invalid.',
+      },
+      revisionStale: { message: 'The referenced revision is no longer current.' },
+      attachmentResultStale: {
+        message: 'A technical check result of an attachment is no longer current.',
+      },
+      snapshotsInvalid: { message: 'The data quality snapshots are invalid.' },
+      attachmentIdsNotUnique: { message: 'Attachment IDs are not unique.' },
+      entryIdsNotUnique: { message: 'Entry IDs are not unique.' },
+      entryNotInDocument: { message: 'The entry does not belong to the vault document.' },
+      savedViewIdsNotUnique: { message: 'Saved view IDs are not unique.' },
+      changeTime: { message: 'The time of the change is invalid.' },
+      planInconsistent: { message: 'The data quality fix plan is inconsistent.' },
+      planStale: { message: 'The data quality fix plan is no longer current.' },
+    },
+    check: {
+      time: { message: 'The time of the check is invalid.' },
+    },
+    securityCheck: {
+      batchSize: { message: 'The batch size of the security check is invalid.' },
+      oldPasswordPeriod: { message: 'The period for old passwords is invalid.' },
+    },
+    securityCenter: {
+      integrityStatusInvalid: { message: 'The technical integrity status is invalid.' },
+      integrityStatusDamaged: { message: 'The stored technical integrity status is damaged.' },
+      assessmentTime: { message: 'The time of the security assessment is invalid.' },
+      findingCount: { message: 'The number of data quality findings is invalid.' },
+    },
+    report: {
+      time: { message: 'The time of the report is invalid.' },
+      oldestCount: { message: 'The number of oldest entries is invalid.' },
     },
   },
   imports: {

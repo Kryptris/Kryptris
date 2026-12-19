@@ -1,4 +1,5 @@
-import { VaultaError } from '../../shared/errors';
+import { type ErrorText, VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import type { EntryLifecycleMetadata, EntryType, VaultEntry } from '../../shared/models';
 import { createDefaultEntryLifecycleMetadata } from '../../shared/models';
 
@@ -89,19 +90,19 @@ export class EntryLifecycleService {
         value.rotationIntervalDays < 1 ||
         value.rotationIntervalDays > 3_650)
     ) {
-      throw new VaultaError('INVALID_INPUT', 'Das Rotationsintervall ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.lifecycle.rotationInterval);
     }
     if (!['unknown', 'active', 'inactive'].includes(value.twoFactorStatus)) {
-      throw new VaultaError('INVALID_INPUT', 'Der lokale Zwei-Faktor-Status ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.lifecycle.twoFactorStatus);
     }
-    this.assertDateOnly(value.nextRotationDate, 'Das nächste Rotationsdatum ist ungültig.');
-    this.assertDateOnly(value.expiryReminderDate, 'Das Erinnerungsdatum ist ungültig.');
+    this.assertDateOnly(value.nextRotationDate, messages().errors.lifecycle.nextRotationDate);
+    this.assertDateOnly(value.expiryReminderDate, messages().errors.lifecycle.reminderDate);
   }
 
-  private assertDateOnly(value: string | null, message: string): void {
+  private assertDateOnly(value: string | null, text: ErrorText): void {
     if (value === null) return;
     const match = DATE_ONLY.exec(value);
-    if (match === null) throw new VaultaError('INVALID_INPUT', message);
+    if (match === null) throw VaultaError.from('INVALID_INPUT', text);
     const year = Number(match[1]);
     const month = Number(match[2]);
     const day = Number(match[3]);
@@ -111,20 +112,20 @@ export class EntryLifecycleService {
       parsed.getUTCMonth() !== month - 1 ||
       parsed.getUTCDate() !== day
     ) {
-      throw new VaultaError('INVALID_INPUT', message);
+      throw VaultaError.from('INVALID_INPUT', text);
     }
   }
 
   private dateOnlyFromTimestamp(value: string): string {
     const timestamp = Date.parse(value);
     if (!Number.isFinite(timestamp)) {
-      throw new VaultaError('CORRUPT_DATA', 'Ein Lebenszyklus-Zeitstempel ist ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.lifecycle.timestamp);
     }
     return new Date(timestamp).toISOString().slice(0, 10);
   }
 
   private addDays(dateOnly: string, days: number): string {
-    this.assertDateOnly(dateOnly, 'Ein Lebenszyklus-Datum ist ungültig.');
+    this.assertDateOnly(dateOnly, messages().errors.lifecycle.date);
     const timestamp = Date.parse(`${dateOnly}T00:00:00.000Z`);
     return new Date(timestamp + days * DAY_MS).toISOString().slice(0, 10);
   }

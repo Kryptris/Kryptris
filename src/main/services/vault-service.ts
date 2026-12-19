@@ -33,6 +33,7 @@ import type {
 
 const VAULT_KEYS_NAMESPACE = 'vault-keys';
 const VAULT_EXTENSION = '.vaulta';
+const MAX_VAULT_NAME_LENGTH = 100;
 export const VAULT_DOCUMENT_FORMAT_VERSION = 2 as const;
 export const LEGACY_VAULT_DOCUMENT_FORMAT_VERSION = 1 as const;
 
@@ -102,17 +103,18 @@ export interface StoredVaultInventory {
 
 export function readVaultDocumentFormatVersion(value: unknown): number {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new VaultaError('CORRUPT_DATA', 'Der Tresorcontainer ist beschädigt.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultContent.containerDamaged);
   }
   const version = 'formatVersion' in value ? value.formatVersion : undefined;
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 0) {
-    throw new VaultaError('CORRUPT_DATA', 'Die Kryptris-Tresorinhalt-Formatversion ist ungültig.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultContent.versionInvalid);
   }
   if (version > VAULT_DOCUMENT_FORMAT_VERSION) {
+    const text = messages().errors.vaultContent.newerVersion;
     throw new VaultaError(
       'UNSUPPORTED_FORMAT',
-      `Kryptris-Tresorinhalt verwendet die neuere Formatversion ${version}; unterstützt wird Version ${VAULT_DOCUMENT_FORMAT_VERSION}.`,
-      'Öffne diese Daten mit einer neueren Kryptris-Version. Die Datei wurde nicht verändert.',
+      text.message(version, VAULT_DOCUMENT_FORMAT_VERSION),
+      text.action,
     );
   }
   return version;
@@ -121,15 +123,12 @@ export function readVaultDocumentFormatVersion(value: unknown): number {
 export function parseVaultDocumentV1(value: unknown, expectedId: string): VaultDocumentV1 {
   const version = readVaultDocumentFormatVersion(value);
   if (version !== LEGACY_VAULT_DOCUMENT_FORMAT_VERSION) {
-    throw new VaultaError(
-      'UNSUPPORTED_FORMAT',
-      `Der V1-Leser akzeptiert keine Tresorinhalte der Formatversion ${version}.`,
-      'Die Datei wurde nicht verändert.',
-    );
+    const text = messages().errors.vaultContent.v1ReaderVersion;
+    throw new VaultaError('UNSUPPORTED_FORMAT', text.message(version), text.action);
   }
   const result = vaultDocumentV1Schema.safeParse(value);
   if (!result.success || result.data.id !== expectedId) {
-    throw new VaultaError('CORRUPT_DATA', 'Der V1-Tresorinhalt ist ungültig.', null, {
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultContent.v1Invalid, {
       ...(result.success ? {} : { cause: result.error }),
     });
   }
@@ -139,15 +138,16 @@ export function parseVaultDocumentV1(value: unknown, expectedId: string): VaultD
 export function parseVaultDocumentV2(value: unknown, expectedId: string): VaultDocument {
   const version = readVaultDocumentFormatVersion(value);
   if (version !== VAULT_DOCUMENT_FORMAT_VERSION) {
+    const text = messages().errors.vaultContent.needsMigration;
     throw new VaultaError(
       'UNSUPPORTED_FORMAT',
-      `Der Tresorinhalt verwendet Formatversion ${version} und muss vor der normalen Verwendung auf Version ${VAULT_DOCUMENT_FORMAT_VERSION} migriert werden.`,
-      'Die Datei wurde nicht verändert.',
+      text.message(version, VAULT_DOCUMENT_FORMAT_VERSION),
+      text.action,
     );
   }
   const result = vaultDocumentV2Schema.safeParse(value);
   if (!result.success || result.data.id !== expectedId) {
-    throw new VaultaError('CORRUPT_DATA', 'Der V2-Tresorinhalt ist ungültig.', null, {
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultContent.v2Invalid, {
       ...(result.success ? {} : { cause: result.error }),
     });
   }
@@ -213,13 +213,13 @@ export function repairHistoricalV2DocumentMissingLifecycle(
 function parseVaultKeyRegistry(value: ProtectedMetadataValue | null): VaultKeyRegistry {
   if (value === null) return {};
   if (typeof value !== 'object' || Array.isArray(value)) {
-    throw new VaultaError('CORRUPT_DATA', 'Das Tresorschlüsselverzeichnis ist beschädigt.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultContent.keyRegistryDamaged);
   }
   const registry: VaultKeyRegistry = {};
   for (const [id, encodedKey] of Object.entries(value)) {
     assertSafeIdentifier(id, 'Tresor-ID');
     if (typeof encodedKey !== 'string' || Buffer.from(encodedKey, 'base64').length !== 32) {
-      throw new VaultaError('CORRUPT_DATA', 'Ein gespeicherter Tresorschlüssel ist beschädigt.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultContent.keyDamaged);
     }
     registry[id] = encodedKey;
   }
@@ -237,14 +237,14 @@ function unavailableReason(error: unknown): 'damaged' | 'missing' | null {
 
 function requireEntry(document: VaultDocument, entryId: string): VaultEntry {
   const entry = document.entries.find((candidate) => candidate.id === entryId);
-  if (entry === undefined) throw new VaultaError('NOT_FOUND', 'Der Eintrag wurde nicht gefunden.');
+  if (entry === undefined) throw VaultaError.from('NOT_FOUND', messages().errors.entries.notFound);
   return entry;
 }
 
 function assertValidEntryInput(input: EntryInput): void {
   const result = entryInputSchema.safeParse(input);
   if (!result.success) {
-    throw new VaultaError('INVALID_INPUT', 'Der Eintrag enthält ungültige Werte.', null, {
+    throw VaultaError.from('INVALID_INPUT', messages().errors.entries.invalidValues, {
       cause: result.error,
     });
   }
@@ -389,10 +389,7 @@ export class VaultService {
       .map((entry) => {
         assertAuthorized();
         if (!entry.isFile() || !entry.name.endsWith(VAULT_EXTENSION)) {
-          throw new VaultaError(
-            'CONFLICT',
-            'Der Tresorspeicher enthält einen nicht bestätigten Dateistand.',
-          );
+          throw VaultaError.from('CONFLICT', messages().errors.vaultContent.unconfirmedFile);
         }
         const id = entry.name.slice(0, -VAULT_EXTENSION.length);
         assertSafeIdentifier(id, 'Tresor-ID');
@@ -403,11 +400,7 @@ export class VaultService {
     const registryIds = Object.keys(await this.readKeyRegistry()).sort();
     assertAuthorized();
     if (fileIds.some((id) => !registryIds.includes(id))) {
-      throw new VaultaError(
-        'CONFLICT',
-        'Im Tresorordner liegt eine Datei, die zu keinem Tresor gehört.',
-        'Öffne die Integritätsprüfung unter „Sicherheit“ oder stelle ein geprüftes Backup wieder her.',
-      );
+      throw VaultaError.from('CONFLICT', messages().errors.vaultContent.strayFile);
     }
     // Such a vault is listed under the unreadable-vault name; its own name is in the lost file.
     if (registryIds.some((id) => !fileIds.includes(id))) {
@@ -582,7 +575,7 @@ export class VaultService {
   ): Promise<T> {
     const unique = [...new Set(vaultIds)].sort();
     if (unique.length === 0) {
-      throw new VaultaError('INVALID_INPUT', 'Mindestens ein Tresor muss gesperrt werden.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.vault.lockAtLeastOne);
     }
     unique.forEach((vaultId) => assertSafeIdentifier(vaultId, 'Tresor-ID'));
 
@@ -614,7 +607,7 @@ export class VaultService {
     const target = this.vaultPath(document.id);
     const sourceBytes = await this.readVaultBytes(target).catch((error) => {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-        throw new VaultaError('NOT_FOUND', 'Der Tresor wurde nicht gefunden.');
+        throw VaultaError.from('NOT_FOUND', messages().errors.vault.notFound);
       }
       throw error;
     });
@@ -653,10 +646,7 @@ export class VaultService {
     const target = this.vaultPath(document.id);
     await readFile(target).then(
       () => {
-        throw new VaultaError(
-          'CONFLICT',
-          'Ein Tresor mit dieser technischen ID existiert bereits.',
-        );
+        throw VaultaError.from('CONFLICT', messages().errors.vault.idExists);
       },
       (error: NodeJS.ErrnoException) => {
         if (error.code !== 'ENOENT') throw error;
@@ -665,7 +655,7 @@ export class VaultService {
 
     const registry = await this.readKeyRegistry();
     if (registry[document.id] !== undefined) {
-      throw new VaultaError('CONFLICT', 'Ein Tresor mit dieser technischen ID existiert bereits.');
+      throw VaultaError.from('CONFLICT', messages().errors.vault.idExists);
     }
 
     const seed = this.crypto.randomBytes(32);
@@ -874,10 +864,9 @@ export class VaultService {
       } else {
         if (sourceVersion === VAULT_DOCUMENT_FORMAT_VERSION) {
           parseVaultDocumentV2(source, vaultId);
-          throw new VaultaError(
+          throw VaultaError.from(
             'UNSUPPORTED_FORMAT',
-            'Der V2-Tresorinhalt benötigt keine V1-zu-V2-Migration.',
-            'Die Datei wurde nicht verändert.',
+            messages().errors.vaultContent.noMigrationNeeded,
           );
         }
         const legacy = parseVaultDocumentV1(source, vaultId);
@@ -939,7 +928,7 @@ export class VaultService {
     await this.registryWrites.run(async () => {
       const registry = await this.readKeyRegistry();
       if (registry[vaultId] === undefined) {
-        throw new VaultaError('NOT_FOUND', 'Der Tresor wurde nicht gefunden.');
+        throw VaultaError.from('NOT_FOUND', messages().errors.vault.notFound);
       }
       delete registry[vaultId];
       await this.writeKeyRegistry(registry);
@@ -955,7 +944,7 @@ export class VaultService {
       const id = input.id ?? randomUUID();
       assertSafeIdentifier(id, 'Eintrags-ID');
       if (document.entries.some((entry) => entry.id === id)) {
-        throw new VaultaError('CONFLICT', 'Ein Eintrag mit dieser ID existiert bereits.');
+        throw VaultaError.from('CONFLICT', messages().errors.entries.idExists);
       }
       const now = this.now().toISOString();
       const entry: VaultEntry = {
@@ -1031,7 +1020,7 @@ export class VaultService {
   public async purgeEntry(vaultId: string, entryId: string): Promise<void> {
     await this.mutateVault(vaultId, (document) => {
       const index = document.entries.findIndex((entry) => entry.id === entryId);
-      if (index < 0) throw new VaultaError('NOT_FOUND', 'Der Eintrag wurde nicht gefunden.');
+      if (index < 0) throw VaultaError.from('NOT_FOUND', messages().errors.entries.notFound);
       document.entries.splice(index, 1);
     });
   }
@@ -1082,10 +1071,7 @@ export class VaultService {
     const registry = await this.readKeyRegistry();
     const encoded = registry[vaultId];
     if (encoded === undefined) {
-      throw new VaultaError(
-        'NOT_FOUND',
-        'Der Tresor wurde nicht gefunden oder kryptografisch gelöscht.',
-      );
+      throw VaultaError.from('NOT_FOUND', messages().errors.vault.notFoundOrErased);
     }
     const seed = Buffer.from(encoded, 'base64');
     const key = this.crypto.deriveKey(seed, `vault-data:${vaultId}`, Buffer.from(vaultId, 'utf8'));
@@ -1120,11 +1106,14 @@ export class VaultService {
   }
 
   private validateVaultAppearance(name: string, color: string): void {
-    if (name.trim().length === 0 || name.trim().length > 100) {
-      throw new VaultaError('INVALID_INPUT', 'Der Tresorname muss 1 bis 100 Zeichen lang sein.');
+    if (name.trim().length === 0 || name.trim().length > MAX_VAULT_NAME_LENGTH) {
+      throw new VaultaError(
+        'INVALID_INPUT',
+        messages().errors.vault.nameLength.message(MAX_VAULT_NAME_LENGTH),
+      );
     }
     if (!/^#[0-9A-Fa-f]{6}$/.test(color)) {
-      throw new VaultaError('INVALID_INPUT', 'Die Tresorfarbe muss eine gültige Hex-Farbe sein.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.vault.colorInvalid);
     }
   }
 

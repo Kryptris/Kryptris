@@ -1,4 +1,5 @@
-import { VaultaError } from '../../shared/errors';
+import { type ErrorText, VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import {
   ENTRY_TYPES,
   type EntrySummary,
@@ -53,9 +54,9 @@ export class ReportService {
   private createState(vaults: readonly VaultDocument[], options: LocalReportOptions): ReportState {
     const now = options.now ?? new Date();
     const oldestLimit = options.oldestLimit ?? 10;
-    if (Number.isNaN(now.getTime())) throw invalid('Der Berichtszeitpunkt ist ungültig.');
+    if (Number.isNaN(now.getTime())) throw invalid(messages().errors.report.time);
     if (!Number.isInteger(oldestLimit) || oldestLimit < 0 || oldestLimit > 100) {
-      throw invalid('Die Anzahl der ältesten Einträge ist ungültig.');
+      throw invalid(messages().errors.report.oldestCount);
     }
     const allEntries = vaults.flatMap((vault) => vault.entries);
     return {
@@ -129,6 +130,6 @@ function timestamp(value: string): number {
   return Number.isFinite(parsed) ? parsed : Number.MAX_SAFE_INTEGER;
 }
 
-function invalid(message: string): VaultaError {
-  return new VaultaError('INVALID_INPUT', message);
+function invalid(text: ErrorText): VaultaError {
+  return VaultaError.from('INVALID_INPUT', text);
 }

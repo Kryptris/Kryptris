@@ -117,10 +117,10 @@ export class AuditService {
     this.retentionDays = options.retentionDays ?? DEFAULT_RETENTION_DAYS;
     this.now = options.now ?? (() => new Date());
     if (!Number.isSafeInteger(this.maxEvents) || this.maxEvents < 1) {
-      throw new VaultaError('INVALID_INPUT', 'Die maximale Protokollgröße ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.audit.maxSize);
     }
     if (!Number.isSafeInteger(this.retentionDays) || this.retentionDays < 1) {
-      throw new VaultaError('INVALID_INPUT', 'Die Protokollaufbewahrung ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.audit.retention);
     }
   }
 
@@ -164,7 +164,7 @@ export class AuditService {
    */
   public async prepareRecords(inputs: readonly AuditRecordInput[]): Promise<PreparedAuditWrite> {
     if (inputs.length === 0) {
-      throw new VaultaError('INVALID_INPUT', 'Mindestens ein Auditereignis ist erforderlich.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.audit.eventRequired);
     }
     const sourceBytes = await this.readAuditBytes().catch((error) => {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
@@ -229,7 +229,7 @@ export class AuditService {
       limit < 1 ||
       limit > 1_000
     ) {
-      throw new VaultaError('INVALID_INPUT', 'Der Protokollausschnitt ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.audit.excerptInvalid);
     }
     const document = await this.readDocument();
     return document.events

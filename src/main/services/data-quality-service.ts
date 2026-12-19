@@ -4,7 +4,7 @@ import type {
   VaultDocument,
   VaultEntry,
 } from '../../shared/models';
-import { catalogue, LANGUAGES } from '../../shared/i18n';
+import { catalogue, LANGUAGES, messages } from '../../shared/i18n';
 
 export type DataQualityFindingCode =
   | 'invalid-url'
@@ -307,22 +307,25 @@ export class DataQualityService {
     if (!current) {
       throw new DataQualityError(
         'FINDING_NOT_FOUND',
-        'Der Befund ist in der aktuellen Revision nicht mehr vorhanden.',
+        messages().errors.dataQuality.findingGone.message,
       );
     }
     if (!sameReference(current.finding.reference, finding.reference)) {
       throw new DataQualityError(
         'STALE_REFERENCE',
-        'Der Befund verweist nicht auf die aktuelle Revision.',
+        messages().errors.dataQuality.findingStale.message,
       );
     }
     if (current.finding.fixCode !== finding.fixCode) {
-      throw new DataQualityError('INVALID_INPUT', 'Der Fix-Code passt nicht zum aktuellen Befund.');
+      throw new DataQualityError(
+        'INVALID_INPUT',
+        messages().errors.dataQuality.fixCodeMismatch.message,
+      );
     }
     if (!current.plan) {
       throw new DataQualityError(
         'FINDING_NOT_FIXABLE',
-        'Für diesen Befund ist keine sichere automatische Korrektur erlaubt.',
+        messages().errors.dataQuality.notFixable.message,
       );
     }
 
@@ -336,12 +339,15 @@ function validateScanContext(
   options: DataQualityScanOptions,
 ): { now: Date; batchSize: number } {
   if (!input.document || typeof input.document.id !== 'string') {
-    throw new DataQualityError('INVALID_INPUT', 'Das Tresor-Dokument ist ungültig.');
+    throw new DataQualityError(
+      'INVALID_INPUT',
+      messages().errors.dataQuality.documentInvalid.message,
+    );
   }
   const now = validateNow(options.now);
   const batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;
   if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 10_000) {
-    throw new DataQualityError('INVALID_INPUT', 'Die Batch-Größe ist ungültig.');
+    throw new DataQualityError('INVALID_INPUT', messages().errors.dataQuality.batchSize.message);
   }
   return { now, batchSize };
 }
@@ -349,7 +355,7 @@ function validateScanContext(
 function validateNow(value: Date | undefined): Date {
   const now = value ?? new Date();
   if (Number.isNaN(now.getTime())) {
-    throw new DataQualityError('INVALID_INPUT', 'Der Prüfzeitpunkt ist ungültig.');
+    throw new DataQualityError('INVALID_INPUT', messages().errors.check.time.message);
   }
   return new Date(now.getTime());
 }
@@ -874,7 +880,7 @@ function validateAuthenticatedMetadata(metadata: AuthenticatedAttachmentMetadata
   ) {
     throw new DataQualityError(
       'INVALID_INPUT',
-      'Das authentifizierte Attachment-Prüfergebnis ist ungültig.',
+      messages().errors.dataQuality.attachmentResultInvalid.message,
     );
   }
 }
@@ -955,14 +961,14 @@ function sameReference(left: DataQualityReference, right: DataQualityReference):
 function staleReference(): DataQualityError {
   return new DataQualityError(
     'STALE_REFERENCE',
-    'Die referenzierte Revision ist nicht mehr aktuell.',
+    messages().errors.dataQuality.revisionStale.message,
   );
 }
 
 function staleTechnicalResult(): DataQualityError {
   return new DataQualityError(
     'STALE_REFERENCE',
-    'Ein technisches Attachment-Prüfergebnis ist nicht mehr aktuell.',
+    messages().errors.dataQuality.attachmentResultStale.message,
   );
 }
 

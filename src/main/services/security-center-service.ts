@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import type {
   BreachListStatusDto,
   BreachScanReportDto,
@@ -68,7 +69,10 @@ export class SecurityCenterService {
       findingCount: report.findings.length,
     });
     if (!parsed.success) {
-      throw new VaultaError('INVALID_INPUT', 'Der technische Integritätsstatus ist ungültig.');
+      throw VaultaError.from(
+        'INVALID_INPUT',
+        messages().errors.securityCenter.integrityStatusInvalid,
+      );
     }
     return parsed.data;
   }
@@ -77,9 +81,9 @@ export class SecurityCenterService {
     if (value === null || value === undefined) return null;
     const parsed = integrityStatusSchema.safeParse(value);
     if (!parsed.success) {
-      throw new VaultaError(
+      throw VaultaError.from(
         'CORRUPT_DATA',
-        'Der gespeicherte technische Integritätsstatus ist beschädigt.',
+        messages().errors.securityCenter.integrityStatusDamaged,
       );
     }
     return parsed.data;
@@ -91,13 +95,10 @@ export class SecurityCenterService {
   ): SecurityCenterReportDto {
     const now = options.now ?? new Date();
     if (Number.isNaN(now.getTime())) {
-      throw new VaultaError(
-        'INVALID_INPUT',
-        'Der Zeitpunkt der Sicherheitsbewertung ist ungültig.',
-      );
+      throw VaultaError.from('INVALID_INPUT', messages().errors.securityCenter.assessmentTime);
     }
     if (!Number.isSafeInteger(input.dataQualityFindingCount) || input.dataQualityFindingCount < 0) {
-      throw new VaultaError('INVALID_INPUT', 'Die Anzahl der Datenqualitätsbefunde ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.securityCenter.findingCount);
     }
 
     const entryFindings = input.credentialReports

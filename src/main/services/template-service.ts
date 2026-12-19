@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
-import { VaultaError } from '../../shared/errors';
+import { type ErrorText, VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import {
   ENTRY_TYPES,
   type CustomField,
@@ -8,6 +9,9 @@ import {
   type EntryTemplate,
 } from '../../shared/models';
 import { emptyEntryInput } from './entry-utils';
+
+const MAX_TEMPLATE_NAME_LENGTH = 80;
+const MAX_TEMPLATE_FIELDS = 100;
 
 export type EntryTemplateInput = Omit<EntryTemplate, 'id' | 'createdAt' | 'updatedAt'> & {
   id?: string;
@@ -31,7 +35,7 @@ export class TemplateService {
     const now = new Date().toISOString();
     const existing = input.id === undefined ? undefined : this.templates.get(input.id);
     if (input.id !== undefined && existing === undefined) {
-      throw new VaultaError('NOT_FOUND', 'Die Vorlage wurde nicht gefunden.');
+      throw VaultaError.from('NOT_FOUND', messages().errors.templates.notFound);
     }
     const template: EntryTemplate = {
       id: input.id ?? randomUUID(),
@@ -47,16 +51,16 @@ export class TemplateService {
 
   public delete(id: string): void {
     if (!this.templates.delete(id)) {
-      throw new VaultaError('NOT_FOUND', 'Die Vorlage wurde nicht gefunden.');
+      throw VaultaError.from('NOT_FOUND', messages().errors.templates.notFound);
     }
   }
 
   public apply(templateId: string, base: Partial<EntryInput> = {}): EntryInput {
     const template = this.templates.get(templateId);
     if (template === undefined)
-      throw new VaultaError('NOT_FOUND', 'Die Vorlage wurde nicht gefunden.');
+      throw VaultaError.from('NOT_FOUND', messages().errors.templates.notFound);
     if (base.data !== undefined && base.data.type !== template.entryType) {
-      throw invalid('Die Ausgangsdaten passen nicht zum Eintragstyp der Vorlage.');
+      throw invalid(messages().errors.templates.dataMismatch);
     }
     const empty = emptyEntryInput(template.entryType, template.name);
     const customFields: CustomField[] = template.fields.map((field, index) => {
@@ -97,36 +101,43 @@ export class TemplateService {
 
 function validateTemplate(input: EntryTemplateInput): void {
   const name = input.name.trim();
-  if (name.length < 1 || name.length > 80) {
-    throw invalid('Der Vorlagenname muss zwischen 1 und 80 Zeichen lang sein.');
+  if (name.length < 1 || name.length > MAX_TEMPLATE_NAME_LENGTH) {
+    throw invalidText(messages().errors.templates.nameLength.message(MAX_TEMPLATE_NAME_LENGTH));
   }
   if (!ENTRY_TYPES.includes(input.entryType))
-    throw invalid('Der Eintragstyp der Vorlage ist ungültig.');
-  if (input.fields.length > 100) throw invalid('Eine Vorlage darf höchstens 100 Felder enthalten.');
+    throw invalid(messages().errors.templates.typeInvalid);
+  if (input.fields.length > MAX_TEMPLATE_FIELDS) {
+    throw invalidText(messages().errors.templates.tooManyFields.message(MAX_TEMPLATE_FIELDS));
+  }
 
   const labels = new Set<string>();
   for (const field of input.fields) {
     const label = field.label.trim();
-    if (label.length < 1 || label.length > 80) throw invalid('Eine Feldbezeichnung ist ungültig.');
+    if (label.length < 1 || label.length > 80)
+      throw invalid(messages().errors.templates.fieldLabelInvalid);
     const normalized = label.toLocaleLowerCase('de');
-    if (labels.has(normalized)) throw invalid('Feldbezeichnungen müssen eindeutig sein.');
+    if (labels.has(normalized)) throw invalid(messages().errors.templates.fieldLabelsNotUnique);
     labels.add(normalized);
     if (field.type === 'boolean' && typeof field.defaultValue !== 'boolean') {
-      throw invalid(`Das Feld „${label}“ benötigt einen Ein/Aus-Standardwert.`);
+      throw invalidText(messages().errors.templates.toggleDefaultMissing.message(label));
     }
     if (field.type === 'number' && typeof field.defaultValue !== 'number') {
-      throw invalid(`Das Feld „${label}“ benötigt einen numerischen Standardwert.`);
+      throw invalidText(messages().errors.templates.numberDefaultMissing.message(label));
     }
     if (
       field.type !== 'boolean' &&
       field.type !== 'number' &&
       typeof field.defaultValue !== 'string'
     ) {
-      throw invalid(`Der Standardwert für „${label}“ ist ungültig.`);
+      throw invalidText(messages().errors.templates.defaultInvalid.message(label));
     }
   }
 }
 
-function invalid(message: string): VaultaError {
+function invalid(text: ErrorText): VaultaError {
+  return VaultaError.from('INVALID_INPUT', text);
+}
+
+function invalidText(message: string): VaultaError {
   return new VaultaError('INVALID_INPUT', message);
 }

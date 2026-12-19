@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
-import { VaultaError } from '../../shared/errors';
+import { type ErrorText, VaultaError } from '../../shared/errors';
+import { type MergeCollection, messages } from '../../shared/i18n';
 import type {
   AttachmentMetadata,
   CustomField,
@@ -582,9 +583,7 @@ export class DuplicateService {
         fieldChoices.get('folderId') === 'duplicate' &&
         input.duplicate.folderId !== null
       ) {
-        throw invalidMerge(
-          'Ein Ordner aus einem anderen Tresor kann nicht direkt übernommen werden.',
-        );
+        throw invalidMerge(messages().errors.duplicates.foreignFolder);
       }
 
       survivor.tags = selectTags(
@@ -641,7 +640,7 @@ export class DuplicateService {
     const key = this.createHmacKey();
     if (!Buffer.isBuffer(key) || key.length < 32) {
       if (Buffer.isBuffer(key)) key.fill(0);
-      throw new VaultaError('INTERNAL', 'Der geschützte Dublettenvergleich konnte nicht starten.');
+      throw VaultaError.from('INTERNAL', messages().errors.duplicates.comparisonStartFailed);
     }
     return key;
   }
@@ -948,13 +947,13 @@ class IncrementalDuplicateMatcher implements DuplicateMatcher {
 
   public add(entry: VaultEntry): DuplicateCandidate[] {
     if (this.disposed) {
-      throw new VaultaError('INTERNAL', 'Der Dublettenvergleich ist nicht mehr aktiv.');
+      throw VaultaError.from('INTERNAL', messages().errors.duplicates.comparisonInactive);
     }
     if (entry.deletedAt !== null) return [];
 
     const referenceKey = entryKey(entry);
     if (this.references.has(referenceKey)) {
-      throw new VaultaError('INVALID_INPUT', 'Eine Eintragsreferenz wurde mehrfach übergeben.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.duplicates.referenceRepeated);
     }
     this.references.add(referenceKey);
 
@@ -1067,10 +1066,10 @@ function validateFieldChoices(
       !applicable.has(choice.field) ||
       (choice.source !== 'survivor' && choice.source !== 'duplicate')
     ) {
-      throw invalidMerge('Eine Feldentscheidung ist für diesen Eintragstyp ungültig.');
+      throw invalidMerge(messages().errors.duplicates.fieldDecisionInvalid);
     }
     if (output.has(choice.field))
-      throw invalidMerge('Eine Feldentscheidung wurde mehrfach angegeben.');
+      throw invalidMerge(messages().errors.duplicates.fieldDecisionRepeated);
     output.set(choice.field, choice.source);
   }
   return output;
@@ -1087,10 +1086,10 @@ function validateCollectionChoices(
       !applicable.has(choice.field) ||
       !['survivor', 'duplicate', 'union'].includes(choice.strategy)
     ) {
-      throw invalidMerge('Eine Sammlungsentscheidung ist für diesen Eintragstyp ungültig.');
+      throw invalidMerge(messages().errors.duplicates.collectionDecisionInvalid);
     }
     if (output.has(choice.field)) {
-      throw invalidMerge('Eine Sammlungsentscheidung wurde mehrfach angegeben.');
+      throw invalidMerge(messages().errors.duplicates.collectionDecisionRepeated);
     }
     output.set(choice.field, choice.strategy);
   }
@@ -1133,7 +1132,7 @@ function applyDuplicateScalar(
     return;
   }
   if (target.data.type !== source.data.type) {
-    throw new VaultaError('INTERNAL', 'Eine Merge-Feldzuordnung passt nicht zum Eintragstyp.');
+    throw VaultaError.from('INTERNAL', messages().errors.duplicates.fieldMappingMismatch);
   }
 
   if (target.data.type === 'credential' && source.data.type === 'credential') {
@@ -1457,8 +1456,8 @@ function selectCustomFields(
   state: CollectionPlanState,
   hmacKey: Buffer,
 ): CustomField[] {
-  assertUniqueIds(survivor, 'Eigene Felder');
-  assertUniqueIds(duplicate, 'Eigene Felder');
+  assertUniqueIds(survivor, 'customFields');
+  assertUniqueIds(duplicate, 'customFields');
   if (strategy === 'survivor') return structuredClone([...survivor]);
   const output: CustomField[] = strategy === 'union' ? structuredClone([...survivor]) : [];
   for (const source of duplicate) {
@@ -1471,10 +1470,10 @@ function selectCustomFields(
       copy.id = replacement;
       state.consumedCustomFieldReplacements.add(source.id);
     } else if (output.some((field) => field.id === copy.id)) {
-      throw invalidMerge('Eine ID-Kollision bei eigenen Feldern benötigt eine neue Ziel-ID.');
+      throw invalidMerge(messages().errors.duplicates.customFieldIdCollision);
     }
     if (output.some((field) => field.id === copy.id)) {
-      throw invalidMerge('Eine Ziel-ID für eigene Felder ist bereits belegt.');
+      throw invalidMerge(messages().errors.duplicates.customFieldTargetIdTaken);
     }
     output.push(copy);
   }
@@ -1487,8 +1486,8 @@ function selectAddresses(
   strategy: DuplicateMergeCollectionStrategy,
   state: CollectionPlanState,
 ): IdentityAddress[] {
-  assertUniqueIds(survivor, 'Adressen');
-  assertUniqueIds(duplicate, 'Adressen');
+  assertUniqueIds(survivor, 'addresses');
+  assertUniqueIds(duplicate, 'addresses');
   if (strategy === 'survivor') return structuredClone([...survivor]);
   const output: IdentityAddress[] = strategy === 'union' ? structuredClone([...survivor]) : [];
   for (const source of duplicate) {
@@ -1499,10 +1498,10 @@ function selectAddresses(
       copy.id = replacement;
       state.consumedIdentityAddressReplacements.add(source.id);
     } else if (output.some((address) => address.id === copy.id)) {
-      throw invalidMerge('Eine ID-Kollision bei Adressen benötigt eine neue Ziel-ID.');
+      throw invalidMerge(messages().errors.duplicates.addressIdCollision);
     }
     if (output.some((address) => address.id === copy.id)) {
-      throw invalidMerge('Eine Ziel-ID für Adressen ist bereits belegt.');
+      throw invalidMerge(messages().errors.duplicates.addressTargetIdTaken);
     }
     output.push(copy);
   }
@@ -1520,8 +1519,8 @@ function selectAttachments(
   copies: DuplicateAttachmentCopy[];
   detachedSurvivorAttachmentIds: string[];
 } {
-  assertUniqueIds(survivor.attachments, 'Anhänge');
-  assertUniqueIds(duplicate.attachments, 'Anhänge');
+  assertUniqueIds(survivor.attachments, 'attachments');
+  assertUniqueIds(duplicate.attachments, 'attachments');
   const verified = verifiedAttachmentMap(survivor, duplicate, verifiedDuplicates, strategy);
   if (strategy === 'survivor') {
     return {
@@ -1541,11 +1540,11 @@ function selectAttachments(
     if (strategy === 'union' && verified.has(source.id)) continue;
     const targetId = state.attachmentReplacements.get(source.id);
     if (targetId === undefined) {
-      throw invalidMerge('Ein übernommener Anhang benötigt eine neue, zuvor reservierte Ziel-ID.');
+      throw invalidMerge(messages().errors.duplicates.attachmentNeedsReservedId);
     }
     state.consumedAttachmentReplacements.add(source.id);
     if (forbiddenIds.has(targetId) || output.some((attachment) => attachment.id === targetId)) {
-      throw invalidMerge('Eine Ziel-ID für Anhänge ist bereits belegt.');
+      throw invalidMerge(messages().errors.duplicates.attachmentTargetIdTaken);
     }
     forbiddenIds.add(targetId);
     output.push({ ...structuredClone(source), id: targetId });
@@ -1571,7 +1570,7 @@ function replacementMap(replacements: readonly DuplicateMergeIdReplacement[]): M
     validateLocalId(replacement.sourceId);
     validateLocalId(replacement.targetId);
     if (output.has(replacement.sourceId) || targetIds.has(replacement.targetId)) {
-      throw invalidMerge('Eine ID-Ersetzung wurde mehrfach oder widersprüchlich angegeben.');
+      throw invalidMerge(messages().errors.duplicates.replacementConflict);
     }
     output.set(replacement.sourceId, replacement.targetId);
     targetIds.add(replacement.targetId);
@@ -1585,7 +1584,7 @@ function assertAllReplacementsConsumed(state: CollectionPlanState): void {
     state.identityAddressReplacements.size !== state.consumedIdentityAddressReplacements.size ||
     state.attachmentReplacements.size !== state.consumedAttachmentReplacements.size
   ) {
-    throw invalidMerge('Mindestens eine ID-Ersetzung gehört nicht zur gewählten Zusammenführung.');
+    throw invalidMerge(messages().errors.duplicates.replacementForeign);
   }
 }
 
@@ -1596,13 +1595,13 @@ function verifiedAttachmentMap(
   strategy: DuplicateMergeCollectionStrategy,
 ): Map<string, string> {
   if (pairs.length > 0 && strategy !== 'union') {
-    throw invalidMerge('Verifizierte Anhang-Dubletten sind nur bei einer Vereinigung zulässig.');
+    throw invalidMerge(messages().errors.duplicates.verifiedAttachmentUnionOnly);
   }
   const output = new Map<string, string>();
   const targets = new Set<string>();
   for (const pair of pairs) {
     if (output.has(pair.duplicateAttachmentId) || targets.has(pair.survivorAttachmentId)) {
-      throw invalidMerge('Eine verifizierte Anhang-Dublette wurde mehrfach angegeben.');
+      throw invalidMerge(messages().errors.duplicates.verifiedAttachmentRepeated);
     }
     const source = duplicate.attachments.find(
       (attachment) => attachment.id === pair.duplicateAttachmentId,
@@ -1616,7 +1615,7 @@ function verifiedAttachmentMap(
       source.size !== target.size ||
       source.sha256.toLocaleLowerCase('en-US') !== target.sha256.toLocaleLowerCase('en-US')
     ) {
-      throw invalidMerge('Eine verifizierte Anhang-Dublette passt nicht zu den Metadaten.');
+      throw invalidMerge(messages().errors.duplicates.verifiedAttachmentMismatch);
     }
     output.set(pair.duplicateAttachmentId, pair.survivorAttachmentId);
     targets.add(pair.survivorAttachmentId);
@@ -1775,7 +1774,7 @@ function updateStructuredValue(hmac: ReturnType<typeof createHmac>, value: unkno
     }
     return;
   }
-  throw new VaultaError('INTERNAL', 'Ein geschützter Vergleichswert ist ungültig.');
+  throw VaultaError.from('INTERNAL', messages().errors.duplicates.comparisonValueInvalid);
 }
 
 function updateLengthPrefixed(
@@ -1790,13 +1789,13 @@ function updateLengthPrefixed(
 
 function validateMergePair(survivor: VaultEntry, duplicate: VaultEntry): void {
   if (survivor.id === duplicate.id && survivor.vaultId === duplicate.vaultId) {
-    throw invalidMerge('Ein Eintrag kann nicht mit sich selbst zusammengeführt werden.');
+    throw invalidMerge(messages().errors.duplicates.mergeWithItself);
   }
   if (survivor.data.type !== duplicate.data.type) {
-    throw invalidMerge('Nur Einträge desselben Typs können zusammengeführt werden.');
+    throw invalidMerge(messages().errors.duplicates.mergeSameTypeOnly);
   }
   if (survivor.deletedAt !== null || duplicate.deletedAt !== null) {
-    throw invalidMerge('Einträge im Papierkorb können nicht zusammengeführt werden.');
+    throw invalidMerge(messages().errors.duplicates.mergeTrashed);
   }
 }
 
@@ -1805,7 +1804,7 @@ function assertEntryType<T extends EntryType>(
   type: T,
 ): asserts entry is VaultEntry & { data: Extract<VaultEntry['data'], { type: T }> } {
   if (entry.data.type !== type) {
-    throw new VaultaError('INTERNAL', 'Eine Merge-Feldzuordnung passt nicht zum Eintragstyp.');
+    throw VaultaError.from('INTERNAL', messages().errors.duplicates.fieldMappingMismatch);
   }
 }
 
@@ -1841,24 +1840,33 @@ function collidingIds<T extends { id: string }>(left: readonly T[], right: reado
   );
 }
 
-function assertUniqueIds<T extends { id: string }>(values: readonly T[], label: string): void {
+function assertUniqueIds<T extends { id: string }>(
+  values: readonly T[],
+  collection: MergeCollection,
+): void {
   const ids = new Set<string>();
   for (const value of values) {
     validateLocalId(value.id);
-    if (ids.has(value.id)) throw invalidMerge(`${label} enthalten eine mehrdeutige ID.`);
+    if (ids.has(value.id)) {
+      throw new VaultaError(
+        'INVALID_INPUT',
+        messages().errors.duplicates.ambiguousId.message(collection),
+      );
+    }
     ids.add(value.id);
   }
 }
 
 function validateLocalId(value: string): void {
   if (value.trim().length === 0 || value.length > 512 || value.includes('\0')) {
-    throw invalidMerge('Eine lokale ID ist ungültig.');
+    throw invalidMerge(messages().errors.duplicates.localIdInvalid);
   }
 }
 
 function validateTimestamp(value: string): string {
   const parsed = new Date(value);
-  if (!Number.isFinite(parsed.getTime())) throw invalidMerge('Der Merge-Zeitpunkt ist ungültig.');
+  if (!Number.isFinite(parsed.getTime()))
+    throw invalidMerge(messages().errors.duplicates.mergeTime);
   return parsed.toISOString();
 }
 
@@ -1869,7 +1877,7 @@ function validateCandidateLimit(value: number | undefined): number {
     candidateLimit < 1 ||
     candidateLimit > MAX_CANDIDATE_LIMIT
   ) {
-    throw new VaultaError('INVALID_INPUT', 'Das Kandidatenlimit ist ungültig.');
+    throw VaultaError.from('INVALID_INPUT', messages().errors.duplicates.candidateLimit);
   }
   return candidateLimit;
 }
@@ -1879,7 +1887,7 @@ function assertUniqueEntryReferences(entries: readonly VaultEntry[]): void {
   for (const entry of entries) {
     const key = entryKey(entry);
     if (references.has(key)) {
-      throw new VaultaError('INVALID_INPUT', 'Eine Eintragsreferenz wurde mehrfach übergeben.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.duplicates.referenceRepeated);
     }
     references.add(key);
   }
@@ -1887,11 +1895,11 @@ function assertUniqueEntryReferences(entries: readonly VaultEntry[]): void {
 
 function assertCanContinue(options: DuplicateScanOptions): void {
   if (isAborted(options.signal)) {
-    throw new VaultaError('CANCELLED', 'Der Dublettenscan wurde abgebrochen.');
+    throw VaultaError.from('CANCELLED', messages().errors.duplicates.scanCancelled);
   }
   options.assertAuthorized?.();
   if (isAborted(options.signal)) {
-    throw new VaultaError('CANCELLED', 'Der Dublettenscan wurde abgebrochen.');
+    throw VaultaError.from('CANCELLED', messages().errors.duplicates.scanCancelled);
   }
 }
 
@@ -1985,6 +1993,6 @@ function compareCandidates(left: DuplicateCandidate, right: DuplicateCandidate):
   return compareReferences(left.left, right.left) || compareReferences(left.right, right.right);
 }
 
-function invalidMerge(message: string): VaultaError {
-  return new VaultaError('INVALID_INPUT', message);
+function invalidMerge(text: ErrorText): VaultaError {
+  return VaultaError.from('INVALID_INPUT', text);
 }

@@ -581,7 +581,7 @@ export class EntryViewService {
     // scanner yielded. A caller that waited on a shared request checks again.
     options.assertAuthorized();
     if (generation !== this.securityReportGeneration) {
-      throw new VaultaError('CANCELLED', 'Die Eintragsliste wurde zwischenzeitlich invalidiert.');
+      throw VaultaError.from('CANCELLED', messages().errors.entries.listInvalidated);
     }
     this.securityReports.clear();
     this.securityReports.set(revision, report);
@@ -611,11 +611,12 @@ export class EntryViewService {
 
   public fieldValue(entry: VaultEntry, fieldPath: string): string {
     const field = fieldsForEntry(entry).find((candidate) => candidate.path === fieldPath);
-    if (field === undefined) throw new VaultaError('NOT_FOUND', 'Das Feld wurde nicht gefunden.');
+    if (field === undefined)
+      throw VaultaError.from('NOT_FOUND', messages().errors.entries.fieldNotFound);
     if (fieldPath.startsWith('custom.')) {
       const custom = entry.customFields.find((candidate) => `custom.${candidate.id}` === fieldPath);
       if (custom === undefined)
-        throw new VaultaError('NOT_FOUND', 'Das Feld wurde nicht gefunden.');
+        throw VaultaError.from('NOT_FOUND', messages().errors.entries.fieldNotFound);
       return typeof custom.value === 'boolean'
         ? custom.value
           ? messages().entryDetail.yes
@@ -637,7 +638,7 @@ export class EntryViewService {
       const index = Number(path.split('.')[2]);
       const address = entry.data.value.addresses[index];
       if (address === undefined)
-        throw new VaultaError('NOT_FOUND', 'Die Adresse wurde nicht gefunden.');
+        throw VaultaError.from('NOT_FOUND', messages().errors.entries.addressNotFound);
       return [
         address.street,
         `${address.postalCode} ${address.city}`.trim(),
@@ -648,10 +649,11 @@ export class EntryViewService {
         .join('\n');
     }
     const parts = path.split('.');
-    if (parts[0] !== 'data') throw new VaultaError('INVALID_INPUT', 'Der Feldpfad ist ungültig.');
+    if (parts[0] !== 'data')
+      throw VaultaError.from('INVALID_INPUT', messages().errors.entries.fieldPathInvalid);
     const key = parts[1];
     if (key === undefined || !Object.prototype.hasOwnProperty.call(entry.data.value, key)) {
-      throw new VaultaError('NOT_FOUND', 'Das Feld wurde nicht gefunden.');
+      throw VaultaError.from('NOT_FOUND', messages().errors.entries.fieldNotFound);
     }
     const raw = (entry.data.value as unknown as Record<string, unknown>)[key];
     if (Array.isArray(raw)) {
@@ -659,13 +661,13 @@ export class EntryViewService {
       const values: unknown[] = raw;
       const value: unknown = values[index];
       if (typeof value !== 'string')
-        throw new VaultaError('NOT_FOUND', 'Das Feld wurde nicht gefunden.');
+        throw VaultaError.from('NOT_FOUND', messages().errors.entries.fieldNotFound);
       return value;
     }
     if (typeof raw === 'string' || typeof raw === 'number') return String(raw);
     if (typeof raw === 'boolean')
       return raw ? messages().entryDetail.yes : messages().entryDetail.no;
-    throw new VaultaError('NOT_FOUND', 'Das Feld wurde nicht gefunden.');
+    throw VaultaError.from('NOT_FOUND', messages().errors.entries.fieldNotFound);
   }
 }
 
@@ -721,7 +723,7 @@ function resolveAsyncOptions(
 ): ResolvedEntryViewListAsyncOptions {
   const batchSize = options.batchSize ?? ASYNC_BATCH_SIZE;
   if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 10_000) {
-    throw new VaultaError('INVALID_INPUT', 'Die Batchgröße der Eintragsliste ist ungültig.');
+    throw VaultaError.from('INVALID_INPUT', messages().errors.entries.listBatchSize);
   }
   return {
     assertAuthorized: options.assertAuthorized ?? (() => undefined),

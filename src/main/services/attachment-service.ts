@@ -3,7 +3,8 @@ import { constants } from 'node:fs';
 import { lstat, open, readdir, realpath, rm, stat, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 
-import { VaultaError } from '../../shared/errors';
+import { type ErrorText, VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import type { AttachmentMetadata } from '../../shared/models';
 import { reportDiagnostic } from '../diagnostics/diagnostics';
 import { requireCurrentFormatVersion } from '../migrations/format-version';
@@ -162,7 +163,7 @@ export class UnusableAttachmentError extends VaultaError {
   ) {
     super(
       kind === 'missing' ? 'CONFLICT' : 'CORRUPT_DATA',
-      kind === 'missing' ? 'Die Datei eines Anhangs fehlt.' : 'Ein Anhang ist beschädigt.',
+      messages().errors.attachments[kind].message,
       attachmentAction(attachment),
       options,
     );
@@ -170,21 +171,20 @@ export class UnusableAttachmentError extends VaultaError {
 }
 
 function attachmentAction({ entryTitle, vaultName }: ExpectedAttachment): string {
-  if (entryTitle === null) {
-    return `Öffne den Tresor „${vaultName}“ und starte das Backup erneut, dann nennt Kryptris den Eintrag. Oder stelle den Anhang aus einem Backup wieder her.`;
-  }
-  return `Entferne den Anhang von „${entryTitle}“ im Tresor „${vaultName}“ oder stelle ihn aus einem Backup wieder her.`;
+  const texts = messages().errors.attachments;
+  if (entryTitle === null) return texts.unnamedEntryAction(vaultName);
+  return texts.namedEntryAction(entryTitle, vaultName);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function parseJson(value: Buffer, message: string): unknown {
+function parseJson(value: Buffer, text: ErrorText): unknown {
   try {
     return JSON.parse(value.toString('utf8')) as unknown;
   } catch (error) {
-    throw new VaultaError('CORRUPT_DATA', message, null, { cause: error });
+    throw VaultaError.from('CORRUPT_DATA', text, { cause: error });
   }
 }
 
@@ -196,7 +196,7 @@ function parseEnvelope(value: unknown): AesGcmEnvelope {
     typeof value.ciphertext !== 'string' ||
     typeof value.tag !== 'string'
   ) {
-    throw new VaultaError('CORRUPT_DATA', 'Der Anhangsschlüssel ist beschädigt.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.keyDamaged);
   }
   return {
     algorithm: value.algorithm,
@@ -208,7 +208,7 @@ function parseEnvelope(value: unknown): AesGcmEnvelope {
 
 function parseHeader(value: unknown): AttachmentHeader {
   if (!isRecord(value)) {
-    throw new VaultaError('CORRUPT_DATA', 'Der Anhangsheader ist ungültig.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.headerInvalid);
   }
   requireCurrentFormatVersion(value.version, ATTACHMENT_VERSION, 'Kryptris-Anhangsheader');
   if (
@@ -220,10 +220,10 @@ function parseHeader(value: unknown): AttachmentHeader {
     value.chunkSize > 16 * 1024 * 1024 ||
     typeof value.noncePrefix !== 'string'
   ) {
-    throw new VaultaError('CORRUPT_DATA', 'Der Anhangsheader ist ungültig.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.headerInvalid);
   }
   if (Buffer.from(value.noncePrefix, 'base64').length !== 8) {
-    throw new VaultaError('CORRUPT_DATA', 'Der Anhangs-Nonce ist ungültig.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.nonceInvalid);
   }
   return {
     format: 'vaulta-attachment',
@@ -251,7 +251,7 @@ async function readExact(handle: FileHandle, length: number, position: number): 
   while (read < length) {
     const result = await handle.read(buffer, read, length - read, position + read);
     if (result.bytesRead === 0) {
-      throw new VaultaError('CORRUPT_DATA', 'Der verschlüsselte Anhang ist unvollständig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.incomplete);
     }
     read += result.bytesRead;
   }
@@ -280,7 +280,7 @@ export class AttachmentService {
       this.chunkSize < 4096 ||
       this.chunkSize > 16 * 1024 * 1024
     ) {
-      throw new VaultaError('INVALID_INPUT', 'Die Anhangs-Chunkgröße ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.attachments.chunkSize);
     }
   }
 
@@ -290,14 +290,11 @@ export class AttachmentService {
     assertSafeIdentifier(attachmentId, 'Anhangs-ID');
     const sourceInfo = await stat(input.sourcePath);
     if (!sourceInfo.isFile()) {
-      throw new VaultaError(
-        'INVALID_INPUT',
-        'Als Anhang können nur reguläre Dateien gewählt werden.',
-      );
+      throw VaultaError.from('INVALID_INPUT', messages().errors.attachments.regularFileOnly);
     }
     const maxBytes = input.maxBytes ?? this.defaultMaxBytes;
     if (!Number.isSafeInteger(maxBytes) || maxBytes < 0 || sourceInfo.size > maxBytes) {
-      throw new VaultaError('FILE_TOO_LARGE', 'Die Datei überschreitet das erlaubte Größenlimit.');
+      throw VaultaError.from('FILE_TOO_LARGE', messages().errors.attachments.fileTooLarge);
     }
 
     const name = (input.name ?? path.basename(input.sourcePath)).trim();
@@ -307,10 +304,10 @@ export class AttachmentService {
       name.length > 255 ||
       [...name].some((character) => character.charCodeAt(0) < 32)
     ) {
-      throw new VaultaError('INVALID_INPUT', 'Der Anhangsname ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.attachments.nameInvalid);
     }
     if (mediaType.length === 0 || mediaType.length > 127) {
-      throw new VaultaError('INVALID_INPUT', 'Der Medientyp des Anhangs ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.attachments.mediaTypeInvalid);
     }
 
     const targetPath = this.attachmentPath(input.vaultId, attachmentId);
@@ -360,9 +357,9 @@ export class AttachmentService {
                 sourcePosition += bytesRead;
                 totalBytes += bytesRead;
                 if (totalBytes > maxBytes) {
-                  throw new VaultaError(
+                  throw VaultaError.from(
                     'FILE_TOO_LARGE',
-                    'Die Datei ist während des Einlesens über das Größenlimit gewachsen.',
+                    messages().errors.attachments.grewWhileReading,
                   );
                 }
                 const chunk = chunkBuffer.subarray(0, bytesRead);
@@ -445,16 +442,16 @@ export class AttachmentService {
     assertSafeIdentifier(input.targetVaultId, 'Ziel-Tresor-ID');
     assertSafeIdentifier(input.targetAttachmentId, 'Ziel-Anhangs-ID');
     if (input.sourceAttachmentId === input.targetAttachmentId) {
-      throw new VaultaError('INVALID_INPUT', 'Die Ziel-Anhangs-ID muss neu sein.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.attachments.targetIdNotNew);
     }
     if (!path.isAbsolute(input.stagingPath)) {
-      throw new VaultaError('UNSAFE_PATH', 'Der Staging-Pfad muss absolut sein.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.attachments.stagingPathNotAbsolute);
     }
 
     const stagingPath = path.resolve(input.stagingPath);
     const sourcePath = this.attachmentPath(input.sourceVaultId, input.sourceAttachmentId);
     if (this.samePath(stagingPath, sourcePath)) {
-      throw new VaultaError('UNSAFE_PATH', 'Der Quell-Anhang darf nicht als Staging-Ziel dienen.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.attachments.sourceAsStaging);
     }
     const name = input.name.trim();
     if (
@@ -462,10 +459,10 @@ export class AttachmentService {
       name.length > 255 ||
       [...name].some((character) => character.charCodeAt(0) < 32)
     ) {
-      throw new VaultaError('INVALID_INPUT', 'Der Anhangsname ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.attachments.nameInvalid);
     }
     if (input.mediaType.length === 0 || input.mediaType.length > 127) {
-      throw new VaultaError('INVALID_INPUT', 'Der Medientyp des Anhangs ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.attachments.mediaTypeInvalid);
     }
 
     input.assertAuthorized();
@@ -588,9 +585,9 @@ export class AttachmentService {
                 verifiedFooter.totalBytes !== sourceFooter.totalBytes ||
                 verifiedFooter.sha256 !== sourceFooter.sha256
               ) {
-                throw new VaultaError(
+                throw VaultaError.from(
                   'CORRUPT_DATA',
-                  'Der neu verschlüsselte Anhang stimmt nicht mit der Quelle überein.',
+                  messages().errors.attachments.reencryptedMismatch,
                 );
               }
 
@@ -631,10 +628,10 @@ export class AttachmentService {
     assertSafeIdentifier(input.targetVaultId, 'Ziel-Tresor-ID');
     assertSafeIdentifier(input.targetAttachmentId, 'Ziel-Anhangs-ID');
     if (!path.isAbsolute(input.stagingPath)) {
-      throw new VaultaError('UNSAFE_PATH', 'Der Staging-Pfad muss absolut sein.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.attachments.stagingPathNotAbsolute);
     }
     if (input.targetVaultKey.length !== 32) {
-      throw new VaultaError('INVALID_INPUT', 'Der Ziel-Tresorschlüssel ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.attachments.targetVaultKeyInvalid);
     }
     const stagingPath = path.resolve(input.stagingPath);
     const stagingDirectory = path.resolve(input.stagingDirectory);
@@ -642,12 +639,12 @@ export class AttachmentService {
       path.dirname(stagingPath) !== stagingDirectory ||
       path.basename(stagingPath) !== `${input.targetAttachmentId}.vatt`
     ) {
-      throw new VaultaError('UNSAFE_PATH', 'Der Paket-Staging-Pfad ist nicht controller-eigen.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.attachments.packageStagingNotOwned);
     }
     if (
       this.samePath(stagingPath, this.attachmentPath(input.targetVaultId, input.targetAttachmentId))
     ) {
-      throw new VaultaError('UNSAFE_PATH', 'Der Staging-Pfad darf kein Live-Anhang sein.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.attachments.stagingIsLive);
     }
     const name = input.name.trim();
     if (
@@ -655,17 +652,20 @@ export class AttachmentService {
       name.length > 255 ||
       [...name].some((character) => character.charCodeAt(0) < 32)
     ) {
-      throw new VaultaError('INVALID_INPUT', 'Der Anhangsname ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.attachments.nameInvalid);
     }
     if (input.mediaType.length === 0 || input.mediaType.length > 127) {
-      throw new VaultaError('INVALID_INPUT', 'Der Medientyp des Anhangs ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.attachments.mediaTypeInvalid);
     }
     if (input.contents.length > this.defaultMaxBytes) {
-      throw new VaultaError('FILE_TOO_LARGE', 'Der Paket-Anhang überschreitet das Größenlimit.');
+      throw VaultaError.from(
+        'FILE_TOO_LARGE',
+        messages().errors.attachments.packageAttachmentTooLarge,
+      );
     }
     const createdAt = input.createdAt ?? this.now().toISOString();
     if (!Number.isFinite(Date.parse(createdAt))) {
-      throw new VaultaError('INVALID_INPUT', 'Der Anhangszeitpunkt ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.attachments.timeInvalid);
     }
 
     input.assertAuthorized();
@@ -683,7 +683,7 @@ export class AttachmentService {
         path.basename(stagingPath),
       );
       if (path.dirname(canonicalStagingPath) !== canonicalStagingDirectory) {
-        throw new VaultaError('UNSAFE_PATH', 'Der Paket-Staging-Pfad ist nicht controller-eigen.');
+        throw VaultaError.from('UNSAFE_PATH', messages().errors.attachments.packageStagingNotOwned);
       }
       input.assertAuthorized();
       // Continue via the physical parent after the capability check. A later
@@ -784,9 +784,9 @@ export class AttachmentService {
         input.assertAuthorized,
       );
       if (verified.totalBytes !== input.contents.length || verified.sha256 !== footer.sha256) {
-        throw new VaultaError(
+        throw VaultaError.from(
           'CORRUPT_DATA',
-          'Der verschlüsselte Paket-Anhang stimmt nicht mit dem geprüften Inhalt überein.',
+          messages().errors.attachments.packageAttachmentMismatch,
         );
       }
       await output.close();
@@ -850,7 +850,7 @@ export class AttachmentService {
     maximumBytes = 10 * 1024 * 1024,
   ): Promise<Buffer> {
     if (!Number.isSafeInteger(maximumBytes) || maximumBytes < 0) {
-      throw new VaultaError('INVALID_INPUT', 'Das Vorschaulimit ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.attachments.previewLimit);
     }
     const chunks: Buffer[] = [];
     let total = 0;
@@ -863,7 +863,10 @@ export class AttachmentService {
         (chunk) => {
           total += chunk.length;
           if (total > maximumBytes) {
-            throw new VaultaError('FILE_TOO_LARGE', 'Der Anhang ist für eine Vorschau zu groß.');
+            throw VaultaError.from(
+              'FILE_TOO_LARGE',
+              messages().errors.attachments.tooLargeForPreview,
+            );
           }
           chunks.push(Buffer.from(chunk));
         },
@@ -893,16 +896,13 @@ export class AttachmentService {
       metadata.size < 0 ||
       !/^[a-f0-9]{64}$/u.test(metadata.sha256)
     ) {
-      throw new VaultaError('CORRUPT_DATA', 'Die Anhangsmetadaten sind ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.metadataInvalid);
     }
 
     const footer = await this.readAuthenticatedMetadata(vaultId, metadata.id, assertAuthorized);
     assertAuthorized();
     if (footer.size !== metadata.size || footer.sha256 !== metadata.sha256) {
-      throw new VaultaError(
-        'CORRUPT_DATA',
-        'Anhangsmetadaten und authentifizierter Dateiinhalt stimmen nicht überein.',
-      );
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.metadataContentMismatch);
     }
   }
 
@@ -950,7 +950,7 @@ export class AttachmentService {
       yieldEveryChunks < 1 ||
       yieldEveryChunks > 1_024
     ) {
-      throw new VaultaError('INVALID_INPUT', 'Das Intervall der Integritätsprüfung ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.attachments.integrityInterval);
     }
 
     assertAuthorized();
@@ -1037,7 +1037,7 @@ export class AttachmentService {
   ): Promise<StoredAttachmentReference[]> {
     const inventory = await this.inspectStoredAttachmentInventory(assertAuthorized);
     if (inventory.invalidEntryCount > 0) {
-      throw new VaultaError('CONFLICT', 'Der Anhangsspeicher enthält einen ungültigen Stand.');
+      throw VaultaError.from('CONFLICT', messages().errors.attachments.storageInvalidState);
     }
     return inventory.references;
   }
@@ -1059,7 +1059,7 @@ export class AttachmentService {
       }),
     );
     if (expectedById.size !== expected.length) {
-      throw new VaultaError('CORRUPT_DATA', 'Ein Anhang wird mehrfach referenziert.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.referencedTwice);
     }
 
     const actualIds = new Set<string>();
@@ -1072,20 +1072,14 @@ export class AttachmentService {
     for (const directory of directories) {
       assertAuthorized();
       if (!directory.isDirectory() || !/^[A-Za-z0-9_-]+$/u.test(directory.name)) {
-        throw new VaultaError(
-          'CONFLICT',
-          'Der Anhangsspeicher enthält einen nicht bestätigten Dateistand.',
-        );
+        throw VaultaError.from('CONFLICT', messages().errors.attachments.unconfirmedFile);
       }
       const files = await readdir(resolveInside(this.attachmentsDir, directory.name), {
         withFileTypes: true,
       });
       for (const file of files) {
         if (!file.isFile() || !/^[A-Za-z0-9_-]+\.vatt$/u.test(file.name)) {
-          throw new VaultaError(
-            'CONFLICT',
-            'Der Anhangsspeicher enthält einen nicht bestätigten Dateistand.',
-          );
+          throw VaultaError.from('CONFLICT', messages().errors.attachments.unconfirmedFile);
         }
         actualIds.add(`${directory.name}/${file.name.slice(0, -'.vatt'.length)}`);
       }
@@ -1099,11 +1093,7 @@ export class AttachmentService {
     );
     if (untolerated !== undefined) throw new UnusableAttachmentError('missing', untolerated[1]);
     if ([...actualIds].some((id) => !expectedById.has(id))) {
-      throw new VaultaError(
-        'CONFLICT',
-        'Im Anhangsordner liegt eine Datei, die zu keinem Eintrag gehört.',
-        'Öffne die Integritätsprüfung unter „Sicherheit“ oder stelle ein geprüftes Backup wieder her.',
-      );
+      throw VaultaError.from('CONFLICT', messages().errors.attachments.strayFile);
     }
 
     let damagedReported = false;
@@ -1174,25 +1164,25 @@ export class AttachmentService {
   ): Promise<string> {
     await assertStagingDirectory();
     const initial = await lstat(stagingDirectory).catch((error) => {
-      throw new VaultaError('UNSAFE_PATH', 'Das Paket-Stagingverzeichnis ist nicht sicher.', null, {
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.attachments.packageStagingUnsafe, {
         cause: error,
       });
     });
     if (initial.isSymbolicLink() || !initial.isDirectory()) {
-      throw new VaultaError('UNSAFE_PATH', 'Das Paket-Stagingverzeichnis ist nicht sicher.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.attachments.packageStagingUnsafe);
     }
     const canonical = await realpath(stagingDirectory).catch((error) => {
-      throw new VaultaError('UNSAFE_PATH', 'Das Paket-Stagingverzeichnis ist nicht sicher.', null, {
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.attachments.packageStagingUnsafe, {
         cause: error,
       });
     });
     const canonicalEntry = await lstat(canonical).catch((error) => {
-      throw new VaultaError('UNSAFE_PATH', 'Das Paket-Stagingverzeichnis ist nicht sicher.', null, {
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.attachments.packageStagingUnsafe, {
         cause: error,
       });
     });
     const current = await lstat(stagingDirectory).catch((error) => {
-      throw new VaultaError('UNSAFE_PATH', 'Das Paket-Stagingverzeichnis ist nicht sicher.', null, {
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.attachments.packageStagingUnsafe, {
         cause: error,
       });
     });
@@ -1204,7 +1194,7 @@ export class AttachmentService {
       !this.sameFilesystemIdentity(initial, current) ||
       !this.sameFilesystemIdentity(initial, canonicalEntry)
     ) {
-      throw new VaultaError('UNSAFE_PATH', 'Das Paket-Stagingverzeichnis wurde ausgetauscht.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.attachments.packageStagingReplaced);
     }
     await assertStagingDirectory();
     return canonical;
@@ -1223,21 +1213,21 @@ export class AttachmentService {
   ): Promise<void> {
     const opened = await output.stat();
     if (!opened.isFile()) {
-      throw new VaultaError('UNSAFE_PATH', 'Der Paket-Staging-Anhang ist keine reguläre Datei.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.attachments.stagedFileNotRegular);
     }
     await this.assertOwnedPackageStagingDirectory(stagingDirectory, assertStagingDirectory);
     const current = await lstat(stagingPath).catch((error) => {
-      throw new VaultaError('UNSAFE_PATH', 'Der Paket-Staging-Anhang ist nicht sicher.', null, {
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.attachments.stagedFileUnsafe, {
         cause: error,
       });
     });
     const canonical = await realpath(stagingPath).catch((error) => {
-      throw new VaultaError('UNSAFE_PATH', 'Der Paket-Staging-Anhang ist nicht sicher.', null, {
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.attachments.stagedFileUnsafe, {
         cause: error,
       });
     });
     const canonicalEntry = await lstat(canonical).catch((error) => {
-      throw new VaultaError('UNSAFE_PATH', 'Der Paket-Staging-Anhang ist nicht sicher.', null, {
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.attachments.stagedFileUnsafe, {
         cause: error,
       });
     });
@@ -1249,7 +1239,7 @@ export class AttachmentService {
       !this.sameFilesystemIdentity(opened, current) ||
       !this.sameFilesystemIdentity(opened, canonicalEntry)
     ) {
-      throw new VaultaError('UNSAFE_PATH', 'Der Paket-Staging-Anhang wurde ausgetauscht.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.attachments.stagedFileReplaced);
     }
     await this.assertOwnedPackageStagingDirectory(stagingDirectory, assertStagingDirectory);
   }
@@ -1265,7 +1255,7 @@ export class AttachmentService {
     headerBytes: Buffer,
   ): Promise<number> {
     if (index >= 0xffffffff) {
-      throw new VaultaError('FILE_TOO_LARGE', 'Der Anhang enthält zu viele Chunks.');
+      throw VaultaError.from('FILE_TOO_LARGE', messages().errors.attachments.tooManyChunks);
     }
     let nonce: Buffer | null = null;
     let aad: Buffer | null = null;
@@ -1312,7 +1302,7 @@ export class AttachmentService {
     assertAuthorized();
     const input = await open(filePath, constants.O_RDONLY).catch((error) => {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-        throw new VaultaError('NOT_FOUND', 'Der verschlüsselte Anhang wurde nicht gefunden.');
+        throw VaultaError.from('NOT_FOUND', messages().errors.attachments.encryptedNotFound);
       }
       throw error;
     });
@@ -1347,12 +1337,12 @@ export class AttachmentService {
       const fileInfo = await input.stat();
       const magic = await readExact(input, ATTACHMENT_MAGIC.length, 0);
       if (!this.crypto.equals(magic, ATTACHMENT_MAGIC)) {
-        throw new VaultaError('CORRUPT_DATA', 'Das Anhangsformat ist ungültig.');
+        throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.formatInvalid);
       }
       const lengthBytes = await readExact(input, 4, ATTACHMENT_MAGIC.length);
       const headerLength = lengthBytes.readUInt32BE(0);
       if (headerLength === 0 || headerLength > HEADER_LIMIT) {
-        throw new VaultaError('CORRUPT_DATA', 'Der Anhangsheader ist ungültig.');
+        throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.headerInvalid);
       }
       const headerPosition = ATTACHMENT_MAGIC.length + 4;
       headerBytes = await readExact(input, headerLength, headerPosition);
@@ -1360,7 +1350,7 @@ export class AttachmentService {
       try {
         parsed = JSON.parse(headerBytes.toString('utf8')) as unknown;
       } catch (error) {
-        throw new VaultaError('CORRUPT_DATA', 'Der Anhangsheader ist beschädigt.', null, {
+        throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.headerDamaged, {
           cause: error,
         });
       }
@@ -1385,11 +1375,11 @@ export class AttachmentService {
         const index = recordHeader.readUInt32BE(1);
         const ciphertextLength = recordHeader.readUInt32BE(5);
         if (index !== expectedIndex || (type !== DATA_RECORD && type !== FOOTER_RECORD)) {
-          throw new VaultaError('CORRUPT_DATA', 'Die Anhangschunks sind vertauscht oder ungültig.');
+          throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.chunksOutOfOrder);
         }
         const maximumLength = type === DATA_RECORD ? header.chunkSize : 4096;
         if (ciphertextLength > maximumLength) {
-          throw new VaultaError('CORRUPT_DATA', 'Ein Anhangschunk hat eine ungültige Länge.');
+          throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.chunkLength);
         }
         const tag = await readExact(input, TAG_BYTES, position);
         position += TAG_BYTES;
@@ -1417,9 +1407,9 @@ export class AttachmentService {
             await consume(plaintext);
             expectedIndex += 1;
           } else {
-            const parsedFooter = parseJson(plaintext, 'Der Anhangsabschluss ist beschädigt.');
+            const parsedFooter = parseJson(plaintext, messages().errors.attachments.footerDamaged);
             if (!isRecord(parsedFooter)) {
-              throw new VaultaError('CORRUPT_DATA', 'Der Anhangsabschluss ist ungültig.');
+              throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.footerInvalid);
             }
             requireCurrentFormatVersion(
               parsedFooter.formatVersion,
@@ -1431,7 +1421,7 @@ export class AttachmentService {
               parsedFooter.totalBytes !== totalBytes ||
               typeof parsedFooter.sha256 !== 'string'
             ) {
-              throw new VaultaError('CORRUPT_DATA', 'Der Anhangsabschluss ist ungültig.');
+              throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.footerInvalid);
             }
             footer = {
               formatVersion: ATTACHMENT_VERSION,
@@ -1440,7 +1430,7 @@ export class AttachmentService {
               sha256: parsedFooter.sha256,
             };
             if (position !== fileInfo.size || footer.sha256 !== hash.digest('hex')) {
-              throw new VaultaError('CORRUPT_DATA', 'Der Anhang wurde gekürzt oder verändert.');
+              throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.truncated);
             }
             break;
           }
@@ -1455,7 +1445,7 @@ export class AttachmentService {
       }
 
       if (footer === null) {
-        throw new VaultaError('CORRUPT_DATA', 'Der authentifizierte Anhangsabschluss fehlt.');
+        throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.footerMissing);
       }
       assertAuthorized();
       return footer;

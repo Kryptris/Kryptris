@@ -39,6 +39,14 @@ const ARGON2_PARAMETER_NAMES: Readonly<Record<Argon2Parameter, string>> = {
   parallelism: 'Die Argon2id-Parallelität',
 };
 
+/** A collection of an entry that merging duplicates combines, named in its errors. */
+export type MergeCollection = 'customFields' | 'addresses' | 'attachments';
+const MERGE_COLLECTION_NAMES: Readonly<Record<MergeCollection, string>> = {
+  customFields: 'Eigene Felder',
+  addresses: 'Adressen',
+  attachments: 'Anhänge',
+};
+
 /** What the user can do about a vault whose file is missing or damaged. */
 const UNAVAILABLE_VAULT_ACTION =
   'Stelle den Tresor aus einem geprüften Backup wieder her oder öffne die Integritätsprüfung unter „Sicherheit“.';
@@ -47,6 +55,13 @@ const UNREADABLE_VAULT_NAME = 'Tresor nicht lesbar';
 const UNAVAILABLE_VAULT_IN_LIST_ACTION = `Der Tresor erscheint in der Tresorliste als „${UNREADABLE_VAULT_NAME}“. Stelle ihn aus einem geprüften Backup wieder her.`;
 const STARTUP_PROBLEM_ACTION =
   'Stelle ein geprüftes Backup wieder her. Kryptris hat die vorhandenen Dateien nicht verändert.';
+/** What to do about a file in a data folder that belongs to no vault or entry. */
+const INTEGRITY_CHECK_ACTION =
+  'Öffne die Integritätsprüfung unter „Sicherheit“ oder stelle ein geprüftes Backup wieder her.';
+/** A file format Kryptris refuses: it has left the file as it was. */
+const FILE_UNCHANGED = 'Die Datei wurde nicht verändert.';
+const NEWER_VERSION_ACTION =
+  'Öffne diese Daten mit einer neueren Kryptris-Version. Die Datei wurde nicht verändert.';
 
 /** The German catalogue. It defines the keys and parameters every other language must have. */
 export const de = {
@@ -3531,6 +3546,10 @@ export const de = {
         message: 'Das Aktivitätsprotokoll ist beschädigt.',
         action: 'Stelle das Aktivitätsprotokoll aus einem geprüften Backup wieder her.',
       },
+      maxSize: { message: 'Die maximale Protokollgröße ist ungültig.' },
+      retention: { message: 'Die Protokollaufbewahrung ist ungültig.' },
+      eventRequired: { message: 'Mindestens ein Auditereignis ist erforderlich.' },
+      excerptInvalid: { message: 'Der Protokollausschnitt ist ungültig.' },
     },
     /** The unlock session (authentication-session.ts) and every check that needs it unlocked. */
     session: {
@@ -3843,6 +3862,355 @@ export const de = {
           `Eine Passphrase muss aus ${String(min)} bis ${String(max)} Wörtern bestehen.`,
       },
       separator: { message: 'Das Trennzeichen ist zu lang oder enthält Steuerzeichen.' },
+    },
+    /** The file format of a vault's content and its key registry (vault-service.ts). */
+    vaultContent: {
+      containerDamaged: { message: 'Der Tresorcontainer ist beschädigt.' },
+      versionInvalid: { message: 'Die Kryptris-Tresorinhalt-Formatversion ist ungültig.' },
+      // Sicherheitsaussage
+      newerVersion: {
+        message: (found: number, supported: number) =>
+          `Kryptris-Tresorinhalt verwendet die neuere Formatversion ${String(found)}; unterstützt wird Version ${String(supported)}.`,
+        action: NEWER_VERSION_ACTION,
+      },
+      // Sicherheitsaussage
+      v1ReaderVersion: {
+        message: (found: number) =>
+          `Der V1-Leser akzeptiert keine Tresorinhalte der Formatversion ${String(found)}.`,
+        action: FILE_UNCHANGED,
+      },
+      v1Invalid: { message: 'Der V1-Tresorinhalt ist ungültig.' },
+      // Sicherheitsaussage
+      needsMigration: {
+        message: (found: number, target: number) =>
+          `Der Tresorinhalt verwendet Formatversion ${String(found)} und muss vor der normalen Verwendung auf Version ${String(target)} migriert werden.`,
+        action: FILE_UNCHANGED,
+      },
+      v2Invalid: { message: 'Der V2-Tresorinhalt ist ungültig.' },
+      // Sicherheitsaussage
+      noMigrationNeeded: {
+        message: 'Der V2-Tresorinhalt benötigt keine V1-zu-V2-Migration.',
+        action: FILE_UNCHANGED,
+      },
+      keyRegistryDamaged: { message: 'Das Tresorschlüsselverzeichnis ist beschädigt.' },
+      keyDamaged: { message: 'Ein gespeicherter Tresorschlüssel ist beschädigt.' },
+      unconfirmedFile: {
+        message: 'Der Tresorspeicher enthält einen nicht bestätigten Dateistand.',
+      },
+      strayFile: {
+        message: 'Im Tresorordner liegt eine Datei, die zu keinem Tresor gehört.',
+        action: INTEGRITY_CHECK_ACTION,
+      },
+    },
+    /** Vaults as a whole (vault-service.ts, the controller). */
+    vault: {
+      notFound: { message: 'Der Tresor wurde nicht gefunden.' },
+      notFoundOrErased: {
+        message: 'Der Tresor wurde nicht gefunden oder kryptografisch gelöscht.',
+      },
+      idExists: { message: 'Ein Tresor mit dieser technischen ID existiert bereits.' },
+      lockAtLeastOne: { message: 'Mindestens ein Tresor muss gesperrt werden.' },
+      nameLength: {
+        message: (max: number) => `Der Tresorname muss 1 bis ${String(max)} Zeichen lang sein.`,
+      },
+      colorInvalid: { message: 'Die Tresorfarbe muss eine gültige Hex-Farbe sein.' },
+    },
+    /** Entries, their fields and the entry list (vault-service.ts, entry-view-service.ts). */
+    entries: {
+      notFound: { message: 'Der Eintrag wurde nicht gefunden.' },
+      invalidValues: { message: 'Der Eintrag enthält ungültige Werte.' },
+      idExists: { message: 'Ein Eintrag mit dieser ID existiert bereits.' },
+      selectedNotFound: { message: 'Ein ausgewählter Eintrag wurde nicht gefunden.' },
+      selectionInvalid: { message: 'Die Eintragsauswahl ist ungültig.' },
+      fieldNotFound: { message: 'Das Feld wurde nicht gefunden.' },
+      addressNotFound: { message: 'Die Adresse wurde nicht gefunden.' },
+      fieldPathInvalid: { message: 'Der Feldpfad ist ungültig.' },
+      listInvalidated: { message: 'Die Eintragsliste wurde zwischenzeitlich invalidiert.' },
+      listBatchSize: { message: 'Die Batchgröße der Eintragsliste ist ungültig.' },
+    },
+    /** Copying and moving entries between vaults (entry-transaction-service.ts). */
+    transfer: {
+      sameVault: { message: 'Quell- und Ziel-Tresor müssen verschieden sein.' },
+      trashedEntries: {
+        message: 'Einträge im Papierkorb können nicht zwischen Tresoren übertragen werden.',
+      },
+      attachmentMismatch: {
+        message: 'Anhangsmetadaten und authentifizierter Inhalt stimmen nicht überein.',
+      },
+      stagingNotDirectory: { message: 'Das Transfer-Staging ist kein reguläres Verzeichnis.' },
+      stagingOutside: { message: 'Das Transfer-Staging liegt außerhalb des Datenordners.' },
+      stagingLink: { message: 'Das Transfer-Staging enthält einen Link.' },
+      stagingUnknownFile: { message: 'Das Transfer-Staging enthält eine unbekannte Datei.' },
+    },
+    /** Rotation and reminder data of an entry (entry-lifecycle-service.ts). */
+    lifecycle: {
+      rotationInterval: { message: 'Das Rotationsintervall ist ungültig.' },
+      twoFactorStatus: { message: 'Der lokale Zwei-Faktor-Status ist ungültig.' },
+      nextRotationDate: { message: 'Das nächste Rotationsdatum ist ungültig.' },
+      reminderDate: { message: 'Das Erinnerungsdatum ist ungültig.' },
+      timestamp: { message: 'Ein Lebenszyklus-Zeitstempel ist ungültig.' },
+      date: { message: 'Ein Lebenszyklus-Datum ist ungültig.' },
+    },
+    /** Attachments: files, their encryption and their storage (attachment-service.ts). */
+    attachments: {
+      missing: { message: 'Die Datei eines Anhangs fehlt.' },
+      damaged: { message: 'Ein Anhang ist beschädigt.' },
+      /** What to do about such an attachment when the backup could not name its entry yet. */
+      unnamedEntryAction: (vault: string) =>
+        `Öffne den Tresor „${vault}“ und starte das Backup erneut, dann nennt Kryptris den Eintrag. Oder stelle den Anhang aus einem Backup wieder her.`,
+      namedEntryAction: (entry: string, vault: string) =>
+        `Entferne den Anhang von „${entry}“ im Tresor „${vault}“ oder stelle ihn aus einem Backup wieder her.`,
+      keyDamaged: { message: 'Der Anhangsschlüssel ist beschädigt.' },
+      headerInvalid: { message: 'Der Anhangsheader ist ungültig.' },
+      headerDamaged: { message: 'Der Anhangsheader ist beschädigt.' },
+      nonceInvalid: { message: 'Der Anhangs-Nonce ist ungültig.' },
+      incomplete: { message: 'Der verschlüsselte Anhang ist unvollständig.' },
+      chunkSize: { message: 'Die Anhangs-Chunkgröße ist ungültig.' },
+      regularFileOnly: { message: 'Als Anhang können nur reguläre Dateien gewählt werden.' },
+      fileTooLarge: { message: 'Die Datei überschreitet das erlaubte Größenlimit.' },
+      nameInvalid: { message: 'Der Anhangsname ist ungültig.' },
+      mediaTypeInvalid: { message: 'Der Medientyp des Anhangs ist ungültig.' },
+      grewWhileReading: {
+        message: 'Die Datei ist während des Einlesens über das Größenlimit gewachsen.',
+      },
+      targetIdNotNew: { message: 'Die Ziel-Anhangs-ID muss neu sein.' },
+      stagingPathNotAbsolute: { message: 'Der Staging-Pfad muss absolut sein.' },
+      sourceAsStaging: { message: 'Der Quell-Anhang darf nicht als Staging-Ziel dienen.' },
+      reencryptedMismatch: {
+        message: 'Der neu verschlüsselte Anhang stimmt nicht mit der Quelle überein.',
+      },
+      targetVaultKeyInvalid: { message: 'Der Ziel-Tresorschlüssel ist ungültig.' },
+      packageStagingNotOwned: { message: 'Der Paket-Staging-Pfad ist nicht controller-eigen.' },
+      stagingIsLive: { message: 'Der Staging-Pfad darf kein Live-Anhang sein.' },
+      packageAttachmentTooLarge: { message: 'Der Paket-Anhang überschreitet das Größenlimit.' },
+      timeInvalid: { message: 'Der Anhangszeitpunkt ist ungültig.' },
+      packageAttachmentMismatch: {
+        message: 'Der verschlüsselte Paket-Anhang stimmt nicht mit dem geprüften Inhalt überein.',
+      },
+      previewLimit: { message: 'Das Vorschaulimit ist ungültig.' },
+      tooLargeForPreview: { message: 'Der Anhang ist für eine Vorschau zu groß.' },
+      metadataInvalid: { message: 'Die Anhangsmetadaten sind ungültig.' },
+      metadataContentMismatch: {
+        message: 'Anhangsmetadaten und authentifizierter Dateiinhalt stimmen nicht überein.',
+      },
+      integrityInterval: { message: 'Das Intervall der Integritätsprüfung ist ungültig.' },
+      storageInvalidState: { message: 'Der Anhangsspeicher enthält einen ungültigen Stand.' },
+      referencedTwice: { message: 'Ein Anhang wird mehrfach referenziert.' },
+      unconfirmedFile: {
+        message: 'Der Anhangsspeicher enthält einen nicht bestätigten Dateistand.',
+      },
+      strayFile: {
+        message: 'Im Anhangsordner liegt eine Datei, die zu keinem Eintrag gehört.',
+        action: INTEGRITY_CHECK_ACTION,
+      },
+      packageStagingUnsafe: { message: 'Das Paket-Stagingverzeichnis ist nicht sicher.' },
+      packageStagingReplaced: { message: 'Das Paket-Stagingverzeichnis wurde ausgetauscht.' },
+      stagedFileNotRegular: { message: 'Der Paket-Staging-Anhang ist keine reguläre Datei.' },
+      stagedFileUnsafe: { message: 'Der Paket-Staging-Anhang ist nicht sicher.' },
+      stagedFileReplaced: { message: 'Der Paket-Staging-Anhang wurde ausgetauscht.' },
+      tooManyChunks: { message: 'Der Anhang enthält zu viele Chunks.' },
+      encryptedNotFound: { message: 'Der verschlüsselte Anhang wurde nicht gefunden.' },
+      formatInvalid: { message: 'Das Anhangsformat ist ungültig.' },
+      chunksOutOfOrder: { message: 'Die Anhangschunks sind vertauscht oder ungültig.' },
+      chunkLength: { message: 'Ein Anhangschunk hat eine ungültige Länge.' },
+      footerDamaged: { message: 'Der Anhangsabschluss ist beschädigt.' },
+      footerInvalid: { message: 'Der Anhangsabschluss ist ungültig.' },
+      // Sicherheitsaussage
+      truncated: { message: 'Der Anhang wurde gekürzt oder verändert.' },
+      footerMissing: { message: 'Der authentifizierte Anhangsabschluss fehlt.' },
+    },
+    /** The automatic emptying of the trash (trash-retention-service.ts). */
+    trash: {
+      checkInterval: { message: 'Das Papierkorb-Prüfintervall ist ungültig.' },
+      retention: { message: 'Die Papierkorb-Aufbewahrung ist ungültig.' },
+      checkCancelled: { message: 'Die Papierkorb-Prüfung wurde abgebrochen.' },
+    },
+    /** Entry templates (template-service.ts); a field label is the user's own text. */
+    templates: {
+      notFound: { message: 'Die Vorlage wurde nicht gefunden.' },
+      dataMismatch: { message: 'Die Ausgangsdaten passen nicht zum Eintragstyp der Vorlage.' },
+      nameLength: {
+        message: (max: number) =>
+          `Der Vorlagenname muss zwischen 1 und ${String(max)} Zeichen lang sein.`,
+      },
+      typeInvalid: { message: 'Der Eintragstyp der Vorlage ist ungültig.' },
+      tooManyFields: {
+        message: (max: number) =>
+          plural(max, {
+            one: `Eine Vorlage darf höchstens ${String(max)} Feld enthalten.`,
+            other: `Eine Vorlage darf höchstens ${String(max)} Felder enthalten.`,
+          }),
+      },
+      fieldLabelInvalid: { message: 'Eine Feldbezeichnung ist ungültig.' },
+      fieldLabelsNotUnique: { message: 'Feldbezeichnungen müssen eindeutig sein.' },
+      toggleDefaultMissing: {
+        message: (label: string) => `Das Feld „${label}“ benötigt einen Ein/Aus-Standardwert.`,
+      },
+      numberDefaultMissing: {
+        message: (label: string) => `Das Feld „${label}“ benötigt einen numerischen Standardwert.`,
+      },
+      defaultInvalid: {
+        message: (label: string) => `Der Standardwert für „${label}“ ist ungültig.`,
+      },
+    },
+    /** Saved views (productivity-service.ts). */
+    savedViews: {
+      nameInvalid: { message: 'Der Ansichtsname ist ungültig.' },
+      notFound: { message: 'Die gespeicherte Ansicht wurde nicht gefunden.' },
+      nameExists: { message: 'Eine Ansicht mit diesem Namen existiert bereits.' },
+      orderMismatch: { message: 'Die Sortierung passt nicht zu den gespeicherten Ansichten.' },
+    },
+    /** Renaming, merging and deleting tags (productivity-service.ts). */
+    tags: {
+      nameInvalid: { message: 'Der Tagname ist ungültig.' },
+      notFound: { message: 'Der Tag wurde nicht gefunden.' },
+      targetExists: { message: 'Der Ziel-Tag existiert bereits. Verwende Zusammenführen.' },
+      selectionInvalid: { message: 'Die Tag-Auswahl ist ungültig.' },
+      someNotFound: { message: 'Mindestens ein Tag wurde nicht gefunden.' },
+    },
+    /** Actions on several selected entries (productivity-service.ts). */
+    batch: {
+      vaultMismatch: { message: 'Batch-Aktion und Tresor passen nicht zusammen.' },
+      selectionInvalid: { message: 'Die Batch-Auswahl ist ungültig.' },
+      crossVault: {
+        message:
+          'Tresorübergreifendes Kopieren und Verschieben wird durch den separaten Transfer-Service bereitgestellt.',
+      },
+      folderNotFound: { message: 'Der Zielordner wurde nicht gefunden.' },
+      alreadyTrashed: {
+        message: 'Bereits gelöschte Einträge können nicht erneut verschoben werden.',
+      },
+      trashedRestoreOrPurge: {
+        message:
+          'Einträge im Papierkorb können nur wiederhergestellt oder endgültig gelöscht werden.',
+      },
+      trashOnly: { message: 'Diese Aktion gilt nur für Einträge im Papierkorb.' },
+      countMismatch: { message: 'Die bestätigte Anzahl stimmt nicht mit der Auswahl überein.' },
+    },
+    /** Finding and merging duplicates (duplicate-service.ts, duplicate-merge-coordinator.ts). */
+    duplicates: {
+      foreignFolder: {
+        message: 'Ein Ordner aus einem anderen Tresor kann nicht direkt übernommen werden.',
+      },
+      comparisonStartFailed: { message: 'Der geschützte Dublettenvergleich konnte nicht starten.' },
+      comparisonInactive: { message: 'Der Dublettenvergleich ist nicht mehr aktiv.' },
+      referenceRepeated: { message: 'Eine Eintragsreferenz wurde mehrfach übergeben.' },
+      fieldDecisionInvalid: {
+        message: 'Eine Feldentscheidung ist für diesen Eintragstyp ungültig.',
+      },
+      fieldDecisionRepeated: { message: 'Eine Feldentscheidung wurde mehrfach angegeben.' },
+      collectionDecisionInvalid: {
+        message: 'Eine Sammlungsentscheidung ist für diesen Eintragstyp ungültig.',
+      },
+      collectionDecisionRepeated: {
+        message: 'Eine Sammlungsentscheidung wurde mehrfach angegeben.',
+      },
+      fieldMappingMismatch: { message: 'Eine Merge-Feldzuordnung passt nicht zum Eintragstyp.' },
+      customFieldIdCollision: {
+        message: 'Eine ID-Kollision bei eigenen Feldern benötigt eine neue Ziel-ID.',
+      },
+      customFieldTargetIdTaken: { message: 'Eine Ziel-ID für eigene Felder ist bereits belegt.' },
+      addressIdCollision: { message: 'Eine ID-Kollision bei Adressen benötigt eine neue Ziel-ID.' },
+      addressTargetIdTaken: { message: 'Eine Ziel-ID für Adressen ist bereits belegt.' },
+      attachmentNeedsReservedId: {
+        message: 'Ein übernommener Anhang benötigt eine neue, zuvor reservierte Ziel-ID.',
+      },
+      attachmentTargetIdTaken: { message: 'Eine Ziel-ID für Anhänge ist bereits belegt.' },
+      replacementConflict: {
+        message: 'Eine ID-Ersetzung wurde mehrfach oder widersprüchlich angegeben.',
+      },
+      replacementForeign: {
+        message: 'Mindestens eine ID-Ersetzung gehört nicht zur gewählten Zusammenführung.',
+      },
+      verifiedAttachmentUnionOnly: {
+        message: 'Verifizierte Anhang-Dubletten sind nur bei einer Vereinigung zulässig.',
+      },
+      verifiedAttachmentRepeated: {
+        message: 'Eine verifizierte Anhang-Dublette wurde mehrfach angegeben.',
+      },
+      verifiedAttachmentMismatch: {
+        message: 'Eine verifizierte Anhang-Dublette passt nicht zu den Metadaten.',
+      },
+      comparisonValueInvalid: { message: 'Ein geschützter Vergleichswert ist ungültig.' },
+      mergeWithItself: {
+        message: 'Ein Eintrag kann nicht mit sich selbst zusammengeführt werden.',
+      },
+      mergeSameTypeOnly: { message: 'Nur Einträge desselben Typs können zusammengeführt werden.' },
+      mergeTrashed: { message: 'Einträge im Papierkorb können nicht zusammengeführt werden.' },
+      ambiguousId: {
+        message: (collection: MergeCollection) =>
+          `${MERGE_COLLECTION_NAMES[collection]} enthalten eine mehrdeutige ID.`,
+      },
+      localIdInvalid: { message: 'Eine lokale ID ist ungültig.' },
+      mergeTime: { message: 'Der Merge-Zeitpunkt ist ungültig.' },
+      candidateLimit: { message: 'Das Kandidatenlimit ist ungültig.' },
+      scanCancelled: { message: 'Der Dublettenscan wurde abgebrochen.' },
+      attachmentGone: { message: 'Der zu übernehmende Anhang ist nicht mehr vorhanden.' },
+      reencryptedMismatch: {
+        message: 'Der neu verschlüsselte Anhang stimmt nicht mit seinen Metadaten überein.',
+      },
+      mergeIntoItself: { message: 'Ein Eintrag kann nicht mit sich selbst verschmolzen werden.' },
+      referenceInvalid: { message: 'Eine Dublettenreferenz ist ungültig.' },
+      attachmentShared: {
+        message: 'Ein Anhang wird im selben Tresor von mehreren Einträgen referenziert.',
+      },
+      stagingNotDirectory: { message: 'Das Dubletten-Staging ist kein reguläres Verzeichnis.' },
+      stagingOutside: { message: 'Das Dubletten-Staging liegt außerhalb des Datenordners.' },
+      stagingLink: { message: 'Das Dubletten-Staging enthält einen Link.' },
+      stagingUnknownFile: { message: 'Das Dubletten-Staging enthält eine unbekannte Datei.' },
+      changedSincePreview: { message: 'Die Dublette wurde seit der Vorschau verändert.' },
+      mergeEntryGone: { message: 'Ein Merge-Eintrag ist nicht mehr vorhanden.' },
+      preparedAttachmentMissing: { message: 'Ein vorbereiteter Anhang fehlt im Merge-Plan.' },
+      mergeAttachmentMissing: { message: 'Ein Merge-Anhang fehlt.' },
+    },
+    /** Data quality findings and their fixes (data-quality-service.ts, data-quality-fix-service.ts). */
+    dataQuality: {
+      findingGone: { message: 'Der Befund ist in der aktuellen Revision nicht mehr vorhanden.' },
+      findingStale: { message: 'Der Befund verweist nicht auf die aktuelle Revision.' },
+      fixCodeMismatch: { message: 'Der Fix-Code passt nicht zum aktuellen Befund.' },
+      notFixable: {
+        message: 'Für diesen Befund ist keine sichere automatische Korrektur erlaubt.',
+      },
+      documentInvalid: { message: 'Das Tresor-Dokument ist ungültig.' },
+      batchSize: { message: 'Die Batch-Größe ist ungültig.' },
+      attachmentResultInvalid: {
+        message: 'Das authentifizierte Attachment-Prüfergebnis ist ungültig.',
+      },
+      revisionStale: { message: 'Die referenzierte Revision ist nicht mehr aktuell.' },
+      attachmentResultStale: {
+        message: 'Ein technisches Attachment-Prüfergebnis ist nicht mehr aktuell.',
+      },
+      snapshotsInvalid: { message: 'Die Datenqualitäts-Snapshots sind ungültig.' },
+      attachmentIdsNotUnique: { message: 'Attachment-IDs sind nicht eindeutig.' },
+      entryIdsNotUnique: { message: 'Eintrags-IDs sind nicht eindeutig.' },
+      entryNotInDocument: { message: 'Der Eintrag gehört nicht zum Tresor-Dokument.' },
+      savedViewIdsNotUnique: { message: 'Saved-View-IDs sind nicht eindeutig.' },
+      changeTime: { message: 'Der Änderungszeitpunkt ist ungültig.' },
+      planInconsistent: { message: 'Der Datenqualitäts-Fixplan ist inkonsistent.' },
+      planStale: { message: 'Der Datenqualitäts-Fixplan ist nicht mehr aktuell.' },
+    },
+    /** Checks over the vault: their common inputs (security check, data quality). */
+    check: {
+      time: { message: 'Der Prüfzeitpunkt ist ungültig.' },
+    },
+    /** The security check over passwords (security-check-service.ts). */
+    securityCheck: {
+      batchSize: { message: 'Die Batchgröße der Sicherheitsprüfung ist ungültig.' },
+      oldPasswordPeriod: { message: 'Der Zeitraum für alte Passwörter ist ungültig.' },
+    },
+    /** The security overview (security-center-service.ts). */
+    securityCenter: {
+      integrityStatusInvalid: { message: 'Der technische Integritätsstatus ist ungültig.' },
+      integrityStatusDamaged: {
+        message: 'Der gespeicherte technische Integritätsstatus ist beschädigt.',
+      },
+      assessmentTime: { message: 'Der Zeitpunkt der Sicherheitsbewertung ist ungültig.' },
+      findingCount: { message: 'Die Anzahl der Datenqualitätsbefunde ist ungültig.' },
+    },
+    /** The vault report (report-service.ts). */
+    report: {
+      time: { message: 'Der Berichtszeitpunkt ist ungültig.' },
+      oldestCount: { message: 'Die Anzahl der ältesten Einträge ist ungültig.' },
     },
   },
   /** Texts that an import writes into the vault: stored data, in the language of the import. */

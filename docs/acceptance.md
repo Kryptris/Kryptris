@@ -531,7 +531,7 @@ Ausgangsliste, mit Prozess und Dienst); den DNS-Cache von Windows leerte er zu B
 am Ende aus. Dazwischen richtete er Windows Hello in Kryptris ein. Ergebnis: keine Verbindung von
 Kryptris, keine von `svchost` oder einem anderen Windows-Dienst und keine Namensauflösung eines
 Microsoft-Hosts für den TPM-Nachweis (`microsoftaik.azure.net` fehlte im Cache); die übrigen
-Zeilen gehörten zu anderen Programmen. Ein zweiter Lauf im Flugmodus: Das Einrichten gelang ohne
+Einträge gehörten zu anderen Programmen. Ein zweiter Lauf im Flugmodus: Das Einrichten gelang ohne
 Netz. Grenze: Eine Abfrage alle 200 ms kann sehr kurze Verbindungen übersehen; diese hätten aber
 einen Eintrag im DNS-Cache hinterlassen, und es gab keinen. Auf diesem PC lag das Zertifikat des
 Nachweisschlüssels (AIK) des TPM schon vor, der Nachweis lief deshalb lokal. Hat Windows dieses

@@ -70,7 +70,7 @@ noch nicht digital signiert ist und Windows SmartScreen deshalb warnt, ist bekan
 Die Schnellentsperrung mit Windows Hello ist ab der nächsten Version enthalten. Pakete ab dieser
 Version enthalten das native Modul `resources\native\kryptris_native.node`, unsigniert wie
 `Kryptris.exe`; nur der Main-Prozess lädt es, und nur unter Windows. Bekannt und in
-[ADR 0011](docs/architecture/adr-0011-quick-unlock.md) beschrieben ist dagegen: Windows Hello
+[ADR 0011](docs/architecture/adr-0011-quick-unlock.md) beschrieben ist: Windows Hello
 erlaubt immer auch die Windows-PIN, und die Pause nach fünf Fehlversuchen ist eine Regel der
 Oberfläche: Wer die Gerätedatei schreiben kann, setzt den Zähler zurück. Die Grenze gegen Raten sind
 die Sperren von TPM und Windows. Fehlt Windows noch das Zertifikat des TPM für den Nachweis beim

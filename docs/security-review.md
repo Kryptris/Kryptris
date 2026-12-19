@@ -171,15 +171,17 @@ Bewusst angenommene Restrisiken, in den Einstellungen und in ADR 0011 benannt:
   austauschen kann, kann auch `Kryptris.exe` austauschen; SmartScreen oder Defender können es eher
   beanstanden (F4, [Erweiterungsplan](extensions.md) Abschnitt 13.2).
 
-Die Handabnahme unter Windows ([docs/acceptance.md](acceptance.md)) vom 19. Dezember 2026 hat
-der Projektinhaber mit einem experimentellen Build in den Zeilen 1 bis 19 bestanden: echte
-Abfragen mit Gesicht, Fingerabdruck und PIN, die Abfrage vor dem Kryptris-Fenster, PIN-Änderung
-und zurückgesetzte PIN, Remotedesktop, der TPM-Nachweis mit und ohne (v)TPM und ARM64. Beim
-Einrichten baute weder Kryptris noch Windows eine Verbindung auf, auch der TPM-Nachweis nicht,
-und ohne Netz gelang es ebenso (Messung mit `Get-NetTCPConnection` alle 200 ms und dem DNS-Cache).
-Auf diesem PC lag das AIK-Zertifikat des TPM schon vor. Fehlt es, kann Windows selbst es einmalig
-bei Microsoft abholen; bis dahin lehnt Kryptris das Einrichten ab, wenn `GetAttestationAsync`
-einen vorübergehenden Fehler meldet (nur `success` gilt). Offen ist Zeile 0 mit dem Installer der
+Die Handabnahme unter Windows ([docs/acceptance.md](acceptance.md)) vom 19. Dezember 2026 hat der
+Projektinhaber mit einem experimentellen Build in den Zeilen 1 bis 19 bestanden: echte Abfragen mit
+Gesicht, Fingerabdruck und PIN, die Abfrage vor dem Kryptris-Fenster, PIN-Änderung und
+zurückgesetzte PIN, Remotedesktop, der TPM-Nachweis mit und ohne (v)TPM und ARM64. Bei der Messung
+auf dem PC des Inhabers (`Get-NetTCPConnection` alle 200 ms, DNS-Cache von Windows vorher geleert
+und danach ausgegeben) baute beim Einrichten weder Kryptris noch ein Windows-Dienst eine Verbindung
+auf, auch nicht für den TPM-Nachweis, und ohne Netz gelang das Einrichten ebenso; sehr kurze
+Verbindungen hätte die Abfrage übersehen können, aber einen Eintrag im DNS-Cache hinterlassen. Auf
+diesem PC lag das AIK-Zertifikat des TPM schon vor. Fehlt es, kann Windows selbst es einmalig bei
+Microsoft abholen; bis dahin lehnt Kryptris das Einrichten ab, wenn `GetAttestationAsync` einen
+vorübergehenden Fehler meldet (nur `success` gilt). Offen ist Zeile 0 mit dem Installer der
 Release-Variante.
 
 ## Nachtrag: Sprachen der Oberfläche

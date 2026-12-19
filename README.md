@@ -224,8 +224,8 @@ Tresoren ohne Rückfrage. Kryptris selbst ruft ihn nie auf.
   Einstellungen › Erweitert › Fehlerprotokoll öffnen und einer Fehlermeldung selbst beilegen.
 - Links in Einträgen werden nicht geöffnet, sondern nur zum Kopieren angezeigt.
 - Windows Hello: Kryptris selbst baut auch dafür keine Verbindung auf. Beim Einrichten lässt
-  Kryptris Windows nachweisen, dass der Schlüssel im Sicherheitschip (TPM) liegt. Gemessen auf
-  einem PC, dessen TPM sein Zertifikat dafür schon hatte, bauten dabei weder Kryptris noch Windows
+  Kryptris Windows nachweisen, dass der Schlüssel im Sicherheitschip (TPM) liegt. Bei einer Messung
+  auf einem PC, auf dem das Zertifikat des TPM dafür schon vorlag, baute weder Kryptris noch Windows
   eine Verbindung auf, und das Einrichten klappte auch ohne Netz. Fehlt das Zertifikat noch, kann
   Windows selbst (nicht Kryptris) es einmalig bei Microsoft abholen; bis dahin kann Kryptris das
   Einrichten ablehnen, und du versuchst es später erneut. Die zugehörige Gerätedatei liegt nur in
@@ -308,10 +308,11 @@ erforderlich. Wer so einmal entsperrt, kann alle Daten des Profils lesen, auch B
 andere PCs und die Wiederherstellung brauchen weiter dein Master-Passwort oder deinen
 Wiederherstellungsschlüssel. Kryptris richtet Windows Hello nur ein, wenn Windows den Schlüssel
 nachweisbar im Sicherheitschip (TPM) ablegt; ohne TPM lehnt Kryptris das Einrichten ab. Fehlt
-Windows noch das Zertifikat des TPM dafür (siehe [Datenschutz](#datenschutz)), kann Kryptris das
-Einrichten vorerst ablehnen; versuche es dann später erneut. Die Gerätedatei gehört nie zu einem
-Backup: Nach dem Wiederherstellen eines Backups, auch auf einem anderen PC, richtest du Windows
-Hello neu ein. Kryptris 2.0.0 öffnet ein Profil mit eingerichtetem Windows Hello nur mit dem
+Windows noch das Zertifikat des TPM dafür (siehe [Datenschutz](#datenschutz)), lehnt Kryptris das
+Einrichten vorerst mit derselben Meldung wie ohne TPM ab („… nicht nachweisbar an einen
+Sicherheitschip (TPM) gebunden …“); ein späterer Versuch kann dann gelingen. Die Gerätedatei gehört
+nie zu einem Backup: Nach dem Wiederherstellen eines Backups, auch auf einem anderen PC, richtest du
+Windows Hello neu ein. Kryptris 2.0.0 öffnet ein Profil mit eingerichtetem Windows Hello nur mit dem
 Wiederherstellungsschlüssel; wer zu 2.0.0 zurück will, schaltet Windows Hello vorher aus
 ([Datenmigrationen](docs/data-migrations.md)). Pakete ab der nächsten Version enthalten dafür das
 native Modul `resources\native\kryptris_native.node`, unsigniert wie `Kryptris.exe`, das Kryptris

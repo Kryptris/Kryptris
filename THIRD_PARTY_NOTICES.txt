@@ -50,6 +50,9 @@ kryptris_native.node ist in Rust geschrieben (Rust 1.100.1). Es enthält die unt
 „kryptris_native.node“ gekennzeichneten Crates und Teile der Rust-Standardbibliothek.
 Die C-Laufzeit von Microsoft Visual C++ ist statisch gelinkt. Sie gehört als
 Systembibliothek zum Compiler (GPL-3.0, Abschnitt 1) und wird hier nicht aufgeführt.
+Builds mit Browser-Anbindung enthalten außerdem das Relay kryptris-browser-host.exe.
+Es ist ebenfalls in Rust geschrieben und enthält außer Teilen der
+Rust-Standardbibliothek keine Crates; die C-Laufzeit ist auch dort statisch gelinkt.
 
 ------------------------------------------------------------------------------
 ÜBERSICHT (159 Pakete)

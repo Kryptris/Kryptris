@@ -146,6 +146,23 @@ jobs:
             native/dist/arm64/SHA256SUMS
           if-no-files-found: error
           retention-days: 3
+      - name: Browser-Relay für arm64 bauen und prüfen (nur Testbuild)
+        # ADR 0012: only builds that can switch the bridge on carry the relay; the release package
+        # gets it in step 9 together with BROWSER_BRIDGE_AVAILABLE. Pipe prefix of the test build.
+        if: inputs.variant == 'experimental'
+        env:
+          KRYPTRIS_BUILD_VARIANT: experimental
+        run: node scripts/build-native.mjs --arch=arm64 --browser-host
+      - if: inputs.variant == 'experimental'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kryptris-browser-host-arm64-${{ github.sha }}
+          path: |
+            native/dist/browser-host/arm64/kryptris-browser-host.exe
+            native/dist/browser-host/arm64/SHA256SUMS
+            native/dist/browser-host/arm64/BUILD_VARIANT
+          if-no-files-found: error
+          retention-days: 3
 
   build:
     # A tag push has no inputs and always builds the release variant.
@@ -255,6 +272,8 @@ jobs:
             $expected = (Get-FileHash -Algorithm SHA256 -LiteralPath "native/dist/$arch/kryptris_native.node").Hash
             $packed = (Get-FileHash -Algorithm SHA256 -LiteralPath "$tree/resources/native/kryptris_native.node").Hash
             if ($packed -ne $expected) { throw "$tree enthält ein anderes natives Modul als native/dist/$arch." }
+            # ADR 0012: while the release switch is off, no browser relay ships (it comes in step 9).
+            if (Test-Path -LiteralPath "$tree/resources/browser-host") { throw "$tree enthält das Browser-Relay, obwohl der Schalter aus ist." }
           }
       - name: Windows-Metadaten, WER-Hilfsdatei und NSIS-Nutzlast prüfen
         shell: pwsh
@@ -316,6 +335,9 @@ jobs:
             $entry = 'resources\native\kryptris_native.node'
             if (@($listing | Where-Object { ($_ -replace '/', '\') -ceq "Path = $entry" }).Count -ne 1) {
               throw "$setup enthält $entry nicht."
+            }
+            if (@($listing | Where-Object { ($_ -replace '/', '\') -like 'Path = resources\browser-host*' }).Count -ne 0) {
+              throw "$setup enthält das Browser-Relay, obwohl der Schalter aus ist."
             }
             $moduleDir = Join-Path $env:RUNNER_TEMP "kryptris-nsis-module-$arch"
             & $sevenZip x $payload[0].FullName "-o$moduleDir" $entry -y | Out-Null
@@ -573,6 +595,42 @@ jobs:
             if ($wrong.Count -ne 0) { $info | Format-List | Out-String | Write-Host; throw "VERSIONINFO von $module weicht ab: $($wrong -join ', ')" }
             "${module}: $hash"
           }
+      - name: Browser-Relay für x64 bauen und prüfen
+        env:
+          KRYPTRIS_BUILD_VARIANT: experimental
+        run: node scripts/build-native.mjs --arch=x64 --browser-host
+      - name: Browser-Relay für arm64 aus dem Job native-arm64 übernehmen
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kryptris-browser-host-arm64-${{ github.sha }}
+          path: native/dist/browser-host/arm64
+      - name: Browser-Relays vor dem Verpacken prüfen
+        shell: pwsh
+        run: |
+          # The same checks as for the native module, plus the variant: scripts/write-features.mjs
+          # embeds the hash of a relay of this variant only, and main registers no other file.
+          $package = Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json
+          foreach ($arch in @('x64', 'arm64')) {
+            $relay = "native/dist/browser-host/$arch/kryptris-browser-host.exe"
+            $sum = (Get-Content -LiteralPath "native/dist/browser-host/$arch/SHA256SUMS" -Raw).Trim()
+            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $relay).Hash.ToLowerInvariant()
+            if ($sum -cne "$hash  kryptris-browser-host.exe") { throw "${relay}: SHA-256 $hash passt nicht zu SHA256SUMS ($sum)." }
+            $variant = (Get-Content -LiteralPath "native/dist/browser-host/$arch/BUILD_VARIANT" -Raw).Trim()
+            if ($variant -cne 'experimental') { throw "${relay}: gebaut für die Variante '$variant', erwartet experimental." }
+            node scripts/build-native.mjs "--check=$relay" "--arch=$arch" --browser-host
+            if ($LASTEXITCODE -ne 0) { throw "$relay besteht die PE-Prüfung nicht." }
+            $info = (Get-Item -LiteralPath $relay).VersionInfo
+            $numeric = '{0}.{1}.{2}' -f $info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart
+            $expected = [ordered]@{
+              ProductName = 'Kryptris'; CompanyName = 'Kryptris'; FileDescription = 'Kryptris (Browser-Relay)'
+              LegalCopyright = $package.build.copyright; OriginalFilename = 'kryptris-browser-host.exe'
+              FileVersion = $package.version; ProductVersion = $package.version
+            }
+            $wrong = @($expected.Keys | Where-Object { $info.$_ -cne $expected[$_] })
+            if ($numeric -ne $package.version) { $wrong += "FILEVERSION $numeric" }
+            if ($wrong.Count -ne 0) { $info | Format-List | Out-String | Write-Host; throw "VERSIONINFO von $relay weicht ab: $($wrong -join ', ')" }
+            "${relay}: $hash"
+          }
       - run: pnpm verify
       - name: Echten AppData-Ordner prüfen und Datenordner einer installierten Version anlegen
         shell: pwsh
@@ -601,9 +659,10 @@ jobs:
           # Identity and ZIP-only target: electron-builder.experimental.cjs, never package.json alone.
           pnpm exec electron-builder --win --publish never --config electron-builder.experimental.cjs
           if ($LASTEXITCODE -ne 0) { throw 'electron-builder ist für den Testbuild fehlgeschlagen.' }
-      - name: Testbuild-Variante, Fuses, app.asar, natives Modul und Hinweise prüfen
+      - name: Testbuild-Variante, Fuses, app.asar, natives Modul, Relay und Hinweise prüfen
         shell: pwsh
         run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           node scripts/check-build-variant.cjs --variant=experimental dist release/win-unpacked/resources/app.asar release/win-arm64-unpacked/resources/app.asar
           if ($LASTEXITCODE -ne 0) { throw 'Der Testbuild hat nicht die Variante experimental oder enthält Testattrappen.' }
           node scripts/check-fuses.cjs 'release/win-unpacked/Kryptris Experimentell.exe' 'release/win-arm64-unpacked/Kryptris Experimentell.exe'
@@ -618,6 +677,18 @@ jobs:
             $expected = (Get-FileHash -Algorithm SHA256 -LiteralPath "native/dist/$arch/kryptris_native.node").Hash
             $packed = (Get-FileHash -Algorithm SHA256 -LiteralPath "$tree/resources/native/kryptris_native.node").Hash
             if ($packed -ne $expected) { throw "$tree enthält ein anderes natives Modul als native/dist/$arch." }
+            # electron-builder skips a missing extraResources file; the relay checked above must be
+            # packed unchanged, with exactly this version (SignPath, VERSIONINFO).
+            $relay = "$tree/resources/browser-host/kryptris-browser-host.exe"
+            $expectedRelay = (Get-FileHash -Algorithm SHA256 -LiteralPath "native/dist/browser-host/$arch/kryptris-browser-host.exe").Hash
+            if (!(Test-Path -LiteralPath $relay -PathType Leaf) -or (Get-FileHash -Algorithm SHA256 -LiteralPath $relay).Hash -ne $expectedRelay) {
+              throw "$tree enthält nicht das geprüfte Browser-Relay aus native/dist/browser-host/$arch."
+            }
+            $info = (Get-Item -LiteralPath $relay).VersionInfo
+            foreach ($key in @('FileVersion', 'ProductVersion')) {
+              if ($info.$key -cne $version) { throw "${relay}: $key ist '$($info.$key)', erwartet genau $version." }
+            }
+            if ($info.ProductName -cne 'Kryptris' -or $info.CompanyName -cne 'Kryptris') { throw "${relay}: ProductName oder CompanyName ist nicht Kryptris." }
           }
       - name: Testbuild aus dem ZIP starten und Datenordner prüfen
         shell: pwsh

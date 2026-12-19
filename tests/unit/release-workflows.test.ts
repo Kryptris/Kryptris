@@ -319,16 +319,22 @@ describe('release workflows', () => {
     expect(make).toContain(
       'pnpm exec electron-builder --win --publish never --config electron-builder.experimental.cjs',
     );
-    expect(release.match(/KRYPTRIS_BUILD_VARIANT/gu)).toHaveLength(1);
+    // The test build and its two relays (native-arm64 builds the arm64 relay only for it).
+    expect(release.match(/KRYPTRIS_BUILD_VARIANT: experimental\n/gu)).toHaveLength(3);
+    expect(release.match(/KRYPTRIS_BUILD_VARIANT/gu)).toHaveLength(3);
     const checks = step(
       experimental,
-      'Testbuild-Variante, Fuses, app.asar, natives Modul und Hinweise prüfen',
+      'Testbuild-Variante, Fuses, app.asar, natives Modul, Relay und Hinweise prüfen',
     );
     expect(checks).toContain(
       'node scripts/check-build-variant.cjs --variant=experimental dist release/win-unpacked/resources/app.asar release/win-arm64-unpacked/resources/app.asar',
     );
     expect(checks).toContain("'release/win-unpacked/Kryptris Experimentell.exe'");
     expect(checks).toContain('node scripts/check-shipped-notices.mjs --include-native $tree');
+    expect(checks).toContain('$relay = "$tree/resources/browser-host/kryptris-browser-host.exe"');
+    expect(checks).toContain('"native/dist/browser-host/$arch/kryptris-browser-host.exe").Hash');
+    expect(checks).toContain("foreach ($key in @('FileVersion', 'ProductVersion'))");
+    expect(checks).toContain('if ($info.$key -cne $version) { throw');
 
     const seed = step(
       experimental,
@@ -352,9 +358,61 @@ describe('release workflows', () => {
     expect(experimental).toContain('retention-days: 3');
     // The other one keeps the arm64 module of native-arm64 as long, so that "Re-run failed jobs"
     // of a packaging job still finds it on the next days.
-    expect(release.match(/retention-days:/gu)).toHaveLength(2);
+    expect(release.match(/retention-days:/gu)).toHaveLength(3);
     expect(job(release, 'native-arm64')).toContain('retention-days: 3');
     expect(experimental).not.toMatch(/gh release|contents: write|pnpm make/u);
+  });
+
+  it('packs the browser relay only into the test build, not into the release package', () => {
+    // ADR 0012: the relay ships only where the bridge can be switched on (step 9 moves it into
+    // package.json together with BROWSER_BRIDGE_AVAILABLE).
+    const builder = readFileSync('electron-builder.experimental.cjs', 'utf8');
+    expect(builder).toContain(
+      "from: 'native/dist/browser-host/${arch}/kryptris-browser-host.exe',",
+    );
+    expect(builder).toContain("to: 'browser-host/kryptris-browser-host.exe',");
+    expect(readFileSync('package.json', 'utf8')).not.toContain('browser-host');
+
+    const native = job(release, 'native-arm64');
+    const relayArm64 = step(native, 'Browser-Relay für arm64 bauen und prüfen (nur Testbuild)');
+    expect(relayArm64).toContain("if: inputs.variant == 'experimental'\n");
+    expect(relayArm64).toContain('KRYPTRIS_BUILD_VARIANT: experimental\n');
+    expect(relayArm64).toContain('run: node scripts/build-native.mjs --arch=arm64 --browser-host');
+    expect(native).toContain('name: kryptris-browser-host-arm64-${{ github.sha }}');
+    expect(native).toContain('native/dist/browser-host/arm64/BUILD_VARIANT');
+
+    const experimental = job(release, 'experimental');
+    const x64 = step(experimental, 'Browser-Relay für x64 bauen und prüfen');
+    expect(x64).toContain('KRYPTRIS_BUILD_VARIANT: experimental\n');
+    expect(x64).toContain('run: node scripts/build-native.mjs --arch=x64 --browser-host');
+    const arm64 = step(experimental, 'Browser-Relay für arm64 aus dem Job native-arm64 übernehmen');
+    expect(arm64).toContain('name: kryptris-browser-host-arm64-${{ github.sha }}');
+    expect(arm64).toContain('path: native/dist/browser-host/arm64');
+    const checks = step(experimental, 'Browser-Relays vor dem Verpacken prüfen');
+    expect(checks).toContain("foreach ($arch in @('x64', 'arm64'))");
+    expect(checks).toContain('"native/dist/browser-host/$arch/SHA256SUMS"');
+    expect(checks).toContain("if ($variant -cne 'experimental') { throw");
+    expect(checks).toContain(
+      'node scripts/build-native.mjs "--check=$relay" "--arch=$arch" --browser-host',
+    );
+    expect(checks).toContain("FileDescription = 'Kryptris (Browser-Relay)'");
+    expect(checks).toContain('FileVersion = $package.version; ProductVersion = $package.version');
+    expect(checks).toContain('if ($numeric -ne $package.version)');
+    // Before pnpm build embeds the relay's hash for this variant.
+    const order = [x64, arm64, checks, 'Experimentellen Testbuild bauen'].map((part) =>
+      experimental.indexOf(part),
+    );
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+
+    // The release package carries no relay while the switch is off.
+    const build = job(release, 'build');
+    expect(build).not.toContain('--browser-host');
+    expect(step(build, 'Natives Modul in beiden Paketbäumen prüfen')).toContain(
+      'if (Test-Path -LiteralPath "$tree/resources/browser-host") { throw',
+    );
+    expect(step(build, 'Windows-Metadaten, WER-Hilfsdatei und NSIS-Nutzlast prüfen')).toContain(
+      "-like 'Path = resources\\browser-host*' }).Count -ne 0) {",
+    );
   });
 
   it('build, lint, check and load the native module on x64 and on arm64 (stage 7-3)', () => {

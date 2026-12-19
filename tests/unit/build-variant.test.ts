@@ -502,10 +502,21 @@ describe('electron-builder.experimental.cjs', () => {
       target: [{ target: 'zip', arch: ['x64', 'arm64'] }],
     });
     expect(config).not.toHaveProperty('nsis');
+    // The browser relay of this variant next to the native module (ADR 0012); the release
+    // configuration gets it together with BROWSER_BRIDGE_AVAILABLE.
+    expect(experimental.BROWSER_BRIDGE_AVAILABLE).toBe(true);
+    expect(config.extraResources).toEqual([
+      ...(build.extraResources as unknown[]),
+      {
+        from: 'native/dist/browser-host/${arch}/kryptris-browser-host.exe',
+        to: 'browser-host/kryptris-browser-host.exe',
+      },
+    ]);
+    expect(JSON.stringify(build.extraResources)).not.toContain('browser-host');
     // Everything else, the afterPack fuses included, is the release configuration.
     const rest = { ...config };
     const release = { ...build };
-    for (const key of ['appId', 'productName', 'artifactName', 'win', 'nsis']) {
+    for (const key of ['appId', 'productName', 'artifactName', 'win', 'nsis', 'extraResources']) {
       delete rest[key];
       delete release[key];
     }

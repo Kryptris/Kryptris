@@ -100,7 +100,8 @@ er aus `preflight`):
 9. „NSIS deinstallieren und Datenerhalt prüfen“: Der Uninstaller entfernt das Programmverzeichnis,
    `%APPDATA%\Kryptris` mit der Kontrolldatei bleibt.
 10. `pnpm security:scan-artifacts`, `SHA256SUMS.txt` erzeugen und die fünf Dateien als
-    Workflow-Artefakt `kryptris-windows-<tag>` hochladen.
+    Workflow-Artefakt `kryptris-windows-<tag>` hochladen. Solange `BROWSER_BRIDGE_AVAILABLE` aus ist, darf kein
+    Paketbaum und kein Installer `resources/browser-host` enthalten.
 
 Job `packaged-smoke-arm64` (`windows-11-arm`, nach `build`): prüft das arm64-ZIP aus dem Artefakt
 gegen `SHA256SUMS.txt`, entpackt es, prüft die Fuses und das native Modul, schaltet in einer
@@ -282,12 +283,14 @@ So entsteht ein Testbuild:
 1. GitHub › Actions › „Windows Release“ › „Run workflow“: einen Branch wählen (nie einen Tag),
    `publish` aus, `variant` = `experimental`.
 2. Der Job `preflight` bricht bei einem Tag oder mit `publish` sofort ab, bevor `native-arm64`
-   etwas baut. Sonst baut der Job `experimental` die nativen
-   Module wie im Job `build` (x64 selbst gebaut, arm64 aus `native-arm64`), `pnpm verify`,
-   Build mit `KRYPTRIS_BUILD_VARIANT=experimental` und `electron-builder.experimental.cjs`, Prüfung
-   von Variante, Fuses, `app.asar`, nativem Modul und Hinweisen. Dann startet er die `Kryptris Experimentell.exe`
-   aus dem x64-ZIP: Sie muss in `%APPDATA%\Kryptris-Experimentell` laufen, und die vorher
-   angelegten Ordner `Vaulta` und `Kryptris` bleiben unverändert.
+   etwas baut. Sonst baut der Job `experimental` die nativen Module wie im Job `build` (x64 selbst
+   gebaut, arm64 aus `native-arm64`) und ebenso das Browser-Relay mit dem Pipe-Präfix des
+   Testbuilds und prüft die Relays wie die Module, dazu `BUILD_VARIANT`. Dann `pnpm verify`, Build
+   mit `KRYPTRIS_BUILD_VARIANT=experimental` und `electron-builder.experimental.cjs`, Prüfung von
+   Variante, Fuses, `app.asar`, nativem Modul, Relay (Hash und VERSIONINFO) und Hinweisen. Dann
+   startet er die `Kryptris Experimentell.exe` aus dem x64-ZIP: Sie muss in
+   `%APPDATA%\Kryptris-Experimentell` laufen, und die vorher angelegten Ordner `Vaulta` und
+   `Kryptris` bleiben unverändert.
 3. Das Artefakt `kryptris-windows-experimentell-<commit>` enthält die beiden ZIPs und
    `SHA256SUMS.txt`. GitHub löscht es nach 3 Tagen. Ein Testbuild wird nie an ein Release gehängt
    und nie weitergegeben.

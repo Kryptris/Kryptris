@@ -6,7 +6,8 @@
 // and unless the notices list every package packed in resources/app.asar and every package vite
 // bundles into the renderer and preload. --include-native (ADR-0010; every package carries the
 // native module since stage 7-4) also requires every Rust crate linked into it and every crate of
-// native/rust-std-licenses.json; without it, a package that contains resources/native fails.
+// native/rust-std-licenses.json; without it, a package that contains resources/native or the
+// browser relay in resources/browser-host fails.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -107,8 +108,13 @@ function check(appDir, notices, bundled, native) {
   for (const key of [...bundled].sort()) {
     if (!listed.has(key)) problems.push(`${key} ist gebündelt, fehlt aber in den Hinweisen.`);
   }
-  if (native === null && existsSync(path.join(appDir, 'resources', 'native'))) {
-    problems.push('resources/native liegt im Paket; die Prüfung braucht dann --include-native.');
+  // The browser relay (ADR 0012) links the Rust standard library like the native module.
+  for (const folder of ['native', 'browser-host']) {
+    if (native === null && existsSync(path.join(appDir, 'resources', folder))) {
+      problems.push(
+        `resources/${folder} liegt im Paket; die Prüfung braucht dann --include-native.`,
+      );
+    }
   }
   for (const key of [...(native ?? [])].sort()) {
     if (!listed.has(key)) {

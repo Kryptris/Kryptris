@@ -118,4 +118,20 @@ describe('check-shipped-notices.mjs', () => {
       'resources/native liegt im Paket; die Prüfung braucht dann --include-native.',
     );
   }, 60_000);
+
+  it('verlangt auch für das Browser-Relay die Hinweise des nativen Codes', async () => {
+    const result = check(
+      await programFolder(async (dir) => {
+        await mkdir(path.join(dir, 'resources', 'browser-host'), { recursive: true });
+        await writeFile(
+          path.join(dir, 'resources', 'browser-host', 'kryptris-browser-host.exe'),
+          'MZ',
+        );
+      }),
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      'resources/browser-host liegt im Paket; die Prüfung braucht dann --include-native.',
+    );
+  }, 60_000);
 });

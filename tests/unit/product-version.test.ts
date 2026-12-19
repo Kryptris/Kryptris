@@ -143,3 +143,34 @@ describe('set-product-version.cjs', () => {
     expect((await readFile(file)).equals(before)).toBe(true);
   });
 });
+
+describe('electron-builder 26.18.1', () => {
+  it('calls afterSign after the resource edit although signExecutable is false', async () => {
+    // Pinned behaviour: winPackager.signApp returns true with signing disabled, so
+    // doSignAfterPack emits afterSign. If an update skips it, ProductVersion is 2.0.0.0 again.
+    type Method = (this: unknown, ...args: unknown[]) => Promise<unknown>;
+    const { PlatformPackager, WinPackager } = require(lib) as Record<
+      'PlatformPackager' | 'WinPackager',
+      { prototype: Record<string, Method> }
+    >;
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'kryptris-after-sign-'));
+    directories.push(dir);
+    await writeFile(path.join(dir, 'Kryptris.exe'), '');
+    const events: string[] = [];
+    const packager = {
+      appInfo: { productFilename: 'Kryptris' },
+      platformSpecificBuildOptions: packageJson.build.win,
+      forceCodeSigning: false,
+      computeAsarOptions: () => Promise.resolve({}),
+      signAndEditResources: (file: string) => Promise.resolve(void events.push(`edit ${file}`)),
+      shouldSignFile: WinPackager.prototype.shouldSignFile,
+      signApp: WinPackager.prototype.signApp,
+      info: {
+        emitAfterSign: () => Promise.resolve(void events.push('afterSign')),
+        filterPackagerEventListeners: () => [],
+      },
+    };
+    await PlatformPackager.prototype.doSignAfterPack!.call(packager, dir, dir, 'win32', 1, {}, []);
+    expect(events).toEqual([`edit ${path.join(dir, 'Kryptris.exe')}`, 'afterSign']);
+  });
+});

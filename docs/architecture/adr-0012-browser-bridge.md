@@ -418,7 +418,7 @@ Pause und Hinweise“).
 - `find` erzeugt weder Hinweis noch Listeneintrag noch Protokolleintrag. Die Antwort enthält Titel
   und Benutzernamen der passenden Einträge, aber nie ein Passwort; begrenzt sind diese Anfragen
   nur durch die 30 `find` pro Minute.
-- Das Aktivitätsprotokoll erhält „Anmeldedaten für Browser freigegeben“ mit Eintrags-ID und
+- Das Aktivitätsprotokoll erhält „Anmeldedaten an Browser übergeben“ mit Eintrags-ID und
   Kopplungs-ID, ohne Adresse und ohne Browsernamen (Invariante 7 aus ADR 0001). Kryptris schreibt
   den Eintrag, bevor es die Antwort sendet, damit es keine Übergabe ohne Eintrag gibt. Endet die
   Verbindung dazwischen (Sperren, Trennen), steht der Eintrag im Protokoll, obwohl die Erweiterung

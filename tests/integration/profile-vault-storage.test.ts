@@ -508,7 +508,7 @@ describe('Profil- und Tresorpersistenz', () => {
       vaultId: null,
       entryId: 'entry-technical-id',
       pairingId: 'pairing-technical-id',
-      summary: 'Anmeldedaten für Browser freigegeben',
+      summary: 'Anmeldedaten an Browser übergeben',
     });
     expect(Object.keys(handover ?? {}).sort()).toEqual(
       ['entryId', 'id', 'occurredAt', 'pairingId', 'summary', 'type', 'vaultId'].sort(),
@@ -575,7 +575,7 @@ describe('Profil- und Tresorpersistenz', () => {
       'Login details handed over to a browser',
     ]);
     expect((await readStored()).sort()).toEqual([
-      ['browser-credentials-handed-over', 'Anmeldedaten für Browser freigegeben'],
+      ['browser-credentials-handed-over', 'Anmeldedaten an Browser übergeben'],
       ['unlocked', 'Kryptris entsperrt'],
     ]);
 

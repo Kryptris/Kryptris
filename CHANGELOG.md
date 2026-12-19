@@ -148,7 +148,7 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
 - Dienst der Browser-Anbindung in Main, noch an nichts angeschlossen: Kopplung mit Bestätigung in
   Kryptris, Suche nur nach exakter https-Origin, Übergabe nur kurz nach einer Suche, Grenzen mit
   Pause (die Stundengrenze für Passwörter gilt auch über einen Neustart), Windows-Hinweis und
-  Eintrag „Anmeldedaten für Browser freigegeben“ im Aktivitätsprotokoll.
+  Eintrag „Anmeldedaten an Browser übergeben“ im Aktivitätsprotokoll.
   Tests mit der nachgebildeten Pipe decken gesperrtes Kryptris, unbekannte und pausierte Kopplungen,
   fremde Origins, Subdomains, `http`, abgelaufene Suchfenster und Grenzen ab.
 - Alle Texte der App kommen jetzt aus einem deutschen und einem englischen Katalog (ADR 0013). Beim

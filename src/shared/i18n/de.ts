@@ -3082,7 +3082,7 @@ export const de = {
       'integrity-check-completed': 'Integritätsprüfung abgeschlossen',
       'breach-list-imported': 'Datenleckliste importiert',
       'breach-list-removed': 'Datenleckliste entfernt',
-      'browser-credentials-handed-over': 'Anmeldedaten für Browser freigegeben',
+      'browser-credentials-handed-over': 'Anmeldedaten an Browser übergeben',
     },
     /**
      * The summary of each event type. The German one is stored with the event and never
@@ -3133,7 +3133,7 @@ export const de = {
       'integrity-check-completed': 'Vollständige Integritätsprüfung abgeschlossen',
       'breach-list-imported': 'Lokale Datenleckliste importiert',
       'breach-list-removed': 'Lokale Datenleckliste entfernt',
-      'browser-credentials-handed-over': 'Anmeldedaten für Browser freigegeben',
+      'browser-credentials-handed-over': 'Anmeldedaten an Browser übergeben',
     },
   },
   /** The bar over the list while entries are selected, and its dialogs. */

@@ -5418,6 +5418,143 @@ export const de = {
     /** The file name of an attachment whose own name gives no usable one. */
     attachmentFallbackName: 'Anhang',
   },
+  /**
+   * The browser connection (ADR 0012): the setting, the dialog „Browser-Erweiterung verbinden?“
+   * and „Verbundene Browser“. The extension names these places; en.ts keeps its English names.
+   */
+  browserBridge: {
+    title: 'Browser-Anbindung (Chrome und Edge)',
+    // Sicherheitsaussage
+    description:
+      'Erlaubt der Kryptris-Erweiterung, nach deinem Klick die Anmeldedaten für genau diese Website anzufordern. Kryptris baut dafür keine Netzwerkverbindung auf; die Verbindung läuft nur lokal auf diesem PC und nur, solange Kryptris entsperrt ist. Jede Übergabe wird dir angezeigt.',
+    toggle: 'Browser-Anbindung',
+    toggleDescription: 'Für die Kryptris-Erweiterung in Chrome und Edge.',
+    busy: 'Wird umgestellt …',
+    enabled: 'Browser-Anbindung eingeschaltet',
+    disabled: 'Browser-Anbindung ausgeschaltet',
+    failed: 'Die Browser-Anbindung konnte nicht umgestellt werden',
+    loadFailed: 'Die Browser-Anbindung konnte nicht geladen werden',
+    // Sicherheitsaussage
+    enable: {
+      title: 'Browser-Anbindung einschalten?',
+      description:
+        'Damit kann eine gekoppelte Browser-Erweiterung Anmeldedaten anfordern, solange Kryptris entsperrt ist. Das schwächt den Schutz; bestätige es mit deinem Master-Passwort.',
+      confirm: 'Einschalten',
+    },
+    // Sicherheitsaussage
+    disableNote: 'Ausschalten trennt alle verbundenen Browser.',
+    listening: 'Bereit: Die Erweiterung erreicht Kryptris, solange es entsperrt ist.',
+    // Sicherheitsaussage
+    notListening:
+      'Eingeschaltet, aber nicht bereit. Kryptris nimmt gerade keine Anfragen der Erweiterung an.',
+    /** Why this copy cannot switch it on, by the registration's reason. */
+    // Sicherheitsaussage
+    blocked: {
+      'feature-off': 'Die Browser-Anbindung ist in dieser Version noch nicht verfügbar.',
+      'not-windows': 'Die Browser-Anbindung gibt es nur unter Windows.',
+      'not-installed':
+        'Nur in der installierten Version: Die Browser-Anbindung braucht Kryptris, mit dem Installationsprogramm für dein Benutzerkonto am vorgeschlagenen Ort installiert, nicht die ZIP-Version.',
+      'legacy-data-folder':
+        'Kryptris nutzt noch den Datenordner einer früheren Version. Die Browser-Anbindung ist erst verfügbar, wenn Kryptris ihn beim Start übernehmen konnte. Starte Kryptris neu.',
+      'no-extension-ids':
+        'Die Browser-Erweiterung ist für diese Version von Kryptris noch nicht veröffentlicht.',
+      'relay-missing':
+        'Ein Teil der Browser-Anbindung fehlt in der Installation. Installiere Kryptris neu.',
+      'relay-mismatch':
+        'Ein Teil der Browser-Anbindung stimmt nicht mit dieser Version überein und wird nicht verwendet. Installiere Kryptris neu.',
+    },
+    /** Chrome or Edge start the relay of another Kryptris (ADR 0012, "Registrierung"). */
+    // Sicherheitsaussage
+    stale: {
+      title: 'Chrome und Edge sind mit einem anderen Kryptris verbunden',
+      message:
+        'Die Einträge für Chrome und Edge zeigen auf Kryptris an einem anderen Ort, etwa auf eine ältere Installation. Kryptris ersetzt sie nur, wenn du es bestätigst.',
+      review: 'Prüfen',
+      confirmTitle: 'Browser-Anbindung auf diese Installation umstellen?',
+      confirmDescription:
+        'Chrome und Edge erreichen danach nur noch diese Installation von Kryptris. Stelle nur um, wenn du das andere Kryptris nicht mehr nutzt oder es nicht kennst.',
+      confirm: 'Umstellen',
+      done: 'Chrome und Edge sind jetzt mit dieser Installation verbunden.',
+    },
+    /** Background warnings from main. */
+    warnings: {
+      // Sicherheitsaussage
+      squatted: {
+        message:
+          'Ein anderes Programm belegt den Verbindungsweg der Browser-Anbindung. Kryptris nimmt deshalb keine Anfragen der Erweiterung an.',
+        action: 'Starte Windows neu. Bleibt die Meldung, prüfe den PC auf unbekannte Programme.',
+      },
+      notListening: {
+        message: 'Die Browser-Anbindung ist eingeschaltet, konnte aber nicht starten.',
+        action: 'Sperre Kryptris und entsperre es wieder.',
+      },
+      // Sicherheitsaussage
+      stale: {
+        message:
+          'Chrome und Edge sind mit einem Kryptris an einem anderen Ort verbunden. Kryptris ersetzt die Einträge nur nach deiner Bestätigung.',
+        action: 'Öffne Einstellungen › Sicherheit › „Browser-Anbindung (Chrome und Edge)“.',
+      },
+      registration: {
+        message: 'Die Browser-Anbindung konnte nicht in Windows eingetragen werden.',
+        action: 'Sperre Kryptris und entsperre es wieder.',
+      },
+    },
+    errors: {
+      staleUnconfirmed: {
+        message: 'Schalte die Browser-Anbindung zuerst ein.',
+      },
+      locked: { message: 'Kryptris ist gesperrt.', action: 'Entsperre Kryptris.' },
+      notFound: { message: 'Dieser Browser ist nicht mehr verbunden.' },
+      startFailed: {
+        message: 'Die Browser-Anbindung konnte nicht starten.',
+        action: 'Versuche es erneut.',
+      },
+      tooEarly: { message: '„Verbinden“ ist erst nach einem kurzen Moment möglich.' },
+      pairingEnded: { message: 'Diese Anfrage zum Verbinden ist nicht mehr offen.' },
+    },
+    /** The dialog „Browser-Erweiterung verbinden?“; the extension names its title and button. */
+    pairing: {
+      title: 'Browser-Erweiterung verbinden?',
+      // Sicherheitsaussage
+      intro:
+        'Eine Browser-Erweiterung möchte sich mit Kryptris verbinden. Verbinde nur, wenn du das gerade selbst in Chrome oder Edge begonnen hast.',
+      // Sicherheitsaussage
+      codeLabel: 'Gib diesen Code in der Kryptris-Erweiterung ein:',
+      nameLabel: 'Name dieses Browsers',
+      namePlaceholder: 'z. B. Chrome privat',
+      connect: 'Verbinden',
+      reject: 'Ablehnen',
+      wait: '„Verbinden“ ist in einem Moment möglich.',
+      // Sicherheitsaussage
+      expires: 'Die Anfrage endet nach zwei Minuten und beim Sperren.',
+      connected: 'Browser verbunden.',
+      rejected: 'Verbindung abgelehnt.',
+    },
+    /** „Verbundene Browser“: the pairings, and the handovers since the unlock. */
+    connected: {
+      title: 'Verbundene Browser',
+      empty: 'Noch kein Browser verbunden.',
+      pairedAt: (date: string) => `Verbunden am ${date}`,
+      lastUsedAt: (date: string) => `Letzte Übergabe: ${date}`,
+      paused: 'Pausiert',
+      // Sicherheitsaussage
+      pausedNote:
+        'Pausiert, weil dieser Browser mehr Anfragen gestellt hat als erlaubt. Prüfe die letzten Übergaben, bevor du ihn wieder aktivierst.',
+      disconnect: 'Trennen',
+      disconnectLabel: (browserName: string) => `${browserName} trennen`,
+      reactivate: 'Wieder aktivieren',
+      reactivateLabel: (browserName: string) => `${browserName} wieder aktivieren`,
+      disconnected: (browserName: string) => `${browserName} getrennt.`,
+      reactivated: (browserName: string) => `${browserName} wieder aktiviert.`,
+      handoversTitle: 'Letzte Übergaben',
+      // Sicherheitsaussage
+      handoversNote:
+        'Seit dem Entsperren. Kryptris hält diese Liste nur im Arbeitsspeicher und verwirft sie beim Sperren.',
+      handoversEmpty: 'Seit dem Entsperren keine Übergabe.',
+      handover: (time: string, browserName: string, host: string) =>
+        `${time} · ${browserName} · ${host}`,
+    },
+  },
 } as const satisfies CatalogueTree;
 
 export type Messages = Shape<typeof de>;

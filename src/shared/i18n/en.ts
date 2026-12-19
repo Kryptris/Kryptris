@@ -5030,4 +5030,132 @@ export const en: Messages = {
     attachmentFolder: 'Attachments',
     attachmentFallbackName: 'Attachment',
   },
+  browserBridge: {
+    title: 'Browser connection (Chrome and Edge)',
+    // Sicherheitsaussage
+    description:
+      'Lets the Kryptris extension request the login details for exactly the website you are on, after you click it. Kryptris opens no network connection for this; the connection stays local on this PC and works only while Kryptris is unlocked. You are shown every handover.',
+    toggle: 'Browser connection',
+    toggleDescription: 'For the Kryptris extension in Chrome and Edge.',
+    busy: 'Switching …',
+    enabled: 'Browser connection switched on',
+    disabled: 'Browser connection switched off',
+    failed: 'The browser connection could not be switched',
+    loadFailed: 'The browser connection could not be loaded',
+    // Sicherheitsaussage
+    enable: {
+      title: 'Switch on the browser connection?',
+      description:
+        'A paired browser extension can then request login details while Kryptris is unlocked. This weakens the protection; confirm it with your master password.',
+      confirm: 'Switch on',
+    },
+    // Sicherheitsaussage
+    disableNote: 'Switching it off disconnects every connected browser.',
+    listening: 'Ready: the extension can reach Kryptris while it is unlocked.',
+    // Sicherheitsaussage
+    notListening:
+      'Switched on, but not ready. Kryptris is not accepting requests from the extension at the moment.',
+    // Sicherheitsaussage
+    blocked: {
+      'feature-off': 'The browser connection is not available in this version yet.',
+      'not-windows': 'The browser connection is only available on Windows.',
+      'not-installed':
+        'Only in the installed version: the browser connection needs Kryptris installed with the installer for your user account in the suggested location, not the ZIP version.',
+      'legacy-data-folder':
+        'Kryptris still uses the data folder of an earlier version. The browser connection becomes available once Kryptris has taken it over at start. Restart Kryptris.',
+      'no-extension-ids':
+        'The browser extension has not been published for this version of Kryptris yet.',
+      'relay-missing':
+        'Part of the browser connection is missing from the installation. Reinstall Kryptris.',
+      'relay-mismatch':
+        'Part of the browser connection does not match this version and is not used. Reinstall Kryptris.',
+    },
+    // Sicherheitsaussage
+    stale: {
+      title: 'Chrome and Edge are connected to another Kryptris',
+      message:
+        'The entries for Chrome and Edge point to Kryptris in another location, for example an older installation. Kryptris replaces them only if you confirm it.',
+      review: 'Review',
+      confirmTitle: 'Switch the browser connection to this installation?',
+      confirmDescription:
+        'Chrome and Edge will then reach only this installation of Kryptris. Switch only if you no longer use the other Kryptris or do not recognise it.',
+      confirm: 'Switch',
+      done: 'Chrome and Edge are now connected to this installation.',
+    },
+    warnings: {
+      // Sicherheitsaussage
+      squatted: {
+        message:
+          'Another program is occupying the channel of the browser connection, so Kryptris is not accepting requests from the extension.',
+        action: 'Restart Windows. If the message stays, check the PC for unknown programs.',
+      },
+      notListening: {
+        message: 'The browser connection is switched on but could not start.',
+        action: 'Lock Kryptris and unlock it again.',
+      },
+      // Sicherheitsaussage
+      stale: {
+        message:
+          'Chrome and Edge are connected to a Kryptris in another location. Kryptris replaces the entries only after you confirm it.',
+        action: 'Open Settings › Security › “Browser connection (Chrome and Edge)”.',
+      },
+      registration: {
+        message: 'The browser connection could not be registered with Windows.',
+        action: 'Lock Kryptris and unlock it again.',
+      },
+    },
+    errors: {
+      staleUnconfirmed: {
+        message: 'Switch on the browser connection first.',
+      },
+      locked: { message: 'Kryptris is locked.', action: 'Unlock Kryptris.' },
+      notFound: { message: 'This browser is no longer connected.' },
+      startFailed: {
+        message: 'The browser connection could not start.',
+        action: 'Try again.',
+      },
+      tooEarly: { message: '“Connect” is possible only after a short moment.' },
+      pairingEnded: { message: 'This connection request is no longer open.' },
+    },
+    pairing: {
+      title: 'Connect browser extension?',
+      // Sicherheitsaussage
+      intro:
+        'A browser extension wants to connect to Kryptris. Connect only if you have just started this yourself in Chrome or Edge.',
+      // Sicherheitsaussage
+      codeLabel: 'Enter this code in the Kryptris extension:',
+      nameLabel: 'Name of this browser',
+      namePlaceholder: 'e.g. Chrome personal',
+      connect: 'Connect',
+      reject: 'Decline',
+      wait: '“Connect” will be possible in a moment.',
+      // Sicherheitsaussage
+      expires: 'The request ends after two minutes and when Kryptris locks.',
+      connected: 'Browser connected.',
+      rejected: 'Connection declined.',
+    },
+    connected: {
+      title: 'Connected browsers',
+      empty: 'No browser connected yet.',
+      pairedAt: (date: string) => `Connected on ${date}`,
+      lastUsedAt: (date: string) => `Last handover: ${date}`,
+      paused: 'Paused',
+      // Sicherheitsaussage
+      pausedNote:
+        'Paused because this browser made more requests than allowed. Check the latest handovers before you reactivate it.',
+      disconnect: 'Disconnect',
+      disconnectLabel: (browserName: string) => `Disconnect ${browserName}`,
+      reactivate: 'Reactivate',
+      reactivateLabel: (browserName: string) => `Reactivate ${browserName}`,
+      disconnected: (browserName: string) => `${browserName} disconnected.`,
+      reactivated: (browserName: string) => `${browserName} reactivated.`,
+      handoversTitle: 'Latest handovers',
+      // Sicherheitsaussage
+      handoversNote:
+        'Since the unlock. Kryptris keeps this list in memory only and discards it when it locks.',
+      handoversEmpty: 'No handover since the unlock.',
+      handover: (time: string, browserName: string, host: string) =>
+        `${time} · ${browserName} · ${host}`,
+    },
+  },
 };

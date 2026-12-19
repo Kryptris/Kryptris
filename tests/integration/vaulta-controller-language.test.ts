@@ -53,6 +53,7 @@ vi.mock('../../src/main/services/profile-service', async (importOriginal) => {
   return { ...original, ProfileService: TestProfileService };
 });
 
+import { evaluatePassword } from '../../src/main/services/password-strength';
 import { VaultaController } from '../../src/main/vaulta-controller';
 import { setLanguage } from '../../src/shared/i18n';
 import type { EntryInput, EntryListQuery } from '../../src/shared/models';
@@ -151,6 +152,8 @@ describe('VaultaController: Wechsel der Sprache (ADR 0013)', () => {
         labels: detail.fields.map((field) => field.label),
         findings: report.findings.map((finding) => [finding.title, finding.recommendation]),
         audit: [...new Set(audit.map((event) => event.summary))].sort(),
+        // The rating is remembered for the session; a switch must not serve the old language.
+        strength: evaluatePassword('passwort', ['Schwacher Zugang']),
       };
     };
     const german = {
@@ -167,6 +170,7 @@ describe('VaultaController: Wechsel der Sprache (ADR 0013)', () => {
         ],
       ],
       audit: ['Eintrag erstellt', 'Lokales Profil erstellt', 'Tresor erstellt'],
+      strength: { score: 1, label: 'Schwach', crackTime: 'weniger als eine Sekunde' },
     };
     // Fetched once in German first, so the caches hold German text.
     expect(await shown()).toEqual(german);
@@ -185,6 +189,7 @@ describe('VaultaController: Wechsel der Sprache (ADR 0013)', () => {
         ],
       ],
       audit: ['Entry created', 'Local profile created', 'Vault created'],
+      strength: { score: 1, label: 'Weak', crackTime: 'less than a second' },
     });
     // The activity log itself keeps the German canonical text (ADR 0013).
     const stored = await (

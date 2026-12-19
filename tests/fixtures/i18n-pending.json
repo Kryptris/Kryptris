@@ -27,8 +27,6 @@
   "src/main/services/integrity-check-service.ts": 1,
   "src/main/services/local-job-coordinator.ts": 5,
   "src/main/services/offline-breach-service.ts": 54,
-  "src/main/services/password-generator-service.ts": 15,
-  "src/main/services/password-strength.ts": 6,
   "src/main/services/persistent-migration-service.ts": 72,
   "src/main/services/productivity-service.ts": 20,
   "src/main/services/profile-service.ts": 52,

@@ -14,6 +14,16 @@ const LOAD_FAILURE_NAMES: Readonly<Record<LoadFailure, string>> = {
   savedViews: 'Ansichten',
 };
 
+/** A character set of the password generator, named in its errors. */
+export type GeneratorCharacterGroup = 'uppercase' | 'lowercase' | 'numbers' | 'symbols';
+/** The generator's errors have always spelt "Grossbuchstaben" this way. */
+const GENERATOR_GROUP_NAMES: Readonly<Record<GeneratorCharacterGroup, string>> = {
+  uppercase: 'Grossbuchstaben',
+  lowercase: 'Kleinbuchstaben',
+  numbers: 'Zahlen',
+  symbols: 'Sonderzeichen',
+};
+
 /** What the user can do about a vault whose file is missing or damaged. */
 const UNAVAILABLE_VAULT_ACTION =
   'Stelle den Tresor aus einem geprüften Backup wieder her oder öffne die Integritätsprüfung unter „Sicherheit“.';
@@ -1198,6 +1208,31 @@ export const de = {
     separator: 'Trennzeichen',
     capitalise: 'Wörter großschreiben',
     addNumber: 'Zahl ergänzen',
+  },
+  /** The rating of a password (set by main from zxcvbn's score and estimated seconds). */
+  strength: {
+    /** By zxcvbn's score, 0 to 4. */
+    labels: { 0: 'Sehr schwach', 1: 'Schwach', 2: 'Ausreichend', 3: 'Stark', 4: 'Sehr stark' },
+    /**
+     * The estimated time to crack, as zxcvbn's German translation words it: a whole number without
+     * digit grouping, the singular only for 1.
+     */
+    crackTime: {
+      lessThanSecond: 'weniger als eine Sekunde',
+      seconds: (count: number) =>
+        plural(count, { one: `${String(count)} Sekunde`, other: `${String(count)} Sekunden` }),
+      minutes: (count: number) =>
+        plural(count, { one: `${String(count)} Minute`, other: `${String(count)} Minuten` }),
+      hours: (count: number) =>
+        plural(count, { one: `${String(count)} Stunde`, other: `${String(count)} Stunden` }),
+      days: (count: number) =>
+        plural(count, { one: `${String(count)} Tag`, other: `${String(count)} Tage` }),
+      months: (count: number) =>
+        plural(count, { one: `${String(count)} Monat`, other: `${String(count)} Monate` }),
+      years: (count: number) =>
+        plural(count, { one: `${String(count)} Jahr`, other: `${String(count)} Jahre` }),
+      centuries: 'Jahrhunderte',
+    },
   },
   /** Settings, all four tabs (SettingsView); the language section's texts are under `language`. */
   settings: {
@@ -3481,6 +3516,39 @@ export const de = {
         message: 'Das Aktivitätsprotokoll ist beschädigt.',
         action: 'Stelle das Aktivitätsprotokoll aus einem geprüften Backup wieder her.',
       },
+    },
+    /** Options of the password generator that contradict each other or its limits. */
+    generator: {
+      length: {
+        message: (min: number, max: number) =>
+          `Die Passwortlänge muss zwischen ${String(min)} und ${String(max)} Zeichen liegen.`,
+      },
+      requiredExcluded: {
+        message: 'Ein zwingend erforderliches Zeichen wurde zugleich ausgeschlossen.',
+      },
+      minimumInvalid: {
+        message: (group: GeneratorCharacterGroup) =>
+          `Die Mindestanzahl für ${GENERATOR_GROUP_NAMES[group]} ist ungültig.`,
+      },
+      minimumWhileDisabled: {
+        message: (group: GeneratorCharacterGroup) =>
+          `${GENERATOR_GROUP_NAMES[group]} sind deaktiviert, haben aber eine Mindestanzahl.`,
+      },
+      groupExcluded: {
+        message: (group: GeneratorCharacterGroup) =>
+          `Alle verfügbaren ${GENERATOR_GROUP_NAMES[group]} wurden ausgeschlossen.`,
+      },
+      noCharacters: {
+        message: 'Aktiviere mindestens eine Zeichengruppe oder gib erforderliche Zeichen an.',
+      },
+      tooShort: {
+        message: 'Länge, Mindestanzahlen und zwingende Zeichen passen nicht zusammen.',
+      },
+      wordCount: {
+        message: (min: number, max: number) =>
+          `Eine Passphrase muss aus ${String(min)} bis ${String(max)} Wörtern bestehen.`,
+      },
+      separator: { message: 'Das Trennzeichen ist zu lang oder enthält Steuerzeichen.' },
     },
   },
   /** Texts that an import writes into the vault: stored data, in the language of the import. */

@@ -4,6 +4,8 @@ import { ZxcvbnFactory } from '@zxcvbn-ts/core';
 import * as common from '@zxcvbn-ts/language-common';
 import * as german from '@zxcvbn-ts/language-de';
 
+import { messages } from '../../shared/i18n';
+
 export interface PasswordStrength {
   score: number;
   label: string;
@@ -56,7 +58,10 @@ export function evaluatePasswordUncached(
   return evaluate(password, relevantInputs(userInputs));
 }
 
-/** Drops every remembered rating and the key they were stored under. Must run on every lock. */
+/**
+ * Drops every remembered rating and the key they were stored under. Must run on every lock and on
+ * every language switch, because a rating holds its label and crack time as text.
+ */
 export function clearPasswordStrengthMemo(): void {
   memo.clear();
   memoKey.fill(0);
@@ -69,13 +74,37 @@ function relevantInputs(userInputs: string[]): string[] {
 
 function evaluate(password: string, inputs: string[]): PasswordStrength {
   const result = evaluator.check(password, inputs);
-  const labels = ['Sehr schwach', 'Schwach', 'Ausreichend', 'Stark', 'Sehr stark'] as const;
 
   return {
     score: result.score,
-    label: labels[result.score] ?? 'Unbekannt',
-    crackTime: result.crackTimes.offlineSlowHashingXPerSecond.display,
+    label: messages().strength.labels[result.score],
+    crackTime: formatCrackTime(result.crackTimes.offlineSlowHashingXPerSecond.seconds),
   };
+}
+
+const SECOND = 1;
+const MINUTE = SECOND * 60;
+const HOUR = MINUTE * 60;
+const DAY = HOUR * 24;
+const MONTH = DAY * 31;
+const YEAR = MONTH * 12;
+const CENTURY = YEAR * 100;
+
+/**
+ * The estimated time to crack in the current language. A copy of displayTime in zxcvbn-ts 4.3.0
+ * (TimeEstimates): the same buckets, a month of 31 days, Math.round and the bare whole number, so
+ * the German text equals zxcvbn's own German display.
+ */
+export function formatCrackTime(seconds: number): string {
+  const words = messages().strength.crackTime;
+  if (seconds < SECOND) return words.lessThanSecond;
+  if (seconds < MINUTE) return words.seconds(Math.round(seconds / SECOND));
+  if (seconds < HOUR) return words.minutes(Math.round(seconds / MINUTE));
+  if (seconds < DAY) return words.hours(Math.round(seconds / HOUR));
+  if (seconds < MONTH) return words.days(Math.round(seconds / DAY));
+  if (seconds < YEAR) return words.months(Math.round(seconds / MONTH));
+  if (seconds < CENTURY) return words.years(Math.round(seconds / YEAR));
+  return words.centuries;
 }
 
 function memoKeyFor(password: string, inputs: string[]): string {

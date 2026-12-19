@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { PasswordGeneratorService } from '../../src/main/services/password-generator-service';
+import { setLanguage } from '../../src/shared/i18n';
 import type { PasswordGeneratorOptions } from '../../src/shared/models';
 
 const defaults: PasswordGeneratorOptions = {
@@ -56,5 +57,91 @@ describe('PasswordGeneratorService', () => {
     expect(() =>
       service.generate({ ...defaults, excludedCharacters: '!', requiredCharacters: '!' }),
     ).toThrow(/ausgeschlossen/u);
+  });
+
+  const refusals: [string, Partial<PasswordGeneratorOptions>, string, string][] = [
+    [
+      'eine zu kurze Länge',
+      { length: 3 },
+      'Die Passwortlänge muss zwischen 4 und 256 Zeichen liegen.',
+      'The password length must be between 4 and 256 characters.',
+    ],
+    [
+      'ein ausgeschlossenes Pflichtzeichen',
+      { excludedCharacters: '!', requiredCharacters: '!' },
+      'Ein zwingend erforderliches Zeichen wurde zugleich ausgeschlossen.',
+      'A character that must be included is also excluded.',
+    ],
+    [
+      'eine negative Mindestanzahl',
+      { minimumUppercase: -1 },
+      'Die Mindestanzahl für Grossbuchstaben ist ungültig.',
+      'The minimum for uppercase letters is invalid.',
+    ],
+    [
+      'eine Mindestanzahl für eine deaktivierte Gruppe',
+      { lowercase: false },
+      'Kleinbuchstaben sind deaktiviert, haben aber eine Mindestanzahl.',
+      'Lowercase letters are turned off but have a minimum.',
+    ],
+    [
+      'eine ganz ausgeschlossene Gruppe',
+      { excludedCharacters: '23456789', excludeSimilar: true },
+      'Alle verfügbaren Zahlen wurden ausgeschlossen.',
+      'All available numbers are excluded.',
+    ],
+    [
+      'keine Zeichengruppe',
+      {
+        uppercase: false,
+        lowercase: false,
+        numbers: false,
+        symbols: false,
+        minimumUppercase: 0,
+        minimumLowercase: 0,
+        minimumNumbers: 0,
+        minimumSymbols: 0,
+        requiredCharacters: '',
+      },
+      'Aktiviere mindestens eine Zeichengruppe oder gib erforderliche Zeichen an.',
+      'Turn on at least one character set or enter characters that must be included.',
+    ],
+    [
+      'zu viele Mindestzeichen für die Länge',
+      { length: 8 },
+      'Länge, Mindestanzahlen und zwingende Zeichen passen nicht zusammen.',
+      'The length, the minimums and the characters that must be included do not fit together.',
+    ],
+    [
+      'zu wenige Wörter',
+      { mode: 'passphrase', wordCount: 2 },
+      'Eine Passphrase muss aus 3 bis 20 Wörtern bestehen.',
+      'A passphrase must consist of 3 to 20 words.',
+    ],
+    [
+      'ein zu langes Trennzeichen',
+      { mode: 'passphrase', separator: '-'.repeat(17) },
+      'Das Trennzeichen ist zu lang oder enthält Steuerzeichen.',
+      'The separator is too long or contains control characters.',
+    ],
+  ];
+
+  it.each(refusals)('weist %s auf Deutsch und auf Englisch zurück', (_case, change, de, en) => {
+    expect(() => service.generate({ ...defaults, ...change })).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT', message: de }),
+    );
+    setLanguage('en');
+    expect(() => service.generate({ ...defaults, ...change })).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT', message: en }),
+    );
+  });
+
+  it('benennt die Stärke eines erzeugten Werts in der eingestellten Sprache', () => {
+    setLanguage('en');
+    expect(service.generate(defaults)).toMatchObject({
+      score: 4,
+      label: 'Very strong',
+      crackTime: 'centuries',
+    });
   });
 });

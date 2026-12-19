@@ -31,7 +31,7 @@
  * Windows settings are named by their English names ("Settings > Accounts > Sign-in options").
  * Spelling is British, like the date format (en-GB): "minimise", "licence", "colour".
  */
-import type { LoadFailure, Messages } from './de';
+import type { GeneratorCharacterGroup, LoadFailure, Messages } from './de';
 import { listFor, pluralFor } from './shape';
 
 const LOCALE = 'en-GB';
@@ -55,6 +55,14 @@ const entryCount = (count: number): string =>
 const attachmentCount = (count: number): string =>
   plural(count, { one: `${number(count)} attachment`, other: `${number(count)} attachments` });
 const capitalise = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** Lower case, as they stand inside the generator's errors. */
+const GENERATOR_GROUP_NAMES: Readonly<Record<GeneratorCharacterGroup, string>> = {
+  uppercase: 'uppercase letters',
+  lowercase: 'lowercase letters',
+  numbers: 'numbers',
+  symbols: 'symbols',
+};
 
 /** What the user can do about a vault whose file is missing or damaged. */
 const UNAVAILABLE_VAULT_ACTION =
@@ -1156,6 +1164,25 @@ export const en: Messages = {
     separator: 'Separator',
     capitalise: 'Capitalise words',
     addNumber: 'Add a number',
+  },
+  strength: {
+    labels: { 0: 'Very weak', 1: 'Weak', 2: 'Fair', 3: 'Strong', 4: 'Very strong' },
+    crackTime: {
+      lessThanSecond: 'less than a second',
+      seconds: (count: number) =>
+        plural(count, { one: `${number(count)} second`, other: `${number(count)} seconds` }),
+      minutes: (count: number) =>
+        plural(count, { one: `${number(count)} minute`, other: `${number(count)} minutes` }),
+      hours: (count: number) =>
+        plural(count, { one: `${number(count)} hour`, other: `${number(count)} hours` }),
+      days: (count: number) =>
+        plural(count, { one: `${number(count)} day`, other: `${number(count)} days` }),
+      months: (count: number) =>
+        plural(count, { one: `${number(count)} month`, other: `${number(count)} months` }),
+      years: (count: number) =>
+        plural(count, { one: `${number(count)} year`, other: `${number(count)} years` }),
+      centuries: 'centuries',
+    },
   },
   settings: {
     loading: 'Loading settings …',
@@ -3312,6 +3339,39 @@ export const en: Messages = {
         message: 'The activity log is damaged.',
         action: 'Restore the activity log from a verified backup.',
       },
+    },
+    generator: {
+      length: {
+        message: (min: number, max: number) =>
+          `The password length must be between ${number(min)} and ${number(max)} characters.`,
+      },
+      requiredExcluded: {
+        message: 'A character that must be included is also excluded.',
+      },
+      minimumInvalid: {
+        message: (group: GeneratorCharacterGroup) =>
+          `The minimum for ${GENERATOR_GROUP_NAMES[group]} is invalid.`,
+      },
+      minimumWhileDisabled: {
+        message: (group: GeneratorCharacterGroup) =>
+          `${capitalise(GENERATOR_GROUP_NAMES[group])} are turned off but have a minimum.`,
+      },
+      groupExcluded: {
+        message: (group: GeneratorCharacterGroup) =>
+          `All available ${GENERATOR_GROUP_NAMES[group]} are excluded.`,
+      },
+      noCharacters: {
+        message: 'Turn on at least one character set or enter characters that must be included.',
+      },
+      tooShort: {
+        message:
+          'The length, the minimums and the characters that must be included do not fit together.',
+      },
+      wordCount: {
+        message: (min: number, max: number) =>
+          `A passphrase must consist of ${number(min)} to ${number(max)} words.`,
+      },
+      separator: { message: 'The separator is too long or contains control characters.' },
     },
   },
   imports: {

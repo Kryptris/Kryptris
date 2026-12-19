@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto';
 
 import { VaultaError } from '../../shared/errors';
+import { type GeneratorCharacterGroup, messages } from '../../shared/i18n';
 import type { GeneratedSecret, PasswordGeneratorOptions } from '../../shared/models';
 import { GERMAN_PASSPHRASE_WORDS } from './german-word-list';
 import { evaluatePasswordUncached } from './password-strength';
@@ -10,12 +11,17 @@ const LOWERCASE = 'abcdefghijklmnopqrstuvwxyz';
 const NUMBERS = '0123456789';
 const SYMBOLS = '!#$%&()*+,-./:;<=>?@[]^_{|}~';
 const SIMILAR_CHARACTERS = new Set(Array.from('Il1O0o|'));
+const MIN_PASSWORD_LENGTH = 4;
+const MAX_PASSWORD_LENGTH = 256;
+const MIN_WORD_COUNT = 3;
+const MAX_WORD_COUNT = 20;
+const MAX_SEPARATOR_LENGTH = 16;
 
 interface CharacterClass {
   enabled: boolean;
   minimum: number;
   characters: string;
-  name: string;
+  group: GeneratorCharacterGroup;
 }
 
 export class PasswordGeneratorService {
@@ -31,8 +37,13 @@ export class PasswordGeneratorService {
   }
 
   private generatePassword(options: PasswordGeneratorOptions): string {
-    if (!Number.isInteger(options.length) || options.length < 4 || options.length > 256) {
-      throw invalid('Die Passwortlänge muss zwischen 4 und 256 Zeichen liegen.');
+    const texts = messages().errors.generator;
+    if (
+      !Number.isInteger(options.length) ||
+      options.length < MIN_PASSWORD_LENGTH ||
+      options.length > MAX_PASSWORD_LENGTH
+    ) {
+      throw invalid(texts.length.message(MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH));
     }
 
     const excluded = new Set(Array.from(options.excludedCharacters));
@@ -43,7 +54,7 @@ export class PasswordGeneratorService {
     const required = [...new Set(Array.from(options.requiredCharacters))];
     const conflicting = required.find((character) => excluded.has(character));
     if (conflicting !== undefined) {
-      throw invalid('Ein zwingend erforderliches Zeichen wurde zugleich ausgeschlossen.');
+      throw invalid(texts.requiredExcluded.message);
     }
 
     const classes: CharacterClass[] = [
@@ -51,37 +62,37 @@ export class PasswordGeneratorService {
         enabled: options.uppercase,
         minimum: options.minimumUppercase,
         characters: filterCharacters(UPPERCASE, excluded),
-        name: 'Grossbuchstaben',
+        group: 'uppercase',
       },
       {
         enabled: options.lowercase,
         minimum: options.minimumLowercase,
         characters: filterCharacters(LOWERCASE, excluded),
-        name: 'Kleinbuchstaben',
+        group: 'lowercase',
       },
       {
         enabled: options.numbers,
         minimum: options.minimumNumbers,
         characters: filterCharacters(NUMBERS, excluded),
-        name: 'Zahlen',
+        group: 'numbers',
       },
       {
         enabled: options.symbols,
         minimum: options.minimumSymbols,
         characters: filterCharacters(SYMBOLS, excluded),
-        name: 'Sonderzeichen',
+        group: 'symbols',
       },
     ];
 
     for (const characterClass of classes) {
       if (!Number.isInteger(characterClass.minimum) || characterClass.minimum < 0) {
-        throw invalid(`Die Mindestanzahl für ${characterClass.name} ist ungültig.`);
+        throw invalid(texts.minimumInvalid.message(characterClass.group));
       }
       if (!characterClass.enabled && characterClass.minimum > 0) {
-        throw invalid(`${characterClass.name} sind deaktiviert, haben aber eine Mindestanzahl.`);
+        throw invalid(texts.minimumWhileDisabled.message(characterClass.group));
       }
       if (characterClass.enabled && characterClass.characters.length === 0) {
-        throw invalid(`Alle verfügbaren ${characterClass.name} wurden ausgeschlossen.`);
+        throw invalid(texts.groupExcluded.message(characterClass.group));
       }
     }
 
@@ -89,7 +100,7 @@ export class PasswordGeneratorService {
     const combinedPool = enabledClasses.map((characterClass) => characterClass.characters).join('');
     const fillPool = combinedPool.length > 0 ? combinedPool : required.join('');
     if (fillPool.length === 0) {
-      throw invalid('Aktiviere mindestens eine Zeichengruppe oder gib erforderliche Zeichen an.');
+      throw invalid(texts.noCharacters.message);
     }
 
     const result = [...required];
@@ -103,7 +114,7 @@ export class PasswordGeneratorService {
     }
 
     if (result.length > options.length) {
-      throw invalid('Länge, Mindestanzahlen und zwingende Zeichen passen nicht zusammen.');
+      throw invalid(texts.tooShort.message);
     }
     while (result.length < options.length) result.push(randomCharacter(fillPool));
 
@@ -111,11 +122,16 @@ export class PasswordGeneratorService {
   }
 
   private generatePassphrase(options: PasswordGeneratorOptions): string {
-    if (!Number.isInteger(options.wordCount) || options.wordCount < 3 || options.wordCount > 20) {
-      throw invalid('Eine Passphrase muss aus 3 bis 20 Wörtern bestehen.');
+    const texts = messages().errors.generator;
+    if (
+      !Number.isInteger(options.wordCount) ||
+      options.wordCount < MIN_WORD_COUNT ||
+      options.wordCount > MAX_WORD_COUNT
+    ) {
+      throw invalid(texts.wordCount.message(MIN_WORD_COUNT, MAX_WORD_COUNT));
     }
-    if (options.separator.length > 16 || /[\r\n\0]/u.test(options.separator)) {
-      throw invalid('Das Trennzeichen ist zu lang oder enthält Steuerzeichen.');
+    if (options.separator.length > MAX_SEPARATOR_LENGTH || /[\r\n\0]/u.test(options.separator)) {
+      throw invalid(texts.separator.message);
     }
 
     const available = Array.from(GERMAN_PASSPHRASE_WORDS);

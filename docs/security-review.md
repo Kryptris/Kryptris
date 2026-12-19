@@ -181,8 +181,8 @@ auf, auch nicht für den TPM-Nachweis, und ohne Netz gelang das Einrichten ebens
 Verbindungen hätte die Abfrage übersehen können, aber einen Eintrag im DNS-Cache hinterlassen. Auf
 diesem PC lag das AIK-Zertifikat des TPM schon vor. Fehlt es, kann Windows selbst es einmalig bei
 Microsoft abholen; bis dahin lehnt Kryptris das Einrichten ab, wenn `GetAttestationAsync` einen
-vorübergehenden Fehler meldet (nur `success` gilt). Offen ist Zeile 0 mit dem Installer der
-Release-Variante.
+vorübergehenden Fehler meldet (nur `success` gilt). Zeile 0 mit dem Installer der Release-Variante
+hat der Inhaber am selben Tag ebenfalls bestanden.
 
 ## Nachtrag: Sprachen der Oberfläche
 

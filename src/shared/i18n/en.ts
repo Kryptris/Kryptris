@@ -3385,6 +3385,23 @@ export const en: Messages = {
       locked: { message: 'Kryptris is locked.' },
       lockedDuringAction: { message: 'Kryptris was locked while the action was running.' },
       unlockCancelled: { message: 'The unlock was cancelled.' },
+      // Sicherheitsaussage
+      systemLocked: {
+        message: 'Windows was locked or went into standby. Unlock Kryptris again.',
+      },
+      // Sicherheitsaussage
+      systemLockedPassword: {
+        message: 'Windows was locked or went into standby. Enter the master password again.',
+      },
+      // Sicherheitsaussage
+      rateLimited: {
+        message: (seconds: number) =>
+          plural(seconds, {
+            one: `Too many failed attempts. Wait ${number(seconds)} more second.`,
+            other: `Too many failed attempts. Wait ${number(seconds)} more seconds.`,
+          }),
+      },
+      mainWindowUnavailable: { message: 'The main Kryptris window is not available.' },
     },
     masterPassword: {
       empty: { message: 'The master password must not be empty.' },
@@ -3394,6 +3411,14 @@ export const en: Messages = {
       wrong: { message: 'The master password is incorrect.' },
       // Sicherheitsaussage
       currentWrong: { message: 'The current master password is incorrect.' },
+      // Sicherheitsaussage
+      requiredToReveal: {
+        message: 'The correct master password is required to show this.',
+      },
+      // Sicherheitsaussage
+      requiredToWeaken: {
+        message: 'The correct master password is required to weaken security settings.',
+      },
     },
     recoveryKey: {
       // Sicherheitsaussage
@@ -3408,6 +3433,12 @@ export const en: Messages = {
       readOnlySession: {
         message: 'A recovery verification session is only allowed in read-only mode.',
       },
+      // Sicherheitsaussage
+      newPasswordRequired: {
+        message: 'After recovery with the recovery key, a new master password is required.',
+      },
+      // Sicherheitsaussage
+      notConfirmed: { message: 'The recovery key could not be confirmed.' },
     },
     recoveryReadiness: {
       damaged: { message: 'The stored recovery readiness status is damaged.' },
@@ -3459,6 +3490,12 @@ export const en: Messages = {
       namespaceInvalid: { message: 'The metadata namespace is invalid.' },
       tooManyNamespaces: {
         message: 'Too many protected metadata areas are to be invalidated.',
+      },
+      // Sicherheitsaussage
+      missingWithVaultData: {
+        message: 'The data folder still contains vault data, but its profile is missing.',
+        action:
+          'Restore the profile from a verified backup. A new profile could not open this data.',
       },
     },
     factors: {
@@ -3524,6 +3561,9 @@ export const en: Messages = {
       tampered: { message: 'The data of the additional factors has been tampered with.' },
       protectedDataInvalid: { message: 'The protected factor data is invalid.' },
       saveFailed: { message: 'The additional factors could not be saved.' },
+      keyUnlockUnavailable: {
+        message: 'Key unlock with a security key is not available in this version.',
+      },
     },
     windowsHello: {
       notSetUp: { message: 'Windows Hello is not set up for Kryptris on this PC.' },
@@ -3573,6 +3613,9 @@ export const en: Messages = {
       timeout: { message: 'Windows Hello did not respond in time.' },
       setupFailed: { message: 'Windows Hello could not be set up.' },
       notConfirmed: { message: 'Windows Hello did not confirm the unlock.' },
+      notConfigured: { message: 'Windows Hello is not set up for Kryptris.' },
+      unavailable: { message: 'Unlocking with Windows Hello is not available in this version.' },
+      alreadyOpen: { message: 'Windows Hello is already open.' },
     },
     keyDerivation: {
       failed: {
@@ -3640,6 +3683,9 @@ export const en: Messages = {
       accountRequired: { message: 'A TOTP account name is required.' },
       window: { message: 'The TOTP verification window is invalid.' },
       time: { message: 'The TOTP time is invalid.' },
+      notSetUp: { message: 'No TOTP is set up for this entry.' },
+      qrImageTooLarge: { message: 'The QR image is too large.' },
+      qrNotFound: { message: 'No TOTP QR code was found in the chosen image.' },
     },
     generator: {
       length: {
@@ -3724,6 +3770,10 @@ export const en: Messages = {
           `The vault name must be between 1 and ${number(max)} characters long.`,
       },
       colorInvalid: { message: 'The vault colour must be a valid hex colour.' },
+      lastCannotBeDeleted: { message: 'The last vault cannot be deleted.' },
+      nameExists: {
+        message: 'A vault with this name already exists. Please choose another name.',
+      },
     },
     entries: {
       notFound: { message: 'The entry was not found.' },
@@ -3736,6 +3786,8 @@ export const en: Messages = {
       fieldPathInvalid: { message: 'The field path is invalid.' },
       listInvalidated: { message: 'The entry list has become invalid in the meantime.' },
       listBatchSize: { message: 'The batch size of the entry list is invalid.' },
+      alreadyInTrash: { message: 'The entry is already in the trash.' },
+      noWifiData: { message: 'The entry contains no Wi-Fi data.' },
     },
     transfer: {
       sameVault: { message: 'The source and target vaults must be different.' },
@@ -3823,6 +3875,13 @@ export const en: Messages = {
       // Sicherheitsaussage
       truncated: { message: 'The attachment has been truncated or altered.' },
       footerMissing: { message: 'The authenticated closing record of the attachment is missing.' },
+      notFound: { message: 'The attachment was not found.' },
+      unusableFound: { message: 'An attachment is damaged or missing.' },
+      deletedEntry: { message: 'Nothing can be attached to a deleted entry.' },
+      noSafePreview: { message: 'No safe preview is available for this attachment.' },
+      typeContentMismatch: {
+        message: 'The file type and the file content of the attachment do not match.',
+      },
     },
     trash: {
       checkInterval: { message: 'The check interval of the trash is invalid.' },
@@ -3855,12 +3914,15 @@ export const en: Messages = {
       defaultInvalid: {
         message: (label: string) => `The default value for “${label}” is invalid.`,
       },
+      damaged: { message: 'The saved templates are damaged.' },
     },
     savedViews: {
       nameInvalid: { message: 'The view name is invalid.' },
       notFound: { message: 'The saved view was not found.' },
       nameExists: { message: 'A view with this name already exists.' },
       orderMismatch: { message: 'The order does not match the saved views.' },
+      damaged: { message: 'The saved views are damaged.' },
+      loadFailed: { message: 'The saved view could not be loaded.' },
     },
     tags: {
       nameInvalid: { message: 'The tag name is invalid.' },
@@ -3953,6 +4015,13 @@ export const en: Messages = {
         message: 'A prepared attachment is missing from the merge plan.',
       },
       mergeAttachmentMissing: { message: 'An attachment of the merge is missing.' },
+      entryChanged: { message: 'The entry has changed since the duplicate check.' },
+      previewStale: { message: 'The duplicate preview is no longer current.' },
+      selectedFieldInvalid: { message: 'A selected duplicate field is invalid.' },
+      selectedCollectionInvalid: { message: 'A selected duplicate collection is invalid.' },
+      candidateStale: {
+        message: 'A duplicate candidate no longer belongs to the checked revision.',
+      },
     },
     dataQuality: {
       findingGone: { message: 'The finding no longer exists in the current revision.' },
@@ -3976,6 +4045,12 @@ export const en: Messages = {
       changeTime: { message: 'The time of the change is invalid.' },
       planInconsistent: { message: 'The data quality fix plan is inconsistent.' },
       planStale: { message: 'The data quality fix plan is no longer current.' },
+      findingNotFound: {
+        message: 'The data quality finding was not found. Please check the vault again.',
+      },
+      previewExpired: {
+        message: 'The fix preview has expired. Please create a new preview.',
+      },
     },
     check: {
       time: { message: 'The time of the check is invalid.' },
@@ -3989,10 +4064,116 @@ export const en: Messages = {
       integrityStatusDamaged: { message: 'The stored technical integrity status is damaged.' },
       assessmentTime: { message: 'The time of the security assessment is invalid.' },
       findingCount: { message: 'The number of data quality findings is invalid.' },
+      dataChanged: {
+        message: 'The security data changed during the local assessment.',
+      },
     },
     report: {
       time: { message: 'The time of the report is invalid.' },
       oldestCount: { message: 'The number of oldest entries is invalid.' },
+    },
+    folders: {
+      nameExists: { message: 'A folder with this name already exists.' },
+      notFound: { message: 'The folder was not found.' },
+    },
+    backup: {
+      localPathRequired: { message: 'Automatic backups need a local, absolute Windows path.' },
+      confirmationExpired: { message: 'The confirmation has expired. Create the backup again.' },
+      folderNotChosen: {
+        message:
+          'The backup folder must have been chosen in the Windows folder dialog just before.',
+      },
+      lastRunDamaged: { message: 'The stored time of the automatic backup is damaged.' },
+    },
+    export: {
+      // Sicherheitsaussage
+      privateKeyConfirmation: { message: 'The export confirmation does not match.' },
+      privateKeyNotFound: { message: 'The private key was not found.' },
+      // Sicherheitsaussage
+      cleartextNotConfirmed: { message: 'The unencrypted export was not fully confirmed.' },
+    },
+    import: {
+      formatNotRecognised: { message: 'The import format was not recognised.' },
+      previewExpired: { message: 'The import preview has expired.' },
+      targetMismatch: { message: 'The import preview and the target vault do not match.' },
+      entryExists: { message: 'An entry to be imported already exists.' },
+      entryInvalid: {
+        message: 'An entry from the import file is invalid. Please reload the preview.',
+      },
+    },
+    integrity: {
+      dataChanged: { message: 'The local data changed during the integrity check.' },
+      reportExpired: {
+        message: 'The redacted integrity report has expired. Please run the check again.',
+      },
+    },
+    breach: {
+      notSetUp: { message: 'No list has been set up for the local breach check yet.' },
+      listMissing: { message: 'The local breach list is missing and must be imported again.' },
+      listDamaged: { message: 'The local breach list is damaged and must be replaced.' },
+      vaultChanged: { message: 'The vault data changed during the breach check.' },
+      listReplaced: { message: 'The local breach list was replaced during the check.' },
+      findingStale: { message: 'A breach finding refers to an outdated vault revision.' },
+    },
+    staging: {
+      unsafeItem: { message: 'The internal staging folder contains an unsafe item.' },
+      unsafe: { message: 'The internal staging folder is not safe.' },
+      changed: {
+        message: 'The internal staging folder changed while the package was being processed.',
+      },
+      unavailable: { message: 'The internal staging folder is not safely available.' },
+      notDirectory: { message: 'The internal staging folder is not a regular folder.' },
+    },
+    vaultPackage: {
+      stagingCleanupFailed: { message: 'The package staging area could not be fully cleaned up.' },
+      importIncomplete: { message: 'The vault package import was not completed.' },
+      stagingUnsafe: { message: 'The internal staging folder for vault packages is not safe.' },
+      stagingUnsafeItem: {
+        message: 'The internal staging folder for vault packages contains an unsafe item.',
+      },
+      stagingInvalid: { message: 'The internal staging folder for vault packages is invalid.' },
+      stagingChanged: {
+        message:
+          'The internal staging folder for vault packages changed while the package was being processed.',
+      },
+      stagingChangedDuringCleanup: {
+        message: 'The internal staging folder for vault packages changed during the clean-up.',
+      },
+      targetUnsafe: { message: 'The package staging target is not safe.' },
+      targetUndetermined: { message: 'The package staging target could not be determined.' },
+      targetUnsafeItem: { message: 'The package staging target contains an unsafe item.' },
+      targetInvalid: { message: 'The package staging target is invalid.' },
+      targetChanged: {
+        message: 'The package staging target changed while the package was being processed.',
+      },
+      targetChangedDuringCleanup: {
+        message: 'The package staging target changed during the clean-up.',
+      },
+      attachmentIdInvalid: { message: 'The ID of the package attachment is invalid.' },
+      attachmentPathInvalid: { message: 'The path of the package attachment is invalid.' },
+      encryptedNotCreated: { message: 'The encrypted package attachment was not created.' },
+      encryptedUnsafe: { message: 'The encrypted package attachment is not safe.' },
+      encryptedReplaced: { message: 'The encrypted package attachment has been replaced.' },
+      encryptedReplacedBeforeImport: {
+        message: 'The encrypted package attachment was replaced before the import.',
+      },
+      encryptedReplacedDuringCleanup: {
+        message: 'The encrypted package attachment was replaced during the clean-up.',
+      },
+      attachmentEncryptFailed: {
+        message: 'A package attachment could not be encrypted with the verified metadata.',
+      },
+      previewExpired: {
+        message: 'The vault package preview has expired. Please choose the package again.',
+      },
+      notFound: { message: 'The vault package was not found.' },
+      notRegularFile: { message: 'The vault package is not a regular file.' },
+      changedSincePreview: {
+        message: 'The vault package has changed since the preview. Please check it again.',
+      },
+    },
+    settings: {
+      damaged: { message: 'The saved settings are damaged.' },
     },
   },
   imports: {

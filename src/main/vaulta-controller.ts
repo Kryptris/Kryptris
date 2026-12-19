@@ -14,7 +14,7 @@ import {
 import jsQR from 'jsqr';
 import QRCode from 'qrcode';
 
-import { toVaultaError, VaultaError } from '../shared/errors';
+import { type ErrorText, toVaultaError, VaultaError } from '../shared/errors';
 import {
   HELLO_CREDENTIAL_PREFIX,
   KEY_UNLOCK_AVAILABLE,
@@ -388,7 +388,7 @@ type UnusableAttachmentEntry = UnusableAttachmentItem & { key: string };
 /** Ends the uncommitted write of a manual backup that has to ask first; never leaves main. */
 class UnusableAttachmentsFound extends VaultaError {
   public constructor(public readonly items: readonly UnusableAttachmentEntry[]) {
-    super('CONFLICT', 'Ein Anhang ist beschädigt oder fehlt.');
+    super('CONFLICT', messages().errors.attachments.unusableFound.message);
   }
 }
 
@@ -507,16 +507,14 @@ function cloneSettings(): VaultaSettings {
 function parseTemplates(value: ProtectedMetadataValue | null): EntryTemplate[] {
   if (value === null) return [];
   const parsed = entryTemplateSchema.array().safeParse(value);
-  if (!parsed.success)
-    throw new VaultaError('CORRUPT_DATA', 'Die gespeicherten Vorlagen sind beschädigt.');
+  if (!parsed.success) throw VaultaError.from('CORRUPT_DATA', messages().errors.templates.damaged);
   return parsed.data;
 }
 
 function parseSavedViews(value: ProtectedMetadataValue | null): SavedViewRecord[] {
   if (value === null) return [];
   const parsed = savedViewRecordSchema.array().safeParse(value);
-  if (!parsed.success)
-    throw new VaultaError('CORRUPT_DATA', 'Die gespeicherten Ansichten sind beschädigt.');
+  if (!parsed.success) throw VaultaError.from('CORRUPT_DATA', messages().errors.savedViews.damaged);
   return parsed.data;
 }
 
@@ -547,7 +545,7 @@ function importedVaultEntry(
 
 function requireEntry(document: VaultDocument, entryId: string): VaultEntry {
   const entry = document.entries.find((candidate) => candidate.id === entryId);
-  if (entry === undefined) throw new VaultaError('NOT_FOUND', 'Der Eintrag wurde nicht gefunden.');
+  if (entry === undefined) throw VaultaError.from('NOT_FOUND', messages().errors.entries.notFound);
   return entry;
 }
 
@@ -556,8 +554,7 @@ function requireVaultDocument(
   vaultId: string,
 ): VaultDocument {
   const document = documents.get(vaultId);
-  if (document === undefined)
-    throw new VaultaError('NOT_FOUND', 'Der Tresor wurde nicht gefunden.');
+  if (document === undefined) throw VaultaError.from('NOT_FOUND', messages().errors.vault.notFound);
   return document;
 }
 
@@ -665,10 +662,7 @@ function mediaTypeFor(filePath: string): string {
 
 function normalizeLocalBackupFolder(value: string): string {
   if (!path.win32.isAbsolute(value) || !/^[A-Za-z]:[\\/]$/u.test(path.win32.parse(value).root)) {
-    throw new VaultaError(
-      'INVALID_INPUT',
-      'Automatische Backups benötigen einen lokalen absoluten Windows-Pfad.',
-    );
+    throw VaultaError.from('INVALID_INPUT', messages().errors.backup.localPathRequired);
   }
   return path.win32.normalize(value);
 }
@@ -1035,11 +1029,7 @@ export class VaultaController {
       stat(path.join(this.rootDir, 'audit.vaulta')).then(() => ['audit.vaulta'], missingAsEmpty),
     ]);
     if (vaultFiles.length + attachmentFolders.length + auditFile.length === 0) return;
-    throw new VaultaError(
-      'CONFLICT',
-      'Im Datenordner liegen noch Tresordaten, aber das Profil dazu fehlt.',
-      'Stelle das Profil aus einem geprüften Backup wieder her. Ein neues Profil könnte diese Daten nicht öffnen.',
-    );
+    throw VaultaError.from('CONFLICT', messages().errors.profile.missingWithVaultData);
   }
 
   private assertNoStartupProblem(): void {
@@ -1266,7 +1256,7 @@ export class VaultaController {
     return this.authenticationOperations.run(async () => {
       const pendingSetup = this.pendingSetupSession;
       if (pendingSetup === null || pendingSetup.pendingId !== input.pendingId) {
-        throw new VaultaError('NOT_FOUND', 'Die ausstehende Einrichtung wurde nicht gefunden.');
+        throw VaultaError.from('NOT_FOUND', messages().errors.profile.pendingSetupNotFound);
       }
       const epoch = pendingSetup.epoch;
       this.authentication.assertEpoch(epoch);
@@ -1276,7 +1266,7 @@ export class VaultaController {
       try {
         const vaultName = this.pendingVaultNames.get(input.pendingId);
         if (vaultName === undefined)
-          throw new VaultaError('NOT_FOUND', 'Die ausstehende Einrichtung wurde nicht gefunden.');
+          throw VaultaError.from('NOT_FOUND', messages().errors.profile.pendingSetupNotFound);
         await this.profile.completeSetup(input.pendingId, input.confirmation);
         profileWritten = true;
         // No device file of an earlier profile of this build survives a new one (ADR 0011).
@@ -1498,10 +1488,7 @@ export class VaultaController {
   /** Not in release builds until the owner has accepted the feature (KEY_UNLOCK_AVAILABLE). */
   private assertKeyUnlockAvailable(): void {
     if (!KEY_UNLOCK_AVAILABLE) {
-      throw new VaultaError(
-        'FEATURE_DISABLED',
-        'Die Direktentsperrung mit Sicherheitsschlüssel ist in dieser Version nicht verfügbar.',
-      );
+      throw VaultaError.from('FEATURE_DISABLED', messages().errors.factors.keyUnlockUnavailable);
     }
   }
 
@@ -1523,10 +1510,7 @@ export class VaultaController {
           this.authentication.assertEpoch(epoch);
           // The gate opened without the master password; Windows Hello stays usable.
           if (result.status !== 'unlocked')
-            this.assertNoSystemLockSince(
-              systemLocks,
-              'Windows wurde gesperrt oder ging in den Standby. Entsperre Kryptris erneut.',
-            );
+            this.assertNoSystemLockSince(systemLocks, messages().errors.session.systemLocked);
           if (result.status === 'unlocked') await this.finishUnlock(epoch);
           else if (result.status === 'security-key-required' && result.challengeId !== undefined)
             this.authentication.awaitChallenge(result.challengeId, epoch);
@@ -1569,7 +1553,7 @@ export class VaultaController {
     const removed = await this.factorOperations.run(() => this.quickUnlock.disable());
     this.assertAuthenticated(epoch);
     if (!removed) {
-      throw new VaultaError('NOT_FOUND', 'Windows Hello ist für Kryptris nicht eingerichtet.');
+      throw VaultaError.from('NOT_FOUND', messages().errors.windowsHello.notConfigured);
     }
     await this.recordAfterSave({ type: 'windows-hello-disabled' });
     this.assertAuthenticated(epoch);
@@ -1579,16 +1563,13 @@ export class VaultaController {
   /** Not in release builds until the owner has accepted the feature (WINDOWS_HELLO_AVAILABLE). */
   private assertWindowsHelloAvailable(): void {
     if (!WINDOWS_HELLO_AVAILABLE) {
-      throw new VaultaError(
-        'FEATURE_DISABLED',
-        'Die Entsperrung mit Windows Hello ist in dieser Version nicht verfügbar.',
-      );
+      throw VaultaError.from('FEATURE_DISABLED', messages().errors.windowsHello.unavailable);
     }
   }
 
   private async whileWindowsHelloIdle<T>(operation: () => Promise<T>): Promise<T> {
     if (this.windowsHelloBusy) {
-      throw new VaultaError('CONFLICT', 'Windows Hello ist bereits geöffnet.');
+      throw VaultaError.from('CONFLICT', messages().errors.windowsHello.alreadyOpen);
     }
     this.windowsHelloBusy = true;
     try {
@@ -1715,13 +1696,13 @@ export class VaultaController {
   public async deleteVault(input: VaultDeleteInput): Promise<void> {
     this.requireUnlocked();
     if (!(await this.profile.verifyMasterPassword(input.masterPassword))) {
-      throw new VaultaError('AUTH_FAILED', 'Das Master-Passwort ist falsch.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.masterPassword.wrong);
     }
     const summaries = await this.listAvailableVaults();
     // A damaged or missing vault is not deleted: its file stays for a restore.
     if (!summaries.some((vault) => vault.id === input.id)) await this.vaults.readVault(input.id);
     if (summaries.length <= 1)
-      throw new VaultaError('CONFLICT', 'Der letzte Tresor kann nicht gelöscht werden.');
+      throw VaultaError.from('CONFLICT', messages().errors.vault.lastCannotBeDeleted);
     await this.vaults.deleteVault(input.id);
     await rm(path.join(this.rootDir, 'attachments', input.id), { recursive: true, force: true });
     this.productivity.deleteSavedViewsForVault(input.id);
@@ -1739,7 +1720,7 @@ export class VaultaController {
     const summaries = await this.vaults.listVaults();
     const selected = summaries.find((vault) => vault.id === id);
     if (selected === undefined)
-      throw new VaultaError('NOT_FOUND', 'Der Tresor wurde nicht gefunden.');
+      throw VaultaError.from('NOT_FOUND', messages().errors.vault.notFound);
     // Rejects with the reason and the action when the vault cannot be opened.
     if (selected.unavailable !== undefined) await this.vaults.readVault(id);
     this.activeVaultId = id;
@@ -1769,7 +1750,7 @@ export class VaultaController {
             candidate.name.toLocaleLowerCase('de') === folder.name.toLocaleLowerCase('de'),
         )
       ) {
-        throw new VaultaError('CONFLICT', 'Ein Ordner mit diesem Namen existiert bereits.');
+        throw VaultaError.from('CONFLICT', messages().errors.folders.nameExists);
       }
       document.folders.push(folder);
       return undefined;
@@ -1782,14 +1763,13 @@ export class VaultaController {
     return this.vaults.mutateVault(input.vaultId, (document) => {
       const folder = document.folders.find((candidate) => candidate.id === input.id);
       if (folder === undefined)
-        throw new VaultaError('NOT_FOUND', 'Der Ordner wurde nicht gefunden.');
+        throw VaultaError.from('NOT_FOUND', messages().errors.folders.notFound);
       const duplicate = document.folders.some(
         (candidate) =>
           candidate.id !== input.id &&
           candidate.name.toLocaleLowerCase('de') === input.name.trim().toLocaleLowerCase('de'),
       );
-      if (duplicate)
-        throw new VaultaError('CONFLICT', 'Ein Ordner mit diesem Namen existiert bereits.');
+      if (duplicate) throw VaultaError.from('CONFLICT', messages().errors.folders.nameExists);
       folder.name = input.name.trim();
       folder.color = input.color;
       return structuredClone(folder);
@@ -1800,7 +1780,7 @@ export class VaultaController {
     this.requireUnlocked();
     await this.vaults.mutateVault(input.vaultId, (document) => {
       if (!document.folders.some((folder) => folder.id === input.id))
-        throw new VaultaError('NOT_FOUND', 'Der Ordner wurde nicht gefunden.');
+        throw VaultaError.from('NOT_FOUND', messages().errors.folders.notFound);
       document.folders = document.folders.filter((folder) => folder.id !== input.id);
       for (const entry of document.entries) if (entry.folderId === input.id) entry.folderId = null;
       return undefined;
@@ -1875,13 +1855,10 @@ export class VaultaController {
       (document) => {
         const entry = requireEntry(document, input.entryId);
         if (input.updatedAt !== undefined && entry.updatedAt !== input.updatedAt) {
-          throw new VaultaError(
-            'CONFLICT',
-            'Der Eintrag wurde seit der Dublettenprüfung geändert.',
-          );
+          throw VaultaError.from('CONFLICT', messages().errors.duplicates.entryChanged);
         }
         if (entry.deletedAt !== null) {
-          throw new VaultaError('CONFLICT', 'Der Eintrag liegt bereits im Papierkorb.');
+          throw VaultaError.from('CONFLICT', messages().errors.entries.alreadyInTrash);
         }
         const timestamp = new Date().toISOString();
         entry.deletedAt = timestamp;
@@ -1907,7 +1884,7 @@ export class VaultaController {
   public async purgeEntry(input: EntryPurgeInput): Promise<void> {
     const epoch = this.requireUnlocked();
     if (!(await this.profile.verifyMasterPassword(input.masterPassword)))
-      throw new VaultaError('AUTH_FAILED', 'Das Master-Passwort ist falsch.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.masterPassword.wrong);
     this.assertAuthenticated(epoch);
     await this.entryTransactions.purge(
       input.vaultId,
@@ -1938,10 +1915,7 @@ export class VaultaController {
         input.masterPassword === undefined ||
         !(await this.profile.verifyMasterPassword(input.masterPassword))
       ) {
-        throw new VaultaError(
-          'AUTH_FAILED',
-          'Zum Anzeigen ist das gültige Master-Passwort erforderlich.',
-        );
+        throw VaultaError.from('AUTH_FAILED', messages().errors.masterPassword.requiredToReveal);
       }
       this.assertAuthenticated(epoch);
     }
@@ -1972,15 +1946,15 @@ export class VaultaController {
   public async exportPrivateKey(input: PrivateKeyExportInput): Promise<boolean> {
     const epoch = this.requireUnlocked();
     if (!isPhraseOfAnyLanguage((m) => m.confirmations.exportPrivateKey, input.confirmation)) {
-      throw new VaultaError('INVALID_INPUT', 'Die Exportbestätigung stimmt nicht.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.export.privateKeyConfirmation);
     }
     if (!(await this.profile.verifyMasterPassword(input.masterPassword)))
-      throw new VaultaError('AUTH_FAILED', 'Das Master-Passwort ist falsch.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.masterPassword.wrong);
     this.assertAuthenticated(epoch);
     const entry = requireEntry(await this.vaults.readVault(input.vaultId), input.entryId);
     this.assertAuthenticated(epoch);
     if (entry.data.type !== 'ssh-key' || entry.data.value.privateKey.length === 0)
-      throw new VaultaError('NOT_FOUND', 'Der private Schlüssel wurde nicht gefunden.');
+      throw VaultaError.from('NOT_FOUND', messages().errors.export.privateKeyNotFound);
     const privateKey = entry.data.value.privateKey;
     const copy = messages().desktop.dialogs.sshKeyExport;
     const result = await dialog.showSaveDialog(this.requireWindow(), {
@@ -2022,7 +1996,7 @@ export class VaultaController {
     const entry = requireEntry(await this.vaults.readVault(input.vaultId), input.entryId);
     this.assertAuthenticated(epoch);
     if (entry.data.type !== 'wifi')
-      throw new VaultaError('INVALID_INPUT', 'Der Eintrag enthält keine WLAN-Daten.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.entries.noWifiData);
     const data = entry.data.value;
     const security = WIFI_QR_SECURITY[data.security];
     const payload = `WIFI:T:${security};S:${wifiEscape(data.ssid)};P:${wifiEscape(data.password)};H:${data.hidden ? 'true' : 'false'};;`;
@@ -2055,10 +2029,7 @@ export class VaultaController {
       await this.vaults.mutateVault(input.vaultId, (document) => {
         const entry = requireEntry(document, input.entryId);
         if (entry.deletedAt !== null)
-          throw new VaultaError(
-            'CONFLICT',
-            'An einen gelöschten Eintrag kann nichts angehängt werden.',
-          );
+          throw VaultaError.from('CONFLICT', messages().errors.attachments.deletedEntry);
         entry.attachments.push(metadata);
         entry.updatedAt = new Date().toISOString();
         return undefined;
@@ -2080,7 +2051,7 @@ export class VaultaController {
     await this.vaults.mutateVault(input.vaultId, (document) => {
       const entry = requireEntry(document, input.entryId);
       if (!entry.attachments.some((attachment) => attachment.id === input.attachmentId))
-        throw new VaultaError('NOT_FOUND', 'Der Anhang wurde nicht gefunden.');
+        throw VaultaError.from('NOT_FOUND', messages().errors.attachments.notFound);
       entry.attachments = entry.attachments.filter(
         (attachment) => attachment.id !== input.attachmentId,
       );
@@ -2096,7 +2067,7 @@ export class VaultaController {
     this.assertAuthenticated(epoch);
     const attachment = entry.attachments.find((candidate) => candidate.id === input.attachmentId);
     if (attachment === undefined)
-      throw new VaultaError('NOT_FOUND', 'Der Anhang wurde nicht gefunden.');
+      throw VaultaError.from('NOT_FOUND', messages().errors.attachments.notFound);
     const copy = messages().desktop.dialogs.attachmentExport;
     const result = await dialog.showSaveDialog(this.requireWindow(), {
       title: copy.title,
@@ -2134,20 +2105,14 @@ export class VaultaController {
     this.assertAuthenticated(epoch);
     const metadata = entry.attachments.find((attachment) => attachment.id === input.attachmentId);
     if (metadata === undefined || !metadata.previewable)
-      throw new VaultaError(
-        'UNSUPPORTED_FORMAT',
-        'Für diesen Anhang ist keine sichere Vorschau verfügbar.',
-      );
+      throw VaultaError.from('UNSUPPORTED_FORMAT', messages().errors.attachments.noSafePreview);
     const maximum = metadata.mediaType.startsWith('text/') ? 2 * 1024 * 1024 : 20 * 1024 * 1024;
     if (metadata.size > maximum)
-      throw new VaultaError('FILE_TOO_LARGE', 'Der Anhang ist für eine Vorschau zu groß.');
+      throw VaultaError.from('FILE_TOO_LARGE', messages().errors.attachments.tooLargeForPreview);
     const buffer = await this.attachments.readBuffer(input.vaultId, input.attachmentId, maximum);
     this.assertAuthenticated(epoch);
     if (!isExpectedMagic(buffer, metadata.mediaType))
-      throw new VaultaError(
-        'CORRUPT_DATA',
-        'Dateityp und Dateiinhalt des Anhangs stimmen nicht überein.',
-      );
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.typeContentMismatch);
     const preview: AttachmentPreview = metadata.mediaType.startsWith('text/')
       ? { kind: 'text', mediaType: metadata.mediaType, data: buffer.toString('utf8') }
       : {
@@ -2169,7 +2134,7 @@ export class VaultaController {
     const entry = requireEntry(await this.vaults.readVault(input.vaultId), input.entryId);
     this.assertAuthenticated(epoch);
     if (entry.data.type !== 'credential' || entry.data.value.totp === undefined)
-      throw new VaultaError('NOT_FOUND', 'Für diesen Eintrag ist kein TOTP eingerichtet.');
+      throw VaultaError.from('NOT_FOUND', messages().errors.totp.notSetUp);
     const code = this.totp.getCode(entry.data.value.totp);
     this.assertAuthenticated(epoch);
     return code;
@@ -2199,7 +2164,7 @@ export class VaultaController {
       const info = await stat(filePath);
       this.assertAuthenticated(epoch);
       if (!info.isFile() || info.size > MAX_QR_IMAGE_BYTES)
-        throw new VaultaError('FILE_TOO_LARGE', 'Das QR-Bild ist zu groß.');
+        throw VaultaError.from('FILE_TOO_LARGE', messages().errors.totp.qrImageTooLarge);
       const decoded = decodeQrImage(nativeImage.createFromPath(filePath));
       if (decoded !== null) values = [decoded];
     } else {
@@ -2216,7 +2181,7 @@ export class VaultaController {
     }
     const otpUri = values.find((value) => value.startsWith('otpauth://totp/'));
     if (otpUri === undefined)
-      throw new VaultaError('NOT_FOUND', 'Im gewählten Bild wurde kein TOTP-QR-Code gefunden.');
+      throw VaultaError.from('NOT_FOUND', messages().errors.totp.qrNotFound);
     const configuration = this.totp.parseOtpAuthUri(otpUri);
     this.assertAuthenticated(epoch);
     return configuration;
@@ -2340,10 +2305,7 @@ export class VaultaController {
           this.securityCenterRevision(currentDocuments, currentSavedViews, currentSnapshot) !==
           revision
         ) {
-          throw new VaultaError(
-            'CONFLICT',
-            'Die Sicherheitsdaten wurden während der lokalen Auswertung geändert.',
-          );
+          throw VaultaError.from('CONFLICT', messages().errors.securityCenter.dataChanged);
         }
 
         return this.securityCenter.build({
@@ -2410,10 +2372,7 @@ export class VaultaController {
         );
         assertAuthorized();
         if (currentRevision.revision !== initialRevision.revision) {
-          throw new VaultaError(
-            'CONFLICT',
-            'Der lokale Datenbestand wurde während der Integritätsprüfung geändert.',
-          );
+          throw VaultaError.from('CONFLICT', messages().errors.integrity.dataChanged);
         }
 
         const completed: IntegrityReportDto = {
@@ -2487,10 +2446,7 @@ export class VaultaController {
     this.prunePendingIntegrityReports();
     const pending = this.pendingIntegrityReports.get(input.reportId);
     if (pending === undefined || pending.epoch !== epoch) {
-      throw new VaultaError(
-        'CONFLICT',
-        'Der redigierte Integritätsbericht ist abgelaufen. Bitte führe die Prüfung erneut aus.',
-      );
+      throw VaultaError.from('CONFLICT', messages().errors.integrity.reportExpired);
     }
     const copy = messages().desktop.dialogs.integrityReport;
     const result = await dialog.showSaveDialog(this.requireWindow(), {
@@ -2603,7 +2559,7 @@ export class VaultaController {
       survivor.updatedAt !== input.survivor.updatedAt ||
       duplicate.updatedAt !== input.duplicate.updatedAt
     ) {
-      throw new VaultaError('CONFLICT', 'Die Dubletten-Vorschau ist nicht mehr aktuell.');
+      throw VaultaError.from('CONFLICT', messages().errors.duplicates.previewStale);
     }
     this.assertAuthenticated(epoch);
     return this.toDuplicateMergeDescriptionDto(
@@ -2619,13 +2575,16 @@ export class VaultaController {
     const epoch = this.requireUnlocked();
     const fieldChoices = input.fieldChoices.map((choice) => {
       if (!isDuplicateScalarField(choice.field)) {
-        throw new VaultaError('INVALID_INPUT', 'Ein ausgewähltes Dublettenfeld ist ungültig.');
+        throw VaultaError.from('INVALID_INPUT', messages().errors.duplicates.selectedFieldInvalid);
       }
       return { field: choice.field, source: choice.source };
     });
     const collectionChoices = input.collectionChoices.map((choice) => {
       if (!isDuplicateCollectionField(choice.field)) {
-        throw new VaultaError('INVALID_INPUT', 'Eine ausgewählte Dublettensammlung ist ungültig.');
+        throw VaultaError.from(
+          'INVALID_INPUT',
+          messages().errors.duplicates.selectedCollectionInvalid,
+        );
       }
       return { field: choice.field, strategy: choice.strategy };
     });
@@ -2726,10 +2685,7 @@ export class VaultaController {
       dataQualityFindingKey(input.vaultId, input.findingId),
     );
     if (finding === undefined) {
-      throw new VaultaError(
-        'NOT_FOUND',
-        'Der Datenqualitätsbefund wurde nicht gefunden. Bitte prüfe den Tresor erneut.',
-      );
+      throw VaultaError.from('NOT_FOUND', messages().errors.dataQuality.findingNotFound);
     }
     const document = await this.vaults.readVault(input.vaultId);
     const savedViews = this.productivity
@@ -2771,10 +2727,7 @@ export class VaultaController {
     const pending = this.pendingDataQualityFixes.get(input.token);
     this.pendingDataQualityFixes.delete(input.token);
     if (pending === undefined || pending.epoch !== epoch || pending.expiresAt <= Date.now()) {
-      throw new VaultaError(
-        'CONFLICT',
-        'Die Korrekturvorschau ist abgelaufen. Bitte erstelle eine neue Vorschau.',
-      );
+      throw VaultaError.from('CONFLICT', messages().errors.dataQuality.previewExpired);
     }
     const result = await this.commitDataQualityFix(pending, epoch);
     this.assertAuthenticated(epoch);
@@ -2839,10 +2792,7 @@ export class VaultaController {
         pending.epoch !== epoch ||
         Date.now() > pending.expiresAt
       ) {
-        throw new VaultaError(
-          'INVALID_INPUT',
-          'Die Rückfrage ist abgelaufen. Erstelle das Backup erneut.',
-        );
+        throw VaultaError.from('INVALID_INPUT', messages().errors.backup.confirmationExpired);
       }
       let backup: BackupInfo;
       try {
@@ -3077,10 +3027,7 @@ export class VaultaController {
     const backupPath = result.filePaths[0];
     if (result.canceled || backupPath === undefined) return null;
     if (input.credential.type === 'recovery' && input.newMasterPassword === undefined) {
-      throw new VaultaError(
-        'INVALID_INPUT',
-        'Nach Wiederherstellung mit dem Wiederherstellungsschlüssel ist ein neues Master-Passwort erforderlich.',
-      );
+      throw VaultaError.from('INVALID_INPUT', messages().errors.recoveryKey.newPasswordRequired);
     }
     await this.backups.inspectBackup(backupPath, input.credential);
     const copy = messages();
@@ -3252,7 +3199,7 @@ export class VaultaController {
     const format =
       requestedFormat ?? this.importer.detectFormat(path.basename(sourcePath), content);
     if (format === null)
-      throw new VaultaError('UNSUPPORTED_FORMAT', 'Das Importformat wurde nicht erkannt.');
+      throw VaultaError.from('UNSUPPORTED_FORMAT', messages().errors.import.formatNotRecognised);
     const document = await this.vaults.readVault(input.vaultId);
     this.assertAuthenticated(epoch);
     const source = {
@@ -3272,7 +3219,7 @@ export class VaultaController {
     const epoch = this.requireUnlocked();
     const vaultId = this.importVaults.get(input.token);
     if (vaultId === undefined)
-      throw new VaultaError('NOT_FOUND', 'Die Importvorschau ist abgelaufen.');
+      throw VaultaError.from('NOT_FOUND', messages().errors.import.previewExpired);
     const entries = (await this.vaults.readVault(vaultId)).entries;
     this.assertAuthenticated(epoch);
     const preview = await this.importer.remap(input.token, input.mapping, entries);
@@ -3288,10 +3235,7 @@ export class VaultaController {
   }> {
     const epoch = this.requireUnlocked();
     if (this.importVaults.get(input.token) !== input.vaultId)
-      throw new VaultaError(
-        'INVALID_INPUT',
-        'Importvorschau und Ziel-Tresor passen nicht zusammen.',
-      );
+      throw VaultaError.from('INVALID_INPUT', messages().errors.import.targetMismatch);
     const previewSummary = this.importer.summary(input.token, input.selectedRows);
     const prepared = this.importer.materialize(input.token, input.selectedRows);
     await this.assertStorableImport(prepared, input.vaultId, epoch);
@@ -3325,7 +3269,7 @@ export class VaultaController {
           const { id: requestedId, ...source } = candidate.entry;
           const entryId = requestedId ?? randomUUID();
           if (entryIds.has(entryId)) {
-            throw new VaultaError('CONFLICT', 'Ein zu importierender Eintrag existiert bereits.');
+            throw VaultaError.from('CONFLICT', messages().errors.import.entryExists);
           }
           entryIds.add(entryId);
           document.entries.push(
@@ -3386,10 +3330,7 @@ export class VaultaController {
         now,
       );
       if (!vaultEntryV2Schema.safeParse(entry).success) {
-        throw new VaultaError(
-          'INVALID_INPUT',
-          'Ein Eintrag aus der Importdatei ist ungültig. Bitte die Vorschau neu laden.',
-        );
+        throw VaultaError.from('INVALID_INPUT', messages().errors.import.entryInvalid);
       }
       if (await slice()) this.assertAuthenticated(epoch);
     }
@@ -3568,10 +3509,7 @@ export class VaultaController {
                     );
                     assertAuthorized();
                     if (currentNames.includes(targetName)) {
-                      throw new VaultaError(
-                        'CONFLICT',
-                        'Ein Tresor mit diesem Namen existiert bereits. Bitte wähle einen anderen Namen.',
-                      );
+                      throw VaultaError.from('CONFLICT', messages().errors.vault.nameExists);
                     }
                   }
 
@@ -3724,13 +3662,10 @@ export class VaultaController {
       }
       if (cleanupFailure !== null) {
         if (cleanupFailure instanceof Error) throw cleanupFailure;
-        throw new VaultaError(
-          'INTERNAL',
-          'Das Paket-Staging konnte nicht vollständig bereinigt werden.',
-        );
+        throw VaultaError.from('INTERNAL', messages().errors.vaultPackage.stagingCleanupFailed);
       }
       if (imported === null) {
-        throw new VaultaError('INTERNAL', 'Der Tresor-Paketimport wurde nicht abgeschlossen.');
+        throw VaultaError.from('INTERNAL', messages().errors.vaultPackage.importIncomplete);
       }
       return imported;
     });
@@ -3742,15 +3677,12 @@ export class VaultaController {
       !input.warningAccepted ||
       !isPhraseOfAnyLanguage((m) => m.confirmations.exportCleartext, input.confirmation)
     )
-      throw new VaultaError(
-        'INVALID_INPUT',
-        'Der Klartext-Export wurde nicht vollständig bestätigt.',
-      );
+      throw VaultaError.from('INVALID_INPUT', messages().errors.export.cleartextNotConfirmed);
     if (
       input.masterPassword === undefined ||
       !(await this.profile.verifyMasterPassword(input.masterPassword))
     ) {
-      throw new VaultaError('AUTH_FAILED', 'Das Master-Passwort ist falsch.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.masterPassword.wrong);
     }
     this.assertAuthenticated(epoch);
     const documents = await Promise.all(input.vaultIds.map((id) => this.vaults.readVault(id)));
@@ -3835,10 +3767,7 @@ export class VaultaController {
       authorizedBackupFolder !== null &&
       sameWindowsPath(authorizedBackupFolder, requestedBackupFolder);
     if (!folderUnchanged && requestedBackupFolder !== null && !folderAuthorized) {
-      throw new VaultaError(
-        'INVALID_INPUT',
-        'Der Backup-Ordner muss unmittelbar zuvor im nativen Ordnerdialog ausgewählt werden.',
-      );
+      throw VaultaError.from('INVALID_INPUT', messages().errors.backup.folderNotChosen);
     }
     parsed.backupFolder = requestedBackupFolder;
     if (
@@ -3846,10 +3775,7 @@ export class VaultaController {
       (input.masterPassword === undefined ||
         !(await this.profile.verifyMasterPassword(input.masterPassword)))
     ) {
-      throw new VaultaError(
-        'AUTH_FAILED',
-        'Zum Abschwächen von Sicherheitseinstellungen ist das gültige Master-Passwort erforderlich.',
-      );
+      throw VaultaError.from('AUTH_FAILED', messages().errors.masterPassword.requiredToWeaken);
     }
     this.assertAuthenticated(epoch);
     let desktopPolicyStarted = false;
@@ -4090,10 +4016,7 @@ export class VaultaController {
             epoch,
           );
           this.localJobs.invalidate('security-center');
-          throw new VaultaError(
-            'AUTH_FAILED',
-            'Der Wiederherstellungsschlüssel konnte nicht bestätigt werden.',
-          );
+          throw VaultaError.from('AUTH_FAILED', messages().errors.recoveryKey.notConfirmed);
         }
 
         const record = this.recoveryReadiness.createRecord(true);
@@ -4192,22 +4115,13 @@ export class VaultaController {
         const current = await this.readBreachManifest(epoch);
         const status = await this.breachListStatusForManifest(current, epoch);
         if (current === null || status.state === 'not-configured') {
-          throw new VaultaError(
-            'NOT_FOUND',
-            'Für den lokalen Datenleckabgleich ist noch keine Liste eingerichtet.',
-          );
+          throw VaultaError.from('NOT_FOUND', messages().errors.breach.notSetUp);
         }
         if (status.state === 'missing') {
-          throw new VaultaError(
-            'NOT_FOUND',
-            'Die lokale Datenleckliste fehlt und muss erneut importiert werden.',
-          );
+          throw VaultaError.from('NOT_FOUND', messages().errors.breach.listMissing);
         }
         if (status.state === 'corrupt') {
-          throw new VaultaError(
-            'CORRUPT_DATA',
-            'Die lokale Datenleckliste ist beschädigt und muss ersetzt werden.',
-          );
+          throw VaultaError.from('CORRUPT_DATA', messages().errors.breach.listDamaged);
         }
         return current;
       });
@@ -4284,17 +4198,11 @@ export class VaultaController {
             const currentDocuments = await this.readAllVaults();
             this.assertAuthenticated(epoch);
             if (this.revisionTokens.create(currentDocuments, [manifest.indexSha256]) !== revision) {
-              throw new VaultaError(
-                'CONFLICT',
-                'Die Tresordaten wurden während des Datenleckabgleichs geändert.',
-              );
+              throw VaultaError.from('CONFLICT', messages().errors.breach.vaultChanged);
             }
             const currentManifest = await this.readBreachManifest(epoch);
             if (currentManifest?.indexSha256 !== manifest.indexSha256) {
-              throw new VaultaError(
-                'CONFLICT',
-                'Die lokale Datenleckliste wurde während des Abgleichs ersetzt.',
-              );
+              throw VaultaError.from('CONFLICT', messages().errors.breach.listReplaced);
             }
             const generatedAt = new Date().toISOString();
             return {
@@ -4306,10 +4214,7 @@ export class VaultaController {
                   JSON.stringify([reference.vaultId, reference.entryId, reference.updatedAt]),
                 );
                 if (matched === undefined) {
-                  throw new VaultaError(
-                    'CONFLICT',
-                    'Ein Datenleckbefund verweist auf eine veraltete Tresorrevision.',
-                  );
+                  throw VaultaError.from('CONFLICT', messages().errors.breach.findingStale);
                 }
                 return {
                   id: randomUUID(),
@@ -4436,7 +4341,7 @@ export class VaultaController {
       input.action.type === 'purge' &&
       !(await this.profile.verifyMasterPassword(input.action.masterPassword))
     ) {
-      throw new VaultaError('AUTH_FAILED', 'Das Master-Passwort ist falsch.');
+      throw VaultaError.from('AUTH_FAILED', messages().errors.masterPassword.wrong);
     }
     this.assertAuthenticated(epoch);
     if (input.action.type === 'copy-to-vault' || input.action.type === 'move-to-vault') {
@@ -4508,10 +4413,7 @@ export class VaultaController {
             .listSavedViews(input.vaultId, document)
             .find((view) => view.id === saved.id) ??
           (() => {
-            throw new VaultaError(
-              'INTERNAL',
-              'Die gespeicherte Ansicht konnte nicht geladen werden.',
-            );
+            throw VaultaError.from('INTERNAL', messages().errors.savedViews.loadFailed);
           })()
         );
       } catch (error) {
@@ -4642,10 +4544,10 @@ export class VaultaController {
    */
   private assertNoSystemLockSince(
     systemLocks: number,
-    message = 'Windows wurde gesperrt oder ging in den Standby. Gib das Master-Passwort erneut ein.',
+    text: ErrorText = messages().errors.session.systemLockedPassword,
   ): void {
     if (this.systemLocks === systemLocks) return;
-    throw new VaultaError('LOCKED', message);
+    throw VaultaError.from('LOCKED', text);
   }
 
   private armPendingSetupTimeout(pendingId: string, epoch: number): void {
@@ -4738,7 +4640,7 @@ export class VaultaController {
   private requireWindow(): BrowserWindow {
     const window = this.getWindow();
     if (window === null || window.isDestroyed())
-      throw new VaultaError('INTERNAL', 'Das Kryptris-Hauptfenster ist nicht verfügbar.');
+      throw VaultaError.from('INTERNAL', messages().errors.session.mainWindowUnavailable);
     return window;
   }
 
@@ -4770,7 +4672,8 @@ export class VaultaController {
   }
 
   private async loadUnlockedData(epoch: number): Promise<void> {
-    if (!this.profile.isUnlocked()) throw new VaultaError('LOCKED', 'Kryptris ist gesperrt.');
+    if (!this.profile.isUnlocked())
+      throw VaultaError.from('LOCKED', messages().errors.session.locked);
     await this.migrations.migrate(() => this.authentication.assertEpoch(epoch));
     this.authentication.assertEpoch(epoch);
     const rawSettings =
@@ -4786,7 +4689,7 @@ export class VaultaController {
           })
         : vaultaSettingsSchema.safeParse(rawSettings);
     if ('success' in parsed && !parsed.success)
-      throw new VaultaError('CORRUPT_DATA', 'Die gespeicherten Einstellungen sind beschädigt.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.settings.damaged);
     this.settings = structuredClone('success' in parsed ? parsed.data : parsed);
     await this.followMovedDataFolder(epoch);
     const rawTemplates =
@@ -5103,7 +5006,7 @@ export class VaultaController {
     if (remaining > 0) {
       throw new VaultaError(
         'AUTH_RATE_LIMITED',
-        `Zu viele fehlgeschlagene Versuche. Warte noch ${Math.ceil(remaining / 1_000)} Sekunden.`,
+        messages().errors.session.rateLimited.message(Math.ceil(remaining / 1_000)),
       );
     }
   }
@@ -5261,10 +5164,7 @@ export class VaultaController {
         const left = entries.get(`${candidate.left.vaultId}:${candidate.left.entryId}`);
         const right = entries.get(`${candidate.right.vaultId}:${candidate.right.entryId}`);
         if (left === undefined || right === undefined) {
-          throw new VaultaError(
-            'CONFLICT',
-            'Ein Dublettenkandidat gehört nicht mehr zur geprüften Revision.',
-          );
+          throw VaultaError.from('CONFLICT', messages().errors.duplicates.candidateStale);
         }
         return {
           left: this.toDuplicateCandidateSide(left, vaultNames.get(left.vaultId)),
@@ -5564,10 +5464,7 @@ export class VaultaController {
         lastBackup !== null &&
         (typeof lastBackup !== 'string' || !Number.isFinite(Date.parse(lastBackup)))
       ) {
-        throw new VaultaError(
-          'CORRUPT_DATA',
-          'Der gespeicherte Zeitpunkt des automatischen Backups ist beschädigt.',
-        );
+        throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.lastRunDamaged);
       }
       const integrityValue = await this.profile.getProtectedMetadata<ProtectedMetadataValue>(
         INTEGRITY_STATUS_NAMESPACE,
@@ -5699,10 +5596,7 @@ export class VaultaController {
 
   private assertIntegrityRevisionUnchanged(expected: string, current: string): void {
     if (current !== expected) {
-      throw new VaultaError(
-        'CONFLICT',
-        'Der lokale Datenbestand wurde während der Integritätsprüfung geändert.',
-      );
+      throw VaultaError.from('CONFLICT', messages().errors.integrity.dataChanged);
     }
   }
 
@@ -5899,10 +5793,7 @@ export class VaultaController {
     for (const entry of entries) {
       if (!BREACH_IMPORT_STAGING_FILE.test(entry.name)) continue;
       if (entry.isSymbolicLink() || !entry.isFile()) {
-        throw new VaultaError(
-          'UNSAFE_PATH',
-          'Das interne Stagingverzeichnis enthält einen unsicheren Eintrag.',
-        );
+        throw VaultaError.from('UNSAFE_PATH', messages().errors.staging.unsafeItem);
       }
       await rm(path.resolve(directory, entry.name), { force: true });
     }
@@ -5914,14 +5805,14 @@ export class VaultaController {
     if (requestedSecurityDirectory === null) return;
     const securityIdentity = await this.inspectDirectVaultPackageDirectory(
       requestedSecurityDirectory,
-      'Das interne Stagingverzeichnis ist nicht sicher.',
+      messages().errors.staging.unsafe,
     );
     if (securityIdentity === null) return;
     const securityDirectory = securityIdentity.canonicalPath;
     let stagingRoot = path.resolve(securityDirectory, VAULT_PACKAGE_IMPORT_STAGING_DIRECTORY);
     const stagingRootIdentity = await this.inspectDirectVaultPackageDirectory(
       stagingRoot,
-      'Das interne Tresor-Paket-Stagingverzeichnis ist nicht sicher.',
+      messages().errors.vaultPackage.stagingUnsafe,
     );
     if (stagingRootIdentity === null) return;
     stagingRoot = stagingRootIdentity.canonicalPath;
@@ -5940,15 +5831,12 @@ export class VaultaController {
         stagingRootIdentity,
       );
       if (!VAULT_PACKAGE_IMPORT_STAGING_ENTRY.test(entry.name)) {
-        throw new VaultaError(
-          'UNSAFE_PATH',
-          'Das interne Tresor-Paket-Stagingverzeichnis enthält einen unsicheren Eintrag.',
-        );
+        throw VaultaError.from('UNSAFE_PATH', messages().errors.vaultPackage.stagingUnsafeItem);
       }
       const directory = path.resolve(stagingRoot, entry.name);
       const directoryIdentity = await this.inspectDirectVaultPackageDirectory(
         directory,
-        'Das Paket-Stagingziel ist nicht sicher.',
+        messages().errors.vaultPackage.targetUnsafe,
       );
       if (directoryIdentity === null) continue;
       await this.removeVaultPackageImportStagingDirectory({
@@ -5972,13 +5860,13 @@ export class VaultaController {
     const requestedSecurityDirectory = await this.requireBreachSecurityDirectory();
     const securityIdentity = await this.requireDirectVaultPackageDirectory(
       requestedSecurityDirectory,
-      'Das interne Stagingverzeichnis ist nicht sicher.',
+      messages().errors.staging.unsafe,
     );
     const securityDirectory = securityIdentity.canonicalPath;
     let stagingRoot = path.resolve(securityDirectory, VAULT_PACKAGE_IMPORT_STAGING_DIRECTORY);
     let stagingRootIdentity = await this.inspectDirectVaultPackageDirectory(
       stagingRoot,
-      'Das interne Tresor-Paket-Stagingverzeichnis ist nicht sicher.',
+      messages().errors.vaultPackage.stagingUnsafe,
     );
     if (stagingRootIdentity === null) {
       await this.assertVaultPackageImportStagingSecurityDirectory(
@@ -5988,7 +5876,7 @@ export class VaultaController {
       await mkdir(stagingRoot, { recursive: false, mode: 0o700 });
       stagingRootIdentity = await this.requireDirectVaultPackageDirectory(
         stagingRoot,
-        'Das interne Tresor-Paket-Stagingverzeichnis ist nicht sicher.',
+        messages().errors.vaultPackage.stagingUnsafe,
       );
     }
     stagingRoot = stagingRootIdentity.canonicalPath;
@@ -6000,14 +5888,14 @@ export class VaultaController {
     );
     let directory = path.resolve(stagingRoot, randomUUID());
     if (path.dirname(directory) !== stagingRoot) {
-      throw new VaultaError('INTERNAL', 'Das Paket-Stagingziel konnte nicht bestimmt werden.');
+      throw VaultaError.from('INTERNAL', messages().errors.vaultPackage.targetUndetermined);
     }
     let staging: VaultPackageImportStagingDirectory | null = null;
     try {
       await mkdir(directory, { recursive: false, mode: 0o700 });
       const directoryIdentity = await this.requireDirectVaultPackageDirectory(
         directory,
-        'Das Paket-Stagingziel ist nicht sicher.',
+        messages().errors.vaultPackage.targetUnsafe,
       );
       directory = directoryIdentity.canonicalPath;
       staging = {
@@ -6035,10 +5923,7 @@ export class VaultaController {
     const entries = await readdir(staging.directory, { withFileTypes: true });
     for (const entry of entries) {
       if (!/^[0-9a-f-]{36}\.vatt$/iu.test(entry.name)) {
-        throw new VaultaError(
-          'UNSAFE_PATH',
-          'Das Paket-Stagingziel enthält einen unsicheren Eintrag.',
-        );
+        throw VaultaError.from('UNSAFE_PATH', messages().errors.vaultPackage.targetUnsafeItem);
       }
       await this.removeVaultPackageAttachmentStagingFile(
         staging,
@@ -6048,9 +5933,9 @@ export class VaultaController {
     await this.assertVaultPackageImportStagingDirectory(staging);
     const remaining = await readdir(staging.directory);
     if (remaining.length > 0) {
-      throw new VaultaError(
+      throw VaultaError.from(
         'UNSAFE_PATH',
-        'Das Paket-Stagingziel wurde während der Bereinigung geändert.',
+        messages().errors.vaultPackage.targetChangedDuringCleanup,
       );
     }
     await rmdir(staging.directory).catch((error: NodeJS.ErrnoException) => {
@@ -6064,11 +5949,11 @@ export class VaultaController {
     attachmentId: string,
   ): string {
     if (!VAULT_PACKAGE_IMPORT_STAGING_ENTRY.test(attachmentId)) {
-      throw new VaultaError('UNSAFE_PATH', 'Die Paket-Anhangs-ID ist ungültig.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.vaultPackage.attachmentIdInvalid);
     }
     const sourcePath = path.resolve(staging.directory, `${attachmentId}.vatt`);
     if (path.dirname(sourcePath) !== staging.directory) {
-      throw new VaultaError('UNSAFE_PATH', 'Der Paket-Anhangspfad ist ungültig.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.vaultPackage.attachmentPathInvalid);
     }
     return sourcePath;
   }
@@ -6079,13 +5964,10 @@ export class VaultaController {
   ): Promise<void> {
     const current = await this.requireDirectVaultPackageDirectory(
       securityDirectory,
-      'Das interne Stagingverzeichnis wurde während der Paketverarbeitung geändert.',
+      messages().errors.staging.changed,
     );
     if (!sameDirectoryIdentity(current, securityIdentity)) {
-      throw new VaultaError(
-        'UNSAFE_PATH',
-        'Das interne Stagingverzeichnis wurde während der Paketverarbeitung geändert.',
-      );
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.staging.changed);
     }
   }
 
@@ -6099,10 +5981,7 @@ export class VaultaController {
       path.dirname(stagingRoot) !== securityDirectory ||
       path.basename(stagingRoot) !== VAULT_PACKAGE_IMPORT_STAGING_DIRECTORY
     ) {
-      throw new VaultaError(
-        'UNSAFE_PATH',
-        'Das interne Tresor-Paket-Stagingverzeichnis ist ungültig.',
-      );
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.vaultPackage.stagingInvalid);
     }
     await this.assertVaultPackageImportStagingSecurityDirectory(
       securityDirectory,
@@ -6110,13 +5989,10 @@ export class VaultaController {
     );
     const current = await this.requireDirectVaultPackageDirectory(
       stagingRoot,
-      'Das interne Tresor-Paket-Stagingverzeichnis wurde während der Paketverarbeitung geändert.',
+      messages().errors.vaultPackage.stagingChanged,
     );
     if (!sameDirectoryIdentity(current, stagingRootIdentity)) {
-      throw new VaultaError(
-        'UNSAFE_PATH',
-        'Das interne Tresor-Paket-Stagingverzeichnis wurde während der Paketverarbeitung geändert.',
-      );
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.vaultPackage.stagingChanged);
     }
     await this.assertVaultPackageImportStagingSecurityDirectory(
       securityDirectory,
@@ -6131,7 +6007,7 @@ export class VaultaController {
       path.dirname(staging.directory) !== staging.stagingRoot ||
       !VAULT_PACKAGE_IMPORT_STAGING_ENTRY.test(path.basename(staging.directory))
     ) {
-      throw new VaultaError('UNSAFE_PATH', 'Das Paket-Stagingziel ist ungültig.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.vaultPackage.targetInvalid);
     }
     await this.assertVaultPackageImportStagingRoot(
       staging.securityDirectory,
@@ -6141,13 +6017,10 @@ export class VaultaController {
     );
     const current = await this.requireDirectVaultPackageDirectory(
       staging.directory,
-      'Das Paket-Stagingziel wurde während der Paketverarbeitung geändert.',
+      messages().errors.vaultPackage.targetChanged,
     );
     if (!sameDirectoryIdentity(current, staging.directoryIdentity)) {
-      throw new VaultaError(
-        'UNSAFE_PATH',
-        'Das Paket-Stagingziel wurde während der Paketverarbeitung geändert.',
-      );
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.vaultPackage.targetChanged);
     }
     await this.assertVaultPackageImportStagingRoot(
       staging.securityDirectory,
@@ -6167,39 +6040,26 @@ export class VaultaController {
       path.dirname(resolved) !== staging.directory ||
       !/^[0-9a-f-]{36}\.vatt$/iu.test(path.basename(resolved))
     ) {
-      throw new VaultaError('UNSAFE_PATH', 'Der Paket-Anhangspfad ist ungültig.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.vaultPackage.attachmentPathInvalid);
     }
     const initial = await lstat(resolved).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') {
-        throw new VaultaError(
-          'UNSAFE_PATH',
-          'Der verschlüsselte Paket-Anhang wurde nicht angelegt.',
-        );
+        throw VaultaError.from('UNSAFE_PATH', messages().errors.vaultPackage.encryptedNotCreated);
       }
       throw error;
     });
     if (initial.isSymbolicLink() || !initial.isFile()) {
-      throw new VaultaError('UNSAFE_PATH', 'Der verschlüsselte Paket-Anhang ist nicht sicher.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.vaultPackage.encryptedUnsafe);
     }
     const canonical = await realpath(resolved).catch((error) => {
-      throw new VaultaError(
-        'UNSAFE_PATH',
-        'Der verschlüsselte Paket-Anhang ist nicht sicher.',
-        null,
-        {
-          cause: error,
-        },
-      );
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.vaultPackage.encryptedUnsafe, {
+        cause: error,
+      });
     });
     const canonicalInfo = await lstat(canonical).catch((error) => {
-      throw new VaultaError(
-        'UNSAFE_PATH',
-        'Der verschlüsselte Paket-Anhang ist nicht sicher.',
-        null,
-        {
-          cause: error,
-        },
-      );
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.vaultPackage.encryptedUnsafe, {
+        cause: error,
+      });
     });
     const current = await lstat(resolved);
     if (
@@ -6210,7 +6070,7 @@ export class VaultaController {
       !samePackageFileIdentity(initial, current) ||
       !samePackageFileIdentity(initial, canonicalInfo)
     ) {
-      throw new VaultaError('UNSAFE_PATH', 'Der verschlüsselte Paket-Anhang wurde ausgetauscht.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.vaultPackage.encryptedReplaced);
     }
     await this.assertVaultPackageImportStagingDirectory(staging);
     return {
@@ -6229,9 +6089,9 @@ export class VaultaController {
   ): Promise<void> {
     const current = await this.inspectVaultPackageAttachmentStagingFile(staging, sourcePath);
     if (!samePackageFileIdentity(current, expected)) {
-      throw new VaultaError(
+      throw VaultaError.from(
         'CONFLICT',
-        'Der verschlüsselte Paket-Anhang wurde vor dem Import ausgetauscht.',
+        messages().errors.vaultPackage.encryptedReplacedBeforeImport,
       );
     }
   }
@@ -6243,14 +6103,9 @@ export class VaultaController {
     const expected = await this.inspectVaultPackageAttachmentStagingFile(staging, sourcePath);
     const handle = await open(sourcePath, constants.O_RDONLY | constants.O_NOFOLLOW).catch(
       (error) => {
-        throw new VaultaError(
-          'UNSAFE_PATH',
-          'Der verschlüsselte Paket-Anhang ist nicht sicher.',
-          null,
-          {
-            cause: error,
-          },
-        );
+        throw VaultaError.from('UNSAFE_PATH', messages().errors.vaultPackage.encryptedUnsafe, {
+          cause: error,
+        });
       },
     );
     try {
@@ -6260,9 +6115,9 @@ export class VaultaController {
         !samePackageFileIdentity(opened, expected) ||
         !samePackageFileIdentity(current, expected)
       ) {
-        throw new VaultaError(
+        throw VaultaError.from(
           'UNSAFE_PATH',
-          'Der verschlüsselte Paket-Anhang wurde während der Bereinigung ausgetauscht.',
+          messages().errors.vaultPackage.encryptedReplacedDuringCleanup,
         );
       }
     } finally {
@@ -6292,9 +6147,9 @@ export class VaultaController {
     await rmdir(stagingRoot).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return;
       if (error.code === 'ENOTEMPTY') {
-        throw new VaultaError(
+        throw VaultaError.from(
           'UNSAFE_PATH',
-          'Das interne Tresor-Paket-Stagingverzeichnis wurde während der Bereinigung geändert.',
+          messages().errors.vaultPackage.stagingChangedDuringCleanup,
         );
       }
       throw error;
@@ -6303,7 +6158,7 @@ export class VaultaController {
 
   private async inspectDirectVaultPackageDirectory(
     directory: string,
-    message: string,
+    text: ErrorText,
   ): Promise<DirectoryIdentity | null> {
     const resolved = path.resolve(directory);
     const initial = await lstat(resolved).catch((error: NodeJS.ErrnoException) => {
@@ -6312,13 +6167,13 @@ export class VaultaController {
     });
     if (initial === null) return null;
     if (initial.isSymbolicLink() || !initial.isDirectory()) {
-      throw new VaultaError('UNSAFE_PATH', message);
+      throw VaultaError.from('UNSAFE_PATH', text);
     }
     const canonical = await realpath(resolved).catch((error) => {
-      throw new VaultaError('UNSAFE_PATH', message, null, { cause: error });
+      throw VaultaError.from('UNSAFE_PATH', text, { cause: error });
     });
     const canonicalInfo = await lstat(canonical).catch((error) => {
-      throw new VaultaError('UNSAFE_PATH', message, null, { cause: error });
+      throw VaultaError.from('UNSAFE_PATH', text, { cause: error });
     });
     const current = await lstat(resolved).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return null;
@@ -6333,17 +6188,17 @@ export class VaultaController {
       !sameDirectoryIdentity(initial, current) ||
       !sameDirectoryIdentity(initial, canonicalInfo)
     ) {
-      throw new VaultaError('UNSAFE_PATH', message);
+      throw VaultaError.from('UNSAFE_PATH', text);
     }
     return { dev: current.dev, ino: current.ino, canonicalPath: canonical };
   }
 
   private async requireDirectVaultPackageDirectory(
     directory: string,
-    message: string,
+    text: ErrorText,
   ): Promise<DirectoryIdentity> {
-    const identity = await this.inspectDirectVaultPackageDirectory(directory, message);
-    if (identity === null) throw new VaultaError('UNSAFE_PATH', message);
+    const identity = await this.inspectDirectVaultPackageDirectory(directory, text);
+    if (identity === null) throw VaultaError.from('UNSAFE_PATH', text);
     return identity;
   }
 
@@ -6359,10 +6214,7 @@ export class VaultaController {
     const pending = this.pendingVaultPackageImports.get(token);
     this.pendingVaultPackageImports.delete(token);
     if (pending === undefined || pending.epoch !== epoch) {
-      throw new VaultaError(
-        'CONFLICT',
-        'Die Tresor-Paket-Vorschau ist abgelaufen. Bitte wähle das Paket erneut aus.',
-      );
+      throw VaultaError.from('CONFLICT', messages().errors.vaultPackage.previewExpired);
     }
     return pending;
   }
@@ -6370,12 +6222,12 @@ export class VaultaController {
   private async readVaultPackageIdentity(packagePath: string): Promise<PackageFileIdentity> {
     const info = await lstat(packagePath).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') {
-        throw new VaultaError('NOT_FOUND', 'Das Tresor-Paket wurde nicht gefunden.');
+        throw VaultaError.from('NOT_FOUND', messages().errors.vaultPackage.notFound);
       }
       throw error;
     });
     if (info.isSymbolicLink() || !info.isFile()) {
-      throw new VaultaError('UNSAFE_PATH', 'Das Tresor-Paket ist keine reguläre Datei.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.vaultPackage.notRegularFile);
     }
     return {
       dev: info.dev,
@@ -6398,10 +6250,7 @@ export class VaultaController {
       current.mtimeMs !== expected.mtimeMs ||
       current.ctimeMs !== expected.ctimeMs
     ) {
-      throw new VaultaError(
-        'CONFLICT',
-        'Das Tresor-Paket wurde seit der Vorschau geändert. Bitte prüfe es erneut.',
-      );
+      throw VaultaError.from('CONFLICT', messages().errors.vaultPackage.changedSincePreview);
     }
   }
 
@@ -6426,9 +6275,9 @@ export class VaultaController {
       actual.createdAt !== expected.createdAt ||
       actual.previewable !== expected.previewable
     ) {
-      throw new VaultaError(
+      throw VaultaError.from(
         'CORRUPT_DATA',
-        'Ein Paket-Anhang konnte nicht mit den geprüften Metadaten verschlüsselt werden.',
+        messages().errors.vaultPackage.attachmentEncryptFailed,
       );
     }
   }
@@ -6436,10 +6285,7 @@ export class VaultaController {
   private async requireBreachSecurityDirectory(): Promise<string> {
     const directory = await this.inspectBreachSecurityDirectory(true);
     if (directory === null) {
-      throw new VaultaError(
-        'UNSAFE_PATH',
-        'Das interne Stagingverzeichnis ist nicht sicher verfügbar.',
-      );
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.staging.unavailable);
     }
     return directory;
   }
@@ -6459,10 +6305,7 @@ export class VaultaController {
     }
     if (info === null) return null;
     if (info.isSymbolicLink() || !info.isDirectory()) {
-      throw new VaultaError(
-        'UNSAFE_PATH',
-        'Das interne Stagingverzeichnis ist kein reguläres Verzeichnis.',
-      );
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.staging.notDirectory);
     }
     return directory;
   }

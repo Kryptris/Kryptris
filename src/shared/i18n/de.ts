@@ -3560,6 +3560,24 @@ export const de = {
       locked: { message: 'Kryptris ist gesperrt.' },
       lockedDuringAction: { message: 'Kryptris wurde während des Vorgangs gesperrt.' },
       unlockCancelled: { message: 'Die Entsperrung wurde abgebrochen.' },
+      // Sicherheitsaussage
+      systemLocked: {
+        message: 'Windows wurde gesperrt oder ging in den Standby. Entsperre Kryptris erneut.',
+      },
+      // Sicherheitsaussage
+      systemLockedPassword: {
+        message:
+          'Windows wurde gesperrt oder ging in den Standby. Gib das Master-Passwort erneut ein.',
+      },
+      // Sicherheitsaussage
+      rateLimited: {
+        message: (seconds: number) =>
+          plural(seconds, {
+            one: `Zu viele fehlgeschlagene Versuche. Warte noch ${String(seconds)} Sekunde.`,
+            other: `Zu viele fehlgeschlagene Versuche. Warte noch ${String(seconds)} Sekunden.`,
+          }),
+      },
+      mainWindowUnavailable: { message: 'Das Kryptris-Hauptfenster ist nicht verfügbar.' },
     },
     masterPassword: {
       empty: { message: 'Das Master-Passwort darf nicht leer sein.' },
@@ -3569,6 +3587,15 @@ export const de = {
       wrong: { message: 'Das Master-Passwort ist falsch.' },
       // Sicherheitsaussage
       currentWrong: { message: 'Das aktuelle Master-Passwort ist falsch.' },
+      // Sicherheitsaussage
+      requiredToReveal: {
+        message: 'Zum Anzeigen ist das gültige Master-Passwort erforderlich.',
+      },
+      // Sicherheitsaussage
+      requiredToWeaken: {
+        message:
+          'Zum Abschwächen von Sicherheitseinstellungen ist das gültige Master-Passwort erforderlich.',
+      },
     },
     recoveryKey: {
       // Sicherheitsaussage
@@ -3583,6 +3610,13 @@ export const de = {
       readOnlySession: {
         message: 'Eine Recovery-Verifikationssitzung ist nur im schreibgeschützten Modus erlaubt.',
       },
+      // Sicherheitsaussage
+      newPasswordRequired: {
+        message:
+          'Nach Wiederherstellung mit dem Wiederherstellungsschlüssel ist ein neues Master-Passwort erforderlich.',
+      },
+      // Sicherheitsaussage
+      notConfirmed: { message: 'Der Wiederherstellungsschlüssel konnte nicht bestätigt werden.' },
     },
     /** The test whether the recovery key still opens the profile (recovery-readiness-service.ts). */
     recoveryReadiness: {
@@ -3636,6 +3670,12 @@ export const de = {
       namespaceInvalid: { message: 'Der Metadaten-Namespace ist ungültig.' },
       tooManyNamespaces: {
         message: 'Zu viele geschützte Metadatenbereiche sollen invalidiert werden.',
+      },
+      // Sicherheitsaussage
+      missingWithVaultData: {
+        message: 'Im Datenordner liegen noch Tresordaten, aber das Profil dazu fehlt.',
+        action:
+          'Stelle das Profil aus einem geprüften Backup wieder her. Ein neues Profil könnte diese Daten nicht öffnen.',
       },
     },
     /** TOTP, security keys and key unlock (factor-service.ts, key-unlock-wrap.ts). */
@@ -3706,6 +3746,10 @@ export const de = {
       tampered: { message: 'Die Daten der Zusatzfaktoren wurden manipuliert.' },
       protectedDataInvalid: { message: 'Die geschützten Faktordaten sind ungültig.' },
       saveFailed: { message: 'Die Zusatzfaktoren konnten nicht gespeichert werden.' },
+      keyUnlockUnavailable: {
+        message:
+          'Die Direktentsperrung mit Sicherheitsschlüssel ist in dieser Version nicht verfügbar.',
+      },
     },
     /** Main's refusals of Windows Hello; the pauses are the texts of `windowsHello`. */
     windowsHello: {
@@ -3756,6 +3800,11 @@ export const de = {
       timeout: { message: 'Windows Hello hat nicht rechtzeitig geantwortet.' },
       setupFailed: { message: 'Windows Hello konnte nicht eingerichtet werden.' },
       notConfirmed: { message: 'Windows Hello hat die Entsperrung nicht bestätigt.' },
+      notConfigured: { message: 'Windows Hello ist für Kryptris nicht eingerichtet.' },
+      unavailable: {
+        message: 'Die Entsperrung mit Windows Hello ist in dieser Version nicht verfügbar.',
+      },
+      alreadyOpen: { message: 'Windows Hello ist bereits geöffnet.' },
     },
     /** Argon2id, which derives the key from the master password (key-derivation.ts). */
     keyDerivation: {
@@ -3829,6 +3878,9 @@ export const de = {
       accountRequired: { message: 'Ein TOTP-Kontoname ist erforderlich.' },
       window: { message: 'Das TOTP-Prüffenster ist ungültig.' },
       time: { message: 'Der TOTP-Zeitpunkt ist ungültig.' },
+      notSetUp: { message: 'Für diesen Eintrag ist kein TOTP eingerichtet.' },
+      qrImageTooLarge: { message: 'Das QR-Bild ist zu groß.' },
+      qrNotFound: { message: 'Im gewählten Bild wurde kein TOTP-QR-Code gefunden.' },
     },
     /** Options of the password generator that contradict each other or its limits. */
     generator: {
@@ -3914,6 +3966,10 @@ export const de = {
         message: (max: number) => `Der Tresorname muss 1 bis ${String(max)} Zeichen lang sein.`,
       },
       colorInvalid: { message: 'Die Tresorfarbe muss eine gültige Hex-Farbe sein.' },
+      lastCannotBeDeleted: { message: 'Der letzte Tresor kann nicht gelöscht werden.' },
+      nameExists: {
+        message: 'Ein Tresor mit diesem Namen existiert bereits. Bitte wähle einen anderen Namen.',
+      },
     },
     /** Entries, their fields and the entry list (vault-service.ts, entry-view-service.ts). */
     entries: {
@@ -3927,6 +3983,8 @@ export const de = {
       fieldPathInvalid: { message: 'Der Feldpfad ist ungültig.' },
       listInvalidated: { message: 'Die Eintragsliste wurde zwischenzeitlich invalidiert.' },
       listBatchSize: { message: 'Die Batchgröße der Eintragsliste ist ungültig.' },
+      alreadyInTrash: { message: 'Der Eintrag liegt bereits im Papierkorb.' },
+      noWifiData: { message: 'Der Eintrag enthält keine WLAN-Daten.' },
     },
     /** Copying and moving entries between vaults (entry-transaction-service.ts). */
     transfer: {
@@ -4018,6 +4076,14 @@ export const de = {
       // Sicherheitsaussage
       truncated: { message: 'Der Anhang wurde gekürzt oder verändert.' },
       footerMissing: { message: 'Der authentifizierte Anhangsabschluss fehlt.' },
+      notFound: { message: 'Der Anhang wurde nicht gefunden.' },
+      /** A manual backup that stops to ask about such attachments; it never reaches the user. */
+      unusableFound: { message: 'Ein Anhang ist beschädigt oder fehlt.' },
+      deletedEntry: { message: 'An einen gelöschten Eintrag kann nichts angehängt werden.' },
+      noSafePreview: { message: 'Für diesen Anhang ist keine sichere Vorschau verfügbar.' },
+      typeContentMismatch: {
+        message: 'Dateityp und Dateiinhalt des Anhangs stimmen nicht überein.',
+      },
     },
     /** The automatic emptying of the trash (trash-retention-service.ts). */
     trash: {
@@ -4052,6 +4118,7 @@ export const de = {
       defaultInvalid: {
         message: (label: string) => `Der Standardwert für „${label}“ ist ungültig.`,
       },
+      damaged: { message: 'Die gespeicherten Vorlagen sind beschädigt.' },
     },
     /** Saved views (productivity-service.ts). */
     savedViews: {
@@ -4059,6 +4126,8 @@ export const de = {
       notFound: { message: 'Die gespeicherte Ansicht wurde nicht gefunden.' },
       nameExists: { message: 'Eine Ansicht mit diesem Namen existiert bereits.' },
       orderMismatch: { message: 'Die Sortierung passt nicht zu den gespeicherten Ansichten.' },
+      damaged: { message: 'Die gespeicherten Ansichten sind beschädigt.' },
+      loadFailed: { message: 'Die gespeicherte Ansicht konnte nicht geladen werden.' },
     },
     /** Renaming, merging and deleting tags (productivity-service.ts). */
     tags: {
@@ -4162,6 +4231,13 @@ export const de = {
       mergeEntryGone: { message: 'Ein Merge-Eintrag ist nicht mehr vorhanden.' },
       preparedAttachmentMissing: { message: 'Ein vorbereiteter Anhang fehlt im Merge-Plan.' },
       mergeAttachmentMissing: { message: 'Ein Merge-Anhang fehlt.' },
+      entryChanged: { message: 'Der Eintrag wurde seit der Dublettenprüfung geändert.' },
+      previewStale: { message: 'Die Dubletten-Vorschau ist nicht mehr aktuell.' },
+      selectedFieldInvalid: { message: 'Ein ausgewähltes Dublettenfeld ist ungültig.' },
+      selectedCollectionInvalid: { message: 'Eine ausgewählte Dublettensammlung ist ungültig.' },
+      candidateStale: {
+        message: 'Ein Dublettenkandidat gehört nicht mehr zur geprüften Revision.',
+      },
     },
     /** Data quality findings and their fixes (data-quality-service.ts, data-quality-fix-service.ts). */
     dataQuality: {
@@ -4188,6 +4264,12 @@ export const de = {
       changeTime: { message: 'Der Änderungszeitpunkt ist ungültig.' },
       planInconsistent: { message: 'Der Datenqualitäts-Fixplan ist inkonsistent.' },
       planStale: { message: 'Der Datenqualitäts-Fixplan ist nicht mehr aktuell.' },
+      findingNotFound: {
+        message: 'Der Datenqualitätsbefund wurde nicht gefunden. Bitte prüfe den Tresor erneut.',
+      },
+      previewExpired: {
+        message: 'Die Korrekturvorschau ist abgelaufen. Bitte erstelle eine neue Vorschau.',
+      },
     },
     /** Checks over the vault: their common inputs (security check, data quality). */
     check: {
@@ -4206,11 +4288,145 @@ export const de = {
       },
       assessmentTime: { message: 'Der Zeitpunkt der Sicherheitsbewertung ist ungültig.' },
       findingCount: { message: 'Die Anzahl der Datenqualitätsbefunde ist ungültig.' },
+      dataChanged: {
+        message: 'Die Sicherheitsdaten wurden während der lokalen Auswertung geändert.',
+      },
     },
     /** The vault report (report-service.ts). */
     report: {
       time: { message: 'Der Berichtszeitpunkt ist ungültig.' },
       oldestCount: { message: 'Die Anzahl der ältesten Einträge ist ungültig.' },
+    },
+    /** Folders of a vault (the controller). */
+    folders: {
+      nameExists: { message: 'Ein Ordner mit diesem Namen existiert bereits.' },
+      notFound: { message: 'Der Ordner wurde nicht gefunden.' },
+    },
+    /** The controller's checks around backups. */
+    backup: {
+      localPathRequired: {
+        message: 'Automatische Backups benötigen einen lokalen absoluten Windows-Pfad.',
+      },
+      confirmationExpired: { message: 'Die Rückfrage ist abgelaufen. Erstelle das Backup erneut.' },
+      folderNotChosen: {
+        message:
+          'Der Backup-Ordner muss unmittelbar zuvor im nativen Ordnerdialog ausgewählt werden.',
+      },
+      lastRunDamaged: {
+        message: 'Der gespeicherte Zeitpunkt des automatischen Backups ist beschädigt.',
+      },
+    },
+    /** The confirmations of the exports that leave the encryption. */
+    export: {
+      // Sicherheitsaussage
+      privateKeyConfirmation: { message: 'Die Exportbestätigung stimmt nicht.' },
+      privateKeyNotFound: { message: 'Der private Schlüssel wurde nicht gefunden.' },
+      // Sicherheitsaussage
+      cleartextNotConfirmed: { message: 'Der Klartext-Export wurde nicht vollständig bestätigt.' },
+    },
+    /** The controller's checks of an import preview. */
+    import: {
+      formatNotRecognised: { message: 'Das Importformat wurde nicht erkannt.' },
+      previewExpired: { message: 'Die Importvorschau ist abgelaufen.' },
+      targetMismatch: { message: 'Importvorschau und Ziel-Tresor passen nicht zusammen.' },
+      entryExists: { message: 'Ein zu importierender Eintrag existiert bereits.' },
+      entryInvalid: {
+        message: 'Ein Eintrag aus der Importdatei ist ungültig. Bitte die Vorschau neu laden.',
+      },
+    },
+    /** The integrity check as the controller runs it. */
+    integrity: {
+      dataChanged: {
+        message: 'Der lokale Datenbestand wurde während der Integritätsprüfung geändert.',
+      },
+      reportExpired: {
+        message:
+          'Der redigierte Integritätsbericht ist abgelaufen. Bitte führe die Prüfung erneut aus.',
+      },
+    },
+    /** The local breach check as the controller runs it. */
+    breach: {
+      notSetUp: {
+        message: 'Für den lokalen Datenleckabgleich ist noch keine Liste eingerichtet.',
+      },
+      listMissing: {
+        message: 'Die lokale Datenleckliste fehlt und muss erneut importiert werden.',
+      },
+      listDamaged: {
+        message: 'Die lokale Datenleckliste ist beschädigt und muss ersetzt werden.',
+      },
+      vaultChanged: {
+        message: 'Die Tresordaten wurden während des Datenleckabgleichs geändert.',
+      },
+      listReplaced: { message: 'Die lokale Datenleckliste wurde während des Abgleichs ersetzt.' },
+      findingStale: {
+        message: 'Ein Datenleckbefund verweist auf eine veraltete Tresorrevision.',
+      },
+    },
+    /** The controller's own staging folder for imports and packages. */
+    staging: {
+      unsafeItem: { message: 'Das interne Stagingverzeichnis enthält einen unsicheren Eintrag.' },
+      unsafe: { message: 'Das interne Stagingverzeichnis ist nicht sicher.' },
+      changed: {
+        message: 'Das interne Stagingverzeichnis wurde während der Paketverarbeitung geändert.',
+      },
+      unavailable: { message: 'Das interne Stagingverzeichnis ist nicht sicher verfügbar.' },
+      notDirectory: { message: 'Das interne Stagingverzeichnis ist kein reguläres Verzeichnis.' },
+    },
+    /** Importing a vault package, as the controller stages it. */
+    vaultPackage: {
+      stagingCleanupFailed: {
+        message: 'Das Paket-Staging konnte nicht vollständig bereinigt werden.',
+      },
+      importIncomplete: { message: 'Der Tresor-Paketimport wurde nicht abgeschlossen.' },
+      stagingUnsafe: { message: 'Das interne Tresor-Paket-Stagingverzeichnis ist nicht sicher.' },
+      stagingUnsafeItem: {
+        message: 'Das interne Tresor-Paket-Stagingverzeichnis enthält einen unsicheren Eintrag.',
+      },
+      stagingInvalid: { message: 'Das interne Tresor-Paket-Stagingverzeichnis ist ungültig.' },
+      stagingChanged: {
+        message:
+          'Das interne Tresor-Paket-Stagingverzeichnis wurde während der Paketverarbeitung geändert.',
+      },
+      stagingChangedDuringCleanup: {
+        message:
+          'Das interne Tresor-Paket-Stagingverzeichnis wurde während der Bereinigung geändert.',
+      },
+      targetUnsafe: { message: 'Das Paket-Stagingziel ist nicht sicher.' },
+      targetUndetermined: { message: 'Das Paket-Stagingziel konnte nicht bestimmt werden.' },
+      targetUnsafeItem: { message: 'Das Paket-Stagingziel enthält einen unsicheren Eintrag.' },
+      targetInvalid: { message: 'Das Paket-Stagingziel ist ungültig.' },
+      targetChanged: {
+        message: 'Das Paket-Stagingziel wurde während der Paketverarbeitung geändert.',
+      },
+      targetChangedDuringCleanup: {
+        message: 'Das Paket-Stagingziel wurde während der Bereinigung geändert.',
+      },
+      attachmentIdInvalid: { message: 'Die Paket-Anhangs-ID ist ungültig.' },
+      attachmentPathInvalid: { message: 'Der Paket-Anhangspfad ist ungültig.' },
+      encryptedNotCreated: { message: 'Der verschlüsselte Paket-Anhang wurde nicht angelegt.' },
+      encryptedUnsafe: { message: 'Der verschlüsselte Paket-Anhang ist nicht sicher.' },
+      encryptedReplaced: { message: 'Der verschlüsselte Paket-Anhang wurde ausgetauscht.' },
+      encryptedReplacedBeforeImport: {
+        message: 'Der verschlüsselte Paket-Anhang wurde vor dem Import ausgetauscht.',
+      },
+      encryptedReplacedDuringCleanup: {
+        message: 'Der verschlüsselte Paket-Anhang wurde während der Bereinigung ausgetauscht.',
+      },
+      attachmentEncryptFailed: {
+        message: 'Ein Paket-Anhang konnte nicht mit den geprüften Metadaten verschlüsselt werden.',
+      },
+      previewExpired: {
+        message: 'Die Tresor-Paket-Vorschau ist abgelaufen. Bitte wähle das Paket erneut aus.',
+      },
+      notFound: { message: 'Das Tresor-Paket wurde nicht gefunden.' },
+      notRegularFile: { message: 'Das Tresor-Paket ist keine reguläre Datei.' },
+      changedSincePreview: {
+        message: 'Das Tresor-Paket wurde seit der Vorschau geändert. Bitte prüfe es erneut.',
+      },
+    },
+    settings: {
+      damaged: { message: 'Die gespeicherten Einstellungen sind beschädigt.' },
     },
   },
   /** Texts that an import writes into the vault: stored data, in the language of the import. */

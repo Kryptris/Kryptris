@@ -574,6 +574,70 @@ describe('VaultaController: Bestätigung des Klartextexports in jeder Sprache', 
   });
 });
 
+describe('VaultaController: eigene Fehler in der Sprache beim Werfen', () => {
+  it('meldet Tresor, Ordner, Master-Passwort und Exportbestätigung auf Deutsch und Englisch', async () => {
+    const harness = await createUnlockedProfile();
+    const { controller, vaultId } = harness;
+    await controller.createFolder({ vaultId, name: 'Arbeit', color: '#14b8a6' });
+    const sameFolder = () => controller.createFolder({ vaultId, name: 'arbeit', color: '#14b8a6' });
+    const lastVault = () =>
+      controller.deleteVault({ id: vaultId, masterPassword: MASTER_PASSWORD });
+    const wrongPassword = () =>
+      controller.deleteVault({ id: vaultId, masterPassword: `${MASTER_PASSWORD}-falsch` });
+    const unconfirmed = () =>
+      controller.exportData({
+        format: 'json',
+        vaultIds: [vaultId],
+        warningAccepted: false,
+        confirmation: 'EXPORT',
+        includeAttachments: false,
+        masterPassword: MASTER_PASSWORD,
+      });
+
+    await expect(sameFolder()).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: 'Ein Ordner mit diesem Namen existiert bereits.',
+    });
+    await expect(lastVault()).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: 'Der letzte Tresor kann nicht gelöscht werden.',
+    });
+    await expect(wrongPassword()).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+      message: 'Das Master-Passwort ist falsch.',
+    });
+    await expect(unconfirmed()).rejects.toMatchObject({
+      message: 'Der Klartext-Export wurde nicht vollständig bestätigt.',
+    });
+
+    setLanguage('en');
+    await expect(sameFolder()).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: 'A folder with this name already exists.',
+    });
+    await expect(lastVault()).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: 'The last vault cannot be deleted.',
+    });
+    await expect(wrongPassword()).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+      message: 'The master password is incorrect.',
+    });
+    await expect(unconfirmed()).rejects.toMatchObject({
+      message: 'The unencrypted export was not fully confirmed.',
+    });
+    await expect(controller.deleteFolder({ vaultId, id: 'unbekannt' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+      message: 'The folder was not found.',
+    });
+
+    setLanguage('de');
+    await expect(sameFolder()).rejects.toMatchObject({
+      message: 'Ein Ordner mit diesem Namen existiert bereits.',
+    });
+  });
+});
+
 async function createUnlockedProfile() {
   const root = await mkdtemp(path.join(os.tmpdir(), 'kryptris-robustheit-'));
   roots.push(root);

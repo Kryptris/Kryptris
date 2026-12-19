@@ -25,5 +25,5 @@
   "src/main/storage/encrypted-container.ts": 6,
   "src/main/storage/multi-file-transaction.ts": 73,
   "src/main/storage/path-safety.ts": 4,
-  "src/main/vaulta-controller.ts": 124
+  "src/main/vaulta-controller.ts": 6
 }

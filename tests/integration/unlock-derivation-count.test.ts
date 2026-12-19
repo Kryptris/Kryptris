@@ -123,6 +123,7 @@ import { CryptoService } from '../../src/main/security/crypto-service';
 import { KeyDerivationService } from '../../src/main/security/key-derivation';
 import { TotpService } from '../../src/main/services/totp-service';
 import { VaultaController } from '../../src/main/vaulta-controller';
+import { setLanguage } from '../../src/shared/i18n';
 import { holdsSecret } from '../unit/reachable-secret';
 
 const MASTER_PASSWORD = 'Synthetisches-Entsperr-Masterpasswort!123';
@@ -793,7 +794,7 @@ describe('Entsperren: falsches Master-Passwort bleibt unverändert', () => {
       const blocked = await countDerivations(() =>
         expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).rejects.toMatchObject({
           code: 'AUTH_RATE_LIMITED',
-          message: 'Zu viele fehlgeschlagene Versuche. Warte noch 1 Sekunden.',
+          message: 'Zu viele fehlgeschlagene Versuche. Warte noch 1 Sekunde.',
         }),
       );
       expect(blocked).toBe(0);
@@ -801,6 +802,12 @@ describe('Entsperren: falsches Master-Passwort bleibt unverändert', () => {
         failedUnlocks: 5,
         pendingFailedAuditEvents: 5,
       });
+      setLanguage('en');
+      await expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).rejects.toMatchObject({
+        code: 'AUTH_RATE_LIMITED',
+        message: 'Too many failed attempts. Wait 1 more second.',
+      });
+      setLanguage('de');
 
       vi.advanceTimersByTime(1_001);
       await expect(controller.unlock({ masterPassword: WRONG_PASSWORD })).rejects.toMatchObject({
@@ -831,7 +838,7 @@ describe('Entsperren: falsches Master-Passwort bleibt unverändert', () => {
       vi.setSystemTime(new Date('2026-02-01T10:00:00.000Z'));
       await expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).rejects.toMatchObject({
         code: 'AUTH_RATE_LIMITED',
-        message: 'Zu viele fehlgeschlagene Versuche. Warte noch 1 Sekunden.',
+        message: 'Zu viele fehlgeschlagene Versuche. Warte noch 1 Sekunde.',
       });
 
       vi.advanceTimersByTime(1_001);

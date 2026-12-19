@@ -897,6 +897,9 @@ export interface BrowserHandoverDto {
   host: string;
 }
 
+/** "Verbinden" counts only this long after the pairing dialog was shown (ADR 0012). */
+export const BROWSER_PAIRING_CONNECT_DELAY_MS = 1_500;
+
 /** The open request of the dialog "Browser-Erweiterung verbinden?". */
 export interface BrowserPairingRequestDto {
   requestId: string;

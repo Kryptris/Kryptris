@@ -59,7 +59,6 @@ import {
   fakePipeName,
 } from '../../src/e2e-support/fake-browser-pipe';
 import type { RegistrationState } from '../../src/main/browser-registration';
-import { PAIRING_CONNECT_DELAY_MS } from '../../src/main/services/browser-pairing-prompt';
 import { type BrowserBridgeAdapters, VaultaController } from '../../src/main/vaulta-controller';
 import {
   ExtensionPairing,
@@ -73,7 +72,10 @@ import {
   type SealedEnvelope,
 } from '../../src/shared/browser-protocol';
 import { setLanguage } from '../../src/shared/i18n';
-import type { BrowserPairingRequestDto } from '../../src/shared/models';
+import {
+  BROWSER_PAIRING_CONNECT_DELAY_MS,
+  type BrowserPairingRequestDto,
+} from '../../src/shared/models';
 
 const MASTER_PASSWORD = 'Synthetisches-Bruecken-Masterpasswort!123';
 const NEW_MASTER_PASSWORD = 'Neues-Synthetisches-Masterpasswort!456';
@@ -432,7 +434,7 @@ async function pair(harness: Harness, browserName: string): Promise<ExtensionPai
   });
   const request = await openRequest(harness);
   client.send(Buffer.from(JSON.stringify(await extension.confirm(request.code)), 'utf8'));
-  await new Promise((resolve) => setTimeout(resolve, PAIRING_CONNECT_DELAY_MS + 50));
+  await new Promise((resolve) => setTimeout(resolve, BROWSER_PAIRING_CONNECT_DELAY_MS + 50));
   await harness.controller.answerBrowserPairing({
     requestId: request.requestId,
     accept: true,

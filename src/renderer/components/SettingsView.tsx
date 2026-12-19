@@ -1,9 +1,19 @@
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
-import { Check, FileText, Fingerprint, CircleAlert, Plus, ScanFace, Trash2 } from 'lucide-react';
+import {
+  Check,
+  FileText,
+  Fingerprint,
+  CircleAlert,
+  Globe,
+  Plus,
+  ScanFace,
+  Trash2,
+} from 'lucide-react';
 import type { FormEvent } from 'react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 import {
+  BROWSER_BRIDGE_AVAILABLE,
   KEY_UNLOCK_AVAILABLE,
   LANGUAGE_CHOICE_AVAILABLE,
   WINDOWS_HELLO_AVAILABLE,
@@ -16,6 +26,8 @@ import {
   WINDOWS_HELLO_MAX_ATTEMPTS,
   WINDOWS_HELLO_VALIDITY_DAYS,
   type AppState,
+  type BrowserBridgeStatusDto,
+  type BrowserPairingDto,
   type FactorStatus,
   type KeyUnlockEnrolmentStarted,
   type RecoveryRotationStarted,
@@ -302,6 +314,7 @@ export function SettingsView({
                 disablingWindowsHello={disablingWindowsHello}
                 onRotateRecovery={() => setRecoveryPasswordOpen(true)}
               />
+              {BROWSER_BRIDGE_AVAILABLE && <BrowserBridgeSettings notify={notify} />}
             </>
           )}
           {tab === 'privacy' && <PrivacySettings {...bind} windows={windows} notify={notify} />}
@@ -1152,6 +1165,332 @@ function WindowsHelloSetup({
           </Button>
         </div>
       </form>
+    </Modal>
+  );
+}
+
+/**
+ * „Browser-Anbindung (Chrome und Edge)“ (ADR 0012): the switch, why this copy cannot use it, the
+ * stale registration and „Verbundene Browser“ with the handovers since the unlock. Only in builds
+ * with BROWSER_BRIDGE_AVAILABLE; main answers FEATURE_DISABLED otherwise.
+ */
+function BrowserBridgeSettings({ notify }: { notify: Notify }) {
+  const m = useMessages();
+  const text = m.browserBridge;
+  const [status, setStatus] = useState<BrowserBridgeStatusDto | null>(null);
+  const [loadError, setLoadError] = useState<ErrorDetail | null>(null);
+  const [switching, setSwitching] = useState(false);
+  const [enableOpen, setEnableOpen] = useState(false);
+  const [staleOpen, setStaleOpen] = useState(false);
+  const [pendingPairings, setPendingPairings] = useState<ReadonlySet<string>>(() => new Set());
+  // Only the newest read or write is shown; an older answer that arrives late is dropped.
+  const sequence = useRef(0);
+
+  const show = useCallback((next: BrowserBridgeStatusDto) => {
+    sequence.current += 1;
+    setStatus(next);
+    setLoadError(null);
+  }, []);
+
+  const read = useCallback(() => {
+    sequence.current += 1;
+    const current = sequence.current;
+    window.vaulta.browser.status().then(
+      (next) => {
+        if (sequence.current !== current) return;
+        setStatus(next);
+        setLoadError(null);
+      },
+      (error: unknown) => {
+        if (sequence.current === current) setLoadError(describeError(error));
+      },
+    );
+  }, []);
+
+  useEffect(() => {
+    read();
+    const remove = window.vaulta.events.onBrowserBridgeChanged(read);
+    return () => {
+      // A read still running must not set the state of a page that is gone.
+      sequence.current += 1;
+      remove();
+    };
+  }, [read]);
+
+  const switchOff = () => {
+    if (switching) return;
+    setSwitching(true);
+    runDetached(
+      async () => {
+        try {
+          show(await window.vaulta.browser.setEnabled({ enabled: false }));
+          notify('success', text.disabled);
+        } finally {
+          setSwitching(false);
+        }
+      },
+      notify,
+      text.failed,
+    );
+  };
+
+  const onPairing = (
+    pairing: BrowserPairingDto,
+    call: (input: { pairingId: string }) => Promise<BrowserBridgeStatusDto>,
+    done: string,
+  ) => {
+    if (pendingPairings.has(pairing.pairingId)) return;
+    setPendingPairings((current) => new Set(current).add(pairing.pairingId));
+    runDetached(
+      async () => {
+        try {
+          show(await call({ pairingId: pairing.pairingId }));
+          notify('success', done);
+        } finally {
+          setPendingPairings((current) => {
+            const next = new Set(current);
+            next.delete(pairing.pairingId);
+            return next;
+          });
+        }
+      },
+      notify,
+      text.failed,
+    );
+  };
+
+  const blocked = status?.blocker == null ? undefined : text.blocked[status.blocker];
+  return (
+    <section className="settings-section" aria-labelledby="settings-browser-bridge-title">
+      <header>
+        <div>
+          <h2 id="settings-browser-bridge-title">{text.title}</h2>
+          <p>{text.description}</p>
+        </div>
+      </header>
+      {status === null ? (
+        loadError === null ? (
+          <LoadingState />
+        ) : (
+          <InlineNotice kind="error" title={text.loadFailed} detail={loadError} />
+        )
+      ) : (
+        <>
+          <div className="settings-toggle-list">
+            <Toggle
+              label={text.toggle}
+              description={text.toggleDescription}
+              disabledReason={
+                switching ? text.busy : !status.enabled && blocked ? blocked : undefined
+              }
+              checked={status.enabled}
+              onChange={(enabled) => (enabled ? setEnableOpen(true) : switchOff())}
+            />
+          </div>
+          {status.enabled && blocked !== undefined && (
+            <InlineNotice kind="warning">{blocked}</InlineNotice>
+          )}
+          {status.enabled && status.registration === 'stale' && (
+            <InlineNotice kind="warning" title={text.stale.title}>
+              {text.stale.message}{' '}
+              <Button type="button" variant="secondary" onClick={() => setStaleOpen(true)}>
+                {text.stale.review}
+              </Button>
+            </InlineNotice>
+          )}
+          {status.enabled && (
+            <InlineNotice kind={status.listening ? 'info' : 'warning'}>
+              {status.listening ? text.listening : text.notListening} {text.disableNote}
+            </InlineNotice>
+          )}
+          {status.enabled && (
+            <BrowserBridgeConnections
+              status={status}
+              pending={pendingPairings}
+              onDisconnect={(pairing) =>
+                onPairing(
+                  pairing,
+                  (input) => window.vaulta.browser.revoke(input),
+                  text.connected.disconnected(pairing.browserName),
+                )
+              }
+              onReactivate={(pairing) =>
+                onPairing(
+                  pairing,
+                  (input) => window.vaulta.browser.resume(input),
+                  text.connected.reactivated(pairing.browserName),
+                )
+              }
+            />
+          )}
+        </>
+      )}
+      <PasswordConfirm
+        open={enableOpen}
+        title={text.enable.title}
+        description={text.enable.description}
+        confirmationLabel={text.enable.confirm}
+        onClose={() => setEnableOpen(false)}
+        onConfirm={async (masterPassword) => {
+          // A wrong password or a blocker stays visible in the dialog.
+          show(await window.vaulta.browser.setEnabled({ enabled: true, masterPassword }));
+          setEnableOpen(false);
+          notify('success', text.enabled);
+        }}
+      />
+      <BrowserReregistrationConfirm
+        open={staleOpen}
+        onClose={() => setStaleOpen(false)}
+        onConfirmed={(next) => {
+          show(next);
+          setStaleOpen(false);
+          notify('success', text.stale.done);
+        }}
+      />
+    </section>
+  );
+}
+
+/** „Verbundene Browser“ and „Letzte Übergaben“; the hosts are in main's memory only. */
+function BrowserBridgeConnections({
+  status,
+  pending,
+  onDisconnect,
+  onReactivate,
+}: {
+  status: BrowserBridgeStatusDto;
+  pending: ReadonlySet<string>;
+  onDisconnect: (pairing: BrowserPairingDto) => void;
+  onReactivate: (pairing: BrowserPairingDto) => void;
+}) {
+  const text = useMessages().browserBridge.connected;
+  return (
+    <>
+      <div className="subsection-heading">
+        <div>
+          <h3>{text.title}</h3>
+        </div>
+      </div>
+      {status.pairings.length === 0 ? (
+        <InlineNotice kind="info">{text.empty}</InlineNotice>
+      ) : (
+        <ul className="browser-pairing-list" aria-label={text.title}>
+          {status.pairings.map((pairing) => (
+            <li key={pairing.pairingId}>
+              <Globe aria-hidden="true" />
+              <div>
+                <strong>{pairing.browserName}</strong>
+                <small>{text.pairedAt(formatDate(pairing.createdAt))}</small>
+                {pairing.lastUsedAt !== null && (
+                  <small>{text.lastUsedAt(formatDate(pairing.lastUsedAt))}</small>
+                )}
+                {pairing.paused && <small>{text.pausedNote}</small>}
+              </div>
+              {pairing.paused ? (
+                <em className="status-pill status-pill--warning">{text.paused}</em>
+              ) : (
+                <span />
+              )}
+              <div className="browser-pairing-list__actions">
+                {pairing.paused && (
+                  <Button
+                    type="button"
+                    aria-label={text.reactivateLabel(pairing.browserName)}
+                    disabled={pending.has(pairing.pairingId)}
+                    onClick={() => onReactivate(pairing)}
+                  >
+                    {text.reactivate}
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="danger-ghost"
+                  aria-label={text.disconnectLabel(pairing.browserName)}
+                  disabled={pending.has(pairing.pairingId)}
+                  onClick={() => onDisconnect(pairing)}
+                >
+                  {text.disconnect}
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="subsection-heading">
+        <div>
+          <h3>{text.handoversTitle}</h3>
+          <p>{text.handoversNote}</p>
+        </div>
+      </div>
+      {status.handovers.length === 0 ? (
+        <InlineNotice kind="info">{text.handoversEmpty}</InlineNotice>
+      ) : (
+        <ul className="browser-handover-list" aria-label={text.handoversTitle}>
+          {status.handovers.map((handover) => (
+            <li key={`${handover.at}-${handover.pairingId}-${handover.host}`}>
+              {text.handover(formatDate(handover.at), handover.browserName, handover.host)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/**
+ * Chrome and Edge start the relay of another Kryptris (ADR 0012, „Registrierung“). The keys are
+ * replaced only after this explicit confirmation.
+ */
+function BrowserReregistrationConfirm({
+  open,
+  onClose,
+  onConfirmed,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onConfirmed: (status: BrowserBridgeStatusDto) => void;
+}) {
+  const m = useMessages();
+  const text = m.browserBridge.stale;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ErrorDetail | null>(null);
+  const close = () => {
+    if (busy) return;
+    setError(null);
+    onClose();
+  };
+  const confirm = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await window.vaulta.browser.confirmReregistration();
+      setBusy(false);
+      onConfirmed(next);
+    } catch (caught: unknown) {
+      setBusy(false);
+      setError(describeError(caught));
+    }
+  };
+  return (
+    <Modal
+      open={open}
+      title={text.confirmTitle}
+      description={text.confirmDescription}
+      onClose={close}
+    >
+      <div className="stack">
+        <InlineNotice kind="warning">{text.message}</InlineNotice>
+        {error && <InlineNotice kind="error" detail={error} />}
+        <div className="modal__inline-actions">
+          <Button type="button" variant="ghost" disabled={busy} onClick={close}>
+            {m.common.cancel}
+          </Button>
+          <Button type="button" variant="danger" busy={busy} onClick={() => void confirm()}>
+            {text.confirm}
+          </Button>
+        </div>
+      </div>
     </Modal>
   );
 }

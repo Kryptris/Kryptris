@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { BROWSER_PAIRING_CONNECT_DELAY_MS } from '../../shared/models';
 import type { ConfirmPairing } from './browser-bridge-service';
 
 /**
@@ -38,7 +39,6 @@ export class BrowserPairingAnswerError extends Error {
   }
 }
 
-export const PAIRING_CONNECT_DELAY_MS = 1_500;
 const MAX_BROWSER_NAME_LENGTH = 60;
 
 interface OpenRequest extends BrowserPairingRequest {
@@ -53,7 +53,7 @@ export class BrowserPairingPrompt {
 
   public constructor(private readonly options: BrowserPairingPromptOptions) {
     this.now = options.now ?? Date.now;
-    this.minimumMs = options.minimumMs ?? PAIRING_CONNECT_DELAY_MS;
+    this.minimumMs = options.minimumMs ?? BROWSER_PAIRING_CONNECT_DELAY_MS;
   }
 
   /** The request the renderer should show, for a page that loaded while it was open. */

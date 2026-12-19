@@ -4,8 +4,8 @@ import {
   BrowserPairingAnswerError,
   BrowserPairingPrompt,
   type BrowserPairingRequest,
-  PAIRING_CONNECT_DELAY_MS,
 } from '../../src/main/services/browser-pairing-prompt';
+import { BROWSER_PAIRING_CONNECT_DELAY_MS } from '../../src/shared/models';
 
 function setup() {
   let clock = 1_000;
@@ -42,7 +42,7 @@ describe('BrowserPairingPrompt (ADR 0012)', () => {
 
   it('nimmt „Verbinden“ erst nach 1,5 Sekunden an', async () => {
     const { prompt, request, decision, advance, shown, flash } = setup();
-    advance(PAIRING_CONNECT_DELAY_MS - 1);
+    advance(BROWSER_PAIRING_CONNECT_DELAY_MS - 1);
     expect(() =>
       prompt.answer({ requestId: request.requestId, accept: true, browserName: 'Chrome' }),
     ).toThrow(new BrowserPairingAnswerError('too-early'));
@@ -58,7 +58,7 @@ describe('BrowserPairingPrompt (ADR 0012)', () => {
 
   it('kürzt den Browsernamen auf 60 Zeichen', async () => {
     const { prompt, request, decision, advance } = setup();
-    advance(PAIRING_CONNECT_DELAY_MS);
+    advance(BROWSER_PAIRING_CONNECT_DELAY_MS);
     prompt.answer({ requestId: request.requestId, accept: true, browserName: 'x'.repeat(80) });
     await expect(decision).resolves.toEqual({ browserName: 'x'.repeat(60) });
   });
@@ -71,7 +71,7 @@ describe('BrowserPairingPrompt (ADR 0012)', () => {
 
   it('weist eine Antwort auf eine nicht offene Anfrage zurück', async () => {
     const { prompt, request, decision, advance } = setup();
-    advance(PAIRING_CONNECT_DELAY_MS);
+    advance(BROWSER_PAIRING_CONNECT_DELAY_MS);
     expect(() => prompt.answer({ requestId: 'eine-andere-anfrage', accept: true })).toThrow(
       new BrowserPairingAnswerError('not-open'),
     );

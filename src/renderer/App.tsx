@@ -1,7 +1,9 @@
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
+import { BROWSER_BRIDGE_AVAILABLE } from '../shared/features.generated';
 import { AuthScreen } from './components/AuthScreen';
+import { BrowserPairingDialog } from './components/BrowserPairingDialog';
 import { OnboardingModal } from './components/OnboardingModal';
 import { ActionHint, Button, FramelessShell, LoadingState, ToastRegion } from './components/ui';
 import { VaultWorkspace } from './components/VaultWorkspace';
@@ -110,6 +112,9 @@ export function App() {
         open={state.hasProfile && !state.locked && state.settings?.onboardingCompleted === false}
         onComplete={completeOnboarding}
       />
+      {BROWSER_BRIDGE_AVAILABLE && state.hasProfile && !state.locked && (
+        <BrowserPairingDialog notify={notify} />
+      )}
       {toasts}
     </>
   );

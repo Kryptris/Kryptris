@@ -4906,6 +4906,79 @@ body:has(.modal-backdrop) .toast-region {
   padding: 10px 0 0;
 }
 
+/* „Verbundene Browser“ (ADR 0012): one row per pairing, its buttons at the end. */
+.browser-pairing-list,
+.browser-handover-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.browser-pairing-list > li {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 13px;
+  padding: 13px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+}
+
+.browser-pairing-list > li > svg {
+  color: var(--color-accent);
+}
+
+.browser-pairing-list > li > div:first-of-type {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+
+.browser-pairing-list small {
+  margin: 2px 0 0;
+  color: var(--color-text-tertiary);
+}
+
+.browser-pairing-list__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.browser-handover-list > li {
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* The pairing code: six digits to type into the extension, easy to read at a glance. */
+.browser-pairing__code {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+}
+
+.browser-pairing__code > strong {
+  font-family: var(--font-mono);
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.2em;
+}
+
+.browser-pairing__wait {
+  margin: 0;
+  color: var(--color-text-tertiary);
+}
+
 .totp-setup {
   align-items: center;
 }

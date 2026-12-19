@@ -28,4 +28,33 @@ describe('docs/i18n-sicherheitsaussagen.md', () => {
       /\| `confirmations\.exportPrivateKey` +\| PRIVATEN SCHLÜSSEL EXPORTIEREN +\| EXPORT PRIVATE KEY +\|/u,
     );
   });
+
+  it('zeigt Bausteine als Text und listet jeden Baustein, den eine Aussage einsetzt', () => {
+    const list = readFileSync('docs/i18n-sicherheitsaussagen.md', 'utf8');
+    const [statements = '', parts = ''] = list.split('\n## Bausteine\n');
+    const rows = statements.split('\n').filter((line) => /^\| \d+ +\| `/u.test(line));
+    const listed = new Set(
+      parts
+        .split('\n')
+        .map((line) => /^\| `([\w.]+)` /u.exec(line)?.[1])
+        .filter((name) => name !== undefined),
+    );
+
+    // A statement that is only a constant's name would hide its text from the review.
+    for (const row of rows) {
+      for (const text of row.split(' | ').slice(2)) {
+        expect(text.replace(/ +\|?$/u, '')).not.toMatch(/^`[A-Za-z_]+`$/u);
+      }
+    }
+    // Every constant a statement interpolates has its text in the Bausteine section.
+    for (const [, name = ''] of statements.matchAll(/\$\{([A-Z][A-Z0-9]*_[A-Z0-9_]+)/gu)) {
+      const found = [...listed].filter((part) => part === name || part.startsWith(`${name}.`));
+      expect(found, name).not.toHaveLength(0);
+    }
+    expect(listed).toContain('FILE_UNCHANGED');
+    expect(listed).toContain('UNLOCK_RESTART_HINTS.password');
+    expect(parts).toMatch(
+      /\| `FILE_UNCHANGED` +\| Die Datei wurde nicht verändert\. +\| The file has not been changed\. +\|/u,
+    );
+  });
 });

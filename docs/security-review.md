@@ -166,10 +166,10 @@ Netz nutzt.
 Stand: 19. Dezember 2026. In Arbeit; in Release-Builds ist `LANGUAGE_CHOICE_AVAILABLE` aus.
 Entwurf in [ADR 0013](architecture/adr-0013-ui-languages.md).
 
-- [x] Release-Variante inert: Kryptris ist deutsch, liest und schreibt keine `preferences.json`,
-      setzt kein `--lang` und zeigt keine Auswahl; `system.getLanguage` antwortet `de`,
-      `system.setLanguage` `FEATURE_DISABLED` (Unit `ipc-language`, `main-startup-data-folder`, UI
-      `language`, E2E `language` im Release-Build)
+- [x] Release-Variante inert bis auf die Bestätigungswörter (siehe unten): Kryptris ist deutsch,
+      liest und schreibt keine `preferences.json`, setzt kein `--lang` und zeigt keine Auswahl;
+      `system.getLanguage` antwortet `de`, `system.setLanguage` `FEATURE_DISABLED` (Unit
+      `ipc-language`, `main-startup-data-folder`, UI `language`, E2E `language` im Release-Build)
 - [x] `preferences.json` liegt im Ordner der Sitzung neben `data\`, nicht darin: unverschlüsselt,
       Inhalt nur `{"version":1,"language":"de"}` beziehungsweise `"en"`, kein Feld von
       `VaultaSettings`, nicht in Backups. Sie verrät nur die gewählte Sprache. Geschrieben wird in
@@ -188,9 +188,10 @@ Entwurf in [ADR 0013](architecture/adr-0013-ui-languages.md).
 - [x] Bestätigungswörter (D15): Klartextexport und Export eines privaten Schlüssels prüft Main mit
       `isPhraseOfAnyLanguage()` gegen das Wort jedes Katalogs, also „EXPORTIEREN“ oder „EXPORT“
       und „PRIVATEN SCHLÜSSEL EXPORTIEREN“ oder „EXPORT PRIVATE KEY“; jedes andere Wort wird
-      abgelehnt. Das Wort ist eine Prüfung der Absicht, kein Geheimnis. Die bestätigte Warnung des
-      Klartextexports und das Master-Passwort bleiben nötig (Integration
-      `vaulta-controller-robustness`)
+      abgelehnt. Das gilt ohne Schalter, also schon in der Release-Variante; deren deutsche
+      Oberfläche gibt das Absenden aber nur mit dem deutschen Wort frei. Das Wort ist eine Prüfung
+      der Absicht, kein Geheimnis. Die bestätigte Warnung des Klartextexports und das
+      Master-Passwort bleiben nötig (Integration `vaulta-controller-robustness`)
 - [x] Gespeicherte Daten werden beim Umschalten nicht umgeschrieben. Das Aktivitätsprotokoll
       speichert weiter die feste deutsche Zusammenfassung und zeigt sie nach Typ in der aktuellen
       Sprache (Integration `vaulta-controller-language`)
@@ -213,7 +214,10 @@ Bewusst angenommene Restrisiken:
 Offen bis zur Handabnahme unter Windows ([docs/acceptance.md](acceptance.md)): die Erkennung der
 Anzeigesprache auf deutschem und englischem Windows, `--lang` nach einem Neustart, Dateidialoge,
 Rückfrage vor dem Wiederherstellen, Infobereich und Benachrichtigungen in beiden Sprachen, Windows
-Hello in der englischen Oberfläche und die Sprache des Installers.
+Hello in der englischen Oberfläche, die Rückfrage nach wiederholten Abstürzen der Anzeige und die
+Sprache des Installers. Das Fehlerfenster „Kryptris konnte nicht gestartet werden“ lässt sich von
+Hand nicht gezielt auslösen; seinen Titel prüfen nur die Katalogtests (Unit `user-copy`,
+`i18n-catalogue`), die Meldung darin kommt aus denselben Fehlertexten wie in der Oberfläche.
 
 ## Befundklassen
 

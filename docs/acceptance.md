@@ -517,22 +517,24 @@ und die übrigen Literale außerhalb der Kataloge sind einmal von Hand durchgese
 
 - `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm build` und
   `node scripts/check-build-variant.cjs --variant=release --features-off dist` bestanden.
-- `pnpm test`: 201 Testdateien bestanden, 1 übersprungen; 2.277 Tests bestanden, 4 übersprungen.
+- `pnpm test`: 201 Testdateien bestanden, 1 übersprungen; 2.278 Tests bestanden, 4 übersprungen.
   `tests/fixtures/i18n-pending.json` ist `{}`.
 - Playwright in Electron 45.8.0 unter Linux (xvfb):
   - Release-Build: keine Sprachauswahl, ein Wechsel wird abgelehnt (1/1);
-  - `dist-e2e-flags`: Einrichtung auf Englisch, danach jede Ansicht (Liste, Eintrag, Editor,
-    Generator, Sicherheit mit Dubletten, Datenqualität und Bericht, Werkzeuge mit Import, Vorlagen,
+  - `dist-e2e-flags`: Einrichtung auf Englisch, danach die Ansichten (Liste, Eintrag, Editor,
+    Generator, Mehrfachauswahl, Schnellzugriff, Ansichtsmenü, Zuletzt verwendet, Favoriten, leerer
+    Papierkorb, Sicherheit mit Dubletten, Datenqualität und Bericht, Werkzeuge mit Import, Vorlagen,
     Aktivitätsprotokoll, Hilfe, Über Kryptris, Sichern & Exportieren, die Verwaltungsdialoge und
     alle vier Reiter der Einstellungen) ohne deutsch wirkenden Text; Wechsel zu Deutsch und zurück
-    in den Einstellungen; nach einem Neustart englisch, Wechsel zu Deutsch auf dem
-    Sperrbildschirm, nach einem weiteren Neustart deutsch (1/1).
-- Sicherheitsaussagen: 317 Markierungen in jedem Katalog, 329 Texte in der Liste (siehe unten).
+    in den Einstellungen; nach einem Neustart englisch, Wechsel zu Deutsch auf dem Sperrbildschirm,
+    nach einem weiteren Neustart deutsch (1/1).
+- Sicherheitsaussagen: 317 Markierungen in jedem Katalog, 329 Texte und 14 Bausteine in der Liste
+  (siehe unten).
 
 ### Handabnahme unter Windows
 
 Mit einem Build aus `windows-release.yml` desselben Stands, auf dem der Schalter an ist: der
-ZIP-Testbuild (Variante `experimental`) für die Zeilen 1 bis 7 und 9 bis 12, der Installer für
+ZIP-Testbuild (Variante `experimental`) für die Zeilen 1 bis 7 und 9 bis 13, der Installer für
 Zeile 8. Je eine VM mit deutschem und mit englischem Windows 11, für Zeile 12 ein PC mit
 eingerichtetem Windows Hello. Nur ein Testprofil mit erfundenen Daten verwenden. Die Sprache steht
 in `preferences.json` im Datenordner (`%APPDATA%\Kryptris-Experimentell` beziehungsweise
@@ -552,6 +554,7 @@ in `preferences.json` im Datenordner (`%APPDATA%\Kryptris-Experimentell` beziehu
 | 10  | In beiden Sprachen ein Backup speichern (Werkzeuge › Sichern & Exportieren › Backup) und eine Importdatei öffnen                                                                                         | Titel und Dateitypen der Dateidialoge in der gewählten Sprache, Dateiendungen unverändert; die Knöpfe des Dialogs zeigt Windows in seiner Sprache                      | offen    |
 | 11  | Auf Englisch ein Backup wiederherstellen, bis die Rückfrage vor dem Ersetzen erscheint, dann „Cancel“                                                                                                    | Rückfrage vollständig englisch, „Cancel“ ist vorausgewählt; nach dem Abbruch bleiben die Daten unverändert                                                             | offen    |
 | 12  | Auf Englisch Windows Hello einrichten, sperren, mit „Unlock with Windows Hello“ entsperren, beim nächsten Mal die Abfrage abbrechen                                                                      | Texte von Kryptris englisch, auch nach dem Abbruch; die Abfrage selbst zeigt Windows in seiner Sprache                                                                 | offen    |
+| 13  | Auf Englisch im Task-Manager unter „Details“ (Spalte „Befehlszeile“) den Prozess `Kryptris.exe` mit `--type=renderer` beenden; dreimal in einer Minute, jeweils nach dem Neuladen                        | nach dem dritten Mal Rückfrage vollständig englisch, „Reload“ vorausgewählt, daneben „Quit“; Kryptris ist gesperrt; „Esc“ beendet                                      | offen    |
 
 Die Benachrichtigung bei der Übergabe an den Browser (ADR 0012) lässt sich erst mit der
 Browser-Erweiterung aus Autofill Teil 2 auslösen. Ihre Prüfung in beiden Sprachen gehört deshalb in

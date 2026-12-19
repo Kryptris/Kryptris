@@ -237,8 +237,9 @@ So funktioniert die Auswahl im Testbuild:
 
 - Beim ersten Start wählt Kryptris die Anzeigesprache von Windows vor: Deutsch, wenn die erste
   bevorzugte Sprache von Windows Deutsch ist (auch Deutsch für Österreich oder die Schweiz), sonst
-  Englisch. Liegen dabei schon Tresordaten im Datenordner, etwa nach einem Update, bleibt
-  Kryptris deutsch. Ein späterer Wechsel der Windows-Sprache ändert die Sprache von Kryptris nicht.
+  Englisch. Liegen dabei schon Tresordaten im Datenordner, etwa aus einem älteren Testbuild (nach
+  der Freigabe: nach einem Update von 2.0), bleibt Kryptris deutsch. Ein späterer Wechsel der
+  Windows-Sprache ändert die Sprache von Kryptris nicht.
 - Umschalten kannst du oben auf jeder Anmeldeseite (etwa Einrichtung und Entsperren) und unter
   Einstellungen › Erweitert › Sprache. Der Wechsel wirkt sofort, ohne Neustart und ohne
   Master-Passwort, auch wenn Kryptris gesperrt ist.

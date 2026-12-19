@@ -6,7 +6,9 @@
 //   node scripts/security-statements.mjs --check    fails if the file is stale
 //
 // A marked object counts with each of its leaves. Texts are shown as they read; a function is
-// shown as its source, so both plural forms and every parameter stay visible.
+// shown as its source, so both plural forms and every parameter stay visible. A leaf that is a
+// catalogue constant shows that constant's text; a constant a function or template uses is listed
+// under "Bausteine", so no part of a statement stays hidden behind a name.
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,14 +21,59 @@ const OUTPUT = path.join(root, 'docs', 'i18n-sicherheitsaussagen.md');
 const CATALOGUES = { de: 'src/shared/i18n/de.ts', en: 'src/shared/i18n/en.ts' };
 const MARKER = '// Sicherheitsaussage';
 const REGENERATE = 'Neu erzeugen mit: node scripts/security-statements.mjs';
+/** Catalogue helpers that only format numbers, plurals and lists; the intro explains them. */
+const FORMATTERS = new Set(['LOCALE', 'number', 'plural', 'listOf', 'capitalise']);
 
 const propertyName = (node, source) => node.name.getText(source).replace(/^['"]|['"]$/gu, '');
 
-/** Every marked leaf of a catalogue by its dotted key path, in the order of the file. */
+/** The catalogue's top-level `const NAME = …` declarations, by name. */
+function catalogueConstants(source) {
+  const constants = new Map();
+  for (const statement of source.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      if (ts.isIdentifier(declaration.name) && declaration.initializer !== undefined) {
+        constants.set(declaration.name.text, declaration.initializer);
+      }
+    }
+  }
+  return constants;
+}
+
+/** Names of catalogue constants that a node refers to. */
+function constantsUsedBy(node, constants) {
+  const used = new Set();
+  const visit = (child) => {
+    if (ts.isIdentifier(child) && constants.has(child.text) && !FORMATTERS.has(child.text)) {
+      used.add(child.text);
+    }
+    ts.forEachChild(child, visit);
+  };
+  visit(node);
+  return used;
+}
+
+function leafStatement(node, source, constants) {
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+    return { kind: 'text', value: node.text };
+  }
+  if (ts.isIdentifier(node) && constants.has(node.text)) {
+    return leafStatement(constants.get(node.text), source, constants);
+  }
+  return { kind: 'code', value: node.getText(source).replace(/\s+/gu, ' ') };
+}
+
+/**
+ * Every marked leaf of a catalogue by its dotted key path, in the order of the file, and every
+ * catalogue constant those leaves use, directly or through another constant, by name (an object
+ * constant by `NAME.key`).
+ */
 export function markedStatements(file) {
   const text = readFileSync(path.join(root, file), 'utf8');
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const constants = catalogueConstants(source);
   const statements = new Map();
+  const used = new Set();
   const addLeaves = (node, key) => {
     if (ts.isObjectLiteralExpression(node)) {
       for (const property of node.properties) {
@@ -34,10 +81,12 @@ export function markedStatements(file) {
           addLeaves(property.initializer, `${key}.${propertyName(property, source)}`);
         }
       }
-    } else if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-      statements.set(key, { kind: 'text', value: node.text });
-    } else {
-      statements.set(key, { kind: 'code', value: node.getText(source).replace(/\s+/gu, ' ') });
+      return;
+    }
+    const statement = leafStatement(node, source, constants);
+    statements.set(key, statement);
+    if (statement.kind === 'code') {
+      for (const name of constantsUsedBy(node, constants)) used.add(name);
     }
   };
   const visit = (node, prefix) => {
@@ -54,7 +103,31 @@ export function markedStatements(file) {
     ts.forEachChild(node, (child) => visit(child, prefix));
   };
   visit(source, '');
-  return { statements, markers: text.split(MARKER).length - 1 };
+
+  const parts = new Map();
+  const addPart = (name) => {
+    const node = constants.get(name);
+    if (ts.isObjectLiteralExpression(node)) {
+      for (const property of node.properties) {
+        if (ts.isPropertyAssignment(property)) {
+          parts.set(
+            `${name}.${propertyName(property, source)}`,
+            leafStatement(property.initializer, source, constants),
+          );
+        }
+      }
+    } else {
+      parts.set(name, leafStatement(node, source, constants));
+    }
+    for (const inner of constantsUsedBy(node, constants)) {
+      if (!used.has(inner)) {
+        used.add(inner);
+        addPart(inner);
+      }
+    }
+  };
+  for (const name of [...used]) addPart(name);
+  return { statements, parts, markers: text.split(MARKER).length - 1 };
 }
 
 /** A table cell: plain text with Markdown escaped, or source code as a code span. */
@@ -97,6 +170,8 @@ export async function renderSecurityStatements() {
     'Quelltext: `${…}` setzt einen Wert ein, etwa eine Zahl aus einer Konstante des Programms oder',
     'einen Namen, und `plural(n, { one, other })` wählt die Form nach der Zahl. Orte der App wie',
     '`${settings} › ${security}` kommen aus denselben Schlüsseln wie Navigation und Reiter.',
+    'Namen wie `FILE_UNCHANGED` oder `entryCount(n)` sind Bausteine des Katalogs; ihre Texte stehen',
+    'am Ende unter [Bausteine](#bausteine). `number(n)` schreibt eine Zahl im Format der Sprache.',
     '',
     `Markierungen: ${german.markers} in \`de.ts\`, ${english.markers} in \`en.ts\`. Texte: ` +
       `${german.statements.size} deutsch, ${english.statements.size} englisch.`,
@@ -114,6 +189,27 @@ export async function renderSecurityStatements() {
       number += 1;
       lines.push(
         `| ${number} | \`${key}\` | ${cell(german.statements.get(key))} | ${cell(english.statements.get(key))} |`,
+      );
+    }
+  }
+  const partNames = [
+    ...german.parts.keys(),
+    ...[...english.parts.keys()].filter((name) => !german.parts.has(name)),
+  ].sort();
+  if (partNames.length > 0) {
+    lines.push(
+      '',
+      '## Bausteine',
+      '',
+      'Texte des Katalogs, die Sicherheitsaussagen oben über ihren Namen einsetzen. „–“ heißt: Der',
+      'andere Katalog schreibt diesen Text direkt in die Aussage.',
+      '',
+      '| Baustein | Deutsch | Englisch |',
+      '| --- | --- | --- |',
+    );
+    for (const name of partNames) {
+      lines.push(
+        `| \`${name}\` | ${cell(german.parts.get(name))} | ${cell(english.parts.get(name))} |`,
       );
     }
   }

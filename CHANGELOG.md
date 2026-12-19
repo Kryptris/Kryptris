@@ -118,20 +118,21 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   Eintrag „Anmeldedaten für Browser freigegeben“ im Aktivitätsprotokoll.
   Tests mit der nachgebildeten Pipe decken gesperrtes Kryptris, unbekannte und pausierte Kopplungen,
   fremde Origins, Subdomains, `http`, abgelaufene Suchfenster und Grenzen ab.
-- Englische Oberfläche, in Release-Builds noch nicht sichtbar (ADR 0013): Alle Texte der App,
-  auch Fehlermeldungen, Dateidialoge, Benachrichtigungen, das Menü im Infobereich und die Stufen der
+- Englische Oberfläche, in Release-Builds noch nicht sichtbar (ADR 0013): Alle Texte der App, auch
+  Fehlermeldungen, Dateidialoge, Benachrichtigungen, das Menü im Infobereich und die Stufen der
   Passwortstärke, kommen jetzt aus einem deutschen und einem englischen Katalog. Experimentelle
   Testbuilds und die automatischen Tests haben eine Sprachauswahl auf den Anmeldeseiten und unter
-  Einstellungen › Erweitert › Sprache. Der erste Start wählt die Anzeigesprache von Windows vor, mit
+  Einstellungen › Erweitert › Sprache. Der erste Start wählt die Anzeigesprache von Windows vor; mit
   vorhandenen Tresordaten bleibt Kryptris deutsch. Ein Wechsel wirkt sofort, auch gesperrt; die
   Datumsauswahl folgt erst nach einem Neustart. Die Sprache steht unverschlüsselt in
   `preferences.json` neben dem Ordner `data`, die Datei enthält nur die Sprache und gehört nicht zu
   Backups. Beim Klartextexport und beim Export eines privaten Schlüssels nimmt der Hauptprozess das
-  Bestätigungswort jeder Sprache an, also auch „EXPORT“ und „EXPORT PRIVATE KEY“; die Oberfläche
-  verlangt das Wort der angezeigten Sprache. Die Release-Version bleibt deutsch, liest und schreibt
-  `preferences.json` nicht und zeigt keine Auswahl. Freigeschaltet wird die englische Oberfläche
-  zusammen mit einem zweisprachigen Installer erst nach der Abnahme unter Windows und der
-  Durchsicht aller Sicherheitsaussagen in beiden Sprachen ([Liste](docs/i18n-sicherheitsaussagen.md)).
+  Bestätigungswort jeder Sprache an, also auch „EXPORT“ und „EXPORT PRIVATE KEY“, und zwar schon in
+  der Release-Version; die Oberfläche verlangt das Wort der angezeigten Sprache. Die Release-Version
+  bleibt deutsch, liest und schreibt `preferences.json` nicht und zeigt keine Auswahl.
+  Freigeschaltet wird die englische Oberfläche zusammen mit einem zweisprachigen Installer erst nach
+  der Abnahme unter Windows und der Durchsicht aller Sicherheitsaussagen in beiden Sprachen
+  ([Liste](docs/i18n-sicherheitsaussagen.md)).
 
 ## [2.0.0] – 2026-12-17
 

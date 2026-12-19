@@ -13,7 +13,7 @@ import {
 import QRCode from 'qrcode';
 import { z } from 'zod';
 
-import { VaultaError } from '../../shared/errors';
+import { type ErrorText, VaultaError } from '../../shared/errors';
 import { KEY_UNLOCK_AVAILABLE } from '../../shared/features.generated';
 import { messages, type UnlockRestart } from '../../shared/i18n';
 import {
@@ -216,7 +216,7 @@ export interface FactorProfileAdapter {
       profileId: string,
       passwordAccessDigest: string,
     ) => void,
-    mismatchMessage?: string,
+    mismatchText?: () => ErrorText,
   ): Promise<MasterGate>;
   readUnverifiedPublicFactorData(): Promise<{
     profileId: string;
@@ -448,7 +448,7 @@ export class FactorService {
             );
           }
         },
-        messages().errors.windowsHello.mismatch.message,
+        () => messages().errors.windowsHello.mismatch,
       );
     } catch (error) {
       this.profile.lock();

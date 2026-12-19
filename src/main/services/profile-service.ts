@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-import { VaultaError } from '../../shared/errors';
+import { type ErrorText, VaultaError } from '../../shared/errors';
 import { messages } from '../../shared/i18n';
 import type { RecoverySetup } from '../../shared/models';
 import { type AesGcmEnvelope, CryptoService } from '../security/crypto-service';
@@ -480,7 +480,8 @@ export class ProfileService {
    * `assertSlot` gets the authenticated data, the profile ID and the digest of the header's
    * password fields, and must throw unless the slot used is part of it; it runs at opening and
    * again before `unlock`. The gate takes over `masterGateKey` and erases it on `close()`, or at
-   * once when opening fails. `mismatchMessage` names the factor that released the key.
+   * once when opening fails. `mismatchText` names the factor that released the key; it is read
+   * each time the gate refuses, so the text follows a language switch while the gate is open.
    */
   public async openMasterGateWithKey(
     masterGateKey: Buffer,
@@ -489,14 +490,14 @@ export class ProfileService {
       profileId: string,
       passwordAccessDigest: string,
     ) => void,
-    mismatchMessage = messages().errors.profile.keyMismatch.message,
+    mismatchText: () => ErrorText = () => messages().errors.profile.keyMismatch,
   ): Promise<MasterGate> {
     const authenticate = (current: StoredProfileHeader): ProtectedMetadataValue => {
       let verified: ProtectedMetadataValue;
       try {
         verified = this.verifyPublicFactorData(current, masterGateKey);
       } catch (error) {
-        throw new VaultaError('AUTH_FAILED', mismatchMessage, null, { cause: error });
+        throw VaultaError.from('AUTH_FAILED', mismatchText(), { cause: error });
       }
       assertSlot(verified, current.profileId, passwordAccessDigest(current));
       return verified;

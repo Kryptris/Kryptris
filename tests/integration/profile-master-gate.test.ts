@@ -241,6 +241,30 @@ describe('ProfileService.openMasterGate', () => {
     });
   });
 
+  it('liest den Text einer abgelehnten Gate-Prüfung erst beim Werfen, auch nach einem Sprachwechsel', async () => {
+    const { profile, profilePath } = await setupProfile();
+    await profile.unlock(MASTER_PASSWORD);
+    const gateKey = await profile.withMasterGateKey((key) => Buffer.from(key));
+    profile.lock();
+    const gate = await profile.openMasterGateWithKey(gateKey, () => undefined);
+    await tamperPublicFactorData(profilePath);
+    try {
+      setLanguage('en');
+      await expect(gate.unlock()).rejects.toMatchObject({
+        code: 'AUTH_FAILED',
+        message: 'The security key does not match this profile.',
+      });
+      setLanguage('de');
+      await expect(gate.unlock()).rejects.toMatchObject({
+        code: 'AUTH_FAILED',
+        message: 'Der Sicherheitsschlüssel passt nicht zu diesem Profil.',
+      });
+    } finally {
+      setLanguage('de');
+      gate.close();
+    }
+  });
+
   it('erkennt beim Öffnen manipulierte Faktordaten und gibt keinen Schlüssel heraus', async () => {
     const { profile, crypto, profilePath } = await setupProfile();
     await tamperPublicFactorData(profilePath);

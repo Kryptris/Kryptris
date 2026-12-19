@@ -7,10 +7,10 @@ overrides:
   # GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4: app-builder-lib (^10) and @electron/universal (^9)
   # have no fixed 9.x/10.x. With 11.0.13 a Linux --dir package produced a byte-identical app.asar.
   'minimatch@>=9.0.0 <11.0.8': 11.0.13
-  # tar: 15 advisories are fixed only in tar 8.0.0 and GHSA-7c32-79xj-j3jp only in 8.0.2; no
-  # tar 7.x fixes them. app-builder-lib 26.18.1 asks for ^7.5.7, but its calls (extract with
-  # file, create with file) give the same trees and archives with tar 8. 8.1.10 was still inside
-  # pnpm's minimum release age on 2026-12-19.
+  # tar: 14 advisories are fixed only in tar 8.0.0 and GHSA-7c32-79xj-j3jp only in 8.0.2;
+  # GHSA-ph3c-p786-j4rp is fixed in 7.5.24, but no tar 7.x fixes the others. app-builder-lib
+  # 26.18.1 asks for ^7.5.7, but its calls (extract with file, create with file) give the same
+  # trees and archives with tar 8. 8.1.10 was still inside pnpm's minimum release age on 2026-12-19.
   'tar@<8.0.2': 8.1.9
   # node-gyp 12 pipes the Electron headers into tar.extract() without file or input, which tar 8
   # rejects ("extract needs input or file"). 13.2.0 uses tar 8 and installs the same headers; its
@@ -21,7 +21,8 @@ overrides:
   # exactly by app-builder-lib 26.18.1) uses glob 7, and its createPackage hangs with glob 14;
   # 4.3.2 and later use glob 14. app-builder-lib writes app.asar with createPackageFromStreams,
   # which 4.3.4 still has. 4.3.x stores files with identical contents once: offsets in app.asar
-  # change, but every entry keeps its size, integrity and executable flag.
+  # change, but every entry keeps its size, integrity and executable flag. This also replaces the
+  # ^3.3.1 of @electron/universal, which only builds macOS universal apps; Kryptris builds none.
   '@electron/asar@<4.3.4': 4.3.4
   # The other glob 7 path: electron-builder-squirrel-windows, a peer dependency of app-builder-lib
   # that pnpm installs on its own, brings electron-winstaller, temp and rimraf 2. app-builder-lib

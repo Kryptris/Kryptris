@@ -107,13 +107,16 @@ export interface BrowserLoginCandidate {
   entryId: string;
   title: string;
   username: string;
-  website: string;
+  /** Every website of the entry; it matches when one of them has the requested origin. */
+  websites: readonly string[];
 }
 
 export interface BrowserBridgeLogins {
   candidates(): Promise<BrowserLoginCandidate[]>;
   /** The login for `get`, or null if it is no longer a login outside the trash. */
-  get(entryId: string): Promise<{ website: string; username: string; password: string } | null>;
+  get(
+    entryId: string,
+  ): Promise<{ websites: readonly string[]; username: string; password: string } | null>;
 }
 
 /**
@@ -832,7 +835,7 @@ export class BrowserBridgeService {
       .filter(
         (candidate) =>
           candidate.username.length <= MAX_LISTED_TEXT &&
-          originsMatch(candidate.website, origin.origin),
+          candidate.websites.some((website) => originsMatch(website, origin.origin)),
       )
       .slice(0, MAX_FIND_MATCHES)
       .map(({ entryId, title, username }) => ({
@@ -869,7 +872,7 @@ export class BrowserBridgeService {
     }
     const login = await this.options.logins.get(body.entryId);
     // The origin is checked at the entry again; a mismatch looks like a missing entry.
-    if (login === null || !originsMatch(login.website, origin.origin)) {
+    if (login === null || !login.websites.some((website) => originsMatch(website, origin.origin))) {
       await this.sealed(connection, 'refused', { code: 'NOT_FOUND' });
       return;
     }

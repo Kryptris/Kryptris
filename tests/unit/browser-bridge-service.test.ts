@@ -33,7 +33,10 @@ import {
 } from '../../src/shared/browser-protocol';
 import { setLanguage } from '../../src/shared/i18n';
 
-interface Login extends BrowserLoginCandidate {
+interface Login extends Omit<BrowserLoginCandidate, 'websites'> {
+  website: string;
+  /** Further websites of the entry, listed before `website`. */
+  otherWebsites?: string[];
   password: string;
 }
 
@@ -97,11 +100,11 @@ describe('BrowserBridgeService', () => {
       logins: {
         candidates: () =>
           Promise.resolve(
-            logins.map(({ entryId, title, username, website }) => ({
+            logins.map(({ entryId, title, username, website, otherWebsites = [] }) => ({
               entryId,
               title,
               username,
-              website,
+              websites: [...otherWebsites, website],
             })),
           ),
         get: (entryId) => {
@@ -109,7 +112,11 @@ describe('BrowserBridgeService', () => {
           return Promise.resolve(
             entry === undefined
               ? null
-              : { website: entry.website, username: entry.username, password: entry.password },
+              : {
+                  websites: [...(entry.otherWebsites ?? []), entry.website],
+                  username: entry.username,
+                  password: entry.password,
+                },
           );
         },
       },
@@ -559,6 +566,25 @@ describe('BrowserBridgeService', () => {
       expect(notify).toHaveBeenCalledExactlyOnceWith(
         'Kryptris has handed login details over to Chrome.',
       );
+    });
+
+    it('findet und übergibt einen Eintrag über jede seiner Websites', async () => {
+      const several = {
+        ...login('https://example.com', 'Mehrere'),
+        otherWebsites: ['https://login.example.com', 'http://example.com'],
+      };
+      logins = [several];
+      await enable();
+      const connection = await open(await pair());
+      expect(await ask(connection, 'find', { origin: 'https://example.com' })).toEqual({
+        t: 'find-result',
+        body: {
+          matches: [{ entryId: several.entryId, title: 'Mehrere', username: 'nutzer@Mehrere' }],
+        },
+      });
+      expect(
+        await ask(connection, 'get', { origin: 'https://example.com', entryId: several.entryId }),
+      ).toEqual({ t: 'get-result', body: { username: 'nutzer@Mehrere', password: 'geheim' } });
     });
 
     it('gibt nichts für eine Subdomain, einen anderen Port oder eine fremde Origin heraus', async () => {

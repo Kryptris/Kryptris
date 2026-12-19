@@ -248,7 +248,7 @@ export async function startBridge(logins: Login[], transport: PipeTransport, pip
             entryId,
             title,
             username,
-            website,
+            websites: [website],
           })),
         ),
       get: (entryId) => {
@@ -256,7 +256,7 @@ export async function startBridge(logins: Login[], transport: PipeTransport, pip
         return Promise.resolve(
           login === undefined
             ? null
-            : { website: login.website, username: login.username, password: login.password },
+            : { websites: [login.website], username: login.username, password: login.password },
         );
       },
     },

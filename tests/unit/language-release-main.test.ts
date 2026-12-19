@@ -24,6 +24,8 @@ const world = vi.hoisted(() => ({
   userData: null as string | null,
   handlers: new Map<string, (event: unknown, input: unknown) => Promise<unknown>>(),
   startupErrors: [] as string[],
+  /** URLs main loaded into its window: the last step of its start. */
+  loaded: [] as string[],
 }));
 
 /** Records the controllers main creates, so that each case can dispose of its own. */
@@ -49,7 +51,14 @@ vi.mock('electron', () => {
     isCrashed: () => false,
     isLoadingMainFrame: () => false,
   });
-  const window = stub({ webContents, isDestroyed: () => false });
+  const window = stub({
+    webContents,
+    isDestroyed: () => false,
+    loadURL: (url: string) => {
+      world.loaded.push(url);
+      return Promise.resolve();
+    },
+  });
   return {
     app: stub({
       isPackaged: false,
@@ -143,6 +152,7 @@ beforeEach(() => {
   world.userData = null;
   world.handlers.clear();
   world.startupErrors.length = 0;
+  world.loaded.length = 0;
   delete process.env.VAULTA_E2E_MODE;
   delete process.env.KRYPTRIS_E2E_DATA_DIR;
   delete process.env.VITE_DEV_SERVER_URL;
@@ -165,7 +175,8 @@ afterEach(async () => {
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;
   }
-  fs.rmSync(world.appData, { recursive: true, force: true });
+  // An ErrorLog append can still be in flight; Node retries ENOTEMPTY, EBUSY and EPERM.
+  fs.rmSync(world.appData, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 });
 
 /** The data folder of the installed Kryptris in this run. */
@@ -177,13 +188,13 @@ function preferencesFile(): string {
   return path.join(kryptrisFolder(), 'preferences.json');
 }
 
-/** Runs main as the installed app starts, up to the registered IPC handlers. */
+/** Runs main as the installed app starts, up to the page it loads after initialize(). */
 async function startMain(): Promise<void> {
   await import('../../src/main/index');
   await vi.waitFor(
     () => {
       expect(world.startupErrors).toEqual([]);
-      expect(world.handlers.size).toBeGreaterThan(0);
+      expect(world.loaded).toEqual([`${ORIGIN}/`]);
     },
     { timeout: 10_000 },
   );

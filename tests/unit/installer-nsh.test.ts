@@ -57,9 +57,27 @@ describe('build/installer.nsh', () => {
     for (const name of ['customInit', 'customUnInit']) {
       expect(macro(name).trim()).toBe('!insertmacro kryptrisStopBrowserRelays');
     }
-    expect(macro('kryptrisStopBrowserRelays')).toContain(
-      `nsExec::Exec '"$SYSDIR\\taskkill.exe" /F /IM kryptris-browser-host.exe'`,
+    const stop = macro('kryptrisStopBrowserRelays');
+    // Only the relays of the user who runs the installer, not those of other signed-in users.
+    expect(stop).toContain('ReadEnvStr $1 USERNAME');
+    expect(stop).toContain(
+      `nsExec::Exec '"$SYSDIR\\taskkill.exe" /F /IM kryptris-browser-host.exe /FI "USERNAME eq $1"'`,
     );
+    // The registers come back as they were.
+    expect(
+      stop
+        .trim()
+        .split(/\r?\n/u)
+        .map((line) => line.trim()),
+    ).toEqual([
+      'Push $0',
+      'Push $1',
+      'ReadEnvStr $1 USERNAME',
+      `nsExec::Exec '"$SYSDIR\\taskkill.exe" /F /IM kryptris-browser-host.exe /FI "USERNAME eq $1"'`,
+      'Pop $0',
+      'Pop $1',
+      'Pop $0',
+    ]);
   });
 
   it('entfernt Schlüssel und Manifest nur bei einer echten Deinstallation', () => {

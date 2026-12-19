@@ -26,11 +26,16 @@
 
 ; Running relays hold their exe open, which would block an update or the uninstallation. They
 ; are stateless and short-lived; ending one, also one of another installation, costs at most a
-; repeated click in the extension. taskkill exits with 128 when none runs; that is ignored.
+; repeated click in the extension. Only the current user's relays can hold files of a per-user
+; installation, so those of other signed-in users stay (as electron-builder's KILL_PROCESS does
+; it). taskkill exits with 128 when none runs; that is ignored.
 !macro kryptrisStopBrowserRelays
   Push $0
-  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM kryptris-browser-host.exe'
+  Push $1
+  ReadEnvStr $1 USERNAME
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM kryptris-browser-host.exe /FI "USERNAME eq $1"'
   Pop $0
+  Pop $1
   Pop $0
 !macroend
 

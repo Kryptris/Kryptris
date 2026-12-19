@@ -498,10 +498,11 @@ Entwickler-ID; er ist nicht für echte Daten gedacht.
 - **Ausschalten** entfernt Schlüssel und Manifest, schließt die Pipe und löscht alle Kopplungen.
 - **Update:** `customUnInstall` in `build/installer.nsh` entfernt die Schlüssel nur unter
   `${IfNot} ${isUpdated}`; ein Update lässt sie stehen, das nächste Entsperren schreibt sie neu.
-- **Laufende Relays:** `customInit` und `customUnInit` beenden `kryptris-browser-host.exe` mit
-  `taskkill /F /IM`, damit eine gesperrte Datei weder Update noch Deinstallation blockiert. Die
-  Relays sind zustandslos und kurzlebig; trifft das auch das Relay einer anderen Installation,
-  kostet das höchstens einen wiederholten Klick in der Erweiterung.
+- **Laufende Relays:** `customInit` und `customUnInit` beenden `kryptris-browser-host.exe` des
+  eigenen Benutzers mit `taskkill /F /IM … /FI "USERNAME eq …"`, damit eine gesperrte Datei weder
+  Update noch Deinstallation blockiert; Relays anderer angemeldeter Benutzer bleiben. Die Relays
+  sind zustandslos und kurzlebig; trifft das auch das Relay einer anderen Installation, kostet das
+  höchstens einen wiederholten Klick in der Erweiterung.
 - **Deinstallation** entfernt die Schlüssel. Kopplungen in der Erweiterung bleiben bis zum
   Entfernen der Erweiterung liegen, sind ohne Kryptris aber nutzlos. Die Deinstallation einer
   Installation für alle Benutzer registriert nichts und entfernt nichts: Sie läuft mit

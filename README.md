@@ -46,6 +46,10 @@ Die aktuelle Version steht auf der Seite
 Welchen Prozessor du hast, zeigt Einstellungen › System › Info › Systemtyp („x64-basierter
 Prozessor“ oder „ARM-basierter Prozessor“).
 
+Kryptris ist derzeit nicht digital signiert. Eine kostenlose Signatur über die
+[SignPath Foundation](https://signpath.org) ist beantragt, siehe
+[Code signing policy](#code-signing-policy).
+
 Kryptris sucht nicht selbst nach Updates und baut keine Verbindung ins Internet auf. Neue Versionen
 erscheinen nur auf der Releases-Seite. Wer benachrichtigt werden möchte, wählt auf GitHub oben
 „Watch“ › „Custom“ › „Releases“.
@@ -72,10 +76,11 @@ Releases-Seite liegt. Sie stammt von derselben Seite und ersetzt deshalb keine S
 
 ### Warnung „Der Computer wurde durch Windows geschützt“
 
-Kryptris ist derzeit **nicht digital signiert**. Eine kostenlose Signatur über ein Programm für
-Open-Source-Projekte ist geplant. Bis dahin zeigt Windows SmartScreen beim ersten Start des
-Installers (und beim ersten Start von `Kryptris.exe` aus dem ZIP) die Meldung „Der Computer wurde
-durch Windows geschützt“ mit „Herausgeber: Unbekannter Herausgeber“.
+Kryptris ist derzeit **nicht digital signiert**. Eine kostenlose Signatur über das
+Open-Source-Programm der SignPath Foundation ist beantragt (siehe
+[Code signing policy](#code-signing-policy)). Bis dahin zeigt Windows SmartScreen beim ersten
+Start des Installers (und beim ersten Start von `Kryptris.exe` aus dem ZIP) die Meldung „Der
+Computer wurde durch Windows geschützt“ mit „Herausgeber: Unbekannter Herausgeber“.
 
 Das heißt nur, dass Windows die Datei noch nicht kennt und ihren Herausgeber nicht bestätigen kann;
 es ist kein Befund über Schadsoftware. Wenn du die Prüfsumme wie oben geprüft hast, wähle „Weitere
@@ -85,6 +90,38 @@ Ist unter Windows 11 die **intelligente App-Steuerung** (Smart App Control) eing
 Windows unsignierte Programme ohne diese Ausweichmöglichkeit. Kryptris lässt sich dann erst mit
 einer signierten Version starten. Wir empfehlen nicht, einen Schutzmechanismus von Windows für
 Kryptris abzuschalten.
+
+## Code signing policy
+
+Kryptris hat bei der [SignPath Foundation](https://signpath.org) eine kostenlose Code-Signierung
+für Open-Source-Projekte beantragt. Bis zur Zusage sind alle Releases **unsigniert**; prüfe sie mit
+`SHA256SUMS.txt` wie unter [Download prüfen](#download-prüfen) beschrieben.
+
+Signiert werden sollen nur Dateien, die der Workflow
+[`windows-release.yml`](.github/workflows/windows-release.yml) auf von GitHub gehosteten Runnern
+aus diesem Repository baut, jeweils für x64 und arm64:
+
+- `Kryptris.exe`
+- das native Modul `resources\native\kryptris_native.node`
+- der Deinstallierer `Uninstall Kryptris.exe`
+- die Installer `Kryptris-<Version>-<Architektur>-Setup.exe`
+- das Relay `kryptris-browser-host.exe` der Browser-Anbindung, sobald es ausgeliefert wird
+
+Programmbibliotheken von Electron und Chromium (zum Beispiel `ffmpeg.dll`) stammen nicht aus diesem
+Projekt und werden nicht signiert. Ebenfalls nicht über SignPath signiert werden die
+Browser-Erweiterung (das übernehmen Chrome Web Store und Edge-Add-ons) und experimentelle
+Testbuilds. Jede Signatur wird von Hand freigegeben. Die Versionen 1.0.0 und 1.1.0 erschienen vor
+dem Wechsel zur GPL ohne Open-Source-Lizenz und werden nicht signiert.
+
+Rollen im Team:
+
+- Authors (Committers): [@TDSTOS](https://github.com/TDSTOS)
+- Reviewers: [@TDSTOS](https://github.com/TDSTOS)
+- Approvers: [@TDSTOS](https://github.com/TDSTOS)
+
+Datenschutz: This program will not transfer any information to other networked systems unless
+specifically requested by the user or the person installing or operating it. Kryptris baut keine
+Verbindung ins Internet auf; Einzelheiten stehen unter [Datenschutz](#datenschutz).
 
 ## Systemvoraussetzungen
 

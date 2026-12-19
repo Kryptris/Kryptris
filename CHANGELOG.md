@@ -177,6 +177,10 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
 - Die Dateieigenschaften von `Kryptris.exe` nennen als Produktversion jetzt genau die Version (etwa
   „2.0.1“ statt „2.0.1.0“), wie Installer und natives Modul. Der Release-Workflow verlangt das für
   jede geprüfte Datei; eine Signatur über die SignPath Foundation setzt es voraus.
+- Dokumentation: Das README hat einen Abschnitt „Code signing policy“. Eine kostenlose Signatur
+  über die SignPath Foundation ist beantragt; der Abschnitt nennt die Dateien, die signiert werden
+  sollen, die Rollen im Team und den Datenschutz. Die Release Notes verlinken ihn, und die
+  Release-Anleitung beschreibt den Ablauf mit zwei Signaturaufträgen pro Release.
 
 ## [2.0.0] – 2026-12-17
 

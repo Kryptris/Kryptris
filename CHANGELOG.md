@@ -42,6 +42,11 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   oder geheime Zusatzfelder, zeigen jetzt einen Strich ohne Anzeigen- und Kopierknopf; Screenreader
   lesen „Nicht gespeichert“ vor.
 
+### Sicherheit
+
+- Aktualisierte Build-Werkzeuge (tar 8, node-gyp 13): Die 16 Sicherheitshinweise zu tar betreffen
+  nur das Bauen der Installationspakete, nicht die App. Code und Inhalt der App bleiben unverändert.
+
 ### Intern
 
 - Schalter für Funktionen in Arbeit und experimentelle Testbuilds: Ein Testbuild heißt „Kryptris

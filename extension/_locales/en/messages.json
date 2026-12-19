@@ -8,7 +8,7 @@
     "description": "Name der Erweiterung im Browser."
   },
   "extensionDescription": {
-    "message": "Fills login details from Kryptris into the website you see, when you click. Local to this PC only, without a network connection.",
+    "message": "Fills in login details from Kryptris on the website you are viewing when you click. Only on this PC, without a network connection.",
     "description": "Sicherheitsaussage: Beschreibung im Browser und im Store."
   },
   "actionTitle": {
@@ -49,7 +49,7 @@
   },
   "pairWaiting": {
     "message": "Please click “Connect” in Kryptris.",
-    "description": "Nach dem Code, bis Kryptris bestätigt."
+    "description": "Sicherheitsaussage: nach dem Code, bis Kryptris bestätigt."
   },
   "pairCodeMismatch": {
     "message": "The code does not match. Please enter the code from Kryptris again.",
@@ -72,12 +72,12 @@
     "description": "Sicherheitsaussage: Kopplung abgelehnt, abgebrochen oder Kryptris gesperrt."
   },
   "pairTimeout": {
-    "message": "The time for connecting has run out. Please try again.",
+    "message": "The connection request has timed out. Please try again.",
     "description": "Kopplung nach zwei Minuten abgebrochen."
   },
   "pairTooMany": {
     "message": "Too many connection attempts. Please try again in a few minutes.",
-    "description": "Grenze der Kopplungsversuche erreicht."
+    "description": "Sicherheitsaussage: Grenze der Kopplungsversuche erreicht."
   },
   "locked": {
     "message": "Kryptris is locked or not running. Please open and unlock Kryptris.",
@@ -116,7 +116,7 @@
     "description": "Eintrag ohne Benutzernamen."
   },
   "filled": {
-    "message": "Username and password filled in. Kryptris does not submit the form.",
+    "message": "Login details filled in. Kryptris does not submit the form.",
     "description": "Sicherheitsaussage: nach dem Ausfüllen."
   },
   "httpHint": {

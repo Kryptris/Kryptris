@@ -638,7 +638,7 @@ wie erwartet funktioniert, ein Ergebnis für `de-AT` oder `de-CH` ist nicht noti
 
 Die Benachrichtigung bei der Übergabe an den Browser (ADR 0012) lässt sich erst mit der
 Browser-Erweiterung aus Autofill Teil 2 auslösen. Ihre Prüfung in beiden Sprachen gehört deshalb in
-die Abnahme von Teil 2.
+die Abnahme von Teil 2 ([Browser-Anbindung](#browser-anbindung--chrome-und-edge), Zeilen 6 und 13).
 
 Vor dem Einschalten liest der Projektinhaber außerdem die Liste aller Texte mit der Markierung
 `// Sicherheitsaussage`, Deutsch neben Englisch, und gibt sie frei:
@@ -650,6 +650,94 @@ Vor dem Einschalten liest der Projektinhaber außerdem die Liste aller Texte mit
 220 und 222 in der deutschen Spalte die Einzahl bei genau einem Eintrag; die englische Spalte blieb
 gleich. Diese vier Zeilen sieht der Inhaber vor dem Einschalten noch einmal durch. Ergebnis:
 freigegeben (Inhaber, 19.12.2026).
+
+## Browser-Anbindung – Chrome und Edge
+
+Stand: 19. Dezember 2026
+
+**Noch nicht freigeschaltet.** Kryptris füllt nach einem Klick auf das Symbol der
+Kryptris-Erweiterung oder mit Strg+Umschalt+L Anmeldedaten in Chrome und Edge ein, nur für genau
+dieselbe `https`-Origin und nur, solange Kryptris entsperrt ist
+([ADR 0012](architecture/adr-0012-browser-bridge.md)). Der Schalter `BROWSER_BRIDGE_AVAILABLE`
+ist nur in den Varianten `experimental` und `e2e-flags` an. In der Release-Variante sind
+Einstellung, Kopplungsdialog und „Verbundene Browser“ unsichtbar, alle Kanäle `browser.*`
+antworten mit `FEATURE_DISABLED`, und Kryptris legt keine Pipe an, schreibt nichts in die Registry
+und startet kein Relay. Eingeschaltet wird der Schalter in einem eigenen Commit, nachdem die
+Store-IDs der Erweiterung eingetragen sind, die Handabnahme unten bestanden ist und die
+Sicherheitsaussagen freigegeben sind.
+
+Stand der Umsetzung: Einstellung unter Einstellungen › Sicherheit (Einschalten mit dem
+Master-Passwort, Ausschalten ohne), Dialog „Browser-Erweiterung verbinden?“ (ohne
+Standardschaltfläche, „Verbinden“ erst nach 1,5 Sekunden, auch im Main-Prozess geprüft; Eingabe
+und Leertaste vorher wirkungslos; höchstens eine offene Anfrage, Ende nach zwei Minuten und beim
+Sperren), Liste „Verbundene Browser“ mit „Trennen“ und „Wieder aktivieren“ und den letzten
+Übergaben seit dem Entsperren, Rückfrage vor dem Umstellen der Registry-Einträge einer anderen
+Installation, Windows-Hinweis bei jeder Übergabe ohne Website in der gerade gewählten Sprache,
+Eintrag „Anmeldedaten an Browser übergeben“ im Aktivitätsprotokoll nur mit Eintrags-ID und
+Kopplungs-ID.
+
+### Lokale Prüfungen
+
+- `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm build`,
+  `node scripts/check-build-variant.cjs --variant=release --release-features dist`,
+  `pnpm audit:prod`, `pnpm licenses:prod` und die Rust-Prüfungen bestanden; `pnpm test`:
+  218 Testdateien bestanden, 1 übersprungen; 2.469 Tests bestanden, 4 übersprungen. Darunter die
+  Integration `browser-bridge` (Schalter aus, Einschalten mit falschem Passwort, Kopplung erst nach
+  1,5 Sekunden, Hinweis auf Englisch, Übergaben und Protokoll ohne Host, Trennen und Wieder
+  aktivieren, Ende der Anfrage beim Sperren, Wiederherstellung vergisst die Kopplungen, erneutes
+  Lauschen nach dem Entsperren) und UI `browser-bridge` (Einstellung, Dialog mit Sperrzeit und
+  abgefangenen Tasten, Liste, Rückfrage vor dem Umstellen).
+- Playwright in Electron 45.8.0 unter Linux (xvfb), `tests/e2e/browser-bridge.spec.ts`:
+  - Release-Build: keine Einstellung, kein Dialog, `FEATURE_DISABLED`, keine Pipe (1/1);
+  - `dist-e2e-flags` mit nachgebildeter Pipe: Einschalten, Kopplung über den Dialog, Suche und
+    Übergabe, „Letzte Übergaben“, Trennen, Sperren schließt die Pipe (1/1).
+- Playwright der Erweiterung in Chromium unter Linux: 16 Tests bestanden, 4 übersprungen (die
+  Windows-Fälle aus `tests/e2e/extension-windows.spec.ts`).
+- Sicherheitsaussagen: 330 Markierungen in jedem Katalog, 358 Texte; neu sind die Zeilen 330
+  bis 358 (`browserBridge.*`), die Texte der Erweiterung stehen in den Zeilen 359 bis 377.
+- Nicht lokal geprüft: alles, was echtes Windows, echte Browser oder die Stores braucht. Relay,
+  Pipe, Registrierung, Update und Deinstallation prüfen `ci.yml` (Job `native-x64`) und
+  `windows-release.yml` (Job `browser-bridge-update`); den echten Windows-Hinweis, die Stores und
+  SmartScreen prüft nur die Tabelle unten.
+
+### Handabnahme in Chrome und Edge
+
+Mit einem Probebau aus `windows-release.yml` (`publish` aus) eines Stands, in dem die Store-IDs
+eingetragen sind und der Schalter in der Release-Variante an ist; dieser Stand kommt erst nach der
+Abnahme auf `main`. Die Erweiterung kommt über die nicht gelisteten Links aus dem Chrome Web Store
+und von Edge-Add-ons, nicht entpackt. Nur in einer VM oder einem eigenen Windows-Benutzerkonto mit
+einem Testprofil und erfundenen Daten, denn die Release-Variante nutzt `%APPDATA%\Kryptris`. Für
+die Anmeldeseiten Testkonten bei zwei echten Websites mit `https`, eine davon mit einer
+Subdomain für die Anmeldung; ein Eintrag mit beiden Adressen der ersten Website. Begonnen wird
+auf Deutsch, Zeile 13 wechselt zu Englisch.
+
+| Nr. | Schritt                                                                                                                           | Erwartung                                                                                                                                                                                                                                                                                               | Ergebnis |
+| --- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| 0   | x64-Installer „nur für mich“ am vorgeschlagenen Ort installieren, einrichten, Testeinträge anlegen                                | Kryptris startet deutsch; unter Einstellungen › Sicherheit steht „Browser-Anbindung (Chrome und Edge)“, aus                                                                                                                                                                                             | offen    |
+| 1   | Browser-Anbindung einschalten, erst mit falschem, dann mit richtigem Master-Passwort                                              | falsches Passwort abgelehnt, Schalter bleibt aus; danach „Bereit: …“; je ein Schlüssel unter `HKCU\Software\Google\Chrome\NativeMessagingHosts` und `HKCU\Software\Microsoft\Edge\NativeMessagingHosts`, Manifest unter `%APPDATA%\Kryptris\browser\` zeigt auf das Relay im Installationsordner        | offen    |
+| 2   | Erweiterung in Chrome aus dem Store installieren, Kryptris in den Hintergrund legen, in der Erweiterung „Verbinden“ starten       | Erweiterung öffnet einen eigenen Tab; Kryptris nimmt nicht den Fokus, die Taskleiste blinkt; Dialog „Browser-Erweiterung verbinden?“ mit sechsstelligem Code, keine Schaltfläche vorausgewählt                                                                                                          | offen    |
+| 3   | Im Dialog sofort Eingabe und Leertaste drücken und „Verbinden“ anklicken                                                          | nichts geschieht; „Verbinden“ wird nach etwa 1,5 Sekunden aktiv                                                                                                                                                                                                                                         | offen    |
+| 4   | Den Code einmal falsch, dann richtig eintippen, Namen „Chrome Test“ eingeben, „Verbinden“                                         | Erweiterung meldet den Tippfehler und lässt neu eingeben; danach „Browser verbunden.“, „Chrome Test“ unter „Verbundene Browser“                                                                                                                                                                         | offen    |
+| 5   | Dasselbe in Edge mit der Erweiterung von Edge-Add-ons, Name „Edge Test“                                                           | wie Zeilen 2 bis 4; Edge-Version notieren (mindestens 133)                                                                                                                                                                                                                                              | offen    |
+| 6   | Auf der Anmeldeseite der ersten Website auf das Symbol der Erweiterung klicken, den Eintrag wählen                                | Benutzername und Passwort eingefüllt, Formular nicht abgesendet; Windows-Hinweis „Kryptris hat Anmeldedaten an Chrome Test übergeben.“ ohne Website; unter „Letzte Übergaben“ Uhrzeit, „Chrome Test“ und Host; im Aktivitätsprotokoll „Anmeldedaten an Browser übergeben“ ohne Website und Browsernamen | offen    |
+| 7   | Auf der zweiten Adresse desselben Eintrags und auf der Subdomain der zweiten Website je Strg+Umschalt+L                           | füllt bei genau einem passenden Eintrag ohne Fenster; die Subdomain bekommt nur die Einträge, deren Adresse genau sie nennt                                                                                                                                                                             | offen    |
+| 8   | Eine Seite über `http` und eine fremde Website öffnen, Symbol klicken                                                             | `http`: „Diese Seite verwendet kein HTTPS.“; fremde Website: kein Eintrag; nichts gefüllt, kein Hinweis                                                                                                                                                                                                 | offen    |
+| 9   | Kryptris sperren, Symbol klicken; dann in Edge eine Kopplung starten und Kryptris sperren                                         | „Kryptris ist gesperrt oder läuft nicht. …“, nichts gefüllt; der Dialog schließt beim Sperren                                                                                                                                                                                                           | offen    |
+| 10  | Entsperren, eine Kopplung starten und zwei Minuten warten                                                                         | Dialog schließt, die Erweiterung meldet den Ablauf                                                                                                                                                                                                                                                      | offen    |
+| 11  | In Chrome innerhalb einer Minute viermal füllen                                                                                   | die vierte Übergabe wird abgelehnt; „Chrome Test“ „Pausiert“ mit Hinweis, Erweiterung meldet die Pause; nach „Wieder aktivieren“ füllt Chrome wieder                                                                                                                                                    | offen    |
+| 12  | Für „Edge Test“ „Trennen“, dann in Edge das Symbol klicken                                                                        | „Kryptris kennt diese Verbindung nicht mehr. …“; Chrome füllt weiter                                                                                                                                                                                                                                    | offen    |
+| 13  | Unter Einstellungen › Erweitert auf English umstellen, in Chrome füllen, Edge neu koppeln                                         | Einstellung, Dialog, Liste und Meldungen englisch; Windows-Hinweis „Kryptris has handed login details over to Chrome Test.“ ohne Website                                                                                                                                                                | offen    |
+| 14  | Kryptris beenden, im Registrierungs-Editor den Chrome-Schlüssel auf eine andere `.json` zeigen lassen, starten und entsperren     | Hintergrundwarnung „Chrome und Edge sind mit einem Kryptris an einem anderen Ort verbunden. …“; Kryptris ändert nichts, bis „Prüfen“ und „Umstellen“ bestätigt sind; danach zeigt der Schlüssel wieder auf diese Installation                                                                           | offen    |
+| 15  | Browser-Anbindung ausschalten                                                                                                     | ohne Passwort; alle Browser getrennt, Schlüssel und Manifest entfernt                                                                                                                                                                                                                                   | offen    |
+| 16  | Wieder einschalten, koppeln, den Installer einer höheren Version darüber installieren, entsperren und füllen; dann deinstallieren | Update gelingt, auch mit offenem Relay; die Kopplung bleibt und füllt; die Deinstallation entfernt Schlüssel und Manifest, `%APPDATA%\Kryptris` bleibt                                                                                                                                                  | offen    |
+| 17  | Das x64-ZIP desselben Probebaus entpacken und starten                                                                             | Schalter gesperrt mit „Nur in der installierten Version: …“; keine Pipe, keine Schlüssel                                                                                                                                                                                                                | offen    |
+| 18  | Beim ersten Füllen nach der Installation auf SmartScreen und Microsoft Defender achten                                            | Ergebnis notieren: Meldung, Quarantäne oder Verzögerung beim Start des unsignierten `kryptris-browser-host.exe`                                                                                                                                                                                         | offen    |
+| 19  | Falls ein arm64-Gerät vorhanden ist: Zeilen 0 bis 6 mit dem arm64-Installer                                                       | wie dort; sonst „nicht geprüft“ notieren                                                                                                                                                                                                                                                                | offen    |
+
+Vor dem Einschalten liest der Projektinhaber außerdem die neuen Sicherheitsaussagen, Deutsch neben
+Englisch, und gibt sie frei: die Zeilen 330 bis 358 (`browserBridge.*`) und den Abschnitt
+„Browser-Erweiterung“ (Zeilen 359 bis 377) in
+[Sicherheitsaussagen: Deutsch neben Englisch](i18n-sicherheitsaussagen.md). Ergebnis: offen.
 
 ## Festgelegte Produktentscheidungen
 

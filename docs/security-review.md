@@ -255,6 +255,60 @@ freigegeben. Das Fehlerfenster „Kryptris konnte nicht gestartet werden“ läs
 gezielt auslösen; seinen Titel prüfen nur die Katalogtests (Unit `user-copy`, `i18n-catalogue`),
 die Meldung darin kommt aus denselben Fehlertexten wie in der Oberfläche.
 
+## Nachtrag: Browser-Anbindung
+
+Stand: 19. Dezember 2026. **Noch nicht freigeschaltet** (`BROWSER_BRIDGE_AVAILABLE` in der
+Release-Variante aus). Entwurf und Bedrohungsmodell stehen in
+[ADR 0012](architecture/adr-0012-browser-bridge.md), Relay und Pipe-Server in
+[ADR 0010](architecture/adr-0010-native-rust-components.md).
+
+- [x] bei ausgeschaltetem Schalter inert: keine Einstellung, kein Dialog, keine Liste; die sechs
+      Kanäle `vaulta:browser:*` antworten nach Absenderprüfung und Schema mit `FEATURE_DISABLED`;
+      Kryptris lädt dafür kein Modul, legt keine Pipe an und schreibt nichts in die Registry
+      (Integration und UI `browser-bridge`, E2E `browser-bridge` im Release-Build,
+      `check-build-variant --release-features`)
+- [x] Einschalten nur entsperrt und mit dem Master-Passwort, Ausschalten ohne; Ausschalten
+      entfernt Registry-Schlüssel und Host-Manifest, schließt die Pipe und löscht alle Kopplungen
+      in einem Schritt (Unit `browser-bridge-setup`, Integration `browser-bridge`)
+- [x] Kanäle: strikte Schemas ohne weitere Felder; Browsername höchstens 60 Zeichen, Kennungen
+      als UUID; der Renderer erhält nie ein Kopplungsgeheimnis, nur Name, Zeitpunkte und Pause
+      (Unit `ipc-browser-schemas`, `ipc-channel-coverage`)
+- [x] Kopplungsdialog: Main zeigt höchstens eine Anfrage und nimmt „Verbinden“ erst 1,5 Sekunden
+      nach dem Anzeigen an, auch wenn ein kompromittierter Renderer früher antwortet; die Anfrage
+      endet nach zwei Minuten, beim Sperren und beim Beenden. Der Renderer hat keine
+      Standardschaltfläche und fängt Eingabe und Leertaste in der Sperrzeit ab; Kryptris nimmt
+      nicht den Fokus, die Taskleiste blinkt (Unit `browser-pairing-prompt`, UI und Integration
+      `browser-bridge`)
+- [x] Übergaben: nur für exakt dieselbe `https`-Origin, für jede Website eines Eintrags einzeln,
+      nur entsperrt und nur kurz nach einem `find`; Grenzen und Pause wie in ADR 0012 (Unit
+      `browser-bridge-service`, `browser-protocol`)
+- [x] Windows-Hinweis bei jeder Übergabe nur mit dem Browsernamen, in der Sprache der Oberfläche
+      zum Zeitpunkt der Übergabe; das Aktivitätsprotokoll erhält „Anmeldedaten an Browser
+      übergeben“ nur mit Eintrags-ID und Kopplungs-ID; die Liste der letzten Übergaben mit Host
+      steht nur im Arbeitsspeicher und endet beim Sperren (Integration `browser-bridge`)
+- [x] Registry-Einträge einer anderen Installation ersetzt Kryptris nur nach ausdrücklicher
+      Bestätigung; ohne eingeschaltete Anbindung wird die Bestätigung abgelehnt (Unit
+      `browser-registration`, `browser-bridge-setup`, UI `browser-bridge`)
+- [x] Nur in der installierten Version für den eigenen Benutzer am vorgeschlagenen Ort; die
+      ZIP-Version zeigt den Grund und registriert nichts (Unit `browser-registration`)
+- [x] Erweiterung ohne Netzwerkzugriff und mit festen Rechten (Unit `check-extension`,
+      `extension-page`, E2E `extension`)
+
+Bewusst angenommene Restrisiken, in ADR 0012 benannt:
+
+- Schadsoftware mit den Rechten des Benutzers kann eine bestehende Kopplung aus dem Browserprofil
+  nutzen und so innerhalb der Grenzen Anmeldedaten abrufen, während Kryptris entsperrt ist.
+- Wer das Store-Konto übernimmt, kann ein Update ausliefern, das für erratene Websites Titel und
+  Benutzernamen erfragt (ohne Hinweis) und Passwörter innerhalb der Grenzen abruft (mit Hinweis).
+- Der Windows-Hinweis erscheint nur, wenn Windows Benachrichtigungen zulässt; verlässlich sind die
+  Liste „Verbundene Browser“ und das Aktivitätsprotokoll.
+- Das Relay wird bis zur Signatur über die SignPath Foundation unsigniert ausgeliefert (F4).
+
+Offen bis zur Handabnahme in Chrome und Edge ([docs/acceptance.md](acceptance.md)): echte
+Anmeldeseiten, Klick und Tastenkürzel, der Windows-Hinweis in beiden Sprachen, Pause, Trennen,
+Update und Deinstallation, die ZIP-Version, die Reaktion von SmartScreen und Defender auf das
+unsignierte Relay und ARM64, dazu die Freigabe der neuen Sicherheitsaussagen.
+
 ## Befundklassen
 
 - kritisch: Entschlüsselung, Codeausführung oder Secret-Leak ohne gültigen Zugang

@@ -221,10 +221,11 @@ Stand: 19. Dezember 2026. Nach der Handabnahme in Release-Builds eingeschaltet
 - [x] Bestätigungswörter (D15): Klartextexport und Export eines privaten Schlüssels prüft Main mit
       `isPhraseOfAnyLanguage()` gegen das Wort jedes Katalogs, also „EXPORTIEREN“ oder „EXPORT“
       und „PRIVATEN SCHLÜSSEL EXPORTIEREN“ oder „EXPORT PRIVATE KEY“; jedes andere Wort wird
-      abgelehnt. Das gilt ohne Schalter, also schon in der Release-Variante; deren deutsche
-      Oberfläche gibt das Absenden aber nur mit dem deutschen Wort frei. Das Wort ist eine Prüfung
-      der Absicht, kein Geheimnis. Die bestätigte Warnung des Klartextexports und das
-      Master-Passwort bleiben nötig (Integration `vaulta-controller-robustness`)
+      abgelehnt. Das gilt unabhängig vom Schalter, also schon vor der Freischaltung in der
+      Release-Variante; die Oberfläche gibt das Absenden nur mit dem Wort der angezeigten Sprache
+      frei. Das Wort ist eine Prüfung der Absicht, kein Geheimnis. Die bestätigte Warnung des
+      Klartextexports und das Master-Passwort bleiben nötig (Integration
+      `vaulta-controller-robustness`)
 - [x] Gespeicherte Daten werden beim Umschalten nicht umgeschrieben. Das Aktivitätsprotokoll
       speichert weiter die feste deutsche Zusammenfassung und zeigt sie nach Typ in der aktuellen
       Sprache (Integration `vaulta-controller-language`)

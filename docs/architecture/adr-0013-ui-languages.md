@@ -204,10 +204,10 @@ in `experimental` und `e2e-flags` `true`. Seit der Abnahme ist er auch in der Re
 - Es gibt keine Sprachauswahl. `system.getLanguage()` antwortet `de`, `system.setLanguage()`
   antwortet mit `FEATURE_DISABLED`.
 
-Die Texte ziehen Bereich für Bereich in die Kataloge um, während der Schalter aus ist. Main bleibt
-so jederzeit veröffentlichbar, und eine halb übersetzte englische Oberfläche erreicht nie ein
-Release. Der zweisprachige Installer und das Einschalten gehen im **selben Release** hinaus, als
-zwei Commits am Ende. Beide stehen seit dem 19. Dezember 2026 auf `main`.
+Die Texte zogen Bereich für Bereich in die Kataloge um, während der Schalter aus war. Main blieb so
+jederzeit veröffentlichbar, und eine halb übersetzte englische Oberfläche erreichte nie ein Release.
+Der zweisprachige Installer und das Einschalten gehen im **selben Release** hinaus, als zwei Commits
+am Ende. Beide stehen seit dem 19. Dezember 2026 auf `main`.
 
 ### Installer
 
@@ -285,10 +285,10 @@ Direktentsperrung, den Klartextexport, die Offline-Zusagen und die Backup-Texte.
 - Main und Renderer teilen sich die Schlüssel, wo sie dasselbe sagen.
 - Vor dem Einschalten liest der Projektinhaber die Liste aller Sicherheitsaussagen nebeneinander
   (Deutsch neben Englisch, aus einer Suche über `de.ts` und `en.ts`) und gibt sie frei. Ein
-  geänderter englischer Satz mit dieser Markierung braucht dieselbe Durchsicht. Die Liste steht in
-  [i18n-sicherheitsaussagen.md](../i18n-sicherheitsaussagen.md); `scripts/security-statements.mjs`
-  erzeugt sie, und `tests/unit/security-statements.test.ts` schlägt fehl, wenn sie nicht mehr zu
-  den Katalogen passt.
+  geänderter Satz mit dieser Markierung, gleich in welcher Sprache, braucht dieselbe Durchsicht. Die
+  Liste steht in [i18n-sicherheitsaussagen.md](../i18n-sicherheitsaussagen.md);
+  `scripts/security-statements.mjs` erzeugt sie, und `tests/unit/security-statements.test.ts`
+  schlägt fehl, wenn sie nicht mehr zu den Katalogen passt.
 
 ### Schutz vor Rückfällen
 
@@ -339,7 +339,9 @@ diese Aufrufe vorher auf ein festes Gebietsschema setzen.
 
 ## Nicht geprüft
 
-Diese Annahmen prüft nur die Handabnahme unter Windows:
+Diese Annahmen prüft nur die Handabnahme unter Windows ([docs/acceptance.md](../acceptance.md)). Die
+ersten beiden hat der Projektinhaber am 19. Dezember 2026 bestätigt (Zeilen 1 bis 3 und 6); die
+dritte ist weiter nicht beobachtet, zu Zeile 8 ist kein Ergebnis für `de-AT` oder `de-CH` notiert:
 
 - dass `getPreferredSystemLanguages()[0]` der Anzeigesprache von Windows entspricht. `getLocale()`
   nimmt unter Windows die erste bevorzugte Sprache, für die ein Sprachpaket mitkommt, und ist

@@ -559,8 +559,11 @@ neben der deutschen ([ADR 0013](architecture/adr-0013-ui-languages.md)). Seit de
 ist der Schalter `LANGUAGE_CHOICE_AVAILABLE` auch in der Release-Variante an, im selben Release wie
 der zweisprachige Installer (Zeile 8). Der Release-Build liest und schreibt `preferences.json`,
 zeigt die Sprachauswahl auf den Anmeldeseiten und unter Einstellungen › Erweitert, und
-`system.setLanguage` speichert und schaltet um. Eingeschaltet wurde er nach der Handabnahme unten,
-der Freigabe der Sicherheitsaussagen und den drei Bedingungen aus ADR 0013:
+`system.setLanguage` speichert und schaltet um. Bis dahin war der Schalter nur in den Varianten
+`experimental` und `e2e-flags` an; die Release-Variante war immer deutsch, las und schrieb keine
+`preferences.json`, zeigte keine Sprachauswahl, und `system.setLanguage` antwortete mit
+`FEATURE_DISABLED`. Eingeschaltet wurde er nach der Handabnahme unten und der Freigabe der
+Sicherheitsaussagen, als die drei Bedingungen aus ADR 0013 erfüllt waren:
 `tests/fixtures/i18n-pending.json` ist leer, die englischen Tests von Renderer und Main bestehen,
 und die übrigen Literale außerhalb der Kataloge sind einmal von Hand durchgesehen.
 

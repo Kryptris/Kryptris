@@ -138,8 +138,8 @@ Dafür gibt es die Liste in Schritt 2.
    (`scripts/write-features.mjs`), sonst bekäme ein englisches Windows einen englischen Installer
    und danach eine nur deutsche App. Seit dem 19. Dezember 2026 ist beides auf `main`: Der
    zweisprachige Installer und die Sprachauswahl gehen im selben Release hinaus
-   ([ADR 0013](architecture/adr-0013-ui-languages.md)). Der Prüfschritt bleibt; wird die
-   Sprachauswahl je wieder ausgeschaltet, wird auch der zweisprachige Installer zurückgenommen.
+   ([ADR 0013](architecture/adr-0013-ui-languages.md)). Der Prüfschritt bleibt: Wird die
+   Sprachauswahl später wieder ausgeschaltet, wird auch der zweisprachige Installer zurückgenommen.
 7. Commit „Release 2.0.0“, Push nach `main`, CI abwarten.
 
 ### 2. Probebau ohne Veröffentlichung

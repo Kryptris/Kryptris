@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { realpathSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -58,7 +59,9 @@ class FakeRegistry implements RegistryAccess {
 }
 
 async function setup(overrides: Partial<BrowserHostRegistrationOptions> = {}) {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'kryptris-registration-'));
+  // Canonical, like the relay path the registration derives (on Windows runners the temporary
+  // folder can be an 8.3 short path).
+  const root = realpathSync.native(await mkdtemp(path.join(os.tmpdir(), 'kryptris-registration-')));
   directories.push(root);
   const resourcesPath = path.join(root, 'install', 'resources');
   const appData = path.join(root, 'AppData', 'Roaming');

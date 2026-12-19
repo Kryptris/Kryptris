@@ -3710,11 +3710,6 @@ export const de = {
         message: 'Der Sicherheitsschlüssel wurde ohne seine PIN bestätigt.',
       },
       // Sicherheitsaussage
-      keyWithoutPin: {
-        message:
-          'Der Sicherheitsschlüssel hat keine PIN. Bitte richte zuerst eine PIN für den Schlüssel ein.',
-      },
-      // Sicherheitsaussage
       keyRegisteredWithoutPin: {
         message:
           'Dieser Sicherheitsschlüssel wurde ohne PIN registriert. Entferne ihn und registriere ihn nach dem Einrichten einer PIN erneut.',

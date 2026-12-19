@@ -97,6 +97,7 @@ import { KeyDerivationService } from '../../src/main/security/key-derivation';
 import { FactorService } from '../../src/main/services/factor-service';
 import { TotpService } from '../../src/main/services/totp-service';
 import { VaultaController } from '../../src/main/vaulta-controller';
+import { setLanguage } from '../../src/shared/i18n';
 import type { AppState, BackgroundWarningEvent } from '../../src/shared/models';
 import { holdsSecret } from '../unit/reachable-secret';
 
@@ -291,6 +292,36 @@ describe('Direktentsperrung mit Sicherheitsschlüssel (ADR 0011)', () => {
         },
       }),
     ).rejects.toMatchObject({ code: 'AUTH_FAILED', message: KEY_WITHOUT_PIN });
+    expect(await storedFactorVersion(harness.root)).toBe(1);
+  });
+
+  it('meldet die fehlende PIN auf Englisch mit demselben Text wie die Einstellungen', async () => {
+    const harness = await createProfile();
+    const started = await harness.controller.beginKeyUnlockEnrolment({
+      keyId: await keyId(harness),
+      masterPassword: MASTER_PASSWORD,
+    });
+    setLanguage('en');
+    try {
+      await expect(
+        harness.controller.completeKeyUnlockEnrolment({
+          enrolmentId: started.enrolmentId,
+          first: {
+            response: harness.key.assertion(started.first.options, false),
+            prfResult: harness.key.prf(started.first.prfSalt, false),
+          },
+          second: {
+            response: harness.key.assertion(started.second.options, false),
+            prfResult: harness.key.prf(started.second.prfSalt, false),
+          },
+        }),
+      ).rejects.toMatchObject({
+        code: 'AUTH_FAILED',
+        message: 'The security key has no PIN. Set up a PIN for the key first.',
+      });
+    } finally {
+      setLanguage('de');
+    }
     expect(await storedFactorVersion(harness.root)).toBe(1);
   });
 

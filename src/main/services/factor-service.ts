@@ -813,14 +813,14 @@ export class FactorService {
         pending.challenges[0],
         key,
         true,
-        messages().errors.factors.keyWithoutPin.message,
+        messages().settings.keyUnlock.withoutPin,
       );
       const secondCounter = await this.verifyAssertion(
         input.second.response as AuthenticationResponseJSON,
         pending.challenges[1],
         { ...key, counter: firstCounter },
         true,
-        messages().errors.factors.keyWithoutPin.message,
+        messages().settings.keyUnlock.withoutPin,
       );
       if (input.first.prfResult === undefined || input.second.prfResult === undefined)
         throw VaultaError.from('AUTH_FAILED', messages().errors.factors.noPrfSecret);

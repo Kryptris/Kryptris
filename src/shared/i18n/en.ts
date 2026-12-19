@@ -3527,10 +3527,6 @@ export const en: Messages = {
       // Sicherheitsaussage
       keyConfirmedWithoutPin: { message: 'The security key was confirmed without its PIN.' },
       // Sicherheitsaussage
-      keyWithoutPin: {
-        message: 'The security key has no PIN. Please set up a PIN for the key first.',
-      },
-      // Sicherheitsaussage
       keyRegisteredWithoutPin: {
         message:
           'This security key was registered without a PIN. Remove it, set up a PIN and then register it again.',

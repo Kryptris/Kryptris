@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import {
   ENTRY_TYPES,
+  EXPORT_PASSWORD_MIN_LENGTH,
   MASTER_PASSWORD_MIN_LENGTH,
   SMART_VIEW_KINDS,
   WIFI_SECURITY_VALUES,
@@ -883,17 +884,17 @@ export const IPC_REQUEST_SCHEMAS: Record<string, z.ZodType> = {
   'vaulta:vault-package:export': z
     .object({
       vaultId: idSchema,
-      exportPassword: passwordLengthSchema(12, 4_096),
+      exportPassword: passwordLengthSchema(EXPORT_PASSWORD_MIN_LENGTH, 4_096),
       includeAttachments: z.boolean(),
     })
     .strict(),
   'vaulta:vault-package:preview-import': z
-    .object({ exportPassword: passwordLengthSchema(12, 4_096) })
+    .object({ exportPassword: passwordLengthSchema(EXPORT_PASSWORD_MIN_LENGTH, 4_096) })
     .strict(),
   'vaulta:vault-package:import': z
     .object({
       token: idSchema,
-      exportPassword: passwordLengthSchema(12, 4_096),
+      exportPassword: passwordLengthSchema(EXPORT_PASSWORD_MIN_LENGTH, 4_096),
       targetVaultName: z
         .string()
         .trim()

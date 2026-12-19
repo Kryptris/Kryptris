@@ -73,6 +73,7 @@ const ENGLISH_ALLOWLIST: ReadonlyArray<{
     reason: 'English -en forms with the shape of a German infinitive',
   },
   { words: ['benefit', 'verdict'], reason: 'English words that start like be- or ver- verbs' },
+  { words: ['Bitwarden'], reason: 'product names that an import source is named by' },
 ];
 const ENGLISH_ALLOWED = new RegExp(
   `${WORD_START}(?:${ENGLISH_ALLOWLIST.flatMap(({ words }) => words).join('|')})${WORD_END}`,

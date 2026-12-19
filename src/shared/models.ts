@@ -962,6 +962,9 @@ export interface FactorStatus {
 /** The shortest master password Kryptris accepts, in UTF-16 units (schemas.ts enforces it). */
 export const MASTER_PASSWORD_MIN_LENGTH = 12;
 
+/** The shortest export password of a vault package, in UTF-16 units (schemas.ts enforces it). */
+export const EXPORT_PASSWORD_MIN_LENGTH = 12;
+
 /** F2 "Neustartfest, 7 Tage": Windows Hello unlocks at most this long after the master password. */
 export const WINDOWS_HELLO_VALIDITY_DAYS = 7;
 export const WINDOWS_HELLO_VALIDITY_MS = WINDOWS_HELLO_VALIDITY_DAYS * 24 * 60 * 60 * 1_000;

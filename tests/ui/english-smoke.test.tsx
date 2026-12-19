@@ -22,6 +22,11 @@ import { OnboardingModal } from '../../src/renderer/components/OnboardingModal';
 import { SecurityView, type SecurityViewProps } from '../../src/renderer/components/SecurityView';
 import { SettingsView } from '../../src/renderer/components/SettingsView';
 import {
+  ExportView,
+  ImportView,
+  VaultPackageExportPanel,
+} from '../../src/renderer/components/TransferViews';
+import {
   ActionHint,
   BackButton,
   BuildVariantBanner,
@@ -49,6 +54,8 @@ import {
   type DuplicateScanDto,
   type EntryDetail,
   type EntrySummary,
+  type ImportCandidate,
+  type ImportPreview,
   type IntegrityReportDto,
   type SecurityCenterReportDto,
 } from '../../src/shared/models';
@@ -1600,5 +1607,144 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
     expect(await screen.findByText('Fix applied')).toBeInTheDocument();
     expect(germanTexts()).toEqual([]);
     vi.unstubAllGlobals();
+  });
+  it('Import, Export und Tresor-Paket mit ihren Bestätigungen', async () => {
+    applyLanguage('en');
+    const at = '2026-07-14T02:00:00.000Z';
+    const state = {
+      ...unlockedState,
+      vaults: [
+        { ...unlockedState.vaults[0]!, name: 'Personal', entryCount: 1 },
+        { ...unlockedState.vaults[0]!, id: 'vault-2', name: 'Work', entryCount: 1234 },
+      ],
+    };
+    const api = createApi(state);
+    vi.mocked(api.transfer.listMappingProfiles).mockRejectedValueOnce(
+      mainError('The mapping file is locked.'),
+    );
+    let drop: ((file: { token: string }) => void) | null = null;
+    vi.mocked(api.transfer.onDroppedImport).mockImplementation((listener) => {
+      drop = listener;
+      return () => undefined;
+    });
+    // Titles, user names and the source name are user data; row warnings and errors come from
+    // main (ADR 0013, commit 23): English here.
+    const candidate = (index: number): ImportCandidate => ({
+      sourceIndex: index,
+      title: index === 0 ? '' : `Login ${String(index)}`,
+      username: index % 2 === 0 ? '' : 'user',
+      website: '',
+      type: 'credential',
+      duplicateOf: index === 1 ? 'entry-1' : null,
+      warnings: index === 2 ? ['The website was shortened.'] : [],
+      selected: index !== 3,
+    });
+    const preview: ImportPreview = {
+      token: 'token-1',
+      format: 'generic-csv',
+      sourceName: 'logins.csv',
+      candidates: Array.from({ length: 201 }, (_, index) => candidate(index)),
+      errors: [
+        { row: 4, message: 'The row has no title.' },
+        { row: 4, message: 'The row has no password.' },
+      ],
+      detectedColumns: ['name', 'secret'],
+      mapping: {
+        title: 'name',
+        username: '',
+        password: '',
+        url: '',
+        note: '',
+        folder: '',
+        tags: '',
+      },
+    };
+    vi.mocked(api.transfer.previewImport).mockResolvedValueOnce(preview);
+    vi.mocked(api.transfer.previewVaultPackage).mockResolvedValueOnce({
+      token: 'package-1',
+      createdAt: at,
+      vaultName: 'Personal',
+      color: '#25d2c8',
+      entryCount: 12,
+      attachmentCount: 1,
+      includesAttachments: true,
+      nameConflict: true,
+    });
+    window.vaulta = api;
+    const notify = vi.fn();
+    const props = {
+      vaultId: 'vault-1',
+      notify,
+      onImported: vi.fn(),
+      onOpenDuplicates: vi.fn(),
+      onPackageImported: vi.fn(),
+    };
+    render(<ImportView {...props} />);
+    expect(await screen.findByRole('heading', { name: 'Import data' })).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+
+    // The package is checked, then imported under the same name, which must be allowed.
+    fireEvent.change(screen.getByLabelText(/^Package export password/u), {
+      target: { value: 'a long export password' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Choose and check package' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Allow the same vault name/u }));
+    expect(germanTexts()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Import as new vault' }));
+    expect(
+      await screen.findByRole('button', { name: 'Choose and check package' }),
+    ).toBeInTheDocument();
+
+    // The preview with a password column missing, rows main refused and more rows to show.
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a file and check it locally' }));
+    expect(await screen.findByText('No column is mapped to the password')).toBeInTheDocument();
+    expect(screen.getByText('One row will not be imported')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show 1 more row' })).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    act(() => drop!({ token: 'drop-1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save mapping' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Encrypt and import selection' }));
+    await vi.waitFor(() => expect(props.onImported).toHaveBeenCalled());
+    expect(await screen.findByRole('heading', { name: 'Last import' })).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    cleanup();
+
+    // The unencrypted export asks for the English phrase.
+    render(<ExportView state={state} notify={notify} />);
+    expect(germanTexts()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: /^JSON/u }));
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: 'I understand that the file is unencrypted.' }),
+    );
+    fireEvent.change(screen.getByLabelText('Type EXPORT to confirm'), {
+      target: { value: 'export' },
+    });
+    fireEvent.change(screen.getByLabelText('Master password'), {
+      target: { value: 'a long master password' },
+    });
+    expect(germanTexts()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Choose export destination' }));
+    await vi.waitFor(() =>
+      expect(api.transfer.export).toHaveBeenCalledWith(
+        expect.objectContaining({ format: 'json', confirmation: 'EXPORT' }),
+      ),
+    );
+    cleanup();
+
+    // The vault package export, with passwords that differ.
+    render(<VaultPackageExportPanel state={state} notify={notify} />);
+    const [password, repeat] = screen.getAllByLabelText(/^(?:Export|Repeat export) password/u);
+    fireEvent.change(password!, { target: { value: 'a long export password' } });
+    fireEvent.change(repeat!, { target: { value: 'another password' } });
+    expect(screen.getByText('The two export passwords do not match.')).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Work (1,234 entries)' })).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    expect(notify.mock.calls.flat().filter(looksGermanInEnglish)).toEqual([]);
+    expect(notify).toHaveBeenCalledWith(
+      'success',
+      'Vault package imported',
+      '0 entries and 0 attachments were created and encrypted locally.',
+    );
   });
 });

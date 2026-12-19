@@ -204,6 +204,8 @@ describe('Sprachkataloge', () => {
         'settings.windowsHello.lead',
         'settings.storage.description',
         'dataQuality.fix.description',
+        'confirmations.exportCleartext',
+        'transfer.export.unprotected.message',
       ]),
     );
   });

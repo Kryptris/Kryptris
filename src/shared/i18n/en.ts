@@ -49,6 +49,9 @@ const LOAD_FAILURE_NAMES: Readonly<Record<LoadFailure, string>> = {
 /** "1 entry", "12 entries". */
 const entryCount = (count: number): string =>
   plural(count, { one: `${number(count)} entry`, other: `${number(count)} entries` });
+/** "1 attachment", "3 attachments". */
+const attachmentCount = (count: number): string =>
+  plural(count, { one: `${number(count)} attachment`, other: `${number(count)} attachments` });
 const capitalise = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 export const en: Messages = {
@@ -775,6 +778,8 @@ export const en: Messages = {
   confirmations: {
     // Sicherheitsaussage
     exportPrivateKey: 'EXPORT PRIVATE KEY',
+    // Sicherheitsaussage
+    exportCleartext: 'EXPORT',
   },
   entryDetail: {
     label: (title: string) => `Details for ${title}`,
@@ -2112,6 +2117,267 @@ export const en: Messages = {
       confirm: 'Confirm preview',
       proposed: 'Proposed change',
       validUntil: (date: string) => `Preview valid until ${date}`,
+    },
+  },
+  transfer: {
+    vault: 'Vault',
+    includeAttachments: 'Include attachments',
+    import: {
+      title: 'Import data',
+      description: 'Choose a source, check the fields and handle possible duplicates deliberately.',
+      formats: {
+        'bitwarden-json': { label: 'Bitwarden', description: 'JSON export' },
+        'onepassword-csv': { label: '1Password', description: 'CSV export' },
+        'lastpass-csv': { label: 'LastPass', description: 'CSV export' },
+        'keepass-csv': { label: 'KeePass / KeePassXC', description: 'CSV export' },
+        'protonpass-json': { label: 'Proton Pass', description: 'ZIP or JSON export' },
+        'protonpass-csv': { label: 'Proton Pass', description: 'CSV export' },
+        'dashlane-csv': { label: 'Dashlane', description: 'Logins CSV' },
+        'nordpass-csv': { label: 'NordPass', description: 'CSV export' },
+        'roboform-csv': { label: 'RoboForm', description: 'CSV export' },
+        'chrome-csv': { label: 'Google Chrome', description: 'Passwords CSV' },
+        'edge-csv': { label: 'Microsoft Edge', description: 'Passwords CSV' },
+        'firefox-csv': { label: 'Mozilla Firefox', description: 'Passwords CSV' },
+        'generic-csv': { label: 'Generic CSV', description: 'Map fields yourself' },
+        'generic-json': { label: 'Generic JSON', description: 'Map fields yourself' },
+      },
+      sourceTitle: 'Source and file',
+      source: 'Source',
+      chooseFile: 'Choose a file and check it locally',
+      dropOne: 'Drop exactly one import file',
+      dropHere: 'Or drop a file here',
+      // Sicherheitsaussage
+      dropLocal:
+        'The file path stays in the preload and the main process; the file is read only locally.',
+      sourceKept: {
+        title: 'The source file is kept',
+        // Sicherheitsaussage
+        message:
+          'Kryptris never deletes import files automatically. Handle unencrypted exports safely afterwards.',
+      },
+      enpass: {
+        title: 'Enpass as generic CSV',
+        message: (format: string) =>
+          `Enpass has no reliably documented native export layout. So choose “${format}” and map the columns yourself.`,
+      },
+      busy: {
+        title: 'An import is already in progress',
+        message: 'Close the open import preview first, then drop the file again.',
+      },
+      readFailed: 'Import file could not be read',
+      last: {
+        title: 'Last import',
+        // Sicherheitsaussage
+        description: 'The counts contain no imported field values or secrets.',
+        checkDuplicates: 'Check for duplicates',
+        label: 'Import summary',
+        newEntries: 'new',
+        skipped: 'skipped',
+        duplicates: 'duplicates',
+        notices: 'notices',
+      },
+      steps: {
+        label: 'Import steps',
+        source: 'Source',
+        preview: '2 Preview',
+        import: '3 Import',
+      },
+      found: (entries: number, errors: number) =>
+        `${entryCount(entries)} found · ${plural(errors, {
+          one: `${number(errors)} error`,
+          other: `${number(errors)} errors`,
+        })}`,
+      otherFile: 'Other file',
+      passwordUnmapped: {
+        title: 'No column is mapped to the password',
+        message: (section: string, field: string, apply: string) =>
+          `The entries would be imported without a password. Under “${section}”, choose the column with the passwords for “${field}” and click “${apply}”. If the file contains no passwords, you can import anyway.`,
+      },
+      mapping: {
+        title: 'Map fields',
+        apply: 'Apply mapping',
+        fields: {
+          title: 'Title',
+          username: 'Username',
+          password: 'Password',
+          url: 'Website',
+          note: 'Note',
+          folder: 'Folder',
+          tags: 'Tags',
+        },
+        skip: 'Do not import',
+        profilesFailed: 'Saved mappings could not be loaded',
+        profile: 'Saved mapping',
+        newProfile: 'New mapping',
+        name: 'Mapping name',
+        update: 'Update mapping',
+        save: 'Save mapping',
+        remove: 'Remove',
+        // Sicherheitsaussage
+        privacy:
+          'Only column names and mappings are saved, never imported values, passwords or notes.',
+        remapped: 'Fields remapped',
+        remapFailed: 'Mapping failed',
+        nameMissing: {
+          title: 'The field mapping has no name',
+          message: 'Enter a name for this mapping.',
+        },
+        profileSaved: 'Field mapping saved',
+        profileSaveFailed: 'Field mapping could not be saved',
+        profileRemoved: 'Saved field mapping removed',
+        profileRemoveFailed: 'Field mapping could not be removed',
+      },
+      rowsNotImported: (rows: number) =>
+        plural(rows, {
+          one: 'One row will not be imported',
+          other: `${number(rows)} rows will not be imported`,
+        }),
+      rowError: (row: number, message: string) => `Row ${number(row)}: ${message}`,
+      preview: {
+        title: 'Import preview',
+        selectAll: 'Select all',
+        emptyTitle: 'No entries found',
+        emptyDescription: 'Check the format and the field mapping.',
+        status: 'Status',
+        shown: (visible: number, total: number) =>
+          `Showing ${number(visible)} of ${plural(total, {
+            one: `${number(total)} row`,
+            other: `${number(total)} rows`,
+          })}`,
+        showMore: (count: number) =>
+          plural(count, {
+            one: `Show ${number(count)} more row`,
+            other: `Show ${number(count)} more rows`,
+          }),
+        selected: (selected: number, total: number) =>
+          `${number(selected)} of ${number(total)} selected`,
+        // Sicherheitsaussage
+        submit: 'Encrypt and import selection',
+        untitled: 'Untitled',
+        possibleDuplicate: 'Possible duplicate',
+        ready: 'Ready',
+      },
+      imported: (count: number) =>
+        plural(count, {
+          one: `${number(count)} entry imported`,
+          other: `${number(count)} entries imported`,
+        }),
+      skipped: (count: number) => `${number(count)} skipped`,
+      failed: 'Import failed',
+    },
+    packageImport: {
+      title: 'Import a Kryptris vault package',
+      // Sicherheitsaussage
+      description: 'The package is checked locally and created as a new vault with new keys.',
+      password: 'Package export password',
+      // Sicherheitsaussage
+      passwordHint: (minimum: number) =>
+        `At least ${characters(minimum)}; it is used only for this local check.`,
+      choose: 'Choose and check package',
+      exported: 'Exported',
+      entries: 'Entries',
+      attachments: 'Attachments',
+      targetName: 'Name of the new vault',
+      allowSameName: 'Allow the same vault name deliberately',
+      // Sicherheitsaussage
+      sameNameHint: 'The existing vault is not replaced or merged.',
+      // Sicherheitsaussage
+      newKeys:
+        'Source, path and old keys are not carried over. Attachments are encrypted with new local keys before the new vault is put in place.',
+      other: 'Other package',
+      submit: 'Import as new vault',
+      checkFailed: 'Vault package could not be checked',
+      imported: {
+        title: 'Vault package imported',
+        // Sicherheitsaussage
+        message: (entries: number, attachments: number) =>
+          `${entryCount(entries)} and ${attachmentCount(attachments)} were created and encrypted locally.`,
+      },
+      failed: 'Vault package could not be imported',
+    },
+    export: {
+      // Sicherheitsaussage
+      lead: 'The encrypted Kryptris format is always the safest choice.',
+      submit: 'Choose export destination',
+      format: 'Format',
+      formats: {
+        'vaulta-backup': {
+          title: 'Kryptris backup',
+          // Sicherheitsaussage
+          description: 'Encrypted, complete and with an integrity check',
+        },
+        json: {
+          title: 'JSON',
+          // Sicherheitsaussage
+          description: 'Structured, but completely unencrypted',
+        },
+        csv: {
+          title: 'CSV',
+          // Sicherheitsaussage
+          description: 'Compatible, but unencrypted and reduced',
+        },
+      },
+      scopeCleartext: 'Vaults and attachments',
+      scopeBackup: 'Full backup scope',
+      vaultEntries: entryCount,
+      // Sicherheitsaussage
+      attachmentsCleartext: 'Attachments are written separately and unencrypted.',
+      complete: {
+        title: 'Always complete',
+        // Sicherheitsaussage
+        message:
+          'A native backup contains all vaults, entries, settings, attachments and the encrypted activity log. Its scope cannot be reduced, on purpose, so that a full restore stays possible.',
+      },
+      confirmTitle: 'Multi-step confirmation of the unencrypted export',
+      unprotected: {
+        title: 'The export is not protected',
+        // Sicherheitsaussage
+        message:
+          'Anyone and any program with access to the destination folder can read passwords and other secrets.',
+      },
+      // Sicherheitsaussage
+      understood: 'I understand that the file is unencrypted.',
+      confirmLabel: (phrase: string) => `Type ${phrase} to confirm`,
+      // Sicherheitsaussage
+      cleartextAdvice:
+        'Choose a safe destination folder and delete unencrypted copies you no longer need.',
+      // Sicherheitsaussage
+      backupAdvice:
+        'This format keeps the encryption, the attachments and the integrity information.',
+      skippedTitle: 'Backup created. Not included:',
+      backupExported: 'Encrypted backup exported',
+      backupIncomplete: (path: string, left: number) =>
+        `${path} – ${plural(left, {
+          one: `${number(left)} attachment is`,
+          other: `${number(left)} attachments are`,
+        })} not included.`,
+      cleartextCreated: 'Unencrypted export created',
+      failed: 'Export failed',
+    },
+    packageExport: {
+      // Sicherheitsaussage
+      lead: 'A portable package contains one vault, but never your profile or local keys.',
+      submit: 'Choose package destination',
+      title: 'Export a single vault as a package',
+      vaultOption: (name: string, count: number) => `${name} (${entryCount(count)})`,
+      password: 'Export password',
+      // Sicherheitsaussage
+      passwordHint: (minimum: number) =>
+        `At least ${characters(minimum)}; use a separate password.`,
+      repeat: 'Repeat export password',
+      // Sicherheitsaussage
+      attachmentsEncrypted:
+        'Attachments stay encrypted in the package and are encrypted again on import.',
+      mismatch: 'The two export passwords do not match.',
+      // Sicherheitsaussage
+      protection: 'Argon2id and a random package key of its own protect this format.',
+      exported: {
+        title: 'Encrypted vault package exported',
+        // Sicherheitsaussage
+        message: (entries: number, attachments: number | null) =>
+          `${entryCount(entries)}${attachments === null ? '' : ` and ${attachmentCount(attachments)}`}; path and keys stay local.`,
+      },
+      failed: 'Vault package could not be exported',
     },
   },
   errors: {

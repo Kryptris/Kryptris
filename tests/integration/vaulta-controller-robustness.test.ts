@@ -529,6 +529,51 @@ describe('VaultaController: Bestätigung des Schlüsselexports in jeder Sprache'
   });
 });
 
+describe('VaultaController: Bestätigung des Klartextexports in jeder Sprache', () => {
+  it('nimmt die Bestätigung jeder Sprache an und lehnt jede andere ab', async () => {
+    const harness = await createUnlockedProfile();
+    // The save dialog is cancelled: an accepted phrase gets that far and writes nothing.
+    const save = vi
+      .spyOn(dialog, 'showSaveDialog')
+      .mockResolvedValue({ canceled: true, filePath: '' });
+    // Another test of this file may have used the same spy.
+    save.mockClear();
+    const exportWith = (confirmation: string, warningAccepted = true) =>
+      harness.controller.exportData({
+        format: 'json',
+        vaultIds: [harness.vaultId],
+        warningAccepted,
+        confirmation,
+        includeAttachments: false,
+        masterPassword: MASTER_PASSWORD,
+      });
+
+    for (const confirmation of [
+      'exportieren',
+      'EXPORT ',
+      'EXPORT PRIVATE KEY',
+      'PRIVATEN SCHLÜSSEL EXPORTIEREN',
+      '',
+    ]) {
+      await expect(exportWith(confirmation)).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        message: 'Der Klartext-Export wurde nicht vollständig bestätigt.',
+      });
+    }
+    // The phrase alone does not do: the warning must be accepted as well.
+    await expect(exportWith('EXPORT', false)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    expect(save).not.toHaveBeenCalled();
+
+    // Either phrase, whichever language is shown.
+    for (const language of ['de', 'en'] as const) {
+      setLanguage(language);
+      await expect(exportWith('EXPORTIEREN')).resolves.toBeNull();
+      await expect(exportWith('EXPORT')).resolves.toBeNull();
+    }
+    expect(save).toHaveBeenCalledTimes(4);
+  });
+});
+
 async function createUnlockedProfile() {
   const root = await mkdtemp(path.join(os.tmpdir(), 'kryptris-robustheit-'));
   roots.push(root);

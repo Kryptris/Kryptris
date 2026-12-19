@@ -796,6 +796,8 @@ export const de = {
   confirmations: {
     // Sicherheitsaussage
     exportPrivateKey: 'PRIVATEN SCHLÜSSEL EXPORTIEREN',
+    // Sicherheitsaussage
+    exportCleartext: 'EXPORTIEREN',
   },
   /** The detail panel of one entry. */
   entryDetail: {
@@ -2198,6 +2200,270 @@ export const de = {
       confirm: 'Vorschau bestätigen',
       proposed: 'Vorgeschlagene Änderung',
       validUntil: (date: string) => `Vorschau gültig bis ${date}`,
+    },
+  },
+  /** Import, export and the vault package (Werkzeuge › Importieren, Sichern & Exportieren). */
+  transfer: {
+    vault: 'Tresor',
+    includeAttachments: 'Anhänge einschließen',
+    import: {
+      title: 'Daten importieren',
+      description: 'Quelle auswählen, Felder prüfen und mögliche Dubletten bewusst behandeln.',
+      /** The sources of an import, by format: the product and the kind of file it exports. */
+      formats: {
+        'bitwarden-json': { label: 'Bitwarden', description: 'JSON-Export' },
+        'onepassword-csv': { label: '1Password', description: 'CSV-Export' },
+        'lastpass-csv': { label: 'LastPass', description: 'CSV-Export' },
+        'keepass-csv': { label: 'KeePass / KeePassXC', description: 'CSV-Export' },
+        'protonpass-json': { label: 'Proton Pass', description: 'ZIP- oder JSON-Export' },
+        'protonpass-csv': { label: 'Proton Pass', description: 'CSV-Export' },
+        'dashlane-csv': { label: 'Dashlane', description: 'Credentials-CSV' },
+        'nordpass-csv': { label: 'NordPass', description: 'CSV-Export' },
+        'roboform-csv': { label: 'RoboForm', description: 'CSV-Export' },
+        'chrome-csv': { label: 'Google Chrome', description: 'Passwort-CSV' },
+        'edge-csv': { label: 'Microsoft Edge', description: 'Passwort-CSV' },
+        'firefox-csv': { label: 'Mozilla Firefox', description: 'Passwort-CSV' },
+        'generic-csv': { label: 'Generisches CSV', description: 'Felder selbst zuordnen' },
+        'generic-json': { label: 'Generisches JSON', description: 'Felder selbst zuordnen' },
+      },
+      sourceTitle: 'Quelle und Datei',
+      source: 'Quelle',
+      chooseFile: 'Datei auswählen und lokal prüfen',
+      dropOne: 'Bitte genau eine Importdatei ablegen',
+      dropHere: 'Oder Datei hier ablegen',
+      // Sicherheitsaussage
+      dropLocal: 'Der Dateipfad bleibt im Preload und Main-Prozess; gelesen wird nur lokal.',
+      sourceKept: {
+        title: 'Quelldatei bleibt erhalten',
+        // Sicherheitsaussage
+        message:
+          'Kryptris löscht Importdateien niemals automatisch. Behandle unverschlüsselte Exporte anschließend sicher.',
+      },
+      enpass: {
+        title: 'Enpass als generisches CSV',
+        /** {format} is the label of the generic CSV source. */
+        message: (format: string) =>
+          `Für Enpass gibt es kein verlässlich dokumentiertes natives Exportlayout. Wähle deshalb „${format}“ und ordne die Spalten selbst zu.`,
+      },
+      busy: {
+        title: 'Ein Import läuft bereits',
+        message: 'Schließe zuerst die offene Importvorschau und lege die Datei dann erneut ab.',
+      },
+      readFailed: 'Importdatei konnte nicht gelesen werden',
+      /** The counts of the last import; each label stands after its bare figure. */
+      last: {
+        title: 'Letzter Import',
+        // Sicherheitsaussage
+        description: 'Die Zählwerte enthalten keine importierten Feldwerte oder Geheimnisse.',
+        checkDuplicates: 'Dubletten prüfen',
+        label: 'Importzusammenfassung',
+        newEntries: 'neu',
+        skipped: 'übersprungen',
+        duplicates: 'Dubletten',
+        notices: 'Hinweise',
+      },
+      steps: {
+        label: 'Importschritte',
+        source: 'Quelle',
+        preview: '2 Vorschau',
+        import: '3 Import',
+      },
+      // German shows the plural for every count, as it always has.
+      found: (entries: number, errors: number) =>
+        `${String(entries)} erkannte Einträge · ${String(errors)} Fehler`,
+      otherFile: 'Andere Datei',
+      passwordUnmapped: {
+        title: 'Keine Spalte ist dem Passwort zugeordnet',
+        /** {section}, {field} and {apply} are the mapping heading, its password field and button. */
+        message: (section: string, field: string, apply: string) =>
+          `Die Einträge würden ohne Passwort importiert. Wähle unter „${section}“ bei „${field}“ die Spalte mit den Passwörtern und klicke auf „${apply}“. Enthält die Datei keine Passwörter, kannst du trotzdem importieren.`,
+      },
+      mapping: {
+        title: 'Felder zuordnen',
+        apply: 'Zuordnung anwenden',
+        /** The fields of an entry a column can be mapped to; also the preview's column heads. */
+        fields: {
+          title: 'Titel',
+          username: 'Benutzername',
+          password: 'Passwort',
+          url: 'Webseite',
+          note: 'Notiz',
+          folder: 'Ordner',
+          tags: 'Tags',
+        },
+        skip: 'Nicht importieren',
+        profilesFailed: 'Gespeicherte Zuordnungen konnten nicht geladen werden',
+        profile: 'Gespeicherte Zuordnung',
+        newProfile: 'Neue Zuordnung',
+        name: 'Name der Zuordnung',
+        update: 'Zuordnung aktualisieren',
+        save: 'Zuordnung speichern',
+        remove: 'Entfernen',
+        // Sicherheitsaussage
+        privacy:
+          'Gespeichert werden nur Spaltennamen und Zuordnungen, niemals importierte Werte, Passwörter oder Notizen.',
+        remapped: 'Felder neu zugeordnet',
+        remapFailed: 'Zuordnung fehlgeschlagen',
+        nameMissing: {
+          title: 'Name für Feldzuordnung fehlt',
+          message: 'Gib einen Namen für diese Zuordnung ein.',
+        },
+        profileSaved: 'Feldzuordnung gespeichert',
+        profileSaveFailed: 'Feldzuordnung konnte nicht gespeichert werden',
+        profileRemoved: 'Gespeicherte Feldzuordnung entfernt',
+        profileRemoveFailed: 'Feldzuordnung konnte nicht entfernt werden',
+      },
+      /** The heading counts rows; one row can carry several errors. */
+      rowsNotImported: (rows: number) =>
+        plural(rows, {
+          one: 'Eine Zeile wird nicht importiert',
+          other: `${String(rows)} Zeilen werden nicht importiert`,
+        }),
+      /** {message} is main's text for the row. */
+      rowError: (row: number, message: string) => `Zeile ${String(row)}: ${message}`,
+      preview: {
+        title: 'Importvorschau',
+        selectAll: 'Alle auswählen',
+        emptyTitle: 'Keine Einträge erkannt',
+        emptyDescription: 'Prüfe Format und Feldzuordnung.',
+        status: 'Status',
+        shown: (visible: number, total: number) =>
+          `${String(visible)} von ${String(total)} Zeilen angezeigt`,
+        // German shows the plural for every count, as it always has.
+        showMore: (count: number) => `Weitere ${String(count)} Zeilen anzeigen`,
+        selected: (selected: number, total: number) =>
+          `${String(selected)} von ${String(total)} ausgewählt`,
+        // Sicherheitsaussage
+        submit: 'Auswahl verschlüsselt importieren',
+        untitled: 'Ohne Titel',
+        possibleDuplicate: 'Mögliche Dublette',
+        ready: 'Bereit',
+      },
+      // German shows the plural for every count, as it always has.
+      imported: (count: number) => `${String(count)} Einträge importiert`,
+      skipped: (count: number) => `${String(count)} übersprungen`,
+      failed: 'Import fehlgeschlagen',
+    },
+    packageImport: {
+      title: 'Kryptris-Tresor-Paket importieren',
+      // Sicherheitsaussage
+      description:
+        'Das Paket wird lokal geprüft und als neuer Tresor mit neuen Schlüsseln angelegt.',
+      password: 'Exportpasswort des Pakets',
+      // Sicherheitsaussage
+      passwordHint: (minimum: number) =>
+        `Mindestens ${number(minimum)} Zeichen; es wird nur für diese lokale Prüfung verwendet.`,
+      choose: 'Paket auswählen und prüfen',
+      exported: 'Exportiert',
+      entries: 'Einträge',
+      attachments: 'Anhänge',
+      targetName: 'Name des neuen Tresors',
+      allowSameName: 'Gleichen Tresornamen bewusst erlauben',
+      // Sicherheitsaussage
+      sameNameHint: 'Der bestehende Tresor wird nicht ersetzt oder zusammengeführt.',
+      // Sicherheitsaussage
+      newKeys:
+        'Quelle, Pfad und alte Schlüssel werden nicht übernommen. Anhänge werden vor der Veröffentlichung mit neuen lokalen Schlüsseln verschlüsselt.',
+      other: 'Anderes Paket',
+      submit: 'Als neuen Tresor importieren',
+      checkFailed: 'Tresor-Paket konnte nicht geprüft werden',
+      imported: {
+        title: 'Tresor-Paket importiert',
+        // Sicherheitsaussage
+        // German shows the plural for every count, as it always has.
+        message: (entries: number, attachments: number) =>
+          `${String(entries)} Einträge und ${String(attachments)} Anhänge wurden lokal verschlüsselt angelegt.`,
+      },
+      failed: 'Tresor-Paket konnte nicht importiert werden',
+    },
+    export: {
+      // Sicherheitsaussage
+      lead: 'Das verschlüsselte Kryptris-Format ist immer die sicherste Wahl.',
+      submit: 'Exportziel wählen',
+      format: 'Format',
+      formats: {
+        'vaulta-backup': {
+          title: 'Kryptris-Backup',
+          // Sicherheitsaussage
+          description: 'Verschlüsselt, vollständig und mit Integritätsprüfung',
+        },
+        json: {
+          title: 'JSON',
+          // Sicherheitsaussage
+          description: 'Strukturiert, aber vollständig unverschlüsselt',
+        },
+        csv: {
+          title: 'CSV',
+          // Sicherheitsaussage
+          description: 'Kompatibel, aber unverschlüsselt und reduziert',
+        },
+      },
+      scopeCleartext: 'Tresore und Anhänge',
+      scopeBackup: 'Vollständiger Backup-Umfang',
+      // German shows the plural for every count, as it always has.
+      vaultEntries: (count: number) => `${String(count)} Einträge`,
+      // Sicherheitsaussage
+      attachmentsCleartext: 'Anhänge werden separat und unverschlüsselt ausgegeben.',
+      complete: {
+        title: 'Immer vollständig',
+        // Sicherheitsaussage
+        message:
+          'Ein natives Backup enthält alle Tresore, Einträge, Einstellungen, Anhänge und das verschlüsselte Aktivitätsprotokoll. Der Umfang ist absichtlich nicht reduzierbar, damit eine vollständige Wiederherstellung möglich bleibt.',
+      },
+      confirmTitle: 'Mehrstufige Klartextbestätigung',
+      unprotected: {
+        title: 'Export ist nicht geschützt',
+        // Sicherheitsaussage
+        message:
+          'Jede Person und jedes Programm mit Zugriff auf den Zielordner kann Passwörter und andere Geheimnisse lesen.',
+      },
+      // Sicherheitsaussage
+      understood: 'Ich verstehe, dass die Datei unverschlüsselt ist.',
+      /** {phrase} is confirmations.exportCleartext. */
+      confirmLabel: (phrase: string) => `Zur Bestätigung ${phrase} eingeben`,
+      // Sicherheitsaussage
+      cleartextAdvice:
+        'Wähle einen sicheren Zielordner und lösche nicht mehr benötigte Klartextkopien.',
+      // Sicherheitsaussage
+      backupAdvice: 'Dieses Format bewahrt Verschlüsselung, Anhänge und Integritätsinformationen.',
+      skippedTitle: 'Backup erstellt. Nicht enthalten:',
+      backupExported: 'Verschlüsseltes Backup exportiert',
+      /** {path} is where the backup was written; {left} counts the attachments left out. */
+      backupIncomplete: (path: string, left: number) =>
+        `${path} – ${plural(left, {
+          one: `${String(left)} Anhang ist`,
+          other: `${String(left)} Anhänge sind`,
+        })} nicht enthalten.`,
+      cleartextCreated: 'Klartextexport erstellt',
+      failed: 'Export fehlgeschlagen',
+    },
+    packageExport: {
+      // Sicherheitsaussage
+      lead: 'Ein portables Paket enthält einen Tresor, aber niemals dein Profil oder lokale Keys.',
+      submit: 'Paketexportziel wählen',
+      title: 'Einzelnen Tresor als Paket exportieren',
+      // German shows the plural for every count, as it always has.
+      vaultOption: (name: string, count: number) => `${name} (${String(count)} Einträge)`,
+      password: 'Exportpasswort',
+      // Sicherheitsaussage
+      passwordHint: (minimum: number) =>
+        `Mindestens ${number(minimum)} Zeichen; verwende ein eigenständiges Passwort.`,
+      repeat: 'Exportpasswort wiederholen',
+      // Sicherheitsaussage
+      attachmentsEncrypted:
+        'Anhänge bleiben im Paket verschlüsselt und werden beim Import neu verschlüsselt.',
+      mismatch: 'Die beiden Exportpasswörter stimmen nicht überein.',
+      // Sicherheitsaussage
+      protection: 'Argon2id und ein eigener zufälliger Paketschlüssel schützen dieses Format.',
+      exported: {
+        title: 'Verschlüsseltes Tresor-Paket exportiert',
+        // Sicherheitsaussage
+        // German shows the plural for every count, as it always has. {attachments} is null when
+        // the package holds no attachments.
+        message: (entries: number, attachments: number | null) =>
+          `${String(entries)} Einträge${attachments === null ? '' : ` und ${String(attachments)} Anhänge`}; Pfad und Schlüssel bleiben lokal.`,
+      },
+      failed: 'Tresor-Paket konnte nicht exportiert werden',
     },
   },
   errors: {

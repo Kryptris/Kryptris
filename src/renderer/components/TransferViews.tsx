@@ -14,38 +14,41 @@ import {
 import type { FormEvent, ReactNode } from 'react';
 import { memo, useCallback, useEffect, useId, useState } from 'react';
 
-import type {
-  AppState,
-  ExportFormat,
-  ImportCandidate,
-  ImportFormat,
-  ImportMapping,
-  ImportMappingProfile,
-  ImportPreview,
-  ImportSummary,
-  UnusableAttachmentItem,
-  VaultPackagePreviewDto,
+import {
+  EXPORT_PASSWORD_MIN_LENGTH,
+  type AppState,
+  type ExportFormat,
+  type ImportCandidate,
+  type ImportFormat,
+  type ImportMapping,
+  type ImportMappingProfile,
+  type ImportPreview,
+  type ImportSummary,
+  type UnusableAttachmentItem,
+  type VaultPackagePreviewDto,
 } from '../../shared/models';
 import { useManualBackup } from '../hooks/useManualBackup';
+import { useMessages } from '../i18n';
 import type { Notify } from '../types';
 import { describeError, describeUnusableAttachment, type ErrorDetail, formatDate } from '../utils';
 import { Button, EmptyState, Field, InlineNotice, PasswordInput, ToolPage } from './ui';
 
-const IMPORT_FORMATS: Array<{ value: ImportFormat; label: string; description: string }> = [
-  { value: 'bitwarden-json', label: 'Bitwarden', description: 'JSON-Export' },
-  { value: 'onepassword-csv', label: '1Password', description: 'CSV-Export' },
-  { value: 'lastpass-csv', label: 'LastPass', description: 'CSV-Export' },
-  { value: 'keepass-csv', label: 'KeePass / KeePassXC', description: 'CSV-Export' },
-  { value: 'protonpass-json', label: 'Proton Pass', description: 'ZIP- oder JSON-Export' },
-  { value: 'protonpass-csv', label: 'Proton Pass', description: 'CSV-Export' },
-  { value: 'dashlane-csv', label: 'Dashlane', description: 'Credentials-CSV' },
-  { value: 'nordpass-csv', label: 'NordPass', description: 'CSV-Export' },
-  { value: 'roboform-csv', label: 'RoboForm', description: 'CSV-Export' },
-  { value: 'chrome-csv', label: 'Google Chrome', description: 'Passwort-CSV' },
-  { value: 'edge-csv', label: 'Microsoft Edge', description: 'Passwort-CSV' },
-  { value: 'firefox-csv', label: 'Mozilla Firefox', description: 'Passwort-CSV' },
-  { value: 'generic-csv', label: 'Generisches CSV', description: 'Felder selbst zuordnen' },
-  { value: 'generic-json', label: 'Generisches JSON', description: 'Felder selbst zuordnen' },
+/** The import sources in the order the picker offers them; their texts are in the catalogue. */
+const IMPORT_FORMATS: readonly ImportFormat[] = [
+  'bitwarden-json',
+  'onepassword-csv',
+  'lastpass-csv',
+  'keepass-csv',
+  'protonpass-json',
+  'protonpass-csv',
+  'dashlane-csv',
+  'nordpass-csv',
+  'roboform-csv',
+  'chrome-csv',
+  'edge-csv',
+  'firefox-csv',
+  'generic-csv',
+  'generic-json',
 ];
 
 // Rows of the import preview are rendered in steps, so a large export never
@@ -75,6 +78,8 @@ export function ImportView({
   onOpenDuplicates: () => void;
   onPackageImported: (vaultId: string) => void;
 }) {
+  const m = useMessages();
+  const t = m.transfer.import;
   const [format, setFormat] = useState<ImportFormat>('bitwarden-json');
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [mapping, setMapping] = useState<ImportMapping>(EMPTY_MAPPING);
@@ -132,11 +137,7 @@ export function ImportView({
   useEffect(() => {
     return window.vaulta.transfer.onDroppedImport((drop) => {
       if (busy || preview !== null) {
-        notify(
-          'info',
-          'Ein Import läuft bereits',
-          'Schließe zuerst die offene Importvorschau und lege die Datei dann erneut ab.',
-        );
+        notify('info', t.busy.title, t.busy.message);
         return;
       }
       setBusy(true);
@@ -148,11 +149,11 @@ export function ImportView({
           if (result) applyImportPreview(result);
         })
         .catch((error: unknown) => {
-          notify('error', 'Importdatei konnte nicht gelesen werden', describeError(error));
+          notify('error', t.readFailed, describeError(error));
         })
         .finally(() => setBusy(false));
     });
-  }, [applyImportPreview, busy, format, notify, preview, vaultId]);
+  }, [applyImportPreview, busy, format, notify, preview, t, vaultId]);
 
   const chooseFile = async () => {
     setBusy(true);
@@ -162,7 +163,7 @@ export function ImportView({
         applyImportPreview(result);
       }
     } catch (error: unknown) {
-      notify('error', 'Importdatei konnte nicht gelesen werden', describeError(error));
+      notify('error', t.readFailed, describeError(error));
     } finally {
       setBusy(false);
     }
@@ -176,9 +177,9 @@ export function ImportView({
       setPreview(result);
       setSelected(preselectedRows(result));
       setVisibleRows(IMPORT_PREVIEW_STEP);
-      notify('success', 'Felder neu zugeordnet');
+      notify('success', t.mapping.remapped);
     } catch (error: unknown) {
-      notify('error', 'Zuordnung fehlgeschlagen', describeError(error));
+      notify('error', t.mapping.remapFailed, describeError(error));
     } finally {
       setBusy(false);
     }
@@ -195,16 +196,12 @@ export function ImportView({
           .filter((candidate) => selected.has(candidate.sourceIndex))
           .map((candidate) => candidate.sourceIndex),
       });
-      notify(
-        'success',
-        `${String(result.imported)} Einträge importiert`,
-        `${String(result.skipped)} übersprungen`,
-      );
+      notify('success', t.imported(result.imported), t.skipped(result.skipped));
       setPreview(null);
       setCompletedSummary(result.summary);
       onImported(result.entryIds, result.summary);
     } catch (error: unknown) {
-      notify('error', 'Import fehlgeschlagen', describeError(error));
+      notify('error', t.failed, describeError(error));
     } finally {
       setBusy(false);
     }
@@ -224,7 +221,7 @@ export function ImportView({
   const saveMappingProfile = async () => {
     const name = mappingProfileName.trim();
     if (!name) {
-      notify('error', 'Name für Feldzuordnung fehlt', 'Gib einen Namen für diese Zuordnung ein.');
+      notify('error', t.mapping.nameMissing.title, t.mapping.nameMissing.message);
       return;
     }
     setBusy(true);
@@ -242,9 +239,9 @@ export function ImportView({
       });
       setSelectedMappingProfileId(saved.id);
       setMappingProfileName(saved.name);
-      notify('success', 'Feldzuordnung gespeichert');
+      notify('success', t.mapping.profileSaved);
     } catch (error: unknown) {
-      notify('error', 'Feldzuordnung konnte nicht gespeichert werden', describeError(error));
+      notify('error', t.mapping.profileSaveFailed, describeError(error));
     } finally {
       setBusy(false);
     }
@@ -263,10 +260,10 @@ export function ImportView({
         );
         setSelectedMappingProfileId('');
         setMappingProfileName('');
-        notify('success', 'Gespeicherte Feldzuordnung entfernt');
+        notify('success', t.mapping.profileRemoved);
       }
     } catch (error: unknown) {
-      notify('error', 'Feldzuordnung konnte nicht entfernt werden', describeError(error));
+      notify('error', t.mapping.profileRemoveFailed, describeError(error));
     } finally {
       setBusy(false);
     }
@@ -285,7 +282,7 @@ export function ImportView({
       }
     } catch (error: unknown) {
       setPackagePreview(null);
-      notify('error', 'Tresor-Paket konnte nicht geprüft werden', describeError(error));
+      notify('error', m.transfer.packageImport.checkFailed, describeError(error));
     } finally {
       setPackageBusy(false);
     }
@@ -306,12 +303,12 @@ export function ImportView({
       setPackageTargetName('');
       notify(
         'success',
-        'Tresor-Paket importiert',
-        `${String(result.entryCount)} Einträge und ${String(result.attachmentCount)} Anhänge wurden lokal verschlüsselt angelegt.`,
+        m.transfer.packageImport.imported.title,
+        m.transfer.packageImport.imported.message(result.entryCount, result.attachmentCount),
       );
       onPackageImported(result.vaultId);
     } catch (error: unknown) {
-      notify('error', 'Tresor-Paket konnte nicht importiert werden', describeError(error));
+      notify('error', m.transfer.packageImport.failed, describeError(error));
     } finally {
       setPackageBusy(false);
     }
@@ -325,29 +322,25 @@ export function ImportView({
     }) === 0;
 
   return (
-    <ToolPage
-      title="Daten importieren"
-      description="Quelle auswählen, Felder prüfen und mögliche Dubletten bewusst behandeln."
-      className="transfer-view"
-    >
+    <ToolPage title={t.title} description={t.description} className="transfer-view">
       {!preview ? (
         <>
           <section className="tool-card import-source" aria-labelledby="import-source-title">
             <header>
               <div>
                 <FileUp aria-hidden="true" />
-                <h2 id="import-source-title">Quelle und Datei</h2>
+                <h2 id="import-source-title">{t.sourceTitle}</h2>
               </div>
             </header>
             <div className="import-source__row">
-              <Field label="Quelle">
+              <Field label={t.source}>
                 <select
                   value={format}
                   onChange={(event) => setFormat(event.currentTarget.value as ImportFormat)}
                 >
                   {IMPORT_FORMATS.map((item) => (
-                    <option value={item.value} key={item.value}>
-                      {`${item.label} · ${item.description}`}
+                    <option value={item} key={item}>
+                      {`${t.formats[item].label} · ${t.formats[item].description}`}
                     </option>
                   ))}
                 </select>
@@ -358,7 +351,7 @@ export function ImportView({
                 busy={busy}
                 onClick={() => void chooseFile()}
               >
-                Datei auswählen und lokal prüfen
+                {t.chooseFile}
               </Button>
             </div>
             <div
@@ -380,25 +373,20 @@ export function ImportView({
               onDrop={(event) => {
                 event.preventDefault();
                 setDropActive(false);
-                if (event.dataTransfer.files.length !== 1)
-                  notify('error', 'Bitte genau eine Importdatei ablegen');
+                if (event.dataTransfer.files.length !== 1) notify('error', t.dropOne);
               }}
             >
               <Upload aria-hidden="true" />
               <div>
-                <strong>Oder Datei hier ablegen</strong>
-                <p aria-live="polite">
-                  Der Dateipfad bleibt im Preload und Main-Prozess; gelesen wird nur lokal.
-                </p>
+                <strong>{t.dropHere}</strong>
+                <p aria-live="polite">{t.dropLocal}</p>
               </div>
             </div>
-            <InlineNotice kind="warning" title="Quelldatei bleibt erhalten">
-              Kryptris löscht Importdateien niemals automatisch. Behandle unverschlüsselte Exporte
-              anschließend sicher.
+            <InlineNotice kind="warning" title={t.sourceKept.title}>
+              {t.sourceKept.message}
             </InlineNotice>
-            <InlineNotice kind="info" title="Enpass als generisches CSV">
-              Für Enpass gibt es kein verlässlich dokumentiertes natives Exportlayout. Wähle deshalb
-              „Generisches CSV“ und ordne die Spalten selbst zu.
+            <InlineNotice kind="info" title={t.enpass.title}>
+              {t.enpass.message(t.formats['generic-csv'].label)}
             </InlineNotice>
           </section>
           {completedSummary && (
@@ -407,29 +395,32 @@ export function ImportView({
                 <div>
                   <Check />
                   <div>
-                    <h2>Letzter Import</h2>
-                    <p>Die Zählwerte enthalten keine importierten Feldwerte oder Geheimnisse.</p>
+                    <h2>{t.last.title}</h2>
+                    <p>{t.last.description}</p>
                   </div>
                 </div>
                 {completedSummary.duplicates > 0 && (
-                  <Button onClick={onOpenDuplicates}>Dubletten prüfen</Button>
+                  <Button onClick={onOpenDuplicates}>{t.last.checkDuplicates}</Button>
                 )}
               </header>
-              <div className="backup-facts" aria-label="Importzusammenfassung">
+              <div className="backup-facts" aria-label={t.last.label}>
                 <span>
-                  <strong>{String(completedSummary.newEntries)}</strong>neu
+                  <strong>{String(completedSummary.newEntries)}</strong>
+                  {t.last.newEntries}
                 </span>
                 <span>
-                  <strong>{String(completedSummary.skippedEntries)}</strong>übersprungen
+                  <strong>{String(completedSummary.skippedEntries)}</strong>
+                  {t.last.skipped}
                 </span>
                 <span>
-                  <strong>{String(completedSummary.duplicates)}</strong>Dubletten
+                  <strong>{String(completedSummary.duplicates)}</strong>
+                  {t.last.duplicates}
                 </span>
                 <span>
                   <strong>
                     {String(completedSummary.warnings + completedSummary.invalidRows)}
                   </strong>
-                  Hinweise
+                  {t.last.notices}
                 </span>
               </div>
             </section>
@@ -442,18 +433,16 @@ export function ImportView({
               <div>
                 <Archive />
                 <div>
-                  <h2 id="package-import-title">Kryptris-Tresor-Paket importieren</h2>
-                  <p>
-                    Das Paket wird lokal geprüft und als neuer Tresor mit neuen Schlüsseln angelegt.
-                  </p>
+                  <h2 id="package-import-title">{m.transfer.packageImport.title}</h2>
+                  <p>{m.transfer.packageImport.description}</p>
                 </div>
               </div>
             </header>
             {!packagePreview ? (
               <>
                 <Field
-                  label="Exportpasswort des Pakets"
-                  hint="Mindestens 12 Zeichen; es wird nur für diese lokale Prüfung verwendet."
+                  label={m.transfer.packageImport.password}
+                  hint={m.transfer.packageImport.passwordHint(EXPORT_PASSWORD_MIN_LENGTH)}
                 >
                   <PasswordInput
                     value={packagePassword}
@@ -464,33 +453,33 @@ export function ImportView({
                 <Button
                   icon={<Archive />}
                   busy={packageBusy}
-                  disabled={packagePassword.length < 12}
+                  disabled={packagePassword.length < EXPORT_PASSWORD_MIN_LENGTH}
                   onClick={() => void previewPackage()}
                 >
-                  Paket auswählen und prüfen
+                  {m.transfer.packageImport.choose}
                 </Button>
               </>
             ) : (
               <>
                 <dl className="package-preview-facts">
                   <div>
-                    <dt>Tresor</dt>
+                    <dt>{m.transfer.vault}</dt>
                     <dd>{packagePreview.vaultName}</dd>
                   </div>
                   <div>
-                    <dt>Exportiert</dt>
+                    <dt>{m.transfer.packageImport.exported}</dt>
                     <dd>{formatDate(packagePreview.createdAt)}</dd>
                   </div>
                   <div>
-                    <dt>Einträge</dt>
+                    <dt>{m.transfer.packageImport.entries}</dt>
                     <dd>{String(packagePreview.entryCount)}</dd>
                   </div>
                   <div>
-                    <dt>Anhänge</dt>
+                    <dt>{m.transfer.packageImport.attachments}</dt>
                     <dd>{String(packagePreview.attachmentCount)}</dd>
                   </div>
                 </dl>
-                <Field label="Name des neuen Tresors">
+                <Field label={m.transfer.packageImport.targetName}>
                   <input
                     value={packageTargetName}
                     maxLength={100}
@@ -509,15 +498,12 @@ export function ImportView({
                       onChange={(event) => setPackageAllowNameConflict(event.currentTarget.checked)}
                     />
                     <span>
-                      <strong>Gleichen Tresornamen bewusst erlauben</strong>
-                      <small>Der bestehende Tresor wird nicht ersetzt oder zusammengeführt.</small>
+                      <strong>{m.transfer.packageImport.allowSameName}</strong>
+                      <small>{m.transfer.packageImport.sameNameHint}</small>
                     </span>
                   </label>
                 )}
-                <InlineNotice kind="info">
-                  Quelle, Pfad und alte Schlüssel werden nicht übernommen. Anhänge werden vor der
-                  Veröffentlichung mit neuen lokalen Schlüsseln verschlüsselt.
-                </InlineNotice>
+                <InlineNotice kind="info">{m.transfer.packageImport.newKeys}</InlineNotice>
                 <footer className="card-actions">
                   <Button
                     variant="ghost"
@@ -528,7 +514,7 @@ export function ImportView({
                       setPackageTargetName('');
                     }}
                   >
-                    Anderes Paket
+                    {m.transfer.packageImport.other}
                   </Button>
                   <Button
                     variant="primary"
@@ -539,7 +525,7 @@ export function ImportView({
                     }
                     onClick={() => void importPackage()}
                   >
-                    Als neuen Tresor importieren
+                    {m.transfer.packageImport.submit}
                   </Button>
                 </footer>
               </>
@@ -548,13 +534,13 @@ export function ImportView({
         </>
       ) : (
         <>
-          <div className="wizard-steps" aria-label="Importschritte">
+          <div className="wizard-steps" aria-label={t.steps.label}>
             <span className="is-complete">
               <Check />
-              Quelle
+              {t.steps.source}
             </span>
-            <span className="is-active">2 Vorschau</span>
-            <span>3 Import</span>
+            <span className="is-active">{t.steps.preview}</span>
+            <span>{t.steps.import}</span>
           </div>
           <section className="tool-card import-summary">
             <header>
@@ -562,22 +548,21 @@ export function ImportView({
                 <FileUp />
                 <div>
                   <h2>{preview.sourceName}</h2>
-                  <p>
-                    {String(preview.candidates.length)} erkannte Einträge ·{' '}
-                    {String(preview.errors.length)} Fehler
-                  </p>
+                  <p>{t.found(preview.candidates.length, preview.errors.length)}</p>
                 </div>
               </div>
               <Button variant="ghost" onClick={() => setPreview(null)}>
-                Andere Datei
+                {t.otherFile}
               </Button>
             </header>
           </section>
           {passwordColumnMissing(preview) && (
-            <InlineNotice kind="warning" title="Keine Spalte ist dem Passwort zugeordnet">
-              Die Einträge würden ohne Passwort importiert. Wähle unter „Felder zuordnen“ bei
-              „Passwort“ die Spalte mit den Passwörtern und klicke auf „Zuordnung anwenden“. Enthält
-              die Datei keine Passwörter, kannst du trotzdem importieren.
+            <InlineNotice kind="warning" title={t.passwordUnmapped.title}>
+              {t.passwordUnmapped.message(
+                t.mapping.title,
+                t.mapping.fields.password,
+                t.mapping.apply,
+              )}
             </InlineNotice>
           )}
           {preview.mapping && (
@@ -585,28 +570,15 @@ export function ImportView({
               <header>
                 <div>
                   <ArrowRight />
-                  <h2>Felder zuordnen</h2>
+                  <h2>{t.mapping.title}</h2>
                 </div>
                 <Button onClick={() => void remap()} busy={busy}>
-                  Zuordnung anwenden
+                  {t.mapping.apply}
                 </Button>
               </header>
               <div className="mapping-grid">
                 {(Object.keys(mapping) as Array<keyof ImportMapping>).map((key) => (
-                  <Field
-                    label={
-                      {
-                        title: 'Titel',
-                        username: 'Benutzername',
-                        password: 'Passwort',
-                        url: 'Webseite',
-                        note: 'Notiz',
-                        folder: 'Ordner',
-                        tags: 'Tags',
-                      }[key]
-                    }
-                    key={key}
-                  >
+                  <Field label={t.mapping.fields[key]} key={key}>
                     <select
                       value={mapping[key]}
                       onChange={(event) => {
@@ -614,7 +586,7 @@ export function ImportView({
                         setMapping((current) => ({ ...current, [key]: value }));
                       }}
                     >
-                      <option value="">Nicht importieren</option>
+                      <option value="">{t.mapping.skip}</option>
                       {preview.detectedColumns.map((column) => (
                         <option key={column}>{column}</option>
                       ))}
@@ -625,7 +597,7 @@ export function ImportView({
               {mappingProfilesError !== null && (
                 <InlineNotice
                   kind="error"
-                  title="Gespeicherte Zuordnungen konnten nicht geladen werden"
+                  title={t.mapping.profilesFailed}
                   detail={mappingProfilesError}
                 >
                   {' '}
@@ -633,17 +605,17 @@ export function ImportView({
                     variant="ghost"
                     onClick={() => setMappingProfilesRetry((value) => value + 1)}
                   >
-                    Erneut versuchen
+                    {m.common.retry}
                   </Button>
                 </InlineNotice>
               )}
               <div className="mapping-profile-controls">
-                <Field label="Gespeicherte Zuordnung">
+                <Field label={t.mapping.profile}>
                   <select
                     value={selectedMappingProfileId}
                     onChange={(event) => applyMappingProfile(event.currentTarget.value)}
                   >
-                    <option value="">Neue Zuordnung</option>
+                    <option value="">{t.mapping.newProfile}</option>
                     {mappingProfiles.map((profile) => (
                       <option value={profile.id} key={profile.id}>
                         {profile.name}
@@ -651,7 +623,7 @@ export function ImportView({
                     ))}
                   </select>
                 </Field>
-                <Field label="Name der Zuordnung">
+                <Field label={t.mapping.name}>
                   <input
                     value={mappingProfileName}
                     maxLength={80}
@@ -661,7 +633,7 @@ export function ImportView({
                 </Field>
                 <div className="mapping-profile-controls__actions">
                   <Button busy={busy} onClick={() => void saveMappingProfile()}>
-                    {selectedMappingProfileId ? 'Zuordnung aktualisieren' : 'Zuordnung speichern'}
+                    {selectedMappingProfileId ? t.mapping.update : t.mapping.save}
                   </Button>
                   <Button
                     variant="ghost"
@@ -669,21 +641,18 @@ export function ImportView({
                     disabled={!selectedMappingProfileId}
                     onClick={() => void removeMappingProfile()}
                   >
-                    Entfernen
+                    {t.mapping.remove}
                   </Button>
                 </div>
               </div>
-              <InlineNotice kind="info">
-                Gespeichert werden nur Spaltennamen und Zuordnungen, niemals importierte Werte,
-                Passwörter oder Notizen.
-              </InlineNotice>
+              <InlineNotice kind="info">{t.mapping.privacy}</InlineNotice>
             </section>
           )}
           {preview.errors.length > 0 && (
-            <InlineNotice kind="warning" title={rowsNotImportedTitle(preview.errors)}>
+            <InlineNotice kind="warning" title={t.rowsNotImported(countErrorRows(preview.errors))}>
               {preview.errors.slice(0, 3).map((error) => (
                 <span className="notice-line" key={`${String(error.row)}-${error.message}`}>
-                  Zeile {String(error.row)}: {error.message}
+                  {t.rowError(error.row, error.message)}
                 </span>
               ))}
             </InlineNotice>
@@ -692,7 +661,7 @@ export function ImportView({
             <header>
               <div>
                 <ShieldCheck />
-                <h2>Importvorschau</h2>
+                <h2>{t.preview.title}</h2>
               </div>
               <label className="check-row check-row--tiny">
                 <input
@@ -706,23 +675,20 @@ export function ImportView({
                     )
                   }
                 />
-                <span>Alle auswählen</span>
+                <span>{t.preview.selectAll}</span>
               </label>
             </header>
             {preview.candidates.length === 0 ? (
-              <EmptyState
-                title="Keine Einträge erkannt"
-                description="Prüfe Format und Feldzuordnung."
-              />
+              <EmptyState title={t.preview.emptyTitle} description={t.preview.emptyDescription} />
             ) : (
               <>
                 <div className="data-table" role="table">
                   <div className="data-table__head" role="row">
                     <span />
-                    <span>Titel</span>
-                    <span>Benutzername</span>
-                    <span>Webseite</span>
-                    <span>Status</span>
+                    <span>{t.mapping.fields.title}</span>
+                    <span>{t.mapping.fields.username}</span>
+                    <span>{t.mapping.fields.url}</span>
+                    <span>{t.preview.status}</span>
                   </div>
                   {preview.candidates.slice(0, visibleRows).map((candidate) => (
                     <ImportPreviewRow
@@ -735,25 +701,21 @@ export function ImportView({
                 </div>
                 {visibleRows < preview.candidates.length && (
                   <div className="data-table__more">
-                    <span>
-                      {String(visibleRows)} von {String(preview.candidates.length)} Zeilen angezeigt
-                    </span>
+                    <span>{t.preview.shown(visibleRows, preview.candidates.length)}</span>
                     <Button
                       variant="ghost"
                       onClick={() => setVisibleRows((current) => current + IMPORT_PREVIEW_STEP)}
                     >
-                      {`Weitere ${String(
+                      {t.preview.showMore(
                         Math.min(IMPORT_PREVIEW_STEP, preview.candidates.length - visibleRows),
-                      )} Zeilen anzeigen`}
+                      )}
                     </Button>
                   </div>
                 )}
               </>
             )}
             <footer className="card-actions">
-              <span>
-                {String(selected.size)} von {String(preview.candidates.length)} ausgewählt
-              </span>
+              <span>{t.preview.selected(selected.size, preview.candidates.length)}</span>
               <Button
                 variant="primary"
                 busy={busy}
@@ -761,7 +723,7 @@ export function ImportView({
                 icon={<Import />}
                 onClick={() => void execute()}
               >
-                Auswahl verschlüsselt importieren
+                {t.preview.submit}
               </Button>
             </footer>
           </section>
@@ -788,6 +750,7 @@ const ImportPreviewRow = memo(function ImportPreviewRow({
   checked: boolean;
   onToggle: (sourceIndex: number, checked: boolean) => void;
 }) {
+  const t = useMessages().transfer.import.preview;
   return (
     <label className="data-table__row" role="row">
       <input
@@ -795,14 +758,14 @@ const ImportPreviewRow = memo(function ImportPreviewRow({
         checked={checked}
         onChange={(event) => onToggle(candidate.sourceIndex, event.currentTarget.checked)}
       />
-      <strong>{candidate.title || 'Ohne Titel'}</strong>
+      <strong>{candidate.title || t.untitled}</strong>
       <span>{candidate.username || '—'}</span>
       <span>{candidate.website || '—'}</span>
       <span>
         {candidate.duplicateOf ? (
-          <em className="status-pill status-pill--warning">Mögliche Dublette</em>
+          <em className="status-pill status-pill--warning">{t.possibleDuplicate}</em>
         ) : (
-          <em className="status-pill status-pill--good">Bereit</em>
+          <em className="status-pill status-pill--good">{t.ready}</em>
         )}
         {candidate.warnings.map((warning) => (
           <small key={warning}>{warning}</small>
@@ -829,15 +792,14 @@ function passwordColumnMissing(preview: ImportPreview): boolean {
   );
 }
 
-function rowsNotImportedTitle(errors: ImportPreview['errors']): string {
+function countErrorRows(errors: ImportPreview['errors']): number {
   // One row can carry several errors; the heading counts rows.
-  const rows = new Set(errors.map((error) => error.row)).size;
-  return rows === 1
-    ? 'Eine Zeile wird nicht importiert'
-    : `${String(rows)} Zeilen werden nicht importiert`;
+  return new Set(errors.map((error) => error.row)).size;
 }
 
 export function ExportView({ state, notify }: { state: AppState; notify: Notify }) {
+  const m = useMessages();
+  const t = m.transfer.export;
   const [format, setFormat] = useState<ExportFormat>('vaulta-backup');
   const [selectedVaults, setSelectedVaults] = useState<string[]>(
     state.vaults.map((vault) => vault.id),
@@ -854,7 +816,8 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
   const cleartext = format !== 'vaulta-backup';
   const canExport =
     (!cleartext || selectedVaults.length > 0) &&
-    (!cleartext || (warningAccepted && confirmation === 'EXPORTIEREN' && Boolean(password)));
+    (!cleartext ||
+      (warningAccepted && confirmation === m.confirmations.exportCleartext && Boolean(password)));
 
   // Another format asks again; reset while rendering, not in an effect.
   const [shownFormat, setShownFormat] = useState(format);
@@ -880,10 +843,8 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
           const left = result.skipped.length;
           notify(
             left === 0 ? 'success' : 'warning',
-            'Verschlüsseltes Backup exportiert',
-            left === 0
-              ? result.backup.path
-              : `${result.backup.path} – ${left === 1 ? '1 Anhang ist' : `${String(left)} Anhänge sind`} nicht enthalten.`,
+            t.backupExported,
+            left === 0 ? result.backup.path : t.backupIncomplete(result.backup.path, left),
           );
         }
         return;
@@ -896,11 +857,11 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
         includeAttachments,
         masterPassword: password,
       });
-      if (destination) notify('warning', 'Klartextexport erstellt', destination);
+      if (destination) notify('warning', t.cleartextCreated, destination);
       setPassword('');
       setConfirmation('');
     } catch (error: unknown) {
-      notify('error', 'Export fehlgeschlagen', describeError(error));
+      notify('error', t.failed, describeError(error));
     } finally {
       setBusy(false);
     }
@@ -909,7 +870,7 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
   return (
     <section className="tool-view transfer-view">
       <header className="tool-view__header">
-        <p>Das verschlüsselte Kryptris-Format ist immer die sicherste Wahl.</p>
+        <p>{t.lead}</p>
         <Button
           type="submit"
           form={formId}
@@ -918,7 +879,7 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
           busy={busy}
           disabled={!canExport}
         >
-          Exportziel wählen
+          {t.submit}
         </Button>
       </header>
       <form id={formId} className="stack" onSubmit={(event) => void execute(event)}>
@@ -926,31 +887,31 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
           <header>
             <div>
               <FileUp />
-              <h2>Format</h2>
+              <h2>{t.format}</h2>
             </div>
           </header>
           <div className="export-format-grid">
             <FormatOption
               value="vaulta-backup"
               selected={format}
-              title="Kryptris-Backup"
-              description="Verschlüsselt, vollständig und mit Integritätsprüfung"
+              title={t.formats['vaulta-backup'].title}
+              description={t.formats['vaulta-backup'].description}
               icon={<LockKeyhole />}
               onSelect={setFormat}
             />
             <FormatOption
               value="json"
               selected={format}
-              title="JSON"
-              description="Strukturiert, aber vollständig unverschlüsselt"
+              title={t.formats.json.title}
+              description={t.formats.json.description}
               icon={<FileJson />}
               onSelect={setFormat}
             />
             <FormatOption
               value="csv"
               selected={format}
-              title="CSV"
-              description="Kompatibel, aber unverschlüsselt und reduziert"
+              title={t.formats.csv.title}
+              description={t.formats.csv.description}
               icon={<FileSpreadsheet />}
               onSelect={setFormat}
             />
@@ -960,7 +921,7 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
           <header>
             <div>
               <ShieldCheck />
-              <h2>{cleartext ? 'Tresore und Anhänge' : 'Vollständiger Backup-Umfang'}</h2>
+              <h2>{cleartext ? t.scopeCleartext : t.scopeBackup}</h2>
             </div>
           </header>
           {cleartext ? (
@@ -982,7 +943,7 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
                     />
                     <span>
                       <strong>{vault.name}</strong>
-                      <small>{String(vault.entryCount)} Einträge</small>
+                      <small>{t.vaultEntries(vault.entryCount)}</small>
                     </span>
                   </label>
                 ))}
@@ -994,16 +955,14 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
                   onChange={(event) => setIncludeAttachments(event.currentTarget.checked)}
                 />
                 <span>
-                  <strong>Anhänge einschließen</strong>
-                  <small>Anhänge werden separat und unverschlüsselt ausgegeben.</small>
+                  <strong>{m.transfer.includeAttachments}</strong>
+                  <small>{t.attachmentsCleartext}</small>
                 </span>
               </label>
             </>
           ) : (
-            <InlineNotice kind="success" title="Immer vollständig">
-              Ein natives Backup enthält alle Tresore, Einträge, Einstellungen, Anhänge und das
-              verschlüsselte Aktivitätsprotokoll. Der Umfang ist absichtlich nicht reduzierbar,
-              damit eine vollständige Wiederherstellung möglich bleibt.
+            <InlineNotice kind="success" title={t.complete.title}>
+              {t.complete.message}
             </InlineNotice>
           )}
         </section>
@@ -1012,12 +971,11 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
             <header>
               <div>
                 <AlertTriangle />
-                <h2>Mehrstufige Klartextbestätigung</h2>
+                <h2>{t.confirmTitle}</h2>
               </div>
             </header>
-            <InlineNotice kind="error" title="Export ist nicht geschützt">
-              Jede Person und jedes Programm mit Zugriff auf den Zielordner kann Passwörter und
-              andere Geheimnisse lesen.
+            <InlineNotice kind="error" title={t.unprotected.title}>
+              {t.unprotected.message}
             </InlineNotice>
             <label className="check-row">
               <input
@@ -1026,17 +984,17 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
                 onChange={(event) => setWarningAccepted(event.currentTarget.checked)}
               />
               <span>
-                <strong>Ich verstehe, dass die Datei unverschlüsselt ist.</strong>
+                <strong>{t.understood}</strong>
               </span>
             </label>
-            <Field label="Zur Bestätigung EXPORTIEREN eingeben">
+            <Field label={t.confirmLabel(m.confirmations.exportCleartext)}>
               <input
                 value={confirmation}
                 autoComplete="off"
                 onChange={(event) => setConfirmation(event.currentTarget.value.toUpperCase())}
               />
             </Field>
-            <Field label="Master-Passwort">
+            <Field label={m.common.masterPassword}>
               <PasswordInput
                 value={password}
                 autoComplete="current-password"
@@ -1046,12 +1004,10 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
           </section>
         )}
         <InlineNotice kind={cleartext ? 'warning' : 'success'}>
-          {cleartext
-            ? 'Wähle einen sicheren Zielordner und lösche nicht mehr benötigte Klartextkopien.'
-            : 'Dieses Format bewahrt Verschlüsselung, Anhänge und Integritätsinformationen.'}
+          {cleartext ? t.cleartextAdvice : t.backupAdvice}
         </InlineNotice>
         {!cleartext && skipped.length > 0 && (
-          <InlineNotice kind="warning" title="Backup erstellt. Nicht enthalten:">
+          <InlineNotice kind="warning" title={t.skippedTitle}>
             <ul className="backup-skip-list">
               {skipped.map((item, index) => (
                 <li key={index}>• {describeUnusableAttachment(item)}</li>
@@ -1067,6 +1023,8 @@ export function ExportView({ state, notify }: { state: AppState; notify: Notify 
 
 /** Exports one vault as a portable package (the Tresor-Paket tab). */
 export function VaultPackageExportPanel({ state, notify }: { state: AppState; notify: Notify }) {
+  const m = useMessages();
+  const t = m.transfer.packageExport;
   const [vaultId, setVaultId] = useState(state.vaults[0]?.id ?? '');
   const [includeAttachments, setIncludeAttachments] = useState(true);
   const [password, setPassword] = useState('');
@@ -1098,14 +1056,17 @@ export function VaultPackageExportPanel({ state, notify }: { state: AppState; no
       if (result) {
         notify(
           'success',
-          'Verschlüsseltes Tresor-Paket exportiert',
-          `${String(result.entryCount)} Einträge${result.includesAttachments ? ` und ${String(result.attachmentCount)} Anhänge` : ''}; Pfad und Schlüssel bleiben lokal.`,
+          t.exported.title,
+          t.exported.message(
+            result.entryCount,
+            result.includesAttachments ? result.attachmentCount : null,
+          ),
         );
       }
       setPassword('');
       setConfirmation('');
     } catch (error: unknown) {
-      notify('error', 'Tresor-Paket konnte nicht exportiert werden', describeError(error));
+      notify('error', t.failed, describeError(error));
     } finally {
       setBusy(false);
     }
@@ -1114,16 +1075,18 @@ export function VaultPackageExportPanel({ state, notify }: { state: AppState; no
   return (
     <section className="tool-view transfer-view">
       <header className="tool-view__header">
-        <p>Ein portables Paket enthält einen Tresor, aber niemals dein Profil oder lokale Keys.</p>
+        <p>{t.lead}</p>
         <Button
           type="submit"
           form={formId}
           variant="primary"
           icon={<Archive />}
           busy={busy}
-          disabled={!vaultId || password.length < 12 || password !== confirmation}
+          disabled={
+            !vaultId || password.length < EXPORT_PASSWORD_MIN_LENGTH || password !== confirmation
+          }
         >
-          Paketexportziel wählen
+          {t.submit}
         </Button>
       </header>
       <form
@@ -1135,26 +1098,23 @@ export function VaultPackageExportPanel({ state, notify }: { state: AppState; no
         <header>
           <div>
             <Archive />
-            <h2 id="package-export-title">Einzelnen Tresor als Paket exportieren</h2>
+            <h2 id="package-export-title">{t.title}</h2>
           </div>
         </header>
         <div className="vault-package-export-fields">
-          <Field label="Tresor">
+          <Field label={m.transfer.vault}>
             <select value={vaultId} onChange={(event) => setVaultId(event.currentTarget.value)}>
               {state.vaults.map((vault) => (
                 <option value={vault.id} key={vault.id}>
-                  {vault.name} ({String(vault.entryCount)} Einträge)
+                  {t.vaultOption(vault.name, vault.entryCount)}
                 </option>
               ))}
             </select>
           </Field>
-          <Field
-            label="Exportpasswort"
-            hint="Mindestens 12 Zeichen; verwende ein eigenständiges Passwort."
-          >
+          <Field label={t.password} hint={t.passwordHint(EXPORT_PASSWORD_MIN_LENGTH)}>
             <PasswordInput value={password} autoComplete="off" onChange={setPassword} />
           </Field>
-          <Field label="Exportpasswort wiederholen">
+          <Field label={t.repeat}>
             <PasswordInput value={confirmation} autoComplete="off" onChange={setConfirmation} />
           </Field>
         </div>
@@ -1165,19 +1125,15 @@ export function VaultPackageExportPanel({ state, notify }: { state: AppState; no
             onChange={(event) => setIncludeAttachments(event.currentTarget.checked)}
           />
           <span>
-            <strong>Anhänge einschließen</strong>
-            <small>
-              Anhänge bleiben im Paket verschlüsselt und werden beim Import neu verschlüsselt.
-            </small>
+            <strong>{m.transfer.includeAttachments}</strong>
+            <small>{t.attachmentsEncrypted}</small>
           </span>
         </label>
         {confirmation && password !== confirmation && (
-          <InlineNotice kind="error">
-            Die beiden Exportpasswörter stimmen nicht überein.
-          </InlineNotice>
+          <InlineNotice kind="error">{t.mismatch}</InlineNotice>
         )}
         <footer className="card-actions">
-          <span>Argon2id und ein eigener zufälliger Paketschlüssel schützen dieses Format.</span>
+          <span>{t.protection}</span>
         </footer>
       </form>
     </section>

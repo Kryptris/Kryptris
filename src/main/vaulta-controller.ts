@@ -3836,7 +3836,10 @@ export class VaultaController {
 
   public async exportData(input: ExportInput): Promise<string | null> {
     const epoch = this.requireUnlocked();
-    if (!input.warningAccepted || input.confirmation !== 'EXPORTIEREN')
+    if (
+      !input.warningAccepted ||
+      !isPhraseOfAnyLanguage((m) => m.confirmations.exportCleartext, input.confirmation)
+    )
       throw new VaultaError(
         'INVALID_INPUT',
         'Der Klartext-Export wurde nicht vollständig bestätigt.',

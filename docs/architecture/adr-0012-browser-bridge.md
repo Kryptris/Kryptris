@@ -19,13 +19,25 @@ muss gegen andere Windows-Benutzer, Netzwerkzugriffe und gefälschte Gegenstelle
 Kryptris bekommt eine Browser-Anbindung für Chrome und Edge aus vier Teilen:
 
 1. **Erweiterung** (`extension/`, Manifest V3, ohne Fremdcode außer zod): Sie fordert nach einem
-   Klick auf ihr Symbol oder dem Tastenkürzel (Vorschlag Strg+Umschalt+L) die Anmeldedaten für den
-   aktiven Tab an und füllt sie ein. Berechtigungen nur `nativeMessaging`, `activeTab` und
-   `scripting`; keine `host_permissions`, keine `content_scripts`, keine
-   `web_accessible_resources`, keine `storage`-Berechtigung, `externally_connectable` mit leeren
-   Listen, Content-Security-Policy `default-src 'self'; connect-src 'none'`. Je Benutzeraktion
-   öffnet sie eine Verbindung zum Relay und trennt sie danach wieder. Sie braucht X25519 in
-   WebCrypto, also mindestens Chrome 133; dass Edge derselben Version folgt, prüft die Abnahme.
+   Klick auf ihr Symbol oder dem Tastenkürzel Strg+Umschalt+L die Anmeldedaten für den aktiven Tab
+   an und füllt sie ein. Berechtigungen nur `nativeMessaging`, `activeTab` und `scripting`; keine
+   `host_permissions`, keine `content_scripts`, keine `web_accessible_resources`, keine
+   `storage`-Berechtigung, `externally_connectable` mit leeren Listen, Content-Security-Policy
+   `default-src 'self'; connect-src 'none'; object-src 'none'`. Je `find` und je `get` öffnet sie
+   eine eigene Verbindung zum Relay und trennt sie nach der Antwort. Sie braucht X25519 in
+   WebCrypto, also mindestens Chrome 133 (`minimum_chrome_version`); dass Edge derselben Version
+   folgt, prüft die Abnahme.
+
+   Das Tastenkürzel füllt ohne Fenster, wenn für die Origin genau ein Eintrag passt; sonst, und
+   bei jedem Hinweis oder Fehler, öffnet es das Fenster der Erweiterung. Die Texte stehen in
+   `extension/_locales/de` und `extension/_locales/en` (`chrome.i18n`, `default_locale` `en`):
+   Deutsch für jede deutsche Browsersprache, sonst Englisch, wie die Regel aus
+   [ADR 0013](adr-0013-ui-languages.md). Das Manifest enthält keinen `key`: Die IDs vergeben die
+   Stores, sie kommen erst mit der Freigabe in `allowed_origins`. Eine Testvariante
+   (`pnpm build:extension-test`) nutzt den Hostnamen des e2e-flags-Builds und Testrechte für
+   `kryptris.test`; sie trägt eine Markierung, die jede Prüfung eines ausgelieferten Artefakts
+   ablehnt ([Artefakt-Scan](../artifact-scanning.md)).
+
 2. **Relay** `kryptris-browser-host.exe` (Rust, nur Standardbibliothek, Konsolenprogramm,
    [ADR 0010](adr-0010-native-rust-components.md)): Chrome und Edge starten es über Native
    Messaging. Es reicht Rahmen zwischen stdin/stdout und der Named Pipe von Kryptris durch, liest
@@ -351,7 +363,8 @@ Gefüllt wird nur bei **exakt gleicher Origin** aus Schema, Host und Port, und n
 
 Die Erweiterung füllt nur den obersten Frame (`frameIds: [0]`, isolierte Welt), prüft unmittelbar
 vor dem Füllen `location.origin` erneut gegen die Origin der Anfrage und die Adresse des Tabs,
-lehnt die opake Origin `null` und ein abgeschottetes Dokument ab, füllt nur das sichtbare
+lehnt die opake Origin `null` und ein abgeschottetes Dokument ab (dort ist `self.origin` `null`,
+während `location.origin` noch die Adresse zeigt), füllt nur das sichtbare
 Passwortfeld und das Text- oder E-Mail-Feld davor, löst `input` und `change` aus und sendet das
 Formular nie ab. Das Fenster der Erweiterung zeigt den Host in Punycode, damit IDN-Doppelgänger
 auffallen. Kryptris selbst kann nicht prüfen, welche Seite der Benutzer gerade sieht; die
@@ -471,7 +484,8 @@ Kryptris baut auch für die Anbindung keine Netzwerkverbindung auf. Die Pipe nim
 Verbindungen an. Den eigenen Seiten und dem Service Worker der Erweiterung verbietet ihre
 Content-Security-Policy jede Anfrage. Die Funktion, die sie zum Füllen in die Seite einschleust
 (`chrome.scripting.executeScript`), läuft dagegen im Netzwerkkontext der Seite; für sie gilt die
-Richtlinie nicht. Dass auch sie keine Anfrage sendet, sichert nur der Bauprozess: Er prüft, dass
+Richtlinie nicht. Dass auch sie keine Anfrage sendet, sichert nur der Bauprozess
+(`scripts/check-extension.mjs`): Er prüft, dass
 der gesamte Code der Erweiterung weder `fetch`, `XMLHttpRequest`, `WebSocket`,
 `EventSource`, `sendBeacon`, `importScripts`, `http(s)`-Adressen, `chrome.storage` noch Nachrichten
 von außen (`onMessageExternal`, `onConnectExternal`) enthält. Der Browser selbst fragt beim Store
@@ -534,6 +548,9 @@ dass eine getrennte Kopplung mit einem älteren Backup zurückkehrt.
   (`src/e2e-support`, Unix-Socket, unter Windows eine Named Pipe): gesperrt, unbekannte und pausierte Kopplung, falsche Origin, Subdomain,
   `http`, abgelaufenes `find`-Fenster und überschrittene Grenzen liefern nie Anmeldedaten;
   `FEATURE_DISABLED` bei ausgeschaltetem Schalter.
-- Playwright unter Linux mit Chromium, der entpackten Erweiterung und einem Host-Ersatz, dazu ein
-  Windows-Job mit dem echten Relay in beiden Startarten.
+- Playwright unter Linux mit Chromium, der entpackten Testvariante und einem Host-Ersatz in Node,
+  der an den echten `BrowserBridgeService` weiterreicht (`tests/e2e/extension.spec.ts`, CI-Job
+  `e2e-extension`, Deutsch und Englisch), dazu ein Windows-Job mit dem echten Relay in beiden
+  Startarten. Das Fenster öffnet der Test über seine Adresse; den echten Klick auf das Symbol und
+  damit `activeTab` kann Playwright nicht auslösen, das prüft die Handabnahme.
 - Handabnahme in Chrome und Edge auf echten Anmeldeseiten ([docs/acceptance.md](../acceptance.md)).

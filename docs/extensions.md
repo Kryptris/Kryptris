@@ -482,9 +482,13 @@ Installationsprogramm für das eigene Benutzerkonto am vorgeschlagenen Ort, nich
   Hardware geprüft hat (`docs/acceptance.md`); die Anbindung bleibt opt-in. Die Release-Pipeline
   prüft die SHA-256-Werte, Kryptris prüft das Relay vor jeder Registrierung, und signiert wird
   zusammen mit `Kryptris.exe`, sobald die Signatur über die SignPath Foundation steht.
+- **Erweiterung:** liegt in `extension/`, Texte auf Deutsch und Englisch. Strg+Umschalt+L füllt,
+  wenn genau ein Eintrag passt, sonst öffnet es das Fenster der Erweiterung. Ihre
+  Sicherheitsaussagen stehen im Abschnitt
+  [Browser-Erweiterung](i18n-sicherheitsaussagen.md#browser-erweiterung) der Sicherheitsaussagen.
 - **Freigabe:** `BROWSER_BRIDGE_AVAILABLE` bleibt in der Release-Variante aus, bis die Store-IDs
-  der Erweiterung feststehen und in `allowed_origins` eingetragen sind und der Projektinhaber die
-  Abnahme bestanden hat.
+  der Erweiterung feststehen und in `allowed_origins` eingetragen sind, der Projektinhaber die
+  Sicherheitsaussagen der Erweiterung freigegeben und die Abnahme bestanden hat.
 
 Weiterhin ausgeschlossen: Füllen beim Laden einer Seite, Symbole oder Menüs innerhalb der Website,
 Subdomain- oder Domainregeln, Speichern neuer Anmeldedaten aus dem Browser und Passkeys.

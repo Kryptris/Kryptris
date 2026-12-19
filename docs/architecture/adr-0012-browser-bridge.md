@@ -23,7 +23,8 @@ Kryptris bekommt eine Browser-Anbindung für Chrome und Edge aus vier Teilen:
    an und füllt sie ein. Berechtigungen nur `nativeMessaging`, `activeTab` und `scripting`; keine
    `host_permissions`, keine `content_scripts`, keine `web_accessible_resources`, keine
    `storage`-Berechtigung, `externally_connectable` mit leeren Listen, Content-Security-Policy
-   `default-src 'self'; connect-src 'none'; object-src 'none'`. Je `find` und je `get` öffnet sie
+   `default-src 'self'; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'`
+   (`default-src` deckt `form-action` und `base-uri` nicht ab). Je `find` und je `get` öffnet sie
    eine eigene Verbindung zum Relay und trennt sie nach der Antwort. Sie braucht X25519 in
    WebCrypto, also mindestens Chrome 133 (`minimum_chrome_version`); dass Edge derselben Version
    folgt, prüft die Abnahme.
@@ -494,13 +495,23 @@ Kryptris baut auch für die Anbindung keine Netzwerkverbindung auf. Die Pipe nim
 Verbindungen an. Den eigenen Seiten und dem Service Worker der Erweiterung verbietet ihre
 Content-Security-Policy jede Anfrage. Die Funktion, die sie zum Füllen in die Seite einschleust
 (`chrome.scripting.executeScript`), läuft dagegen im Netzwerkkontext der Seite; für sie gilt die
-Richtlinie nicht. Dass auch sie keine Anfrage sendet, sichert nur der Bauprozess
-(`scripts/check-extension.mjs`): Er prüft, dass
-der gesamte Code der Erweiterung weder `fetch`, `XMLHttpRequest`, `WebSocket`,
-`EventSource`, `sendBeacon`, `importScripts`, `http(s)`-Adressen, `chrome.storage` noch Nachrichten
-von außen (`onMessageExternal`, `onConnectExternal`) enthält. Der Browser selbst fragt beim Store
-nach Updates der Erweiterung, wie bei jeder Store-Erweiterung; diese Anfrage stellt der Browser,
-nicht Kryptris, und sie enthält keine Tresordaten.
+Richtlinie nicht. Dass auch sie keine Anfrage sendet, sichern nur Bau und Tests:
+
+- `scripts/check-extension.mjs` prüft, dass der gesamte Code der Erweiterung weder `fetch`,
+  `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`, `importScripts`, `import()`,
+  `window.open`, `new Image`, Worker, `document.cookie`, `caches`, Navigation über `location`,
+  `submit()` oder `click()` noch `http(s)`-Adressen (auch maskiert oder ohne Schema; außer drei
+  JSON-Schema-Kennungen aus zod, die nur als Text im Code stehen), `chrome.storage` oder
+  Nachrichten von außen oder zwischen ihren eigenen Teilen (`onMessageExternal`,
+  `onConnectExternal`, `runtime.onMessage`, `runtime.onConnect`, `sendMessage`) enthält. Von
+  `chrome` sind nur die Aufrufe erlaubt, die die Erweiterung braucht; `tabs.create` nur für den
+  eigenen Kopplungs-Tab.
+- Diese Liste verbietet nur Bekanntes. Für die beiden Funktionen, die in die Seite gehen, prüft
+  `tests/unit/extension-page.test.ts` deshalb umgekehrt: Ihr Quelltext darf nur Namen aus einer
+  festen Liste enthalten.
+
+Der Browser selbst fragt beim Store nach Updates der Erweiterung, wie bei jeder Store-Erweiterung;
+diese Anfrage stellt der Browser, nicht Kryptris, und sie enthält keine Tresordaten.
 
 ## Wann eine Kopplung endet
 

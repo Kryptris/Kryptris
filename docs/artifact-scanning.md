@@ -61,8 +61,10 @@ Geprüft werden das Manifest (genau die Rechte `nativeMessaging`, `activeTab` un
 `externally_connectable`, die Content-Security-Policy und das Tastenkürzel), die beiden Kataloge
 `_locales/de` und `_locales/en` mit gleichen Schlüsseln und Platzhaltern, die erlaubte Dateiliste
 und der gesamte Code: keine Netzwerk-API (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`,
-`sendBeacon`, `importScripts` und weitere), keine http(s)-Adresse außer drei JSON-Schema-Kennungen
-aus zod, kein `onMessageExternal`/`onConnectExternal`, kein `chrome.storage` und kein Web-Storage.
+`sendBeacon`, `importScripts` und weitere), keine Navigation, kein `submit()` oder `click()`,
+keine http(s)-Adresse (auch maskiert oder ohne Schema) außer drei JSON-Schema-Kennungen aus zod,
+kein `onMessageExternal`/`onConnectExternal`, keine Nachrichten zwischen eigenen Teilen, kein
+`chrome.storage`, kein Web-Storage und von `chrome` nur die Aufrufe der Liste `CHROME_APIS`.
 Die Release-Variante darf nichts von der Testvariante enthalten, die Testvariante
 (`dist-extension-test`) muss die Markierung tragen. `check-build-variant.cjs` lehnt die Markierung
 in jeder App-Variante ab, der Artefakt-Scan in jedem Artefakt. Die Tests liegen in

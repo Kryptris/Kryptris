@@ -627,6 +627,16 @@ for (const language of ['de', 'en'] as const) {
         }
       }, probe);
       expect(blocked).toBe(true);
+      // The service worker opens the native ports and fills for the shortcut; the CSP binds it too.
+      const fromWorker = await worker.evaluate(async (url) => {
+        try {
+          await fetch(url);
+          return false;
+        } catch {
+          return true;
+        }
+      }, `${probe}-sw`);
+      expect(fromWorker).toBe(true);
       expect(servers.hits.filter((hit) => hit.includes('/probe'))).toEqual([]);
       expect(extensionRequests.length).toBeGreaterThan(0);
       expect(extensionRequests.filter((url) => !url.startsWith('chrome-extension://'))).toEqual([]);

@@ -127,10 +127,30 @@ describe('Seitenfunktionen der Erweiterung', () => {
     });
   });
 
-  it('enthält keinen Netzwerkcode und keine äußeren Bezüge', () => {
-    // Chrome sends each function as source text; it must stand on its own.
-    for (const source of [fillLogin.toString(), probePage.toString()]) {
-      expect(source).not.toMatch(/fetch|XMLHttpRequest|WebSocket|sendBeacon|submit\(|click\(/u);
+  it('nutzt nur bekannte Namen: kein Netzwerk, keine Navigation, keine äußeren Bezüge', () => {
+    // Chrome sends each function as source text into the website, where the extension's CSP does
+    // not apply. An allowlist instead of a denylist: any new name (src, href, open, Image, import,
+    // submit, click, fetch, …) fails here and must be reviewed.
+    const allowed = new Set([
+      ...['function', 'const', 'let', 'return', 'if', 'for', 'of', 'break', 'new'],
+      ...['true', 'false', 'null', 'undefined'],
+      ...['probePage', 'fillLogin', 'expectedOrigin', 'username', 'password'],
+      ...['editable', 'input', 'style', 'passwords', 'passwordField', 'scope', 'usernameField'],
+      ...['type', 'set', 'value'],
+      ...['location', 'origin', 'protocol', 'self', 'window', 'top', 'document'],
+      ...['querySelectorAll', 'Array', 'from', 'filter', 'length', 'form', 'toLowerCase'],
+      ...['disabled', 'readOnly', 'getComputedStyle', 'getClientRects', 'visibility'],
+      ...['opaque', 'fillable', 'focus', 'dispatchEvent', 'Event', 'bubbles'],
+    ]);
+    for (const fn of [probePage, fillLogin]) {
+      const code = fn
+        .toString()
+        .replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/gu, '')
+        .replace(/(["'`])(?:\\.|(?!\1)[^\\])*\1/gu, '');
+      const unknown = [...new Set(code.match(/[A-Za-z_$][\w$]*/gu))].filter(
+        (name) => !allowed.has(name),
+      );
+      expect(unknown, fn.name).toEqual([]);
     }
   });
 });

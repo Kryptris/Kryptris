@@ -8,9 +8,12 @@
 //   empty lists; the Content-Security-Policy of ADR 0012; the shortcut Ctrl+Shift+L.
 // - _locales: exactly de and en with the same keys and placeholders, every __MSG_…__ defined.
 // - Files: only the manifest, popup.html, sw.js, assets/*.js and *.css and the two catalogues.
-// - Bundle scan of all code: no network API, no http(s) address, no messages from outside, no
-//   chrome.storage or web storage. The page functions are part of the bundle, so the scan covers
-//   the code that runs in the website, which the extension's CSP does not.
+// - Bundle scan of all code: no network API, no http(s) address (also not escaped or
+//   protocol-relative), no navigation, form submission or click, no messages from outside or
+//   between the extension's own parts, no chrome.storage, web storage, cookies or caches, and
+//   only the chrome API calls the extension needs (CHROME_APIS). The page functions are part of
+//   the bundle, so the scan covers the code that runs in the website, which the extension's CSP
+//   does not.
 // - Release: nothing of the test variant (EXTENSION_TEST_MARKER, the tab override, the shortcut
 //   hook). The test variant must carry the marker, so that every shipped output can refuse it.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -26,7 +29,8 @@ export const EXTENSION_TEST_HOSTS = [
   'http://kryptris.test/*',
 ];
 export const EXTENSION_PERMISSIONS = ['nativeMessaging', 'activeTab', 'scripting'];
-export const EXTENSION_CSP = "default-src 'self'; connect-src 'none'; object-src 'none'";
+export const EXTENSION_CSP =
+  "default-src 'self'; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'";
 export const EXTENSION_LOCALES = ['de', 'en'];
 
 const ALLOWED_KEYS = new Set([
@@ -62,7 +66,45 @@ const FORBIDDEN_CODE = [
   ['chrome.storage', /\bchrome\s*\.\s*storage\b/u],
   ['localStorage', /\blocalStorage\b/u],
   ['sessionStorage', /\bsessionStorage\b/u],
+  ['import()', /\bimport\s*\(/u],
+  ['window.open', /\bwindow\s*\.\s*open\b/u],
+  ['new Image', /\bnew\s+Image\b/u],
+  ['Worker', /\b(?:Shared)?Worker\b/u],
+  ['serviceWorker', /\bserviceWorker\b/u],
+  ['webkitRTCPeerConnection', /\bwebkitRTCPeerConnection\b/u],
+  ['document.cookie', /\bdocument\s*\.\s*cookie\b/u],
+  ['caches', /\bcaches\b/u],
+  ['prefetch', /\b(?:prefetch|preconnect)\b/u],
+  ['chrome[…]', /\bchrome\s*\[/u],
+  ['globalThis[…]', /\b(?:globalThis|self|window)\s*\[/u],
+  ['sendMessage', /\bsendMessage\b/u],
+  ['runtime.onMessage/onConnect', /\bruntime\s*\.\s*on(?:Message|Connect)\b/u],
+  ['Navigation', /\blocation\s*(?:\.\s*(?:href|assign|replace)\b|=[^=])/u],
+  ['submit/click', /\.\s*(?:submit|requestSubmit|click)\s*\(/u],
+  ['protokollrelative Adresse', /["'`]\/\/[A-Za-z0-9]/u],
+  ['maskierte Adresse', /https?:\\\//u],
+  ['maskiertes Schema', /\\(?:u0068|x68|u\{0*68\})ttp/iu],
 ];
+/**
+ * The chrome API calls the extension makes; every other `chrome.<namespace>.<member>`, a bare
+ * `chrome` and `chrome[…]` are refused. tabs.create only opens the pairing tab (TABS_CREATE).
+ */
+export const CHROME_APIS = [
+  'action.openPopup',
+  'commands.onCommand',
+  'i18n.getMessage',
+  'runtime.connectNative',
+  'runtime.getURL',
+  'runtime.lastError',
+  'scripting.executeScript',
+  'tabs.create',
+  'tabs.get',
+  'tabs.query',
+];
+const CHROME_API_PATTERN = /\bchrome\s*\.\s*([\w$]+)(?:\s*\.\s*([\w$]+))?/gu;
+/** The one call of tabs.create: the extension's own pairing tab, never a website. */
+const TABS_CREATE =
+  /\bchrome\.tabs\.create\(\{\s*url:\s*chrome\.runtime\.getURL\((["'`])popup\.html#pair\1\)\s*\}\)/gu;
 /** Only in the test variant (popup tab override, shortcut hook). */
 const TEST_ONLY_CODE = [
   ['URLSearchParams', /\bURLSearchParams\b/u],
@@ -254,6 +296,15 @@ export function codeProblems(files, variant = 'release') {
     }
     for (const [url] of text.matchAll(URL_PATTERN)) {
       if (!ALLOWED_URLS.has(url)) problems.push(`${name} enthält die Adresse ${url}`);
+    }
+    if (/\bchrome\b(?!\s*\.)/u.test(text)) problems.push(`${name} nutzt chrome ohne Punkt`);
+    for (const [, namespace, member] of text.matchAll(CHROME_API_PATTERN)) {
+      const api = `${namespace}.${member ?? ''}`;
+      if (!CHROME_APIS.includes(api)) problems.push(`${name} nutzt chrome.${api}`);
+    }
+    const creates = text.match(/\btabs\s*\.\s*create\b/gu)?.length ?? 0;
+    if (creates !== (text.match(TABS_CREATE)?.length ?? 0)) {
+      problems.push(`${name} nutzt tabs.create für etwas anderes als den Kopplungs-Tab`);
     }
     if (variant !== 'test') {
       for (const [label, pattern] of TEST_ONLY_CODE) {

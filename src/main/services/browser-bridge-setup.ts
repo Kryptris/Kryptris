@@ -52,6 +52,8 @@ export interface BrowserBridgeSetupOptions {
 
 export class BrowserBridgeSetup {
   private readonly available: boolean;
+  /** afterUnlock, lock, setEnabled and confirmReregistration run one after another. */
+  private operations: Promise<unknown> = Promise.resolve();
 
   public constructor(private readonly options: BrowserBridgeSetupOptions) {
     this.available = options.available ?? BROWSER_BRIDGE_AVAILABLE;
@@ -60,6 +62,10 @@ export class BrowserBridgeSetup {
   /** After every unlock: the bridge listens if switched on, the registration follows it. */
   public async afterUnlock(): Promise<void> {
     if (!this.available) return;
+    await this.serialized(() => this.syncAfterUnlock());
+  }
+
+  private async syncAfterUnlock(): Promise<void> {
     await this.options.bridge.sync();
     const enabled = await this.options.bridge.isEnabled();
     let state: RegistrationState;
@@ -75,7 +81,7 @@ export class BrowserBridgeSetup {
   /** Lock, suspend and quit. */
   public async lock(): Promise<void> {
     if (!this.available) return;
-    await this.options.bridge.stop();
+    await this.serialized(() => this.options.bridge.stop());
   }
 
   public async status(): Promise<BrowserBridgeStatus> {
@@ -93,6 +99,10 @@ export class BrowserBridgeSetup {
    */
   public async setEnabled(enabled: boolean, masterPassword = ''): Promise<BrowserBridgeStatus> {
     this.requireAvailable();
+    return this.serialized(() => this.switchTo(enabled, masterPassword));
+  }
+
+  private async switchTo(enabled: boolean, masterPassword: string): Promise<BrowserBridgeStatus> {
     if (!enabled) {
       await this.options.bridge.setEnabled(false);
       try {
@@ -138,12 +148,24 @@ export class BrowserBridgeSetup {
   /** The user confirmed that keys pointing to another relay may point here. */
   public async confirmReregistration(): Promise<BrowserBridgeStatus> {
     this.requireAvailable();
-    if (!(await this.options.bridge.isEnabled())) {
-      throw new BrowserRegistrationBlockedError('stale-unconfirmed');
-    }
-    const state = await this.options.registration.register(true);
-    if (state.state === 'unavailable') throw new BrowserRegistrationBlockedError(state.reason);
-    return this.status();
+    return this.serialized(async () => {
+      if (!(await this.options.bridge.isEnabled())) {
+        throw new BrowserRegistrationBlockedError('stale-unconfirmed');
+      }
+      const state = await this.options.registration.register(true);
+      if (state.state === 'unavailable') throw new BrowserRegistrationBlockedError(state.reason);
+      return this.status();
+    });
+  }
+
+  /**
+   * Reading the switch and acting on the registry belong together: an unlock that read "off"
+   * must not remove the keys a switch-on wrote meanwhile, nor the reverse.
+   */
+  private serialized<T>(operation: () => Promise<T>): Promise<T> {
+    const next = this.operations.then(operation, operation);
+    this.operations = next.catch(() => undefined);
+    return next;
   }
 
   private requireAvailable(): void {

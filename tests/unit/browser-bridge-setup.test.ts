@@ -11,9 +11,14 @@ class FakeBridge {
   public isListening = false;
   public readonly calls: string[] = [];
   public failEnable: Error | null = null;
+  /** Holds the next isEnabled until the test resolves it. */
+  public holdIsEnabled: Promise<void> | null = null;
 
-  public isEnabled(): Promise<boolean> {
-    return Promise.resolve(this.enabled);
+  public async isEnabled(): Promise<boolean> {
+    const hold = this.holdIsEnabled;
+    this.holdIsEnabled = null;
+    if (hold !== null) await hold;
+    return this.enabled;
   }
 
   public sync(): Promise<void> {
@@ -244,6 +249,23 @@ describe('BrowserBridgeSetup', () => {
     }
     expect(bridge.calls).toEqual([]);
     expect(registration.calls).toEqual([]);
+  });
+
+  it('runs unlock and switch-on one after another, so no stale read removes new keys', async () => {
+    const { bridge, registration, service } = setup();
+    let release = (): void => undefined;
+    bridge.holdIsEnabled = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // The unlock reads "off" only after the switch-on that the settings started meanwhile.
+    const unlock = service.afterUnlock();
+    const switchOn = service.setEnabled(true, 'Master');
+    await Promise.resolve();
+    release();
+    await Promise.all([unlock, switchOn]);
+    expect(registration.calls).toEqual(['unregister', 'blocker', 'register:false']);
+    expect(registration.current).toEqual({ state: 'registered' });
+    expect(bridge.enabled).toBe(true);
   });
 
   it('stops the bridge on lock', async () => {

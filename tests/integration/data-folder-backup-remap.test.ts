@@ -153,7 +153,9 @@ describe('Backup-Ordner nach dem Umzug des Datenordners (ADR-0009)', () => {
     await expect(unlockedBackupFolder(root, { movedDataFolder: MOVE })).resolves.toBe(
       `${ROAMING}\\Vaulta-Backups`,
     );
-    expect(record).not.toHaveBeenCalled();
+    // Only the data-folder event matters here: on Windows the unlock also tries to load the
+    // Windows Hello module, which a test run does not have, and records that.
+    expect(record).not.toHaveBeenCalledWith('startup.data-folder', undefined, expect.anything());
   });
 
   it('ändert nichts, solange der Datenordner nicht umgezogen ist', async () => {

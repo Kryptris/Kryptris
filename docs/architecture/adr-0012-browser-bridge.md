@@ -462,9 +462,10 @@ Pipe außerdem ohne Browser öffnen. Authentisiert wird nur über die Kopplung.
 
 ## Nur in der installierten Version
 
-Die Anbindung ist nur verfügbar, wenn `process.execPath` unter `%LOCALAPPDATA%\Programs\` liegt
-und das NSIS-Deinstallationsprogramm daneben liegt, also bei der Installation für den eigenen
-Benutzer am vorgeschlagenen Ort. Das Installationsprogramm bietet auch eine Installation für alle
+Die Anbindung ist nur verfügbar, wenn `process.execPath` in `%LOCALAPPDATA%\Programs\<Produkt>\`
+liegt und das NSIS-Deinstallationsprogramm daneben liegt, also bei der Installation für den
+eigenen Benutzer am vorgeschlagenen Ort. Verglichen werden kanonische Pfade (lange Namen statt
+8.3-Kurznamen, Ziel eines Verbindungspunkts). Das Installationsprogramm bietet auch eine Installation für alle
 Benutzer und einen selbst gewählten Ordner an. Die ZIP-Version und diese beiden Fälle zeigen
 stattdessen: „Die Browser-Anbindung ist nur verfügbar, wenn Kryptris mit dem
 Installationsprogramm für dein Benutzerkonto am vorgeschlagenen Ort installiert ist (nicht in der

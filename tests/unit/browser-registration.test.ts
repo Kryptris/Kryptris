@@ -332,6 +332,65 @@ describe('isInstalledLocation', () => {
     expect(isInstalledLocation(exe, undefined, 'Kryptris', all)).toBe(false);
     expect(isInstalledLocation(exe, 'relative\\Local', 'Kryptris', all)).toBe(false);
     expect(isInstalledLocation(exe, local, 'Kryptris E2E', only(uninstaller))).toBe(false);
+    // A chosen folder next to the suggested one, even with the uninstaller of this product.
+    expect(
+      isInstalledLocation(`${local}\\Programs\\Tools\\Kryptris.exe`, local, 'Kryptris', all),
+    ).toBe(false);
+  });
+
+  it('vergleicht kanonische Pfade: Kurznamen und Verbindungspunkte', async () => {
+    const short = 'C:\\Users\\JRGEN~1\\AppData\\Local';
+    const long = (file: string): string => file.replace(short, local);
+    const fileExists = only(uninstaller);
+    const options = {
+      execPath: `${short}\\Programs\\Kryptris\\Kryptris.exe`,
+      resourcesPath: `${short}\\Programs\\Kryptris\\resources`,
+      appData: 'C:\\Users\\Jürgen\\AppData\\Roaming',
+      localAppData: local,
+      dataFolder: 'C:\\Users\\Jürgen\\AppData\\Roaming\\Kryptris',
+      registry: new FakeRegistry(),
+      available: true,
+      platform: 'win32' as const,
+      arch: 'x64',
+      variant: 'release' as const,
+      productFilename: 'Kryptris',
+      dataDirName: 'Kryptris',
+      hostName: HOST,
+      extensionIds: ID,
+      expectedHashes: { x64: RELAY_SHA },
+      fileExists,
+    };
+    // Without canonical paths the short form fails the place check ...
+    const raw = new BrowserHostRegistration({ ...options, realpath: (file) => file });
+    expect(await raw.blocker()).toBe('not-installed');
+    // ... with them it passes, and the relay path is the long one the manifest names.
+    const canonical = new BrowserHostRegistration({ ...options, realpath: long });
+    expect(await canonical.blocker()).toBe('relay-missing');
+    expect(canonical.relayPath).toBe(
+      path.join(
+        `${local}\\Programs\\Kryptris\\resources`,
+        'browser-host',
+        'kryptris-browser-host.exe',
+      ),
+    );
+    const viaShortLocal = new BrowserHostRegistration({
+      ...options,
+      execPath: exe,
+      resourcesPath: `${local}\\Programs\\Kryptris\\resources`,
+      localAppData: short,
+      realpath: long,
+    });
+    expect(await viaShortLocal.blocker()).toBe('relay-missing');
+    // A path that cannot be resolved stays as given; a relative one is never resolved.
+    const failing = new BrowserHostRegistration({
+      ...options,
+      execPath: exe,
+      localAppData: 'relative\\Local',
+      realpath: () => {
+        throw new Error('ENOENT');
+      },
+    });
+    expect(await failing.blocker()).toBe('not-installed');
   });
 });
 

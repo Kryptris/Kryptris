@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -86,6 +86,13 @@ export interface BrowserHostRegistrationOptions {
   /** The SHA-256 of the relay per arch, embedded at build time (browser-host.generated.ts). */
   expectedHashes?: Readonly<Record<string, string>>;
   fileExists?: (file: string) => boolean;
+  /**
+   * The canonical form of an existing path (default fs.realpathSync.native: on Windows the long
+   * names instead of 8.3 short names, and the target of a junction), so that a start through
+   * another form of the same folder neither fails the place check nor sees its own manifest as
+   * foreign. A path it cannot resolve stays as given.
+   */
+  realpath?: (file: string) => string;
 }
 
 const EXTENSION_ID = /^[a-p]{32}$/u;
@@ -104,9 +111,11 @@ function samePath(a: string, b: string): boolean {
 }
 
 /**
- * Whether the exe is the per-user NSIS installation at the suggested place: its folder lies
- * directly in `%LOCALAPPDATA%\Programs\` and holds `Uninstall <product>.exe`. A ZIP copy, a chosen
- * folder and the installation for all users (Program Files) are not.
+ * Whether the exe is the per-user NSIS installation at the suggested place: its folder is
+ * `%LOCALAPPDATA%\Programs\<product>` (electron-builder's per-user default
+ * `$LOCALAPPDATA\Programs\${APP_FILENAME}`) and holds `Uninstall <product>.exe`. A ZIP copy, a
+ * chosen folder, also a sibling in Programs, and the installation for all users (Program Files)
+ * are not. The caller passes canonical paths (`realpath`).
  */
 export function isInstalledLocation(
   execPath: string,
@@ -119,6 +128,7 @@ export function isInstalledLocation(
   const folder = path.win32.dirname(path.win32.resolve(execPath));
   const programs = path.win32.join(path.win32.resolve(localAppData), 'Programs');
   if (!samePath(path.win32.dirname(folder), programs)) return false;
+  if (path.win32.basename(folder).toLowerCase() !== productFilename.toLowerCase()) return false;
   return fileExists(path.win32.join(folder, `Uninstall ${productFilename}.exe`));
 }
 
@@ -147,7 +157,11 @@ export class BrowserHostRegistration {
 
   public constructor(private readonly options: BrowserHostRegistrationOptions) {
     const hostName = options.hostName ?? BROWSER_HOST_NAME;
-    this.relayPath = path.join(options.resourcesPath, BROWSER_HOST_DIR, BROWSER_HOST_FILE);
+    this.relayPath = path.join(
+      this.canonical(options.resourcesPath),
+      BROWSER_HOST_DIR,
+      BROWSER_HOST_FILE,
+    );
     this.manifestPath = path.join(
       options.appData,
       options.dataDirName ?? DATA_DIR_NAME,
@@ -176,8 +190,10 @@ export class BrowserHostRegistration {
     if (
       (this.options.variant ?? BUILD_VARIANT) !== 'experimental' &&
       !isInstalledLocation(
-        this.options.execPath,
-        this.options.localAppData,
+        this.canonical(this.options.execPath),
+        this.options.localAppData === undefined
+          ? undefined
+          : this.canonical(this.options.localAppData),
         this.options.productFilename ?? PRODUCT_NAME,
         this.options.fileExists ?? existsSync,
       )
@@ -333,6 +349,16 @@ export class BrowserHostRegistration {
       await rm(temporary, { force: true });
     }
     for (const key of this.keys) await this.options.registry.write(key, this.manifestPath);
+  }
+
+  private canonical(file: string): string {
+    // A relative path would become one below the working folder.
+    if (!path.win32.isAbsolute(file)) return file;
+    try {
+      return (this.options.realpath ?? realpathSync.native)(file);
+    } catch {
+      return file;
+    }
   }
 
   private serialized<T>(operation: () => Promise<T>): Promise<T> {

@@ -232,6 +232,7 @@ deutschen Texten und ein englisches auf `en.ts`; dieselbe Tabelle steht oben in 
 | Tresor                                      | vault                      |
 | Eintrag, Einträge                           | entry, entries             |
 | Zugangsdaten                                | logins                     |
+| Anmeldedaten (an einen Browser übergeben)   | login details              |
 | Master-Passwort                             | master password            |
 | Wiederherstellungsschlüssel                 | recovery key               |
 | Sicherheitsschlüssel                        | security key               |
@@ -247,6 +248,7 @@ deutschen Texten und ein englisches auf `en.ts`; dieselbe Tabelle steht oben in 
 | Zwischenablage                              | clipboard                  |
 | Aktivitätsprotokoll, Fehlerprotokoll        | activity log, error log    |
 | Infobereich                                 | notification area          |
+| Autostart                                   | start with Windows         |
 | Strg                                        | Ctrl                       |
 | EXPORTIEREN, PRIVATEN SCHLÜSSEL EXPORTIEREN | EXPORT, EXPORT PRIVATE KEY |
 | du                                          | you                        |

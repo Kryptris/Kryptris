@@ -1930,7 +1930,9 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
       .mockRejectedValueOnce(mainError('The activity log is busy.'))
       .mockRejectedValueOnce(mainError('The activity log is damaged.'));
     render(<AuditView notify={notify} />);
-    expect(await screen.findAllByText('Login handed over to a browser')).not.toHaveLength(0);
+    expect(await screen.findAllByText('Login details handed over to a browser')).not.toHaveLength(
+      0,
+    );
     expect(germanTexts()).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
     await vi.waitFor(() =>

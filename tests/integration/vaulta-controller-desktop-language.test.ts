@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -97,7 +97,7 @@ const DIALOGS: readonly {
     open: ({ controller, vaultId, entryId }) => controller.addAttachment({ vaultId, entryId }),
     copy: {
       de: { title: 'Datei verschlüsselt anhängen' },
-      en: { title: 'Attach a file encrypted' },
+      en: { title: 'Encrypt and attach a file' },
     },
   },
   {
@@ -295,6 +295,40 @@ describe('VaultaController: Dialoge und Hinweise in der Sprache des Augenblicks 
         else expect(options.defaultPath).toBe(expected.defaultPath);
       }
     }
+  });
+
+  it('beschriftet den Export eines Anhangs beim Öffnen, der Dateiname bleibt', async () => {
+    const harness = await createUnlockedProfile();
+    const source = path.join(harness.root, 'synthetisch.txt');
+    await writeFile(source, 'Synthetischer Anhang');
+    dialogMock.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [source] });
+    const attachment = await harness.controller.addAttachment({
+      vaultId: harness.vaultId,
+      entryId: harness.entryId,
+    });
+    if (attachment === null) throw new Error('Der Anhang fehlt.');
+    const exportTitle = async (): Promise<SaveDialogOptions> => {
+      dialogMock.showSaveDialog.mockResolvedValueOnce({ canceled: true, filePath: '' });
+      await expect(
+        harness.controller.exportAttachment({
+          vaultId: harness.vaultId,
+          entryId: harness.entryId,
+          attachmentId: attachment.id,
+        }),
+      ).resolves.toBe(false);
+      return dialogMock.showSaveDialog.mock.lastCall?.[1] as SaveDialogOptions;
+    };
+
+    setLanguage('en');
+    expect(await exportTitle()).toEqual({
+      title: 'Decrypt and export attachment',
+      defaultPath: 'synthetisch.txt',
+    });
+    setLanguage('de');
+    expect(await exportTitle()).toEqual({
+      title: 'Anhang entschlüsselt exportieren',
+      defaultPath: 'synthetisch.txt',
+    });
   });
 
   it('fragt vor dem Wiederherstellen in der aktuellen Sprache, Knöpfe und Abbruch bleiben gleich', async () => {

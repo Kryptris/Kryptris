@@ -50,6 +50,26 @@ function emptyTexts(node: Tree, prefix = ''): string[] {
   );
 }
 
+/** Every text by its dotted path; functions are called with a placeholder for each parameter. */
+function texts(node: Tree, prefix = ''): Map<string, string> {
+  if (typeof node === 'string') return new Map([[prefix, node]]);
+  if (typeof node === 'function') {
+    try {
+      const text = (node as (...args: string[]) => unknown)(
+        ...Array.from({ length: node.length }, () => 'X'),
+      );
+      return typeof text === 'string' ? new Map([[prefix, text]]) : new Map<string, string>();
+    } catch {
+      return new Map<string, string>();
+    }
+  }
+  return new Map(
+    Object.entries(node).flatMap(([key, child]) => [
+      ...texts(child, prefix === '' ? key : `${prefix}.${key}`),
+    ]),
+  );
+}
+
 const SECURITY_MARKER = '// Sicherheitsaussage';
 
 /** The key paths that carry the security-statement marker, and how many markers the file has. */
@@ -217,6 +237,19 @@ describe('Sprachkataloge', () => {
         'help.recovery.steps',
       ]),
     );
+  });
+
+  it('übersetzen „Anmeldedaten“ und „Autostart“ überall mit demselben Begriff', () => {
+    const english = texts(catalogue('en'));
+    const terms = [
+      { german: /Anmeldedaten/u, english: /\blogin details\b/iu },
+      { german: /Autostart/u, english: /\bwith Windows\b/u },
+    ];
+    const found = [...texts(catalogue('de'))].flatMap(([path, text]) =>
+      terms.filter((term) => term.german.test(text)).map((term) => ({ path, term })),
+    );
+    expect(found.length).toBeGreaterThanOrEqual(3);
+    for (const { path, term } of found) expect(english.get(path), path).toMatch(term.english);
   });
 
   it('nennen in einem ganzen Satz, was die Seitenleiste nicht laden konnte', () => {

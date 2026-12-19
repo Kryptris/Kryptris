@@ -5,6 +5,7 @@
  *   Tresor = vault
  *   Eintrag, Einträge = entry, entries
  *   Zugangsdaten = logins
+ *   Anmeldedaten (an einen Browser übergeben) = login details
  *   Master-Passwort = master password
  *   Wiederherstellungsschlüssel = recovery key
  *   Sicherheitsschlüssel = security key
@@ -21,6 +22,7 @@
  *   Zwischenablage = clipboard
  *   Aktivitätsprotokoll, Fehlerprotokoll = activity log, error log
  *   Infobereich = notification area
+ *   Autostart = start with Windows
  *   Strg = Ctrl
  *   EXPORTIEREN = EXPORT
  *   PRIVATEN SCHLÜSSEL EXPORTIEREN = EXPORT PRIVATE KEY
@@ -2587,7 +2589,7 @@ export const en: Messages = {
       'integrity-check-completed': 'Integrity check completed',
       'breach-list-imported': 'Breach list imported',
       'breach-list-removed': 'Breach list removed',
-      'browser-credentials-handed-over': 'Login handed over to a browser',
+      'browser-credentials-handed-over': 'Login details handed over to a browser',
     },
   },
   batch: {
@@ -2864,9 +2866,9 @@ export const en: Messages = {
         title: 'Export private SSH key',
         filter: 'SSH keys',
       },
-      attachmentAdd: { title: 'Attach a file encrypted' },
+      attachmentAdd: { title: 'Encrypt and attach a file' },
       attachmentExport: {
-        title: 'Export attachment decrypted',
+        title: 'Decrypt and export attachment',
         fallbackName: 'Kryptris-attachment',
       },
       totpQr: { title: 'Read TOTP QR code locally', filter: 'Images' },
@@ -2909,9 +2911,10 @@ export const en: Messages = {
     },
     warnings: {
       tray: {
-        message: 'The Windows integration (notification area or autostart) could not be completed.',
+        message:
+          'The Windows integration (notification area or starting with Windows) could not be completed.',
         action:
-          'Restart Kryptris if the icon in the notification area or the autostart is missing.',
+          'Restart Kryptris if the icon in the notification area is missing or Kryptris no longer starts with Windows.',
       },
       trayRestore: {
         message: 'The Windows integration could not be fully reset after settings failed to save.',

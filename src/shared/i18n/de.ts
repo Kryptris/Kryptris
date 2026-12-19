@@ -14,6 +14,15 @@ const LOAD_FAILURE_NAMES: Readonly<Record<LoadFailure, string>> = {
   savedViews: 'Ansichten',
 };
 
+/** What the user can do about a vault whose file is missing or damaged. */
+const UNAVAILABLE_VAULT_ACTION =
+  'Stelle den Tresor aus einem geprüften Backup wieder her oder öffne die Integritätsprüfung unter „Sicherheit“.';
+/** The name of such a vault in the vault list, quoted by the action of a check over all vaults. */
+const UNREADABLE_VAULT_NAME = 'Tresor nicht lesbar';
+const UNAVAILABLE_VAULT_IN_LIST_ACTION = `Der Tresor erscheint in der Tresorliste als „${UNREADABLE_VAULT_NAME}“. Stelle ihn aus einem geprüften Backup wieder her.`;
+const STARTUP_PROBLEM_ACTION =
+  'Stelle ein geprüftes Backup wieder her. Kryptris hat die vorhandenen Dateien nicht verändert.';
+
 /** The German catalogue. It defines the keys and parameters every other language must have. */
 export const de = {
   meta: { endonym: 'Deutsch', locale: LOCALE, chromiumLang: 'de' },
@@ -2971,6 +2980,84 @@ export const de = {
         action: 'Prüfe, ob Kryptris in seinen Datenordner schreiben darf, und versuche es erneut.',
       },
     },
+    /** File-system errors of Node that the user can act on (shared/errors.ts); never a path. */
+    fileSystem: {
+      inUse: {
+        message:
+          'Eine Datei von Kryptris wird gerade von einem anderen Programm verwendet oder ist gesperrt (z. B. Virenscanner, OneDrive).',
+        action: 'Warte einen Moment und versuche es erneut.',
+      },
+      diskFull: {
+        message: 'Auf dem Datenträger ist kein Speicherplatz mehr frei.',
+        action: 'Gib Speicherplatz frei und versuche es erneut.',
+      },
+      readOnly: {
+        message: 'Der Speicherort ist schreibgeschützt.',
+        action: 'Wähle einen beschreibbaren Ordner.',
+      },
+      pathTooLong: {
+        message: 'Der Dateipfad ist zu lang.',
+        action: 'Wähle einen kürzeren Ordnerpfad.',
+      },
+    },
+    /** Any other failure in main: the user never sees its internal message. */
+    internal: {
+      message: 'Kryptris konnte die Aktion nicht abschließen.',
+      action: 'Versuche es erneut. Falls der Fehler bleibt, starte Kryptris neu.',
+    },
+    /** A request that main refuses before any handler runs (ipc/safe-handler.ts). */
+    request: {
+      foreignSender: { message: 'Die Anfrage stammt nicht aus dem Kryptris-Hauptfenster.' },
+      invalid: {
+        message: 'Die Anfrage enthält ungültige oder zu große Daten.',
+        action: 'Prüfe die Eingaben und versuche es erneut.',
+      },
+    },
+    /** A vault whose file is missing or damaged; the other vaults stay usable. */
+    unavailableVault: {
+      /** Main's errors and the vault lists of the renderer show the same action. */
+      action: UNAVAILABLE_VAULT_ACTION,
+      missing: { message: 'Die Datei dieses Tresors fehlt.', action: UNAVAILABLE_VAULT_ACTION },
+      damaged: {
+        message: 'Dieser Tresor ist beschädigt und kann nicht geöffnet werden.',
+        action: UNAVAILABLE_VAULT_ACTION,
+      },
+      /** The name such a vault has in the vault list; its own name is inside the lost file. */
+      listName: UNREADABLE_VAULT_NAME,
+      /** A check over all vaults, which cannot say which one: the list does. */
+      missingInCheck: {
+        message: 'Die Datei eines Tresors fehlt.',
+        action: UNAVAILABLE_VAULT_IN_LIST_ACTION,
+      },
+      damagedInCheck: {
+        message: 'Ein Tresor ist beschädigt und kann nicht gelesen werden.',
+        action: UNAVAILABLE_VAULT_IN_LIST_ACTION,
+      },
+    },
+    /** Files found damaged at start; Kryptris then opens no profile until a restore. */
+    startupProblem: {
+      profile: {
+        message: 'Das lokale Profil ist beschädigt.',
+        // Sicherheitsaussage
+        action: STARTUP_PROBLEM_ACTION,
+      },
+      'interrupted-change': {
+        message: 'Eine unterbrochene Dateiänderung lässt sich nicht abschließen.',
+        // Sicherheitsaussage
+        action: STARTUP_PROBLEM_ACTION,
+      },
+    },
+    audit: {
+      damaged: {
+        message: 'Das Aktivitätsprotokoll ist beschädigt.',
+        action: 'Stelle das Aktivitätsprotokoll aus einem geprüften Backup wieder her.',
+      },
+    },
+  },
+  /** Texts that an import writes into the vault: stored data, in the language of the import. */
+  imports: {
+    /** The title of an entry that had none; data quality finds it in every language. */
+    placeholderTitle: (index: number) => `Importierter Eintrag ${String(index)}`,
   },
 } as const satisfies CatalogueTree;
 

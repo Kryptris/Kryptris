@@ -54,6 +54,15 @@ const attachmentCount = (count: number): string =>
   plural(count, { one: `${number(count)} attachment`, other: `${number(count)} attachments` });
 const capitalise = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
+/** What the user can do about a vault whose file is missing or damaged. */
+const UNAVAILABLE_VAULT_ACTION =
+  'Restore the vault from a verified backup or open the integrity check under “Security”.';
+/** The name of such a vault in the vault list, quoted by the action of a check over all vaults. */
+const UNREADABLE_VAULT_NAME = 'Unreadable vault';
+const UNAVAILABLE_VAULT_IN_LIST_ACTION = `The vault appears in the vault list as “${UNREADABLE_VAULT_NAME}”. Restore it from a verified backup.`;
+const STARTUP_PROBLEM_ACTION =
+  'Restore a verified backup. Kryptris has not changed the existing files.';
+
 export const en: Messages = {
   meta: { endonym: 'English', locale: LOCALE, chromiumLang: 'en-US' },
   common: {
@@ -2860,5 +2869,73 @@ export const en: Messages = {
         action: 'Check that Kryptris can write to its data folder, then try again.',
       },
     },
+    fileSystem: {
+      inUse: {
+        message:
+          'A Kryptris file is in use by another program or locked (for example by a virus scanner or OneDrive).',
+        action: 'Wait a moment and try again.',
+      },
+      diskFull: {
+        message: 'There is no free space left on the drive.',
+        action: 'Free up some space and try again.',
+      },
+      readOnly: {
+        message: 'The location is read-only.',
+        action: 'Choose a folder that can be written to.',
+      },
+      pathTooLong: {
+        message: 'The file path is too long.',
+        action: 'Choose a shorter folder path.',
+      },
+    },
+    internal: {
+      message: 'Kryptris could not complete the action.',
+      action: 'Try again. If the error persists, restart Kryptris.',
+    },
+    request: {
+      foreignSender: { message: 'The request does not come from the Kryptris main window.' },
+      invalid: {
+        message: 'The request contains data that is invalid or too large.',
+        action: 'Check your input and try again.',
+      },
+    },
+    unavailableVault: {
+      action: UNAVAILABLE_VAULT_ACTION,
+      missing: { message: 'The file of this vault is missing.', action: UNAVAILABLE_VAULT_ACTION },
+      damaged: {
+        message: 'This vault is damaged and cannot be opened.',
+        action: UNAVAILABLE_VAULT_ACTION,
+      },
+      listName: UNREADABLE_VAULT_NAME,
+      missingInCheck: {
+        message: 'The file of a vault is missing.',
+        action: UNAVAILABLE_VAULT_IN_LIST_ACTION,
+      },
+      damagedInCheck: {
+        message: 'A vault is damaged and cannot be read.',
+        action: UNAVAILABLE_VAULT_IN_LIST_ACTION,
+      },
+    },
+    startupProblem: {
+      profile: {
+        message: 'The local profile is damaged.',
+        // Sicherheitsaussage
+        action: STARTUP_PROBLEM_ACTION,
+      },
+      'interrupted-change': {
+        message: 'An interrupted file change cannot be completed.',
+        // Sicherheitsaussage
+        action: STARTUP_PROBLEM_ACTION,
+      },
+    },
+    audit: {
+      damaged: {
+        message: 'The activity log is damaged.',
+        action: 'Restore the activity log from a verified backup.',
+      },
+    },
+  },
+  imports: {
+    placeholderTitle: (index: number) => `Imported entry ${String(index)}`,
   },
 };

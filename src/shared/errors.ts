@@ -1,3 +1,5 @@
+import { messages, type Messages } from './i18n';
+
 export type VaultaErrorCode =
   | 'AUTH_FAILED'
   | 'AUTH_FACTOR_REQUIRED'
@@ -15,9 +17,24 @@ export type VaultaErrorCode =
   | 'FEATURE_DISABLED'
   | 'INTERNAL';
 
-/** What the user can do about a vault whose file is damaged or missing (main and renderer). */
-export const UNAVAILABLE_VAULT_ACTION =
-  'Stelle den Tresor aus einem geprüften Backup wieder her oder öffne die Integritätsprüfung unter „Sicherheit“.';
+/**
+ * An error text of the catalogues (ADR 0013): what went wrong and, where the user can do
+ * something, what to do. Read it with messages() when the error is thrown, never earlier.
+ */
+export interface ErrorText {
+  readonly message: string;
+  readonly action?: string;
+}
+
+/**
+ * What main tells apart by the error itself, never by its text, which follows the language:
+ * 'unavailable-vault' is a vault read that failed because the file is missing or damaged.
+ */
+export type VaultaErrorReason = 'unavailable-vault';
+
+export interface VaultaErrorOptions extends ErrorOptions {
+  readonly reason?: VaultaErrorReason;
+}
 
 export interface SerializedVaultaError {
   code: VaultaErrorCode;
@@ -34,14 +51,30 @@ export interface IpcErrorObject extends SerializedVaultaError {
 }
 
 export class VaultaError extends Error {
+  /** Stays in main: serialize() sends code, message and action only. */
+  public readonly reason: VaultaErrorReason | null;
+
   public constructor(
     public readonly code: VaultaErrorCode,
     message: string,
     public readonly action: string | null = null,
-    options?: ErrorOptions,
+    options?: VaultaErrorOptions,
   ) {
     super(message, options);
     this.name = 'VaultaError';
+    this.reason = options?.reason ?? null;
+  }
+
+  /**
+   * The error of a catalogue entry, in the language of the moment it is thrown:
+   * `throw VaultaError.from('NOT_FOUND', messages().errors.…, { cause })`.
+   */
+  public static from(
+    code: VaultaErrorCode,
+    text: ErrorText,
+    options?: VaultaErrorOptions,
+  ): VaultaError {
+    return new VaultaError(code, text.message, text.action ?? null, options);
   }
 
   public serialize(): SerializedVaultaError {
@@ -49,32 +82,23 @@ export class VaultaError extends Error {
   }
 }
 
-const FILE_IN_USE: readonly [string, string] = [
-  'Eine Datei von Kryptris wird gerade von einem anderen Programm verwendet oder ist gesperrt (z. B. Virenscanner, OneDrive).',
-  'Warte einen Moment und versuche es erneut.',
-];
-const DISK_FULL: readonly [string, string] = [
-  'Auf dem Datenträger ist kein Speicherplatz mehr frei.',
-  'Gib Speicherplatz frei und versuche es erneut.',
-];
-
-/** Node file-system error codes the user can act on; messages never name a path. */
-const FILE_SYSTEM_ERRORS = new Map<string, readonly [message: string, action: string]>([
-  ['ENOSPC', DISK_FULL],
-  ['EDQUOT', DISK_FULL],
-  ['EBUSY', FILE_IN_USE],
-  ['EPERM', FILE_IN_USE],
-  ['EACCES', FILE_IN_USE],
-  ['EROFS', ['Der Speicherort ist schreibgeschützt.', 'Wähle einen beschreibbaren Ordner.']],
-  ['ENAMETOOLONG', ['Der Dateipfad ist zu lang.', 'Wähle einen kürzeren Ordnerpfad.']],
+/** Node file-system error codes the user can act on, by their catalogue entry; never a path. */
+const FILE_SYSTEM_ERRORS = new Map<string, keyof Messages['errors']['fileSystem']>([
+  ['ENOSPC', 'diskFull'],
+  ['EDQUOT', 'diskFull'],
+  ['EBUSY', 'inUse'],
+  ['EPERM', 'inUse'],
+  ['EACCES', 'inUse'],
+  ['EROFS', 'readOnly'],
+  ['ENAMETOOLONG', 'pathTooLong'],
 ]);
 
-function fileSystemError(error: unknown): readonly [string, string] | null {
+function fileSystemError(error: unknown): ErrorText | null {
   let current = error;
   for (let depth = 0; depth < 8 && typeof current === 'object' && current !== null; depth += 1) {
     const code = (current as { code?: unknown }).code;
     const known = typeof code === 'string' ? FILE_SYSTEM_ERRORS.get(code) : undefined;
-    if (known !== undefined) return known;
+    if (known !== undefined) return messages().errors.fileSystem[known];
     current = (current as { cause?: unknown }).cause;
   }
   return null;
@@ -82,9 +106,7 @@ function fileSystemError(error: unknown): readonly [string, string] | null {
 
 export function toVaultaError(error: unknown): VaultaError {
   if (error instanceof VaultaError) return error;
-  const [message, action] = fileSystemError(error) ?? [
-    'Kryptris konnte die Aktion nicht abschließen.',
-    'Versuche es erneut. Falls der Fehler bleibt, starte Kryptris neu.',
-  ];
-  return new VaultaError('INTERNAL', message, action, { cause: error });
+  return VaultaError.from('INTERNAL', fileSystemError(error) ?? messages().errors.internal, {
+    cause: error,
+  });
 }

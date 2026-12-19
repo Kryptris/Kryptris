@@ -1,7 +1,6 @@
 {
   "src/main/data-folder-note.ts": 2,
   "src/main/index.ts": 9,
-  "src/main/ipc/safe-handler.ts": 3,
   "src/main/migrations/format-version.ts": 8,
   "src/main/migrations/forward-migration-dispatcher.ts": 12,
   "src/main/process-failures.ts": 4,
@@ -12,7 +11,7 @@
   "src/main/security/recovery-key.ts": 5,
   "src/main/security/windows-hello-wrap.ts": 2,
   "src/main/services/attachment-service.ts": 78,
-  "src/main/services/audit-service.ts": 54,
+  "src/main/services/audit-service.ts": 50,
   "src/main/services/authentication-session.ts": 7,
   "src/main/services/backup-health-service.ts": 10,
   "src/main/services/backup-service.ts": 85,
@@ -30,7 +29,7 @@
   "src/main/services/factor-service.ts": 51,
   "src/main/services/import-mapping-profile-service.ts": 7,
   "src/main/services/import-mapping-utils.ts": 1,
-  "src/main/services/import-service.ts": 77,
+  "src/main/services/import-service.ts": 76,
   "src/main/services/integrity-check-service.ts": 1,
   "src/main/services/local-job-coordinator.ts": 5,
   "src/main/services/local-reminder-service.ts": 1,
@@ -51,13 +50,12 @@
   "src/main/services/totp-service.ts": 13,
   "src/main/services/trash-retention-service.ts": 3,
   "src/main/services/vault-package-service.ts": 103,
-  "src/main/services/vault-service.ts": 56,
+  "src/main/services/vault-service.ts": 50,
   "src/main/services/windows-integration-service.ts": 3,
   "src/main/services/zip-reader.ts": 15,
   "src/main/storage/cleartext-file.ts": 9,
   "src/main/storage/encrypted-container.ts": 6,
   "src/main/storage/multi-file-transaction.ts": 73,
   "src/main/storage/path-safety.ts": 4,
-  "src/main/vaulta-controller.ts": 259,
-  "src/shared/errors.ts": 11
+  "src/main/vaulta-controller.ts": 256
 }

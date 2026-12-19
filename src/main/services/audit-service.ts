@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import type { AuditEvent, AuditEventType } from '../../shared/models';
 import { requireCurrentFormatVersion } from '../migrations/format-version';
 import { CryptoService } from '../security/crypto-service';
@@ -97,7 +98,7 @@ const AUDIT_SUMMARIES: Record<AuditEventType, string> = {
 
 export function readAuditDocumentFormatVersion(value: unknown): number {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new VaultaError('CORRUPT_DATA', 'Das Aktivitätsprotokoll ist beschädigt.');
+    throw new VaultaError('CORRUPT_DATA', messages().errors.audit.damaged.message);
   }
   return requireCurrentFormatVersion(
     'formatVersion' in value ? value.formatVersion : undefined,
@@ -115,26 +116,15 @@ function parseAuditDocument(value: unknown): AuditDocument {
     !('events' in value) ||
     !Array.isArray(value.events)
   ) {
-    throw new VaultaError('CORRUPT_DATA', 'Das Aktivitätsprotokoll ist beschädigt.');
+    throw new VaultaError('CORRUPT_DATA', messages().errors.audit.damaged.message);
   }
   return value as AuditDocument;
 }
 
-/** What the user can do about an audit file that cannot be decrypted or read. */
-export const DAMAGED_AUDIT_ACTION =
-  'Stelle das Aktivitätsprotokoll aus einem geprüften Backup wieder her.';
-
 /** A stored audit file that does not decode: the file stays as it is, the user gets a way out. */
 function asDamagedAudit(error: unknown): unknown {
   if (!(error instanceof VaultaError) || error.code !== 'CORRUPT_DATA') return error;
-  return new VaultaError(
-    'CORRUPT_DATA',
-    'Das Aktivitätsprotokoll ist beschädigt.',
-    DAMAGED_AUDIT_ACTION,
-    {
-      cause: error,
-    },
-  );
+  return VaultaError.from('CORRUPT_DATA', messages().errors.audit.damaged, { cause: error });
 }
 
 export class AuditService {

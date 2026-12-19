@@ -1,7 +1,6 @@
 import { Check, Database, Pencil, Plus, Save, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
-import { UNAVAILABLE_VAULT_ACTION } from '../../shared/errors';
 import type { AppState, VaultSummary } from '../../shared/models';
 import { useMessages } from '../i18n';
 import type { Notify } from '../types';
@@ -152,7 +151,7 @@ export function VaultManager({
                         {vault.unavailable === 'missing'
                           ? m.vaultManager.missing
                           : m.vaultManager.damaged}{' '}
-                        {UNAVAILABLE_VAULT_ACTION}
+                        {m.errors.unavailableVault.action}
                       </>
                     )}
                   </small>

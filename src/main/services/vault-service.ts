@@ -2,7 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 
-import { UNAVAILABLE_VAULT_ACTION, VaultaError } from '../../shared/errors';
+import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import {
   createDefaultEntryLifecycleMetadata,
   type EntryInput,
@@ -225,13 +226,12 @@ function parseVaultKeyRegistry(value: ProtectedMetadataValue | null): VaultKeyRe
   return registry;
 }
 
-/** What to do about a vault that a check over all vaults found damaged or missing. */
-const UNAVAILABLE_VAULT_IN_LIST_ACTION =
-  'Der Tresor erscheint in der Tresorliste als „Tresor nicht lesbar“. Stelle ihn aus einem geprüften Backup wieder her.';
-
-/** A vault read that failed because its file is missing or damaged; null for other failures. */
+/**
+ * A vault read that failed because its file is missing or damaged; null for other failures. It
+ * goes by the error's reason, never by its text, which follows the language.
+ */
 function unavailableReason(error: unknown): 'damaged' | 'missing' | null {
-  if (!(error instanceof VaultaError) || error.action !== UNAVAILABLE_VAULT_ACTION) return null;
+  if (!(error instanceof VaultaError) || error.reason !== 'unavailable-vault') return null;
   return error.code === 'NOT_FOUND' ? 'missing' : 'damaged';
 }
 
@@ -366,7 +366,7 @@ export class VaultService {
         if (unavailable === null) throw result.reason;
         return {
           id: ids[index] as string,
-          name: 'Tresor nicht lesbar',
+          name: messages().errors.unavailableVault.listName,
           color: '#64748b',
           entryCount: 0,
           deletedCount: 0,
@@ -409,13 +409,9 @@ export class VaultService {
         'Öffne die Integritätsprüfung unter „Sicherheit“ oder stelle ein geprüftes Backup wieder her.',
       );
     }
-    // Such a vault is listed as 'Tresor nicht lesbar'; its own name is inside the lost file.
+    // Such a vault is listed under the unreadable-vault name; its own name is in the lost file.
     if (registryIds.some((id) => !fileIds.includes(id))) {
-      throw new VaultaError(
-        'CONFLICT',
-        'Die Datei eines Tresors fehlt.',
-        UNAVAILABLE_VAULT_IN_LIST_ACTION,
-      );
+      throw VaultaError.from('CONFLICT', messages().errors.unavailableVault.missingInCheck);
     }
     const documents: VaultDocument[] = [];
     for (const id of fileIds) {
@@ -424,12 +420,9 @@ export class VaultService {
         documents.push(await this.readVault(id));
       } catch (error) {
         if (unavailableReason(error) === null) throw error;
-        throw new VaultaError(
-          'CORRUPT_DATA',
-          'Ein Tresor ist beschädigt und kann nicht gelesen werden.',
-          UNAVAILABLE_VAULT_IN_LIST_ACTION,
-          { cause: error },
-        );
+        throw VaultaError.from('CORRUPT_DATA', messages().errors.unavailableVault.damagedInCheck, {
+          cause: error,
+        });
       }
     }
     assertAuthorized();
@@ -738,11 +731,9 @@ export class VaultService {
       assertAuthorized();
       const bytes = await this.readVaultBytes(this.vaultPath(vaultId)).catch((error) => {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-          throw new VaultaError(
-            'NOT_FOUND',
-            'Die Datei dieses Tresors fehlt.',
-            UNAVAILABLE_VAULT_ACTION,
-          );
+          throw VaultaError.from('NOT_FOUND', messages().errors.unavailableVault.missing, {
+            reason: 'unavailable-vault',
+          });
         }
         throw error;
       });
@@ -755,12 +746,10 @@ export class VaultService {
         );
       } catch (error) {
         if (error instanceof VaultaError && error.code === 'CORRUPT_DATA') {
-          throw new VaultaError(
-            'CORRUPT_DATA',
-            'Dieser Tresor ist beschädigt und kann nicht geöffnet werden.',
-            UNAVAILABLE_VAULT_ACTION,
-            { cause: error },
-          );
+          throw VaultaError.from('CORRUPT_DATA', messages().errors.unavailableVault.damaged, {
+            cause: error,
+            reason: 'unavailable-vault',
+          });
         }
         throw error;
       }

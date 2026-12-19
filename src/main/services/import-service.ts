@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import Papa from 'papaparse';
 
 import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import { formatNumber } from '../../shared/i18n/format';
 import type {
   CustomField,
@@ -1159,7 +1160,7 @@ function basicWarnings(
 
 function importTitle(rawTitle: string, sourceIndex: number, warnings: string[]): string {
   const title = rawTitle.trim();
-  if (title.length === 0) return `Importierter Eintrag ${sourceIndex + 1}`;
+  if (title.length === 0) return messages().imports.placeholderTitle(sourceIndex + 1);
   const limit = STORED_ENTRY_LABEL_LIMITS.title;
   if (characterCount(title) <= limit) return title;
   warnings.push(`Titel wurde auf ${String(limit)} Zeichen gekürzt.`);

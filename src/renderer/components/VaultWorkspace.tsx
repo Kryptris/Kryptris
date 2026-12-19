@@ -48,7 +48,6 @@ import type {
   VaultaSettings,
 } from '../../shared/models';
 import { ENTRY_TYPES, SMART_VIEW_KINDS } from '../../shared/models';
-import { UNAVAILABLE_VAULT_ACTION } from '../../shared/errors';
 import { useVaultData } from '../hooks/useVaultData';
 import { inEveryLanguage, useMessages } from '../i18n';
 import type { Messages } from '../../shared/i18n';
@@ -1929,7 +1928,7 @@ export function VaultWorkspace({
                                 {vault.unavailable === 'missing'
                                   ? m.vaultManager.missing
                                   : m.vaultManager.damaged}{' '}
-                                {UNAVAILABLE_VAULT_ACTION}
+                                {m.errors.unavailableVault.action}
                               </>
                             )}
                           </small>

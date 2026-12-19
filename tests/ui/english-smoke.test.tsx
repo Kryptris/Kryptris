@@ -54,7 +54,6 @@ import {
   windowsHelloUnavailable,
 } from '../../src/renderer/utils';
 import type * as FeaturesModule from '../../src/shared/features.generated';
-import { UNAVAILABLE_VAULT_ACTION } from '../../src/shared/errors';
 import {
   ENTRY_TYPES,
   type AppState,
@@ -1088,8 +1087,6 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
   });
 
   it('Arbeitsbereich: Titelleiste, Navigation, Liste, Schnellzugriff und Verwaltung', async () => {
-    // The unavailable-vault action is main's text (ADR 0013, commit 16).
-    const german = () => germanTexts().filter((text) => text !== UNAVAILABLE_VAULT_ACTION);
     const entry = { ...entrySummary, subtitle: 'lauri@example.com', tags: ['development'] };
     const entries: EntrySummary[] = [
       entry,
@@ -1144,7 +1141,7 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
       await screen.findByRole('button', { name: 'Security, 1 entry needs attention' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Lock now\. Automatic lock in / })).toBeVisible();
-    expect(german()).toEqual([]);
+    expect(germanTexts()).toEqual([]);
 
     // The vault picker and the vault manager with its delete question.
     fireEvent.click(screen.getByRole('button', { name: 'Choose active vault' }));
@@ -1156,7 +1153,10 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
       '1 entry · 0 in the trash',
     );
     expect(screen.getByText('2 available')).toBeInTheDocument();
-    expect(german()).toEqual([]);
+    expect(within(options).getByRole('option', { name: /^Old/u })).toHaveTextContent(
+      'The file of this vault is missing. Restore the vault from a verified backup or open the integrity check under “Security”.',
+    );
+    expect(germanTexts()).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Manage vaults' }));
     const manager = await screen.findByRole('dialog', { name: 'Manage vaults' });
     // The vault in use carries a status, not an action.
@@ -1169,7 +1169,7 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
         'The vault “Work” and its cryptographic key will be permanently deleted. This cannot be undone.',
       ),
     ).toBeInTheDocument();
-    expect(german()).toEqual([]);
+    expect(germanTexts()).toEqual([]);
     cleanup();
 
     window.vaulta = api;
@@ -1179,7 +1179,7 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
     for (const name of ['Type: All types', 'Change sort order', 'View: All entries']) {
       fireEvent.click(screen.getByRole('button', { name }));
       expect(await screen.findByRole('menu')).toBeInTheDocument();
-      expect(german()).toEqual([]);
+      expect(germanTexts()).toEqual([]);
       fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     }
     fireEvent.click(screen.getByRole('button', { name: 'Filter entries' }));
@@ -1191,10 +1191,10 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
     expect(
       await screen.findByRole('button', { name: 'Remove filter Critical' }),
     ).toBeInTheDocument();
-    expect(german()).toEqual([]);
+    expect(germanTexts()).toEqual([]);
     fireEvent.click(within(filters).getByRole('button', { name: 'Save view …' }));
     expect(await screen.findByRole('dialog', { name: 'Save current view' })).toBeInTheDocument();
-    expect(german()).toEqual([]);
+    expect(germanTexts()).toEqual([]);
     cleanup();
 
     window.vaulta = api;
@@ -1205,7 +1205,7 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create folder' }));
     const folders = await screen.findByRole('dialog', { name: 'Manage folders' });
     expect(within(folders).getByLabelText('Folder name')).toBeInTheDocument();
-    expect(german()).toEqual([]);
+    expect(germanTexts()).toEqual([]);
     cleanup();
 
     window.vaulta = api;
@@ -1218,30 +1218,30 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
     const search = within(switcher).getByRole('combobox');
     fireEvent.change(search, { target: { value: 'Git' } });
     expect(await within(switcher).findByText('Copy password')).toBeInTheDocument();
-    expect(german()).toEqual([]);
+    expect(germanTexts()).toEqual([]);
     // A failed copy names the failure with the same words as the entry details.
     vi.mocked(api.entries.copy).mockRejectedValueOnce(mainError('The clipboard is busy.'));
     fireEvent.keyDown(search, { key: 'c', ctrlKey: true });
     expect(await screen.findByText('Copy failed')).toBeInTheDocument();
-    expect(german()).toEqual([]);
+    expect(germanTexts()).toEqual([]);
     fireEvent.change(search, { target: { value: '>' } });
     expect(within(switcher).getByText('Ctrl+N')).toBeInTheDocument();
     expect(within(switcher).getByRole('option', { name: 'Backup dry run' })).toBeInTheDocument();
-    expect(german()).toEqual([]);
+    expect(germanTexts()).toEqual([]);
     // The commands are found by their words in either language.
     fireEvent.change(search, { target: { value: '>papierkorb' } });
     expect(within(switcher).getByRole('option', { name: 'Trash' })).toBeInTheDocument();
     fireEvent.change(search, { target: { value: 'nothing' } });
     expect(await within(switcher).findByText('No results.')).toBeInTheDocument();
-    expect(german()).toEqual([]);
+    expect(germanTexts()).toEqual([]);
     // The Security and Back up & export pages: their titles and tabs.
     fireEvent.change(search, { target: { value: '>' } });
     fireEvent.click(within(switcher).getByRole('option', { name: 'Back up & export' }));
     expect(await screen.findByRole('tab', { name: 'Vault package' })).toBeInTheDocument();
-    expect(german()).toEqual([]);
+    expect(germanTexts()).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Security, 1 entry needs attention' }));
     expect(await screen.findByRole('tab', { name: 'Overview' })).toBeInTheDocument();
-    expect(german()).toEqual([]);
+    expect(germanTexts()).toEqual([]);
     cleanup();
 
     // Empty lists, a search without results, failed loads, focus mode and no vault at all.
@@ -1255,13 +1255,13 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
     ] as const) {
       fireEvent.click(screen.getByRole('button', { name: section }));
       expect(await screen.findByText(title)).toBeInTheDocument();
-      expect(german()).toEqual([]);
+      expect(germanTexts()).toEqual([]);
     }
     fireEvent.change(screen.getByRole('textbox', { name: 'Search vault' }), {
       target: { value: 'nothing' },
     });
     expect(await screen.findByText('No results for “nothing”')).toBeInTheDocument();
-    expect(german()).toEqual([]);
+    expect(germanTexts()).toEqual([]);
     cleanup();
 
     vi.mocked(api.entries.list).mockRejectedValue(mainError('The vault file is locked.'));
@@ -1270,7 +1270,7 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
     render(<App />);
     expect(await screen.findByText('Entries could not be loaded')).toBeInTheDocument();
     expect(await screen.findByText('Folders could not be loaded.')).toBeInTheDocument();
-    expect(german()).toEqual([]);
+    expect(germanTexts()).toEqual([]);
     cleanup();
 
     const focus = createApi({
@@ -1281,7 +1281,7 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
     window.vaulta = focus;
     render(<App />);
     expect(await screen.findByText('Focus mode is on')).toBeInTheDocument();
-    expect(german()).toEqual([]);
+    expect(germanTexts()).toEqual([]);
     cleanup();
 
     const empty = createApi({ ...unlockedState, activeVaultId: null, vaults: [] });
@@ -1289,7 +1289,7 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
     window.vaulta = empty;
     render(<App />);
     expect(await screen.findByText('No vault yet')).toBeInTheDocument();
-    expect(german()).toEqual([]);
+    expect(germanTexts()).toEqual([]);
   });
 
   it('Sicherheit: Vorsorgewert, Befunde, vertiefende Prüfungen und ihre Dialoge', async () => {

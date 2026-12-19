@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { installDiagnosticSink } from '../../src/main/diagnostics/diagnostics';
 import { registerSafeHandler } from '../../src/main/ipc/safe-handler';
 import { VaultaError } from '../../src/shared/errors';
+import { setLanguage } from '../../src/shared/i18n';
 import type { IpcResult } from '../../src/shared/ipc';
 
 type RegisteredHandler = (
@@ -98,6 +99,62 @@ describe('registerSafeHandler', () => {
     const internal = await harness.invoke(harness.event, { value: 'ok' });
     expect(internal).toMatchObject({ ok: false, error: { code: 'INTERNAL' } });
     expect(JSON.stringify(internal)).not.toContain(secret);
+  });
+
+  it('antwortet mit den Texten der eingestellten Sprache', async () => {
+    const harness = createHarness();
+    registerSafeHandler(
+      harness.context,
+      'vaulta:test',
+      z.object({ value: z.string().max(3) }).strict(),
+      () => {
+        throw new Error('intern');
+      },
+    );
+    const foreign = harness.makeEvent({ senderId: 99 });
+
+    await expect(harness.invoke(foreign, { value: 'x' })).resolves.toEqual({
+      ok: false,
+      error: {
+        code: 'INVALID_INPUT',
+        message: 'Die Anfrage stammt nicht aus dem Kryptris-Hauptfenster.',
+        action: null,
+      },
+    });
+    await expect(harness.invoke(harness.event, { value: 'zu-lang' })).resolves.toEqual({
+      ok: false,
+      error: {
+        code: 'INVALID_INPUT',
+        message: 'Die Anfrage enthält ungültige oder zu große Daten.',
+        action: 'Prüfe die Eingaben und versuche es erneut.',
+      },
+    });
+
+    setLanguage('en');
+    await expect(harness.invoke(foreign, { value: 'x' })).resolves.toEqual({
+      ok: false,
+      error: {
+        code: 'INVALID_INPUT',
+        message: 'The request does not come from the Kryptris main window.',
+        action: null,
+      },
+    });
+    await expect(harness.invoke(harness.event, { value: 'zu-lang' })).resolves.toEqual({
+      ok: false,
+      error: {
+        code: 'INVALID_INPUT',
+        message: 'The request contains data that is invalid or too large.',
+        action: 'Check your input and try again.',
+      },
+    });
+    await expect(harness.invoke(harness.event, { value: 'ok' })).resolves.toEqual({
+      ok: false,
+      error: {
+        code: 'INTERNAL',
+        message: 'Kryptris could not complete the action.',
+        action: 'Try again. If the error persists, restart Kryptris.',
+      },
+    });
   });
 });
 

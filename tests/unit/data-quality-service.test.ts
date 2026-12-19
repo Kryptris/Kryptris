@@ -6,6 +6,7 @@ import {
   type DataQualityFinding,
   type DataQualityScanInput,
 } from '../../src/main/services/data-quality-service';
+import { catalogue, LANGUAGES, setLanguage } from '../../src/shared/i18n';
 import type {
   AttachmentMetadata,
   SavedViewRecord,
@@ -78,6 +79,32 @@ describe('DataQualityService', () => {
       index: 1,
     });
     expect(nearFinding.fixCode).toBeNull();
+  });
+
+  it('erkennt den Platzhaltertitel jeder Sprache, gleich welche eingestellt ist', async () => {
+    const titles = [
+      'Importierter Eintrag 3',
+      'Imported entry 3',
+      'imported ENTRY 12',
+      ...LANGUAGES.flatMap((language) =>
+        [1, 10, 1000, 123456].map((index) => catalogue(language).imports.placeholderTitle(index)),
+      ),
+    ];
+    const lookalikes = ['Importierter Eintrag', 'Imported entry 3a', 'Mein Importierter Eintrag 3'];
+    const entries = [...titles, ...lookalikes].map((title, index) =>
+      credentialEntry({ id: `entry-${String(index)}`, title, websites: ['example.test'] }),
+    );
+    const service = new DataQualityService();
+    const placeholders = async () =>
+      (await service.scan(scanInput(entries), { now: NOW })).findings
+        .filter((item) => item.code === 'import-placeholder-title')
+        .map((item) => (item.reference.kind === 'entry' ? item.reference.entryId : null))
+        .sort();
+    const expected = titles.map((_, index) => `entry-${String(index)}`).sort();
+
+    expect(await placeholders()).toEqual(expected);
+    setLanguage('en');
+    expect(await placeholders()).toEqual(expected);
   });
 
   it('leitet leere und Import-Platzhaltertitel nur aus eindeutigen Daten ab', async () => {

@@ -4,6 +4,7 @@ import type {
   VaultDocument,
   VaultEntry,
 } from '../../shared/models';
+import { catalogue, LANGUAGES } from '../../shared/i18n';
 
 export type DataQualityFindingCode =
   | 'invalid-url'
@@ -208,7 +209,20 @@ interface UrlCandidate {
   location: Extract<DataQualityLocation, { kind: 'url' }>;
 }
 
-const IMPORT_PLACEHOLDER = /^Importierter Eintrag \d+$/iu;
+function escapeRegExp(text: string): string {
+  return text.replace(/[\\^$.*+?()[\]{}|/]/gu, '\\$&');
+}
+
+/**
+ * The title an import gives an entry that has none, in the form of every catalogue: a stored
+ * title keeps the language of its import (ADR 0013). The digit 0 stands for the number.
+ */
+const IMPORT_PLACEHOLDER = new RegExp(
+  `^(?:${LANGUAGES.map((language) =>
+    escapeRegExp(catalogue(language).imports.placeholderTitle(0)).replace('0', '\\d+'),
+  ).join('|')})$`,
+  'iu',
+);
 const SHA256_HEX = /^[a-f\d]{64}$/iu;
 const DEFAULT_BATCH_SIZE = 25;
 

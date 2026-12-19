@@ -50,6 +50,7 @@ import type { AppState, BackgroundWarningEvent, EntryInput } from '../../src/sha
 import { AuditService } from '../../src/main/services/audit-service';
 import { VaultaController } from '../../src/main/vaulta-controller';
 import { VaultaError } from '../../src/shared/errors';
+import { setLanguage } from '../../src/shared/i18n';
 
 const MASTER_PASSWORD = 'Synthetisches-Schaden-Masterpasswort!123';
 const UNAVAILABLE_ACTION =
@@ -106,6 +107,51 @@ describe('VaultaController: ein beschädigter oder fehlender Tresor sperrt die a
     ).resolves.toMatchObject({ title: 'Neu' });
     await expect(harness.controller.scanSecurity()).resolves.toBeDefined();
     expect(await sha256(arbeitFile)).toBe(before);
+  });
+
+  it('nennt einen nicht lesbaren Tresor in der Sprache, die beim Lesen eingestellt ist', async () => {
+    const harness = await createProfileWithTwoVaults();
+    await harness.controller.lock();
+    const arbeitFile = harness.vaultFile(harness.arbeit);
+    const bytes = await readFile(arbeitFile);
+    const middle = Math.floor(bytes.length / 2);
+    bytes.writeUInt8(bytes.readUInt8(middle) ^ 0xff, middle);
+    await writeFile(arbeitFile, bytes);
+    await harness.controller.unlock({ masterPassword: MASTER_PASSWORD });
+
+    setLanguage('en');
+    expect(vaultsOf(await harness.controller.getState())).toEqual([
+      { id: harness.privat, name: 'Privat', entryCount: 2, unavailable: undefined },
+      { id: harness.arbeit, name: 'Unreadable vault', entryCount: 0, unavailable: 'damaged' },
+    ]);
+    await expect(harness.controller.listEntries(query(harness.arbeit))).rejects.toMatchObject({
+      code: 'CORRUPT_DATA',
+      message: 'This vault is damaged and cannot be opened.',
+      action:
+        'Restore the vault from a verified backup or open the integrity check under “Security”.',
+    });
+
+    // The vault list tells a damaged vault apart by the error, not by its text.
+    setLanguage('de');
+    expect(vaultsOf(await harness.controller.getState())).toEqual([
+      { id: harness.privat, name: 'Privat', entryCount: 2, unavailable: undefined },
+      { id: harness.arbeit, name: 'Tresor nicht lesbar', entryCount: 0, unavailable: 'damaged' },
+    ]);
+    await expect(harness.controller.listEntries(query(harness.arbeit))).rejects.toMatchObject({
+      message: 'Dieser Tresor ist beschädigt und kann nicht geöffnet werden.',
+      action: UNAVAILABLE_ACTION,
+    });
+
+    await rm(arbeitFile);
+    setLanguage('en');
+    await expect(harness.controller.listEntries(query(harness.arbeit))).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+      message: 'The file of this vault is missing.',
+    });
+    expect(vaultsOf(await harness.controller.getState())[1]).toMatchObject({
+      name: 'Unreadable vault',
+      unavailable: 'missing',
+    });
   });
 
   it('startet und entsperrt mit einer abgeschnittenen Tresordatei', async () => {
@@ -207,6 +253,13 @@ describe('VaultaController: ein beschädigtes Aktivitätsprotokoll', () => {
     });
     await expect(harness.controller.listEntries(query(harness.privat))).resolves.toHaveLength(2);
     expect(await sha256(auditFile)).toBe(before);
+
+    setLanguage('en');
+    await expect(harness.controller.listAudit()).rejects.toMatchObject({
+      code: 'CORRUPT_DATA',
+      message: 'The activity log is damaged.',
+      action: 'Restore the activity log from a verified backup.',
+    });
   });
 });
 
@@ -385,6 +438,12 @@ describe('VaultaController: ein beschädigtes Profil oder eine nicht abschließb
       code: 'CORRUPT_DATA',
       message: 'Eine unterbrochene Dateiänderung lässt sich nicht abschließen.',
       action: startupAction,
+    });
+    setLanguage('en');
+    await expect(controller.unlock({ masterPassword: MASTER_PASSWORD })).rejects.toMatchObject({
+      code: 'CORRUPT_DATA',
+      message: 'An interrupted file change cannot be completed.',
+      action: 'Restore a verified backup. Kryptris has not changed the existing files.',
     });
     expect(await readFile(path.join(journalFolder, 'journal.json'), 'utf8')).toBe('{"beschädigt":');
   });

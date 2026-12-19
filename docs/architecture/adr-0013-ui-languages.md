@@ -66,9 +66,13 @@ vertretbar.
 
 ### Texte aus Main
 
-- **Main übersetzt beim Werfen:** `VaultaError.from(code, messages().errors.x)`. Die Form über IPC
-  bleibt gleich. Die 14 Fehlercodes sind für den Renderer zu grob, um daraus Texte zu machen;
-  Fehler sind flüchtig, und das Fehlerprotokoll speichert keinen Text (ADR 0008).
+- **Main übersetzt beim Werfen:** `VaultaError.from(code, messages().errors.x)`. Ein
+  Fehlereintrag im Katalog ist `{ message, action? }`; ohne `action` bleibt die Abhilfe `null`.
+  Die Form über IPC bleibt gleich. Die 14 Fehlercodes sind für den Renderer zu grob, um daraus
+  Texte zu machen; Fehler sind flüchtig, und das Fehlerprotokoll speichert keinen Text (ADR 0008).
+- Main liest den Katalog erst, wenn der Text gebraucht wird. Modulkonstanten mit Text werden
+  Nachschlagestellen; auch `toVaultaError()` in `shared/errors.ts` hält für Dateisystemfehler nur
+  die Schlüssel der Einträge.
 - Sätze, die heute aus deutschen Teilen zusammengesetzt werden, werden ganze Sätze als
   Funktionen. Ein übergebenes Etikett wird ein Katalogschlüssel, nie ein deutsches Substantiv.
 - Anzeigetexte in DTOs (Feldbezeichnungen, Untertitel, Befunde, Hinweise der Datenqualität,
@@ -87,8 +91,10 @@ vertretbar.
   nach einem Neuladen der Seite erneut gesendet wird, behält seine Sprache. Das ist selten und
   flüchtig und wird hingenommen.
 - Texte, die heute als Logik verglichen werden, bekommen vorher eine sprachfreie Kennung: die
-  nicht lesbare Tresordatei in `vault-service.ts` (`UNAVAILABLE_VAULT_ACTION`) und die
-  Ladefehler der Seitenleiste.
+  nicht lesbare Tresordatei in `vault-service.ts` und die Ladefehler der Seitenleiste. Den Fehler
+  einer fehlenden oder beschädigten Tresordatei erkennt die Tresorliste an
+  `reason: 'unavailable-vault'`, nicht mehr an seiner Abhilfe. `reason` bleibt in Main;
+  `serialize()` sendet weiter nur Code, Meldung und Abhilfe.
 
 ### Bestätigungswörter
 

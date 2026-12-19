@@ -2,6 +2,7 @@ import type { BrowserWindow, IpcMain, IpcMainInvokeEvent } from 'electron';
 import type { z } from 'zod';
 
 import { toVaultaError, VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import type { IpcResult } from '../../shared/ipc';
 import { reportDiagnostic } from '../diagnostics/diagnostics';
 
@@ -36,18 +37,11 @@ export function registerSafeHandler<TInput, TOutput>(
   context.ipcMain.handle(channel, async (event, rawInput: unknown): Promise<IpcResult<TOutput>> => {
     try {
       if (!isTrustedSender(event, context.getWindow, context.getAllowedOrigin)) {
-        throw new VaultaError(
-          'INVALID_INPUT',
-          'Die Anfrage stammt nicht aus dem Kryptris-Hauptfenster.',
-        );
+        throw VaultaError.from('INVALID_INPUT', messages().errors.request.foreignSender);
       }
       const parsed = schema.safeParse(rawInput);
       if (!parsed.success) {
-        throw new VaultaError(
-          'INVALID_INPUT',
-          'Die Anfrage enthält ungültige oder zu große Daten.',
-          'Prüfe die Eingaben und versuche es erneut.',
-        );
+        throw VaultaError.from('INVALID_INPUT', messages().errors.request.invalid);
       }
       return { ok: true, value: await handler(parsed.data, event) };
     } catch (error) {

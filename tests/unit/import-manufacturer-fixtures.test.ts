@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { ImportService } from '../../src/main/services/import-service';
+import { setLanguage } from '../../src/shared/i18n';
 
 type SupportedFixtureFormat = Parameters<ImportService['preview']>[0]['format'];
 type DetectedFixtureFormat = ReturnType<ImportService['detectFormat']>;
@@ -180,6 +181,23 @@ describe('Repräsentative Hersteller-Import-Fixtures', () => {
     if (expected.detectedAs !== undefined) {
       expect(service.detectFormat(expected.file, content)).toBe(expected.detectedAs);
     }
+  });
+
+  it('benennt einen Eintrag ohne Titel in der Sprache des Imports', async () => {
+    const titleOf = async (): Promise<string | undefined> => {
+      const service = new ImportService();
+      const preview = await service.preview({
+        format: 'firefox-csv',
+        content: fixture('firefox.csv'),
+        sourceName: 'firefox.csv',
+      });
+      return service.materialize(preview.token, [0])[0]?.entry.title;
+    };
+
+    setLanguage('en');
+    expect(await titleOf()).toBe('Imported entry 1');
+    setLanguage('de');
+    expect(await titleOf()).toBe('Importierter Eintrag 1');
   });
 
   it('übernimmt herstellerspezifische Zusatzfelder und Flags', async () => {

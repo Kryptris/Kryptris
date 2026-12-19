@@ -20,7 +20,7 @@ import {
   KEY_UNLOCK_AVAILABLE,
   WINDOWS_HELLO_AVAILABLE,
 } from '../shared/features.generated';
-import { isPhraseOfAnyLanguage } from '../shared/i18n';
+import { isPhraseOfAnyLanguage, messages } from '../shared/i18n';
 import { IPC_CHANNELS, type VaultaApi } from '../shared/ipc';
 import {
   createDefaultEntryLifecycleMetadata,
@@ -504,14 +504,6 @@ const DATA_QUALITY_FIX_COPY: Readonly<
     description: 'Größe und Prüfsumme werden aus dem authentifiziert gelesenen Anhang übernommen.',
   },
 };
-
-const STARTUP_PROBLEM_MESSAGES: Readonly<Record<StartupProblem, string>> = {
-  profile: 'Das lokale Profil ist beschädigt.',
-  'interrupted-change': 'Eine unterbrochene Dateiänderung lässt sich nicht abschließen.',
-};
-
-const STARTUP_PROBLEM_ACTION =
-  'Stelle ein geprüftes Backup wieder her. Kryptris hat die vorhandenen Dateien nicht verändert.';
 
 const EMPTY_FACTORS: FactorStatus = {
   totpEnabled: false,
@@ -1141,11 +1133,7 @@ export class VaultaController {
 
   private assertNoStartupProblem(): void {
     if (this.startupProblem === null) return;
-    throw new VaultaError(
-      'CORRUPT_DATA',
-      STARTUP_PROBLEM_MESSAGES[this.startupProblem],
-      STARTUP_PROBLEM_ACTION,
-    );
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.startupProblem[this.startupProblem]);
   }
 
   public dispose(): void {

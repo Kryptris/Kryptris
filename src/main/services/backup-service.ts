@@ -18,7 +18,8 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 
-import { VaultaError } from '../../shared/errors';
+import { VaultaError, type ErrorText } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import type { BackupInfo, BackupRotation } from '../../shared/models';
 import { reportDiagnostic } from '../diagnostics/diagnostics';
 import { type AesGcmEnvelope, CryptoService } from '../security/crypto-service';
@@ -282,10 +283,7 @@ class ReadOnlyStageAtomicFileWriter extends AtomicFileWriter {
   }
 
   private writeForbidden(): VaultaError {
-    return new VaultaError(
-      'UNSAFE_PATH',
-      'Ein Restore-Probelauf darf keine Dateien im Staging verändern.',
-    );
+    return VaultaError.from('UNSAFE_PATH', messages().errors.restore.dryRunWriteForbidden);
   }
 }
 
@@ -293,11 +291,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function parseJson(value: Buffer, message: string): unknown {
+function parseJson(value: Buffer, damaged: ErrorText): unknown {
   try {
     return JSON.parse(value.toString('utf8')) as unknown;
   } catch (error) {
-    throw new VaultaError('CORRUPT_DATA', message, null, { cause: error });
+    throw VaultaError.from('CORRUPT_DATA', damaged, { cause: error });
   }
 }
 
@@ -319,7 +317,7 @@ function parseEnvelope(value: unknown): AesGcmEnvelope {
     typeof value.ciphertext !== 'string' ||
     typeof value.tag !== 'string'
   ) {
-    throw new VaultaError('CORRUPT_DATA', 'Ein Backup-Schlüssel-Wrap ist beschädigt.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.keyWrapDamaged);
   }
   return {
     algorithm: value.algorithm,
@@ -364,7 +362,7 @@ function parseBackupProfileHeader(value: unknown): BackupProfileHeader {
     !isEnvelope(value.access.wrappedMasterGateKey) ||
     (value.recovery !== null && !isRecord(value.recovery))
   ) {
-    throw new VaultaError('CORRUPT_DATA', 'Der technische Backup-Zugangsheader ist ungültig.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.accessHeaderInvalid);
   }
   const parameters = value.access.kdf.parameters;
   if (
@@ -377,12 +375,12 @@ function parseBackupProfileHeader(value: unknown): BackupProfileHeader {
     !Number.isSafeInteger(parameters.parallelism) ||
     parameters.hashLength !== 32
   ) {
-    throw new VaultaError('CORRUPT_DATA', 'Die Argon2id-Parameter im Backup sind ungültig.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.argon2Invalid);
   }
   let recovery: StoredProfileHeader['recovery'] = null;
   if (value.recovery !== null) {
     if (typeof value.recovery.salt !== 'string' || !isEnvelope(value.recovery.wrappedProfileKey)) {
-      throw new VaultaError('CORRUPT_DATA', 'Der Recovery-Zugang im Backup ist ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.recoveryAccessInvalid);
     }
     recovery = {
       salt: value.recovery.salt,
@@ -430,7 +428,7 @@ function parseBackupHeader(value: unknown): BackupHeader {
     !isEnvelope(value.keyWraps.master) ||
     (value.keyWraps.recovery !== null && !isEnvelope(value.keyWraps.recovery))
   ) {
-    throw new VaultaError('CORRUPT_DATA', 'Der Backup-Header ist ungültig.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.headerInvalid);
   }
   return {
     format: 'vaulta-backup',
@@ -461,7 +459,7 @@ function parseManifest(value: unknown): BackupManifest {
     typeof value.vaultCount !== 'number' ||
     typeof value.attachmentCount !== 'number'
   ) {
-    throw new VaultaError('CORRUPT_DATA', 'Das Backup-Manifest ist ungültig.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.manifestInvalid);
   }
   const files = value.files.map((entry) => {
     if (
@@ -472,7 +470,7 @@ function parseManifest(value: unknown): BackupManifest {
       entry.size < 0 ||
       typeof entry.sha256 !== 'string'
     ) {
-      throw new VaultaError('CORRUPT_DATA', 'Ein Backup-Manifesteintrag ist ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.manifestEntryInvalid);
     }
     return { path: entry.path, size: entry.size, sha256: entry.sha256 };
   });
@@ -503,7 +501,7 @@ async function readExact(handle: FileHandle, length: number, position: number): 
   while (read < length) {
     const result = await handle.read(buffer, read, length - read, position + read);
     if (result.bytesRead === 0) {
-      throw new VaultaError('CORRUPT_DATA', 'Die Backup-Datei ist unvollständig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.fileIncomplete);
     }
     read += result.bytesRead;
   }
@@ -556,10 +554,7 @@ async function resolveProjectedCanonicalPath(candidate: string): Promise<string>
     if (info !== null) break;
     const parent = path.dirname(existingAncestor);
     if (parent === existingAncestor) {
-      throw new VaultaError(
-        'UNSAFE_PATH',
-        'Der Arbeitsbereich für den Restore-Probelauf ist nicht auflösbar.',
-      );
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.restore.workspaceUnresolvable);
     }
     existingAncestor = parent;
   }
@@ -595,7 +590,7 @@ export class BackupService {
 
   public async createMigrationSnapshot(input: CreateMigrationSnapshotInput): Promise<BackupInfo> {
     if (input.sourcePaths.length === 0) {
-      throw new VaultaError('INVALID_INPUT', 'Ein Migrations-Snapshot darf nicht leer sein.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.backup.snapshotEmpty);
     }
     const normalizedSources = input.sourcePaths.map((sourcePath) =>
       normalizeBackupPath(sourcePath),
@@ -603,10 +598,7 @@ export class BackupService {
     for (const expectedPath of Object.keys(input.expectedSources)) {
       const normalizedExpected = normalizeBackupPath(expectedPath);
       if (normalizedExpected !== expectedPath || !normalizedSources.includes(expectedPath)) {
-        throw new VaultaError(
-          'INVALID_INPUT',
-          'Die Migrations-Hashbindung enthält einen fremden Pfad.',
-        );
+        throw VaultaError.from('INVALID_INPUT', messages().errors.backup.hashBindingForeignPath);
       }
     }
     return this.createBackupInternal(
@@ -635,7 +627,7 @@ export class BackupService {
     await access(destination).then(
       () => {
         if (input.replaceExisting !== true) {
-          throw new VaultaError('CONFLICT', 'Am Ziel existiert bereits eine Backup-Datei.');
+          throw VaultaError.from('CONFLICT', messages().errors.backup.targetExists);
         }
       },
       (error: NodeJS.ErrnoException) => {
@@ -652,7 +644,7 @@ export class BackupService {
       (file) => file.backupPath === 'profile.json',
     )?.snapshot;
     if (profileSnapshot === undefined || profileSnapshot === null) {
-      throw new VaultaError('CORRUPT_DATA', 'Der Profilheader fehlt im Backup.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.profileHeaderMissing);
     }
     const profileHeader = parseStoredProfileHeader(
       JSON.parse(profileSnapshot.toString('utf8')) as unknown,
@@ -745,9 +737,9 @@ export class BackupService {
                 try {
                   const opened = await sourceHandle.stat();
                   if (!opened.isFile() || !sameSourceIdentity(source, opened)) {
-                    throw new VaultaError(
+                    throw VaultaError.from(
                       'CONFLICT',
-                      'Eine Kryptris-Datei wurde vor dem Backup-Lesen ausgetauscht.',
+                      messages().errors.backup.fileReplacedBeforeReading,
                     );
                   }
                   while (true) {
@@ -780,17 +772,17 @@ export class BackupService {
                 }
               }
               if (sourcePosition !== source.size) {
-                throw new VaultaError(
+                throw VaultaError.from(
                   'CONFLICT',
-                  'Eine Kryptris-Datei wurde während des Backups verändert. Bitte wiederhole das Backup.',
+                  messages().errors.backup.fileChangedDuringBackup,
                 );
               }
               if (source.snapshot === null) {
                 const after = await lstat(source.absolutePath);
                 if (after.isSymbolicLink() || !after.isFile() || !sameFileIdentity(source, after)) {
-                  throw new VaultaError(
+                  throw VaultaError.from(
                     'CONFLICT',
-                    'Eine Kryptris-Datei wurde während des Backups verändert. Bitte wiederhole das Backup.',
+                    messages().errors.backup.fileChangedDuringBackup,
                   );
                 }
               }
@@ -807,7 +799,7 @@ export class BackupService {
               ) {
                 throw new VaultaError(
                   'CONFLICT',
-                  `Die Migrationsquelle ${source.backupPath} wurde vor dem Snapshot verändert.`,
+                  messages().errors.backup.migrationSourceChanged.message(source.backupPath),
                 );
               }
               manifestEntries.push(entry);
@@ -870,10 +862,7 @@ export class BackupService {
           async () => {
             input.assertAuthorized?.();
             if (verifiedManifest === null) {
-              throw new VaultaError(
-                'INTERNAL',
-                'Das Backup wurde vor dem Commit nicht vollständig verifiziert.',
-              );
+              throw VaultaError.from('INTERNAL', messages().errors.backup.notVerifiedBeforeCommit);
             }
             await this.assertLiveSourcesMatchManifest(
               verifiedManifest,
@@ -955,17 +944,14 @@ export class BackupService {
    */
   public async dryRunBackup(input: RestoreDryRunInput): Promise<RestoreDryRunResult> {
     if (this.dryRunRunning) {
-      throw new VaultaError(
-        'CONFLICT',
-        'Ein Restore-Probelauf läuft bereits. Warte auf dessen Abschluss oder brich ihn ab.',
-      );
+      throw VaultaError.from('CONFLICT', messages().errors.restore.dryRunRunning);
     }
     this.dryRunRunning = true;
 
     const assertActive = (): void => {
       input.assertAuthorized?.();
       if (input.signal?.aborted === true) {
-        throw new VaultaError('CANCELLED', 'Der Restore-Probelauf wurde abgebrochen.');
+        throw VaultaError.from('CANCELLED', messages().errors.restore.dryRunCancelled);
       }
     };
     let workspace: DryRunWorkspace | null = null;
@@ -992,10 +978,7 @@ export class BackupService {
         stagedHeader.profileId !== result.header.profileHeader.profileId ||
         stagedHeader.updatedAt !== result.header.profileHeader.updatedAt
       ) {
-        throw new VaultaError(
-          'CORRUPT_DATA',
-          'Profilheader und Backup-Manifest passen nicht zusammen.',
-        );
+        throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.profileManifestMismatch);
       }
 
       assertActive();
@@ -1005,7 +988,7 @@ export class BackupService {
       assertActive();
       const verifiedAt = this.now().toISOString();
       if (Number.isNaN(Date.parse(verifiedAt))) {
-        throw new VaultaError('INTERNAL', 'Der Zeitpunkt der Backup-Prüfung ist ungültig.');
+        throw VaultaError.from('INTERNAL', messages().errors.backup.checkTimeInvalid);
       }
       const inspection = this.toInspection(result);
       input.onProgress?.({ phase: 'abgeschlossen', completed: 2, total: 2 });
@@ -1038,10 +1021,7 @@ export class BackupService {
         stagedHeader.profileId !== result.header.profileHeader.profileId ||
         stagedHeader.updatedAt !== result.header.profileHeader.updatedAt
       ) {
-        throw new VaultaError(
-          'CORRUPT_DATA',
-          'Profilheader und Backup-Manifest passen nicht zusammen.',
-        );
+        throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.profileManifestMismatch);
       }
       await this.syncDirectoryTree(stageRoot);
       await this.atomicWriter.writeFile(
@@ -1060,10 +1040,7 @@ export class BackupService {
       if (targetExists) {
         const existing = await readdir(targetRoot);
         if (existing.length > 0 && input.replaceExisting !== true) {
-          throw new VaultaError(
-            'CONFLICT',
-            'Das Ziel enthält bereits Daten. Ein geprüftes Backup wird nur nach ausdrücklicher Bestätigung ersetzt.',
-          );
+          throw VaultaError.from('CONFLICT', messages().errors.restore.targetHasData);
         }
         await rename(targetRoot, rollbackRoot);
         await this.syncDirectory(path.dirname(targetRoot));
@@ -1115,10 +1092,7 @@ export class BackupService {
     let recovered = false;
 
     if (discardExists && rollbackExists) {
-      throw new VaultaError(
-        'CONFLICT',
-        'Restore-Recovery hat gleichzeitig Rollback- und Cleanup-Daten gefunden. Beide bleiben unangetastet.',
-      );
+      throw VaultaError.from('CONFLICT', messages().errors.restore.rollbackAndCleanupFound);
     }
 
     if (discardExists) {
@@ -1140,10 +1114,7 @@ export class BackupService {
       if (targetExists) {
         const unexpectedTargetEntries = await readdir(resolvedTarget);
         if (unexpectedTargetEntries.length > 0) {
-          throw new VaultaError(
-            'CONFLICT',
-            'Restore-Recovery hat sowohl einen unverifizierten Zielstand als auch einen Rollback gefunden. Beide Stände bleiben unangetastet.',
-          );
+          throw VaultaError.from('CONFLICT', messages().errors.restore.targetAndRollbackFound);
         }
         await rm(resolvedTarget, { recursive: true });
       }
@@ -1204,10 +1175,10 @@ export class BackupService {
       (!rollbackStillExists && !discardStillExists) ||
       (rollbackStillExists && !markerStillValid)
     ) {
-      throw new VaultaError('CONFLICT', 'Der Restore-Zustand wurde während der Prüfung verändert.');
+      throw VaultaError.from('CONFLICT', messages().errors.restore.stateChanged);
     }
     if (rollbackStillExists && discardStillExists) {
-      throw new VaultaError('CONFLICT', 'Ein Restore-Cleanup ist noch nicht abgeschlossen.');
+      throw VaultaError.from('CONFLICT', messages().errors.restore.cleanupPending);
     }
 
     // Renaming the rollback out of its recovery role is the durable commit.
@@ -1232,7 +1203,7 @@ export class BackupService {
   ): Promise<string[]> {
     for (const value of [rotation.daily, rotation.weekly, rotation.monthly]) {
       if (!Number.isSafeInteger(value) || value < 0 || value > 10_000) {
-        throw new VaultaError('INVALID_INPUT', 'Die Backup-Rotation ist ungültig.');
+        throw VaultaError.from('INVALID_INPUT', messages().errors.backup.rotationInvalid);
       }
     }
     const resolvedFolder = path.resolve(folder);
@@ -1367,10 +1338,7 @@ export class BackupService {
       assertActive();
       // A backup made without an unusable attachment lacks its file; the restore accepts that.
       if (report.findings.some((finding) => finding.code !== 'attachment-missing')) {
-        throw new VaultaError(
-          'CORRUPT_DATA',
-          'Das Backup hat die semantische Prüfung nicht bestanden.',
-        );
+        throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.semanticCheckFailed);
       }
       return report.findings.length;
     } finally {
@@ -1385,35 +1353,23 @@ export class BackupService {
     const canonicalProfileRoot = await realpath(this.rootDir);
     const projectedTemporaryRoot = await resolveProjectedCanonicalPath(configuredRoot);
     if (isInsideOrEqual(canonicalProfileRoot, projectedTemporaryRoot)) {
-      throw new VaultaError(
-        'UNSAFE_PATH',
-        'Der Arbeitsbereich für den Restore-Probelauf darf nicht im aktiven Profil liegen.',
-      );
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.restore.workspaceInsideProfile);
     }
     await mkdir(configuredRoot, { recursive: true, mode: 0o700 });
     const rootInfo = await lstat(configuredRoot);
     if (rootInfo.isSymbolicLink() || !rootInfo.isDirectory()) {
-      throw new VaultaError(
-        'UNSAFE_PATH',
-        'Der Arbeitsbereich für den Restore-Probelauf ist nicht sicher verfügbar.',
-      );
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.restore.workspaceUnavailable);
     }
     const canonicalTemporaryRoot = await realpath(configuredRoot);
     if (isInsideOrEqual(canonicalProfileRoot, canonicalTemporaryRoot)) {
-      throw new VaultaError(
-        'UNSAFE_PATH',
-        'Der Arbeitsbereich für den Restore-Probelauf darf nicht im aktiven Profil liegen.',
-      );
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.restore.workspaceInsideProfile);
     }
     const stageRoot = await mkdtemp(path.join(canonicalTemporaryRoot, 'kryptris-restore-dry-run-'));
     try {
       await chmod(stageRoot, 0o700);
       const stageInfo = await lstat(stageRoot);
       if (stageInfo.isSymbolicLink() || !stageInfo.isDirectory()) {
-        throw new VaultaError(
-          'UNSAFE_PATH',
-          'Der Restore-Probelauf konnte keinen sicheren Arbeitsbereich anlegen.',
-        );
+        throw VaultaError.from('UNSAFE_PATH', messages().errors.restore.workspaceNotCreated);
       }
       const canonicalStageRoot = await realpath(stageRoot);
       const verifiedStageInfo = await lstat(stageRoot);
@@ -1424,10 +1380,7 @@ export class BackupService {
         !sameCanonicalPath(path.dirname(canonicalStageRoot), canonicalTemporaryRoot) ||
         !path.basename(canonicalStageRoot).startsWith('kryptris-restore-dry-run-')
       ) {
-        throw new VaultaError(
-          'UNSAFE_PATH',
-          'Der Restore-Probelauf konnte keinen sicheren Arbeitsbereich anlegen.',
-        );
+        throw VaultaError.from('UNSAFE_PATH', messages().errors.restore.workspaceNotCreated);
       }
       return {
         stageRoot,
@@ -1460,10 +1413,7 @@ export class BackupService {
       throw error;
     });
     if (existing !== null) {
-      throw new VaultaError(
-        'UNSAFE_PATH',
-        'Der Restore-Probelauf enthält bereits einen unerwarteten Ausgabepfad.',
-      );
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.restore.unexpectedOutputPath);
     }
 
     await this.assertDryRunWorkspaceRoot(workspace);
@@ -1486,10 +1436,7 @@ export class BackupService {
         !sameDirectoryIdentity(outputIdentity, { dev: current.dev, ino: current.ino }) ||
         !sameCanonicalPath(canonicalOutput, expectedOutput)
       ) {
-        throw new VaultaError(
-          'UNSAFE_PATH',
-          'Ein Restore-Ausgabepfad wurde während der Prüfung verändert.',
-        );
+        throw VaultaError.from('UNSAFE_PATH', messages().errors.restore.outputPathChanged);
       }
       return output;
     } catch (error) {
@@ -1507,24 +1454,19 @@ export class BackupService {
     const profilePath = resolveInside(workspace.canonicalStageRoot, 'profile.json');
     const initial = await lstat(profilePath).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') {
-        throw new VaultaError('CORRUPT_DATA', 'Der Restore-Probelauf enthält keinen Profilheader.');
+        throw VaultaError.from('CORRUPT_DATA', messages().errors.restore.noProfileHeader);
       }
       throw error;
     });
     if (initial.isSymbolicLink() || !initial.isFile()) {
-      throw new VaultaError('UNSAFE_PATH', 'Der Profilheader im Restore-Probelauf ist unsicher.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.restore.profileHeaderUnsafe);
     }
 
     const handle = await open(profilePath, constants.O_RDONLY | constants.O_NOFOLLOW).catch(
       (error) => {
-        throw new VaultaError(
-          'UNSAFE_PATH',
-          'Der Profilheader im Restore-Probelauf ist unsicher.',
-          null,
-          {
-            cause: error,
-          },
-        );
+        throw VaultaError.from('UNSAFE_PATH', messages().errors.restore.profileHeaderUnsafe, {
+          cause: error,
+        });
       },
     );
     try {
@@ -1541,10 +1483,7 @@ export class BackupService {
         ) ||
         !sameCanonicalPath(canonicalProfilePath, profilePath)
       ) {
-        throw new VaultaError(
-          'UNSAFE_PATH',
-          'Der Profilheader im Restore-Probelauf wurde verändert.',
-        );
+        throw VaultaError.from('UNSAFE_PATH', messages().errors.restore.profileHeaderChanged);
       }
       return (await handle.readFile()).toString('utf8');
     } finally {
@@ -1577,17 +1516,11 @@ export class BackupService {
       await this.assertDryRunWorkspaceRoot(workspace);
       const verified = await lstat(expectedDirectory);
       if (verified.isSymbolicLink() || !verified.isDirectory()) {
-        throw new VaultaError(
-          'UNSAFE_PATH',
-          'Der Restore-Probelauf enthält eine unzulässige Verzeichnisverknüpfung.',
-        );
+        throw VaultaError.from('UNSAFE_PATH', messages().errors.restore.directoryLink);
       }
       const canonicalDirectory = await realpath(expectedDirectory);
       if (!sameCanonicalPath(canonicalDirectory, expectedDirectory)) {
-        throw new VaultaError(
-          'UNSAFE_PATH',
-          'Der Restore-Probelauf enthält ein Verzeichnis außerhalb des Arbeitsbereichs.',
-        );
+        throw VaultaError.from('UNSAFE_PATH', messages().errors.restore.directoryOutside);
       }
     }
   }
@@ -1607,10 +1540,7 @@ export class BackupService {
         ino: stageInfo.ino,
       })
     ) {
-      throw new VaultaError(
-        'UNSAFE_PATH',
-        'Der temporäre Restore-Arbeitsbereich wurde während der Prüfung verändert.',
-      );
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.restore.workspaceChanged);
     }
 
     const [canonicalTemporaryRoot, canonicalStageRoot] = await Promise.all([
@@ -1623,10 +1553,7 @@ export class BackupService {
       !sameCanonicalPath(path.dirname(canonicalStageRoot), workspace.temporaryRoot) ||
       !path.basename(canonicalStageRoot).startsWith('kryptris-restore-dry-run-')
     ) {
-      throw new VaultaError(
-        'UNSAFE_PATH',
-        'Der temporäre Restore-Arbeitsbereich wurde während der Prüfung verändert.',
-      );
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.restore.workspaceChanged);
     }
   }
 
@@ -1638,16 +1565,13 @@ export class BackupService {
         const candidate = resolveInside(directory, entry.name);
         const info = await lstat(candidate);
         if (info.isSymbolicLink() || (!info.isDirectory() && !info.isFile())) {
-          throw new VaultaError(
-            'UNSAFE_PATH',
-            'Der Restore-Probelauf enthält einen unsicheren Arbeitsbereichseintrag.',
-          );
+          throw VaultaError.from('UNSAFE_PATH', messages().errors.restore.unsafeWorkspaceItem);
         }
         const canonicalCandidate = await realpath(candidate);
         if (!sameCanonicalPath(canonicalCandidate, candidate)) {
-          throw new VaultaError(
+          throw VaultaError.from(
             'UNSAFE_PATH',
-            'Der Restore-Probelauf enthält einen Arbeitsbereichseintrag außerhalb des Stagings.',
+            messages().errors.restore.workspaceItemOutsideStaging,
           );
         }
         if (info.isDirectory()) await inspectDirectory(candidate);
@@ -1684,7 +1608,7 @@ export class BackupService {
       path.dirname(resolvedStage) !== resolvedTemporaryRoot ||
       !path.basename(relativeStage).startsWith('kryptris-restore-dry-run-')
     ) {
-      throw new VaultaError('UNSAFE_PATH', 'Der temporäre Restore-Arbeitsbereich ist ungültig.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.restore.workspaceInvalid);
     }
     const info = await lstat(resolvedStage).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return null;
@@ -1692,10 +1616,7 @@ export class BackupService {
     });
     if (info === null) return;
     if (info.isSymbolicLink() || !info.isDirectory()) {
-      throw new VaultaError(
-        'UNSAFE_PATH',
-        'Der temporäre Restore-Arbeitsbereich wurde während der Prüfung verändert.',
-      );
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.restore.workspaceChanged);
     }
     await rm(resolvedStage, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
   }
@@ -1707,7 +1628,7 @@ export class BackupService {
   } {
     const parent = path.dirname(targetRoot);
     if (parent === targetRoot) {
-      throw new VaultaError('UNSAFE_PATH', 'Das Wurzelverzeichnis darf nicht ersetzt werden.');
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.restore.rootReplace);
     }
     const baseName = path.basename(targetRoot);
     return {
@@ -1721,10 +1642,7 @@ export class BackupService {
     return lstat(candidate).then(
       (info) => {
         if (info.isSymbolicLink() || !info.isDirectory()) {
-          throw new VaultaError(
-            'UNSAFE_PATH',
-            'Restore-Pfade müssen lokale Verzeichnisse ohne symbolische Verknüpfungen sein.',
-          );
+          throw VaultaError.from('UNSAFE_PATH', messages().errors.restore.pathsNotLocal);
         }
         return true;
       },
@@ -1785,7 +1703,7 @@ export class BackupService {
     assertAuthorized();
     const input = await open(backupPath, constants.O_RDONLY).catch((error) => {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-        throw new VaultaError('NOT_FOUND', 'Die Backup-Datei wurde nicht gefunden.');
+        throw VaultaError.from('NOT_FOUND', messages().errors.backup.fileNotFound);
       }
       throw error;
     });
@@ -1809,10 +1727,7 @@ export class BackupService {
       const wrappedKey =
         credential.type === 'recovery' ? header.keyWraps.recovery : header.keyWraps.master;
       if (wrappedKey === null) {
-        throw new VaultaError(
-          'AUTH_FAILED',
-          'Dieses Backup besitzt keinen Wiederherstellungszugang.',
-        );
+        throw VaultaError.from('AUTH_FAILED', messages().errors.backup.noRecoveryAccess);
       }
       try {
         fileKey = this.crypto.unwrapKey(
@@ -1821,7 +1736,7 @@ export class BackupService {
           `backup:${header.backupId}:${credential.type}`,
         );
       } catch (error) {
-        throw new VaultaError('AUTH_FAILED', 'Das Backup konnte nicht entsperrt werden.', null, {
+        throw VaultaError.from('AUTH_FAILED', messages().errors.backup.unlockFailed, {
           cause: error,
         });
       }
@@ -1841,11 +1756,11 @@ export class BackupService {
         const index = recordHeader.readUInt32BE(1);
         const ciphertextLength = recordHeader.readUInt32BE(5);
         if (index !== expectedIndex || type > MANIFEST_RECORD) {
-          throw new VaultaError('CORRUPT_DATA', 'Die Backup-Datensätze sind vertauscht.');
+          throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.recordsSwapped);
         }
         const maximum = type === FILE_DATA_RECORD ? CHUNK_SIZE : MAX_METADATA_RECORD_BYTES;
         if (ciphertextLength > maximum) {
-          throw new VaultaError('CORRUPT_DATA', 'Ein Backup-Datensatz ist zu groß.');
+          throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.recordTooLarge);
         }
         const tag = await readExact(input, TAG_BYTES, position);
         position += TAG_BYTES;
@@ -1869,12 +1784,9 @@ export class BackupService {
         try {
           if (type === FILE_START_RECORD) {
             if (current !== null) {
-              throw new VaultaError(
-                'CORRUPT_DATA',
-                'Ein Backup-Dateidatensatz wurde nicht abgeschlossen.',
-              );
+              throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.fileRecordNotClosed);
             }
-            const start = parseJson(plaintext, 'Ein Backup-Dateianfang ist beschädigt.');
+            const start = parseJson(plaintext, messages().errors.backup.fileStartDamaged);
             if (
               !isRecord(start) ||
               typeof start.path !== 'string' ||
@@ -1882,14 +1794,14 @@ export class BackupService {
               !Number.isSafeInteger(start.size) ||
               start.size < 0
             ) {
-              throw new VaultaError('CORRUPT_DATA', 'Ein Backup-Dateianfang ist ungültig.');
+              throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.fileStartInvalid);
             }
             const safePath = this.validateRestorablePath(
               normalizeBackupPath(start.path),
               header.purpose,
             );
             if (seenPaths.has(safePath)) {
-              throw new VaultaError('CORRUPT_DATA', 'Das Backup enthält doppelte Dateipfade.');
+              throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.duplicatePaths);
             }
             seenPaths.add(safePath);
             let output: FileHandle | null = null;
@@ -1916,12 +1828,12 @@ export class BackupService {
             };
           } else if (type === FILE_DATA_RECORD) {
             if (current === null) {
-              throw new VaultaError('CORRUPT_DATA', 'Ein Backup-Datenchunk besitzt keine Datei.');
+              throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.chunkWithoutFile);
             }
             if (current.bytesWritten + plaintext.length > current.entry.size) {
-              throw new VaultaError(
+              throw VaultaError.from(
                 'CORRUPT_DATA',
-                'Eine Backup-Datei ist größer als angekündigt.',
+                messages().errors.backup.fileLargerThanAnnounced,
               );
             }
             current.hash.update(plaintext);
@@ -1931,12 +1843,9 @@ export class BackupService {
             current.bytesWritten += plaintext.length;
           } else if (type === FILE_END_RECORD) {
             if (current === null) {
-              throw new VaultaError(
-                'CORRUPT_DATA',
-                'Ein Backup-Dateiabschluss besitzt keine Datei.',
-              );
+              throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.fileEndWithoutFile);
             }
-            const end = parseJson(plaintext, 'Ein Backup-Dateiabschluss ist beschädigt.');
+            const end = parseJson(plaintext, messages().errors.backup.fileEndDamaged);
             const actualHash = current.hash.digest('hex');
             if (
               !isRecord(end) ||
@@ -1945,9 +1854,9 @@ export class BackupService {
               end.sha256 !== actualHash ||
               current.bytesWritten !== current.entry.size
             ) {
-              throw new VaultaError(
+              throw VaultaError.from(
                 'CORRUPT_DATA',
-                'Eine Backup-Datei ist unvollständig oder verändert.',
+                messages().errors.backup.fileIncompleteOrChanged,
               );
             }
             current.entry.sha256 = actualHash;
@@ -1959,12 +1868,11 @@ export class BackupService {
             current = null;
           } else {
             if (current !== null || manifest !== null || position !== fileInfo.size) {
-              throw new VaultaError(
-                'CORRUPT_DATA',
-                'Das Backup-Manifest steht nicht am Dateiende.',
-              );
+              throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.manifestNotAtEnd);
             }
-            manifest = parseManifest(parseJson(plaintext, 'Das Backup-Manifest ist beschädigt.'));
+            manifest = parseManifest(
+              parseJson(plaintext, messages().errors.backup.manifestDamaged),
+            );
             this.verifyManifest(header, manifest, observed);
           }
         } finally {
@@ -1976,7 +1884,7 @@ export class BackupService {
 
       assertAuthorized();
       if (manifest === null || current !== null) {
-        throw new VaultaError('CORRUPT_DATA', 'Der authentifizierte Backup-Abschluss fehlt.');
+        throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.endRecordMissing);
       }
       return { header, manifest };
     } finally {
@@ -2024,10 +1932,7 @@ export class BackupService {
       }
       assertAuthorized();
       if (JSON.stringify(observed) !== JSON.stringify(manifest.files)) {
-        throw new VaultaError(
-          'CONFLICT',
-          'Die Kryptris-Daten wurden während des Backups verändert. Das Backup wurde nicht ersetzt.',
-        );
+        throw VaultaError.from('CONFLICT', messages().errors.backup.dataChangedNotReplaced);
       }
     } finally {
       sources.forEach((source) => this.crypto.erase(source.snapshot));
@@ -2051,10 +1956,7 @@ export class BackupService {
     try {
       const before = await handle.stat();
       if (!before.isFile() || !sameSourceIdentity(source, before)) {
-        throw new VaultaError(
-          'CONFLICT',
-          'Eine Kryptris-Datei wurde vor der Backup-Prüfung ausgetauscht.',
-        );
+        throw VaultaError.from('CONFLICT', messages().errors.backup.fileReplacedBeforeCheck);
       }
       while (true) {
         assertAuthorized();
@@ -2077,10 +1979,7 @@ export class BackupService {
         !sameFileIdentity(after, pathInfo) ||
         position !== after.size
       ) {
-        throw new VaultaError(
-          'CONFLICT',
-          'Eine Kryptris-Datei wurde während der Backup-Prüfung verändert.',
-        );
+        throw VaultaError.from('CONFLICT', messages().errors.backup.fileChangedDuringCheck);
       }
       return { size: position, sha256: hash.digest('hex') };
     } finally {
@@ -2093,7 +1992,7 @@ export class BackupService {
       const files: SourceFile[] = [];
       const normalizedPaths = sourcePaths.map((sourcePath) => normalizeBackupPath(sourcePath));
       if (new Set(normalizedPaths).size !== normalizedPaths.length) {
-        throw new VaultaError('INVALID_INPUT', 'Der Migrations-Snapshot enthält doppelte Pfade.');
+        throw VaultaError.from('INVALID_INPUT', messages().errors.backup.snapshotDuplicatePaths);
       }
       for (const sourcePath of normalizedPaths) {
         await this.addSourceFile(files, sourcePath, true, sourcePath === 'profile.json');
@@ -2114,10 +2013,7 @@ export class BackupService {
     );
     for (const directory of vaultDirectories) {
       if (!directory.isDirectory() || !/^[A-Za-z0-9_-]+$/u.test(directory.name)) {
-        throw new VaultaError(
-          'CONFLICT',
-          'Der Anhangsspeicher enthält einen nicht bestätigten Dateistand.',
-        );
+        throw VaultaError.from('CONFLICT', messages().errors.backup.attachmentsUnconfirmed);
       }
       await this.collectFlatDirectory(files, `attachments/${directory.name}`, '.vatt');
     }
@@ -2140,10 +2036,7 @@ export class BackupService {
         !entry.name.endsWith(extension) ||
         !/^[A-Za-z0-9_-]+$/u.test(entry.name.slice(0, -extension.length))
       ) {
-        throw new VaultaError(
-          'CONFLICT',
-          'Ein verwalteter Kryptris-Datenordner enthält einen nicht bestätigten Dateistand.',
-        );
+        throw VaultaError.from('CONFLICT', messages().errors.backup.managedFolderUnconfirmed);
       }
       await this.addSourceFile(files, `${relativeDirectory}/${entry.name}`, true);
     }
@@ -2163,10 +2056,7 @@ export class BackupService {
     });
     if (info === null) return;
     if (info.isSymbolicLink() || !info.isFile()) {
-      throw new VaultaError(
-        'UNSAFE_PATH',
-        'Eine zu sichernde Kryptris-Datei ist kein regulärer Dateityp.',
-      );
+      throw VaultaError.from('UNSAFE_PATH', messages().errors.backup.sourceNotRegular);
     }
     const snapshotBytes = snapshot ? await readFile(absolutePath) : null;
     if (snapshotBytes !== null) {
@@ -2178,10 +2068,7 @@ export class BackupService {
         snapshotBytes.length !== after.size
       ) {
         this.crypto.erase(snapshotBytes);
-        throw new VaultaError(
-          'CONFLICT',
-          'Eine Kryptris-Datei wurde während des Backups verändert. Bitte wiederhole das Backup.',
-        );
+        throw VaultaError.from('CONFLICT', messages().errors.backup.fileChangedDuringBackup);
       }
     }
     files.push({
@@ -2224,7 +2111,7 @@ export class BackupService {
     headerBytes: Buffer,
   ): Promise<number> {
     if (index >= 0xffffffff) {
-      throw new VaultaError('FILE_TOO_LARGE', 'Das Backup enthält zu viele Datensätze.');
+      throw VaultaError.from('FILE_TOO_LARGE', messages().errors.backup.tooManyRecords);
     }
     const nonce = this.recordNonce(noncePrefix, index);
     const envelope = this.crypto.encryptWithNonce(
@@ -2268,12 +2155,12 @@ export class BackupService {
   }> {
     const magic = await readExact(handle, BACKUP_MAGIC.length, 0);
     if (!this.crypto.equals(magic, BACKUP_MAGIC)) {
-      throw new VaultaError('CORRUPT_DATA', 'Das Backup-Format ist ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.formatInvalid);
     }
     const lengthBytes = await readExact(handle, 4, BACKUP_MAGIC.length);
     const headerLength = lengthBytes.readUInt32BE(0);
     if (headerLength === 0 || headerLength > HEADER_LIMIT) {
-      throw new VaultaError('CORRUPT_DATA', 'Der Backup-Header ist ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.headerInvalid);
     }
     const headerBytes = await readExact(handle, headerLength, BACKUP_MAGIC.length + 4);
     try {
@@ -2284,7 +2171,7 @@ export class BackupService {
       };
     } catch (error) {
       if (error instanceof VaultaError) throw error;
-      throw new VaultaError('CORRUPT_DATA', 'Der Backup-Header ist beschädigt.', null, {
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.headerDamaged, {
         cause: error,
       });
     }
@@ -2304,10 +2191,7 @@ export class BackupService {
       manifest.attachmentCount !==
         observed.filter((file) => file.path.startsWith('attachments/')).length
     ) {
-      throw new VaultaError(
-        'CORRUPT_DATA',
-        'Das Backup-Manifest stimmt nicht mit den Dateien überein.',
-      );
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.manifestMismatch);
     }
   }
 
@@ -2324,7 +2208,7 @@ export class BackupService {
     if (purpose === 'migration' && /^vaults\/[A-Za-z0-9_.-]+$/.test(relativePath)) {
       return relativePath;
     }
-    throw new VaultaError('CORRUPT_DATA', 'Das Backup enthält einen unerlaubten Dateipfad.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.backup.pathNotAllowed);
   }
 
   private recordNonce(prefix: Buffer, index: number): Buffer {

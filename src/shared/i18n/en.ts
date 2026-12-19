@@ -102,6 +102,8 @@ const INTEGRITY_CHECK_ACTION =
 const FILE_UNCHANGED = 'The file has not been changed.';
 const NEWER_VERSION_ACTION =
   'Open this data with a newer version of Kryptris. The file has not been changed.';
+/** After an unexpected failure that the user may simply repeat. */
+const TRY_ACTION_AGAIN = 'Try the action again.';
 /** Capitalised: they begin the sentence. */
 const MERGE_COLLECTION_NAMES: Readonly<Record<MergeCollection, string>> = {
   customFields: 'Custom fields',
@@ -4115,6 +4117,160 @@ export const en: Messages = {
           'The backup folder must have been chosen in the Windows folder dialog just before.',
       },
       lastRunDamaged: { message: 'The stored time of the automatic backup is damaged.' },
+      keyWrapDamaged: { message: 'A key wrap in the backup is damaged.' },
+      accessHeaderInvalid: { message: 'The technical access header of the backup is invalid.' },
+      argon2Invalid: { message: 'The Argon2id parameters in the backup are invalid.' },
+      recoveryAccessInvalid: {
+        message: 'The access with the recovery key in the backup is invalid.',
+      },
+      formatInvalid: { message: 'The backup format is invalid.' },
+      headerInvalid: { message: 'The backup header is invalid.' },
+      headerDamaged: { message: 'The backup header is damaged.' },
+      manifestInvalid: { message: 'The backup manifest is invalid.' },
+      manifestDamaged: { message: 'The backup manifest is damaged.' },
+      manifestEntryInvalid: { message: 'An entry of the backup manifest is invalid.' },
+      manifestNotAtEnd: { message: 'The backup manifest is not at the end of the file.' },
+      manifestMismatch: { message: 'The backup manifest does not match the files.' },
+      fileIncomplete: { message: 'The backup file is incomplete.' },
+      fileNotFound: { message: 'The backup file was not found.' },
+      targetExists: { message: 'A backup file already exists at the destination.' },
+      profileHeaderMissing: { message: 'The profile header is missing from the backup.' },
+      profileManifestMismatch: {
+        message: 'The profile header and the backup manifest do not match.',
+      },
+      snapshotEmpty: { message: 'A migration snapshot must not be empty.' },
+      snapshotDuplicatePaths: { message: 'The migration snapshot contains duplicate paths.' },
+      hashBindingForeignPath: {
+        message: 'The hash binding of the migration contains a path that does not belong to it.',
+      },
+      migrationSourceChanged: {
+        message: (relativePath: string) =>
+          `The migration source ${relativePath} was changed before the snapshot.`,
+      },
+      fileReplacedBeforeReading: {
+        message: 'A Kryptris file was replaced before the backup read it.',
+      },
+      fileChangedDuringBackup: {
+        message: 'A Kryptris file was changed during the backup. Please make the backup again.',
+      },
+      // Sicherheitsaussage
+      dataChangedNotReplaced: {
+        message: 'The Kryptris data was changed during the backup. The backup was not replaced.',
+      },
+      fileReplacedBeforeCheck: {
+        message: 'A Kryptris file was replaced before the backup check.',
+      },
+      fileChangedDuringCheck: { message: 'A Kryptris file was changed during the backup check.' },
+      attachmentsUnconfirmed: {
+        message: 'The attachment storage contains a file state that was not confirmed.',
+      },
+      managedFolderUnconfirmed: {
+        message: 'A managed Kryptris data folder contains a file state that was not confirmed.',
+      },
+      sourceNotRegular: { message: 'A Kryptris file to back up is not a regular file.' },
+      // Sicherheitsaussage
+      notVerifiedBeforeCommit: {
+        message: 'The backup was not fully verified before the commit.',
+      },
+      checkTimeInvalid: { message: 'The time of the backup check is invalid.' },
+      rotationInvalid: { message: 'The backup rotation is invalid.' },
+      // Sicherheitsaussage
+      semanticCheckFailed: { message: 'The backup did not pass the check of its content.' },
+      // Sicherheitsaussage
+      noRecoveryAccess: { message: 'This backup cannot be opened with a recovery key.' },
+      // Sicherheitsaussage
+      unlockFailed: { message: 'The backup could not be unlocked.' },
+      recordsSwapped: { message: 'The records of the backup are in the wrong order.' },
+      recordTooLarge: { message: 'A backup record is too large.' },
+      tooManyRecords: { message: 'The backup contains too many records.' },
+      fileRecordNotClosed: { message: 'A file record in the backup was not closed.' },
+      fileStartDamaged: { message: 'The start record of a file in the backup is damaged.' },
+      fileStartInvalid: { message: 'The start record of a file in the backup is invalid.' },
+      duplicatePaths: { message: 'The backup contains duplicate file paths.' },
+      chunkWithoutFile: { message: 'A data chunk in the backup belongs to no file.' },
+      fileLargerThanAnnounced: { message: 'A file in the backup is larger than announced.' },
+      fileEndWithoutFile: { message: 'The end record of a file in the backup belongs to no file.' },
+      fileEndDamaged: { message: 'The end record of a file in the backup is damaged.' },
+      fileIncompleteOrChanged: {
+        message: 'A file in the backup is incomplete or has been changed.',
+      },
+      endRecordMissing: { message: 'The authenticated closing record of the backup is missing.' },
+      pathNotAllowed: { message: 'The backup contains a file path that is not allowed.' },
+    },
+    restore: {
+      // Sicherheitsaussage
+      dryRunWriteForbidden: {
+        message: 'A restore dry run must not change any files in the staging area.',
+      },
+      dryRunRunning: {
+        message: 'A restore dry run is already running. Wait for it to finish or cancel it.',
+      },
+      dryRunCancelled: { message: 'The restore dry run was cancelled.' },
+      // Sicherheitsaussage
+      targetHasData: {
+        message:
+          'The destination already contains data. A verified backup replaces it only after explicit confirmation.',
+      },
+      // Sicherheitsaussage
+      rollbackAndCleanupFound: {
+        message:
+          'Completing the interrupted restore found both rollback and clean-up data. Both are left untouched.',
+      },
+      // Sicherheitsaussage
+      targetAndRollbackFound: {
+        message:
+          'Completing the interrupted restore found both an unverified new state and a rollback. Both states are left untouched.',
+      },
+      stateChanged: { message: 'The state of the restore was changed during the check.' },
+      cleanupPending: { message: 'The clean-up after a restore is not finished yet.' },
+      workspaceUnresolvable: {
+        message: 'The working area for the restore dry run cannot be resolved.',
+      },
+      // Sicherheitsaussage
+      workspaceInsideProfile: {
+        message: 'The working area for the restore dry run must not be inside the active profile.',
+      },
+      workspaceUnavailable: {
+        message: 'The working area for the restore dry run is not safely available.',
+      },
+      workspaceNotCreated: { message: 'The restore dry run could not create a safe working area.' },
+      unexpectedOutputPath: {
+        message: 'The restore dry run already contains an unexpected output path.',
+      },
+      outputPathChanged: { message: 'An output path of the restore was changed during the check.' },
+      noProfileHeader: { message: 'The restore dry run contains no profile header.' },
+      profileHeaderUnsafe: { message: 'The profile header in the restore dry run is unsafe.' },
+      profileHeaderChanged: {
+        message: 'The profile header in the restore dry run has been changed.',
+      },
+      directoryLink: {
+        message: 'The restore dry run contains a folder link, which is not allowed.',
+      },
+      directoryOutside: {
+        message: 'The restore dry run contains a folder outside its working area.',
+      },
+      workspaceChanged: {
+        message: 'The temporary working area of the restore was changed during the check.',
+      },
+      unsafeWorkspaceItem: {
+        message: 'The restore dry run contains an unsafe item in its working area.',
+      },
+      workspaceItemOutsideStaging: {
+        message:
+          'The restore dry run contains an item of its working area outside the staging area.',
+      },
+      workspaceInvalid: { message: 'The temporary working area of the restore is invalid.' },
+      rootReplace: { message: 'The root folder must not be replaced.' },
+      pathsNotLocal: { message: 'Restore paths must be local folders without symbolic links.' },
+    },
+    backupHealth: {
+      dataInvalid: { message: 'The backup status data is invalid.' },
+      lastFailureInvalid: { message: 'The last backup error is invalid.' },
+      lastBackupTimeInvalid: { message: 'The time of the last backup is invalid.' },
+      lastCheckTimeInvalid: { message: 'The time of the last check is invalid.' },
+      backupTimeInvalid: { message: 'The time of the backup is invalid.' },
+      failureTimeInvalid: { message: 'The time of the error is invalid.' },
+      checkTimeInvalid: { message: 'The time of the check is invalid.' },
     },
     export: {
       // Sicherheitsaussage
@@ -4202,6 +4358,131 @@ export const en: Messages = {
       notRegularFile: { message: 'The vault package is not a regular file.' },
       changedSincePreview: {
         message: 'The vault package has changed since the preview. Please check it again.',
+      },
+      importDiscarded: { message: 'The prepared vault import has already been discarded.' },
+      vaultContentInvalid: { message: 'The vault content in the package is invalid.' },
+      vaultContentTooLarge: { message: 'The vault content in the package is too large.' },
+      vaultContentMisplaced: { message: 'The vault content is in an invalid position.' },
+      keyEnvelopeInvalid: { message: 'The key envelope of the package is invalid.' },
+      incomplete: { message: 'The vault package is incomplete.' },
+      attachmentLimitInvalid: { message: 'The attachment limit of the package is invalid.' },
+      exportFailed: {
+        message: 'The vault package could not be exported.',
+        action: TRY_ACTION_AGAIN,
+      },
+      inspectFailed: {
+        message: 'The vault package could not be checked.',
+        action: TRY_ACTION_AGAIN,
+      },
+      prepareFailed: {
+        message: 'The vault package could not be prepared.',
+        action: TRY_ACTION_AGAIN,
+      },
+      targetNeedsNewId: { message: 'The target vault must get a new technical ID.' },
+      targetNameExists: { message: 'A vault with the chosen target name already exists.' },
+      generatedHeaderInvalid: { message: 'The generated package header is invalid.' },
+      vaultTooLarge: { message: 'The vault is too large for a portable package.' },
+      attachmentMetadataMismatch: { message: 'An attachment does not match its metadata.' },
+      generatedIncomplete: { message: 'The generated vault package is incomplete.' },
+      saltInvalid: { message: 'The KDF salt of the package is invalid.' },
+      nonceInvalid: { message: 'The nonce of the package is invalid.' },
+      kdfInvalid: { message: 'The KDF parameters of the package are invalid.' },
+      // Sicherheitsaussage
+      passwordWrong: { message: 'The export password is incorrect.' },
+      recordsInvalid: { message: 'The records of the package are in the wrong order or invalid.' },
+      recordTooLarge: { message: 'A package record is too large.' },
+      tooManyRecords: { message: 'The vault package contains too many records.' },
+      attachmentStartMisplaced: {
+        message: 'The start record of an attachment is in an invalid position.',
+      },
+      attachmentStartInvalid: { message: 'The start record of the attachment is invalid.' },
+      duplicateAttachmentIds: { message: 'The package contains duplicate attachment IDs.' },
+      attachmentsOverTotalLimit: {
+        message: 'The attachments of this vault package exceed the supported total limit.',
+      },
+      chunkWithoutAttachment: { message: 'An attachment chunk belongs to no attachment.' },
+      attachmentLargerThanAnnounced: { message: 'An attachment is larger than announced.' },
+      attachmentEndWithoutAttachment: {
+        message: 'A closing record of an attachment belongs to no attachment.',
+      },
+      attachmentEndMismatch: { message: 'An attachment does not match its closing record.' },
+      manifestNotAtEnd: { message: 'The package manifest is not at the end of the file.' },
+      manifestInvalid: { message: 'The package manifest is invalid.' },
+      manifestDuplicateAttachmentIds: {
+        message: 'The package manifest contains duplicate attachment IDs.',
+      },
+      manifestValueInvalid: { message: 'A value in the package manifest is invalid.' },
+      attachmentManifestValueInvalid: {
+        message: 'An attachment value in the package manifest is invalid.',
+      },
+      manifestMismatch: { message: 'The package manifest does not match the data.' },
+      endRecordMissing: { message: 'The authenticated closing record of the package is missing.' },
+      notAPackage: { message: 'The file is not a Kryptris vault package.' },
+      noPackageFormat: {
+        message: 'The file does not have the format of a Kryptris vault package.',
+      },
+      headerInvalid: { message: 'The package header is invalid.' },
+      headerDamaged: { message: 'The package header is damaged.' },
+      newerVersion: {
+        message: (found: number) =>
+          `The vault package uses the newer format version ${String(found)}.`,
+      },
+      formatUnsupported: { message: 'The vault package format is not supported.' },
+      timestampInvalid: { message: 'The time of the package is invalid.' },
+      attachmentIdMismatch: { message: 'The attachment ID does not match the metadata.' },
+      attachmentSizeInvalid: { message: 'The size of the attachment is invalid.' },
+      attachmentMetadataInvalid: { message: 'The attachment metadata of the package is invalid.' },
+      attachmentOverLimit: { message: 'An attachment in the package exceeds the supported limit.' },
+      attachmentTimeInvalid: { message: 'The time of the attachment is invalid.' },
+      attachmentDataWithoutAttachments: {
+        message: 'A package without attachments contains attachment data.',
+      },
+      attachmentReferencesWithoutAttachments: {
+        message: 'A package without attachments contains references to attachments.',
+      },
+      attachmentReferencesMismatch: {
+        message: 'The attachment data of the package and the references in the vault do not match.',
+      },
+      duplicateFolderIds: { message: 'The vault in the package contains duplicate folder IDs.' },
+      duplicateEntryIds: { message: 'The vault in the package contains duplicate entry IDs.' },
+      entryForeign: {
+        message: 'An entry in the package does not belong to the vault it contains.',
+      },
+      entryUnknownFolder: { message: 'An entry in the package refers to an unknown folder.' },
+      packageAttachmentContradictory: {
+        message: 'An attachment in the package has contradictory metadata.',
+      },
+      packageAttachmentReferencedTwice: {
+        message: 'An attachment in the package is referenced more than once.',
+      },
+      attachmentContradictory: { message: 'An attachment has contradictory metadata.' },
+      attachmentReferencedTwice: { message: 'An attachment is referenced more than once.' },
+      attachmentMappingMissing: { message: 'The mapping of the attachments is missing.' },
+      targetPathInvalid: { message: 'The destination path of the vault package is invalid.' },
+      extensionRequired: {
+        message: (extension: string) => `The vault package must have the extension ${extension}.`,
+      },
+      targetNotFile: { message: 'The destination of the vault package is not a regular file.' },
+      targetExists: { message: 'A vault package already exists at the destination.' },
+      pathInvalid: { message: 'The path of the vault package is invalid.' },
+      replacedBeforeReading: { message: 'The vault package was replaced before it was read.' },
+      attachmentSelectionInvalid: {
+        message: 'The selection of attachments for the vault package is invalid.',
+      },
+      existingNamesInvalid: { message: 'The existing vault names are invalid.' },
+      passwordLength: {
+        message: (max: number) =>
+          `The export password must be between 1 and ${number(max)} characters long.`,
+      },
+      targetNameInvalid: { message: 'The name of the target vault is invalid.' },
+      targetNameLength: {
+        message: (max: number) =>
+          `The name of the target vault must be between 1 and ${number(max)} characters long.`,
+      },
+      packageIdInvalid: { message: 'The generated package ID is invalid.' },
+      idNotGenerated: { message: 'A new technical ID could not be generated.' },
+      idNotMapped: {
+        message: (label: IdentifierLabel) => `The ${IDENTIFIER_LABELS[label]} could not be mapped.`,
       },
     },
     settings: {

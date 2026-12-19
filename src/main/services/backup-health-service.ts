@@ -1,7 +1,13 @@
 import { lstat, realpath, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 
-import { toVaultaError, VaultaError, type VaultaErrorCode } from '../../shared/errors';
+import {
+  toVaultaError,
+  VaultaError,
+  type ErrorText,
+  type VaultaErrorCode,
+} from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import { resolveInside } from '../storage/path-safety';
 import { SerialExecutor } from '../storage/serial-executor';
 import type { BackupInspection } from './backup-service';
@@ -74,10 +80,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function parseDate(value: unknown, label: string): string | null {
+function parseDate(value: unknown, invalid: () => ErrorText): string | null {
   if (value === null) return null;
   if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) {
-    throw new VaultaError('CORRUPT_DATA', `${label} ist ungültig.`);
+    throw VaultaError.from('CORRUPT_DATA', invalid());
   }
   return value;
 }
@@ -85,10 +91,10 @@ function parseDate(value: unknown, label: string): string | null {
 function parseFailure(value: unknown): BackupHealthFailure | null {
   if (value === null) return null;
   if (!isRecord(value) || typeof value.occurredAt !== 'string' || typeof value.code !== 'string') {
-    throw new VaultaError('CORRUPT_DATA', 'Der letzte Backup-Fehler ist ungültig.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.backupHealth.lastFailureInvalid);
   }
   if (!Number.isFinite(Date.parse(value.occurredAt)) || !isVaultaErrorCode(value.code)) {
-    throw new VaultaError('CORRUPT_DATA', 'Der letzte Backup-Fehler ist ungültig.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.backupHealth.lastFailureInvalid);
   }
   return { occurredAt: value.occurredAt, code: value.code };
 }
@@ -124,15 +130,18 @@ function emptyStoredHealth(): StoredBackupHealth {
 function parseStoredHealth(value: unknown): StoredBackupHealth {
   if (value === null) return emptyStoredHealth();
   if (!isRecord(value) || value.version !== BACKUP_HEALTH_VERSION) {
-    throw new VaultaError('CORRUPT_DATA', 'Die Backup-Statusdaten sind ungültig.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.backupHealth.dataInvalid);
   }
   return {
     version: BACKUP_HEALTH_VERSION,
-    lastSuccessfulBackupAt: parseDate(value.lastSuccessfulBackupAt, 'Der letzte Backup-Zeitpunkt'),
+    lastSuccessfulBackupAt: parseDate(
+      value.lastSuccessfulBackupAt,
+      () => messages().errors.backupHealth.lastBackupTimeInvalid,
+    ),
     lastFailure: parseFailure(value.lastFailure),
     lastSemanticVerificationAt: parseDate(
       value.lastSemanticVerificationAt,
-      'Der letzte Prüfzeitpunkt',
+      () => messages().errors.backupHealth.lastCheckTimeInvalid,
     ),
   };
 }
@@ -310,7 +319,7 @@ export class BackupHealthService {
   }
 
   public async recordSuccessfulBackup(createdAt: string = this.now().toISOString()): Promise<void> {
-    this.assertTimestamp(createdAt, 'Der Backup-Zeitpunkt');
+    this.assertTimestamp(createdAt, () => messages().errors.backupHealth.backupTimeInvalid);
     await this.writes.run(async () => {
       const current = await this.readStored();
       await this.writeStored({
@@ -325,7 +334,7 @@ export class BackupHealthService {
     error: unknown,
     occurredAt: string = this.now().toISOString(),
   ): Promise<void> {
-    this.assertTimestamp(occurredAt, 'Der Fehlerzeitpunkt');
+    this.assertTimestamp(occurredAt, () => messages().errors.backupHealth.failureTimeInvalid);
     const code = toVaultaError(error).code;
     await this.writes.run(async () => {
       const current = await this.readStored();
@@ -339,7 +348,7 @@ export class BackupHealthService {
   public async recordSemanticVerification(
     verifiedAt: string = this.now().toISOString(),
   ): Promise<void> {
-    this.assertTimestamp(verifiedAt, 'Der Prüfzeitpunkt');
+    this.assertTimestamp(verifiedAt, () => messages().errors.backupHealth.checkTimeInvalid);
     await this.writes.run(async () => {
       const current = await this.readStored();
       await this.writeStored({
@@ -387,9 +396,9 @@ export class BackupHealthService {
     return { daily: daily.size, weekly: weekly.size, monthly: monthly.size };
   }
 
-  private assertTimestamp(value: string, label: string): void {
+  private assertTimestamp(value: string, invalid: () => ErrorText): void {
     if (!Number.isFinite(Date.parse(value))) {
-      throw new VaultaError('INVALID_INPUT', `${label} ist ungültig.`);
+      throw VaultaError.from('INVALID_INPUT', invalid());
     }
   }
 }

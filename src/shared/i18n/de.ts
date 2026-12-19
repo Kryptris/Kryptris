@@ -118,6 +118,8 @@ const INTEGRITY_CHECK_ACTION =
 const FILE_UNCHANGED = 'Die Datei wurde nicht verändert.';
 const NEWER_VERSION_ACTION =
   'Öffne diese Daten mit einer neueren Kryptris-Version. Die Datei wurde nicht verändert.';
+/** After an unexpected failure that the user may simply repeat. */
+const TRY_ACTION_AGAIN = 'Versuche die Aktion erneut.';
 
 /** The German catalogue. It defines the keys and parameters every other language must have. */
 export const de = {
@@ -4366,6 +4368,170 @@ export const de = {
       lastRunDamaged: {
         message: 'Der gespeicherte Zeitpunkt des automatischen Backups ist beschädigt.',
       },
+      keyWrapDamaged: { message: 'Ein Backup-Schlüssel-Wrap ist beschädigt.' },
+      accessHeaderInvalid: { message: 'Der technische Backup-Zugangsheader ist ungültig.' },
+      argon2Invalid: { message: 'Die Argon2id-Parameter im Backup sind ungültig.' },
+      recoveryAccessInvalid: { message: 'Der Recovery-Zugang im Backup ist ungültig.' },
+      formatInvalid: { message: 'Das Backup-Format ist ungültig.' },
+      headerInvalid: { message: 'Der Backup-Header ist ungültig.' },
+      headerDamaged: { message: 'Der Backup-Header ist beschädigt.' },
+      manifestInvalid: { message: 'Das Backup-Manifest ist ungültig.' },
+      manifestDamaged: { message: 'Das Backup-Manifest ist beschädigt.' },
+      manifestEntryInvalid: { message: 'Ein Backup-Manifesteintrag ist ungültig.' },
+      manifestNotAtEnd: { message: 'Das Backup-Manifest steht nicht am Dateiende.' },
+      manifestMismatch: { message: 'Das Backup-Manifest stimmt nicht mit den Dateien überein.' },
+      fileIncomplete: { message: 'Die Backup-Datei ist unvollständig.' },
+      fileNotFound: { message: 'Die Backup-Datei wurde nicht gefunden.' },
+      targetExists: { message: 'Am Ziel existiert bereits eine Backup-Datei.' },
+      profileHeaderMissing: { message: 'Der Profilheader fehlt im Backup.' },
+      profileManifestMismatch: {
+        message: 'Profilheader und Backup-Manifest passen nicht zusammen.',
+      },
+      snapshotEmpty: { message: 'Ein Migrations-Snapshot darf nicht leer sein.' },
+      snapshotDuplicatePaths: { message: 'Der Migrations-Snapshot enthält doppelte Pfade.' },
+      hashBindingForeignPath: {
+        message: 'Die Migrations-Hashbindung enthält einen fremden Pfad.',
+      },
+      migrationSourceChanged: {
+        message: (relativePath: string) =>
+          `Die Migrationsquelle ${relativePath} wurde vor dem Snapshot verändert.`,
+      },
+      fileReplacedBeforeReading: {
+        message: 'Eine Kryptris-Datei wurde vor dem Backup-Lesen ausgetauscht.',
+      },
+      fileChangedDuringBackup: {
+        message:
+          'Eine Kryptris-Datei wurde während des Backups verändert. Bitte wiederhole das Backup.',
+      },
+      // Sicherheitsaussage
+      dataChangedNotReplaced: {
+        message:
+          'Die Kryptris-Daten wurden während des Backups verändert. Das Backup wurde nicht ersetzt.',
+      },
+      fileReplacedBeforeCheck: {
+        message: 'Eine Kryptris-Datei wurde vor der Backup-Prüfung ausgetauscht.',
+      },
+      fileChangedDuringCheck: {
+        message: 'Eine Kryptris-Datei wurde während der Backup-Prüfung verändert.',
+      },
+      attachmentsUnconfirmed: {
+        message: 'Der Anhangsspeicher enthält einen nicht bestätigten Dateistand.',
+      },
+      managedFolderUnconfirmed: {
+        message: 'Ein verwalteter Kryptris-Datenordner enthält einen nicht bestätigten Dateistand.',
+      },
+      sourceNotRegular: {
+        message: 'Eine zu sichernde Kryptris-Datei ist kein regulärer Dateityp.',
+      },
+      // Sicherheitsaussage
+      notVerifiedBeforeCommit: {
+        message: 'Das Backup wurde vor dem Commit nicht vollständig verifiziert.',
+      },
+      checkTimeInvalid: { message: 'Der Zeitpunkt der Backup-Prüfung ist ungültig.' },
+      rotationInvalid: { message: 'Die Backup-Rotation ist ungültig.' },
+      // Sicherheitsaussage
+      semanticCheckFailed: { message: 'Das Backup hat die semantische Prüfung nicht bestanden.' },
+      // Sicherheitsaussage
+      noRecoveryAccess: { message: 'Dieses Backup besitzt keinen Wiederherstellungszugang.' },
+      // Sicherheitsaussage
+      unlockFailed: { message: 'Das Backup konnte nicht entsperrt werden.' },
+      recordsSwapped: { message: 'Die Backup-Datensätze sind vertauscht.' },
+      recordTooLarge: { message: 'Ein Backup-Datensatz ist zu groß.' },
+      tooManyRecords: { message: 'Das Backup enthält zu viele Datensätze.' },
+      fileRecordNotClosed: { message: 'Ein Backup-Dateidatensatz wurde nicht abgeschlossen.' },
+      fileStartDamaged: { message: 'Ein Backup-Dateianfang ist beschädigt.' },
+      fileStartInvalid: { message: 'Ein Backup-Dateianfang ist ungültig.' },
+      duplicatePaths: { message: 'Das Backup enthält doppelte Dateipfade.' },
+      chunkWithoutFile: { message: 'Ein Backup-Datenchunk besitzt keine Datei.' },
+      fileLargerThanAnnounced: { message: 'Eine Backup-Datei ist größer als angekündigt.' },
+      fileEndWithoutFile: { message: 'Ein Backup-Dateiabschluss besitzt keine Datei.' },
+      fileEndDamaged: { message: 'Ein Backup-Dateiabschluss ist beschädigt.' },
+      fileIncompleteOrChanged: { message: 'Eine Backup-Datei ist unvollständig oder verändert.' },
+      endRecordMissing: { message: 'Der authentifizierte Backup-Abschluss fehlt.' },
+      pathNotAllowed: { message: 'Das Backup enthält einen unerlaubten Dateipfad.' },
+    },
+    /** Restoring a backup and its dry run in a separate working area. */
+    restore: {
+      // Sicherheitsaussage
+      dryRunWriteForbidden: {
+        message: 'Ein Restore-Probelauf darf keine Dateien im Staging verändern.',
+      },
+      dryRunRunning: {
+        message:
+          'Ein Restore-Probelauf läuft bereits. Warte auf dessen Abschluss oder brich ihn ab.',
+      },
+      dryRunCancelled: { message: 'Der Restore-Probelauf wurde abgebrochen.' },
+      // Sicherheitsaussage
+      targetHasData: {
+        message:
+          'Das Ziel enthält bereits Daten. Ein geprüftes Backup wird nur nach ausdrücklicher Bestätigung ersetzt.',
+      },
+      // Sicherheitsaussage
+      rollbackAndCleanupFound: {
+        message:
+          'Restore-Recovery hat gleichzeitig Rollback- und Cleanup-Daten gefunden. Beide bleiben unangetastet.',
+      },
+      // Sicherheitsaussage
+      targetAndRollbackFound: {
+        message:
+          'Restore-Recovery hat sowohl einen unverifizierten Zielstand als auch einen Rollback gefunden. Beide Stände bleiben unangetastet.',
+      },
+      stateChanged: { message: 'Der Restore-Zustand wurde während der Prüfung verändert.' },
+      cleanupPending: { message: 'Ein Restore-Cleanup ist noch nicht abgeschlossen.' },
+      workspaceUnresolvable: {
+        message: 'Der Arbeitsbereich für den Restore-Probelauf ist nicht auflösbar.',
+      },
+      // Sicherheitsaussage
+      workspaceInsideProfile: {
+        message:
+          'Der Arbeitsbereich für den Restore-Probelauf darf nicht im aktiven Profil liegen.',
+      },
+      workspaceUnavailable: {
+        message: 'Der Arbeitsbereich für den Restore-Probelauf ist nicht sicher verfügbar.',
+      },
+      workspaceNotCreated: {
+        message: 'Der Restore-Probelauf konnte keinen sicheren Arbeitsbereich anlegen.',
+      },
+      unexpectedOutputPath: {
+        message: 'Der Restore-Probelauf enthält bereits einen unerwarteten Ausgabepfad.',
+      },
+      outputPathChanged: {
+        message: 'Ein Restore-Ausgabepfad wurde während der Prüfung verändert.',
+      },
+      noProfileHeader: { message: 'Der Restore-Probelauf enthält keinen Profilheader.' },
+      profileHeaderUnsafe: { message: 'Der Profilheader im Restore-Probelauf ist unsicher.' },
+      profileHeaderChanged: { message: 'Der Profilheader im Restore-Probelauf wurde verändert.' },
+      directoryLink: {
+        message: 'Der Restore-Probelauf enthält eine unzulässige Verzeichnisverknüpfung.',
+      },
+      directoryOutside: {
+        message: 'Der Restore-Probelauf enthält ein Verzeichnis außerhalb des Arbeitsbereichs.',
+      },
+      workspaceChanged: {
+        message: 'Der temporäre Restore-Arbeitsbereich wurde während der Prüfung verändert.',
+      },
+      unsafeWorkspaceItem: {
+        message: 'Der Restore-Probelauf enthält einen unsicheren Arbeitsbereichseintrag.',
+      },
+      workspaceItemOutsideStaging: {
+        message:
+          'Der Restore-Probelauf enthält einen Arbeitsbereichseintrag außerhalb des Stagings.',
+      },
+      workspaceInvalid: { message: 'Der temporäre Restore-Arbeitsbereich ist ungültig.' },
+      rootReplace: { message: 'Das Wurzelverzeichnis darf nicht ersetzt werden.' },
+      pathsNotLocal: {
+        message: 'Restore-Pfade müssen lokale Verzeichnisse ohne symbolische Verknüpfungen sein.',
+      },
+    },
+    /** The stored status of backups: last backup, last error, last check. */
+    backupHealth: {
+      dataInvalid: { message: 'Die Backup-Statusdaten sind ungültig.' },
+      lastFailureInvalid: { message: 'Der letzte Backup-Fehler ist ungültig.' },
+      lastBackupTimeInvalid: { message: 'Der letzte Backup-Zeitpunkt ist ungültig.' },
+      lastCheckTimeInvalid: { message: 'Der letzte Prüfzeitpunkt ist ungültig.' },
+      backupTimeInvalid: { message: 'Der Backup-Zeitpunkt ist ungültig.' },
+      failureTimeInvalid: { message: 'Der Fehlerzeitpunkt ist ungültig.' },
+      checkTimeInvalid: { message: 'Der Prüfzeitpunkt ist ungültig.' },
     },
     /** The confirmations of the exports that leave the encryption. */
     export: {
@@ -4475,6 +4641,121 @@ export const de = {
       notRegularFile: { message: 'Das Tresor-Paket ist keine reguläre Datei.' },
       changedSincePreview: {
         message: 'Das Tresor-Paket wurde seit der Vorschau geändert. Bitte prüfe es erneut.',
+      },
+      importDiscarded: { message: 'Der vorbereitete Tresorimport wurde bereits verworfen.' },
+      vaultContentInvalid: { message: 'Der Tresorinhalt im Paket ist ungültig.' },
+      vaultContentTooLarge: { message: 'Der Tresorinhalt im Paket ist zu groß.' },
+      vaultContentMisplaced: { message: 'Der Tresorinhalt steht an einer ungültigen Stelle.' },
+      keyEnvelopeInvalid: { message: 'Der Paketschlüssel-Umschlag ist ungültig.' },
+      incomplete: { message: 'Das Tresor-Paket ist unvollständig.' },
+      attachmentLimitInvalid: { message: 'Das Paket-Anhangslimit ist ungültig.' },
+      exportFailed: {
+        message: 'Das Tresor-Paket konnte nicht exportiert werden.',
+        action: TRY_ACTION_AGAIN,
+      },
+      inspectFailed: {
+        message: 'Das Tresor-Paket konnte nicht geprüft werden.',
+        action: TRY_ACTION_AGAIN,
+      },
+      prepareFailed: {
+        message: 'Das Tresor-Paket konnte nicht vorbereitet werden.',
+        action: TRY_ACTION_AGAIN,
+      },
+      targetNeedsNewId: { message: 'Der Ziel-Tresor muss eine neue technische ID erhalten.' },
+      targetNameExists: { message: 'Ein Tresor mit dem gewählten Zielnamen existiert bereits.' },
+      generatedHeaderInvalid: { message: 'Der erzeugte Paketheader ist ungültig.' },
+      vaultTooLarge: { message: 'Der Tresor ist für ein portables Paket zu groß.' },
+      attachmentMetadataMismatch: {
+        message: 'Ein Anhang stimmt nicht mit seinen Metadaten überein.',
+      },
+      generatedIncomplete: { message: 'Das erzeugte Tresor-Paket ist unvollständig.' },
+      saltInvalid: { message: 'Der Paket-KDF-Salt ist ungültig.' },
+      nonceInvalid: { message: 'Der Paket-Nonce ist ungültig.' },
+      kdfInvalid: { message: 'Die Paket-KDF-Parameter sind ungültig.' },
+      // Sicherheitsaussage
+      passwordWrong: { message: 'Das Exportpasswort ist falsch.' },
+      recordsInvalid: { message: 'Die Paketdatensätze sind vertauscht oder ungültig.' },
+      recordTooLarge: { message: 'Ein Paketdatensatz ist zu groß.' },
+      tooManyRecords: { message: 'Das Tresor-Paket enthält zu viele Datensätze.' },
+      attachmentStartMisplaced: { message: 'Der Anhangsanfang steht an einer ungültigen Stelle.' },
+      attachmentStartInvalid: { message: 'Der Anhangsanfang ist ungültig.' },
+      duplicateAttachmentIds: { message: 'Das Paket enthält doppelte Anhangs-IDs.' },
+      attachmentsOverTotalLimit: {
+        message: 'Die Anhänge dieses Tresor-Pakets überschreiten das unterstützte Gesamtlimit.',
+      },
+      chunkWithoutAttachment: { message: 'Ein Anhangschunk besitzt keinen Anhang.' },
+      attachmentLargerThanAnnounced: { message: 'Ein Anhang ist größer als angekündigt.' },
+      attachmentEndWithoutAttachment: { message: 'Ein Anhangsabschluss besitzt keinen Anhang.' },
+      attachmentEndMismatch: { message: 'Ein Anhang stimmt nicht mit seinem Abschluss überein.' },
+      manifestNotAtEnd: { message: 'Das Paketmanifest steht nicht am Dateiende.' },
+      manifestInvalid: { message: 'Das Paketmanifest ist ungültig.' },
+      manifestDuplicateAttachmentIds: {
+        message: 'Das Paketmanifest enthält doppelte Anhangs-IDs.',
+      },
+      manifestValueInvalid: { message: 'Ein Paket-Manifestwert ist ungültig.' },
+      attachmentManifestValueInvalid: { message: 'Ein Paket-Anhangsmanifestwert ist ungültig.' },
+      manifestMismatch: { message: 'Das Paketmanifest stimmt nicht mit den Daten überein.' },
+      endRecordMissing: { message: 'Der authentifizierte Paketabschluss fehlt.' },
+      notAPackage: { message: 'Die Datei ist kein Kryptris-Tresor-Paket.' },
+      noPackageFormat: { message: 'Die Datei besitzt kein Kryptris-Tresor-Paketformat.' },
+      headerInvalid: { message: 'Der Paketheader ist ungültig.' },
+      headerDamaged: { message: 'Der Paketheader ist beschädigt.' },
+      newerVersion: {
+        message: (found: number) =>
+          `Das Tresor-Paket verwendet die neuere Formatversion ${String(found)}.`,
+      },
+      formatUnsupported: { message: 'Das Tresor-Paketformat wird nicht unterstützt.' },
+      timestampInvalid: { message: 'Der Paketzeitpunkt ist ungültig.' },
+      attachmentIdMismatch: { message: 'Die Anhangs-ID stimmt nicht mit den Metadaten überein.' },
+      attachmentSizeInvalid: { message: 'Die Anhangsgröße ist ungültig.' },
+      attachmentMetadataInvalid: { message: 'Die Paket-Anhangsmetadaten sind ungültig.' },
+      attachmentOverLimit: { message: 'Ein Paket-Anhang überschreitet das unterstützte Limit.' },
+      attachmentTimeInvalid: { message: 'Der Anhangszeitpunkt ist ungültig.' },
+      attachmentDataWithoutAttachments: {
+        message: 'Ein Paket ohne Anhänge enthält Anhangsdaten.',
+      },
+      attachmentReferencesWithoutAttachments: {
+        message: 'Ein Paket ohne Anhänge enthält Anhangsreferenzen.',
+      },
+      attachmentReferencesMismatch: {
+        message: 'Paket-Anhangsdaten und Tresorreferenzen stimmen nicht überein.',
+      },
+      duplicateFolderIds: { message: 'Der Paket-Tresor enthält doppelte Ordner-IDs.' },
+      duplicateEntryIds: { message: 'Der Paket-Tresor enthält doppelte Eintrags-IDs.' },
+      entryForeign: { message: 'Ein Paket-Eintrag gehört nicht zum enthaltenen Tresor.' },
+      entryUnknownFolder: { message: 'Ein Paket-Eintrag verweist auf einen unbekannten Ordner.' },
+      packageAttachmentContradictory: {
+        message: 'Ein Paket-Anhang besitzt widersprüchliche Metadaten.',
+      },
+      packageAttachmentReferencedTwice: { message: 'Ein Paket-Anhang wird mehrfach referenziert.' },
+      attachmentContradictory: { message: 'Ein Anhang besitzt widersprüchliche Metadaten.' },
+      attachmentReferencedTwice: { message: 'Ein Anhang wird mehrfach referenziert.' },
+      attachmentMappingMissing: { message: 'Die Anhangszuordnung fehlt.' },
+      targetPathInvalid: { message: 'Der Zielpfad des Tresor-Pakets ist ungültig.' },
+      extensionRequired: {
+        message: (extension: string) => `Das Tresor-Paket muss die Endung ${extension} besitzen.`,
+      },
+      targetNotFile: { message: 'Das Ziel des Tresor-Pakets ist keine reguläre Datei.' },
+      targetExists: { message: 'Am Ziel existiert bereits ein Tresor-Paket.' },
+      pathInvalid: { message: 'Der Pfad des Tresor-Pakets ist ungültig.' },
+      replacedBeforeReading: { message: 'Das Tresor-Paket wurde vor dem Einlesen ausgetauscht.' },
+      attachmentSelectionInvalid: {
+        message: 'Die Anhangsauswahl des Tresor-Pakets ist ungültig.',
+      },
+      existingNamesInvalid: { message: 'Die vorhandenen Tresornamen sind ungültig.' },
+      passwordLength: {
+        message: (max: number) => `Das Exportpasswort muss 1 bis ${String(max)} Zeichen lang sein.`,
+      },
+      targetNameInvalid: { message: 'Der Ziel-Tresorname ist ungültig.' },
+      targetNameLength: {
+        message: (max: number) =>
+          `Der Ziel-Tresorname muss 1 bis ${String(max)} Zeichen lang sein.`,
+      },
+      packageIdInvalid: { message: 'Die erzeugte Paket-ID ist ungültig.' },
+      idNotGenerated: { message: 'Eine neue technische ID konnte nicht erzeugt werden.' },
+      idNotMapped: {
+        message: (label: IdentifierLabel) =>
+          `Die ${IDENTIFIER_LABELS[label]} konnte nicht zugeordnet werden.`,
       },
     },
     settings: {

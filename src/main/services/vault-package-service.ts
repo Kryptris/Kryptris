@@ -3,8 +3,8 @@ import { constants, type Stats } from 'node:fs';
 import { lstat, open, stat, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 
-import { VaultaError } from '../../shared/errors';
-import { type IdentifierLabel } from '../../shared/i18n';
+import { VaultaError, type ErrorText } from '../../shared/errors';
+import { messages, type IdentifierLabel } from '../../shared/i18n';
 import { type AttachmentMetadata, type VaultDocument } from '../../shared/models';
 import { CryptoService, type AesGcmEnvelope } from '../security/crypto-service';
 import { KeyDerivationService, type Argon2idParameters } from '../security/key-derivation';
@@ -25,6 +25,8 @@ import {
 const PACKAGE_MAGIC = Buffer.from('KRYVLT01', 'ascii');
 export const VAULT_PACKAGE_FORMAT_VERSION = 1 as const;
 export const VAULT_PACKAGE_EXTENSION = '.kryptris-vault';
+const MAX_EXPORT_PASSWORD_LENGTH = 4_096;
+const MAX_TARGET_VAULT_NAME_LENGTH = 100;
 const CHUNK_SIZE = 1024 * 1024;
 const HEADER_LIMIT = 64 * 1024;
 const MAX_METADATA_RECORD_BYTES = 32 * 1024 * 1024;
@@ -226,7 +228,7 @@ export class PreparedVaultPackageImport {
 
   public assertUsable(): void {
     if (this.disposed) {
-      throw new VaultaError('CONFLICT', 'Der vorbereitete Tresorimport wurde bereits verworfen.');
+      throw VaultaError.from('CONFLICT', messages().errors.vaultPackage.importDiscarded);
     }
   }
 }
@@ -235,17 +237,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function parseJson(bytes: Buffer, message: string): unknown {
+function parseJson(bytes: Buffer, invalid: ErrorText): unknown {
   try {
     return JSON.parse(bytes.toString('utf8')) as unknown;
   } catch (error) {
-    throw new VaultaError('CORRUPT_DATA', message, null, { cause: error });
+    throw VaultaError.from('CORRUPT_DATA', invalid, { cause: error });
   }
 }
 
 function readPackageDocumentId(value: unknown): string {
   if (!isRecord(value) || typeof value.id !== 'string') {
-    throw new VaultaError('CORRUPT_DATA', 'Der Tresorinhalt im Paket ist ungültig.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultPackage.vaultContentInvalid);
   }
   assertSafeIdentifier(value.id, 'vaultId');
   return value.id;
@@ -279,7 +281,7 @@ function parseEnvelope(value: unknown): AesGcmEnvelope {
     typeof value.ciphertext !== 'string' ||
     typeof value.tag !== 'string'
   ) {
-    throw new VaultaError('CORRUPT_DATA', 'Der Paketschlüssel-Umschlag ist ungültig.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultPackage.keyEnvelopeInvalid);
   }
   return {
     algorithm: 'AES-256-GCM',
@@ -289,15 +291,15 @@ function parseEnvelope(value: unknown): AesGcmEnvelope {
   };
 }
 
-function assertIsoTimestamp(value: unknown, message: string): asserts value is string {
+function assertIsoTimestamp(value: unknown, invalid: ErrorText): asserts value is string {
   if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) {
-    throw new VaultaError('CORRUPT_DATA', message);
+    throw VaultaError.from('CORRUPT_DATA', invalid);
   }
 }
 
-function assertPositiveSafeInteger(value: unknown, message: string): asserts value is number {
+function assertPositiveSafeInteger(value: unknown, invalid: ErrorText): asserts value is number {
   if (!Number.isSafeInteger(value) || (value as number) < 0) {
-    throw new VaultaError('CORRUPT_DATA', message);
+    throw VaultaError.from('CORRUPT_DATA', invalid);
   }
 }
 
@@ -320,7 +322,7 @@ async function readExact(handle: FileHandle, length: number, position: number): 
     while (read < length) {
       const result = await handle.read(buffer, read, length - read, position + read);
       if (result.bytesRead === 0) {
-        throw new VaultaError('CORRUPT_DATA', 'Das Tresor-Paket ist unvollständig.');
+        throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultPackage.incomplete);
       }
       read += result.bytesRead;
     }
@@ -359,14 +361,14 @@ function sameIdentity(left: FileIdentity, right: FileIdentity): boolean {
   );
 }
 
-function decodeBase64Strict(value: string, expectedBytes: number, message: string): Buffer {
+function decodeBase64Strict(value: string, expectedBytes: number, invalid: ErrorText): Buffer {
   if (!/^[A-Za-z0-9+/]*={0,2}$/u.test(value) || value.length % 4 !== 0) {
-    throw new VaultaError('CORRUPT_DATA', message);
+    throw VaultaError.from('CORRUPT_DATA', invalid);
   }
   const decoded = Buffer.from(value, 'base64');
   if (decoded.length !== expectedBytes || decoded.toString('base64') !== value) {
     decoded.fill(0);
-    throw new VaultaError('CORRUPT_DATA', message);
+    throw VaultaError.from('CORRUPT_DATA', invalid);
   }
   return decoded;
 }
@@ -397,7 +399,10 @@ export class VaultPackageService {
       this.maximumTotalAttachmentBytes < 0 ||
       this.maximumTotalAttachmentBytes > Number.MAX_SAFE_INTEGER
     ) {
-      throw new VaultaError('INVALID_INPUT', 'Das Paket-Anhangslimit ist ungültig.');
+      throw VaultaError.from(
+        'INVALID_INPUT',
+        messages().errors.vaultPackage.attachmentLimitInvalid,
+      );
     }
   }
 
@@ -409,7 +414,7 @@ export class VaultPackageService {
         return this.exportLocked(input);
       });
     } catch (error) {
-      throw this.redactUnexpectedError(error, 'Das Tresor-Paket konnte nicht exportiert werden.');
+      throw this.redactUnexpectedError(error, messages().errors.vaultPackage.exportFailed);
     }
   }
 
@@ -425,7 +430,7 @@ export class VaultPackageService {
       input.assertAuthorized?.();
       return this.toPreview(decoded, input.existingVaultNames ?? []);
     } catch (error) {
-      throw this.redactUnexpectedError(error, 'Das Tresor-Paket konnte nicht geprüft werden.');
+      throw this.redactUnexpectedError(error, messages().errors.vaultPackage.inspectFailed);
     } finally {
       this.disposeDecoded(decoded);
     }
@@ -447,7 +452,7 @@ export class VaultPackageService {
       );
       input.assertAuthorized?.();
       if (decoded.document.id === input.targetVaultId) {
-        throw new VaultaError('CONFLICT', 'Der Ziel-Tresor muss eine neue technische ID erhalten.');
+        throw VaultaError.from('CONFLICT', messages().errors.vaultPackage.targetNeedsNewId);
       }
 
       const preview = this.toPreview(decoded, input.existingVaultNames ?? []);
@@ -457,10 +462,7 @@ export class VaultPackageService {
           (name) => normalizedName(name) === normalizedName(targetName),
         )
       ) {
-        throw new VaultaError(
-          'CONFLICT',
-          'Ein Tresor mit dem gewählten Zielnamen existiert bereits.',
-        );
+        throw VaultaError.from('CONFLICT', messages().errors.vaultPackage.targetNameExists);
       }
 
       const remapped = this.reidentifyDocument(
@@ -480,7 +482,7 @@ export class VaultPackageService {
       transferred = true;
       return plan;
     } catch (error) {
-      throw this.redactUnexpectedError(error, 'Das Tresor-Paket konnte nicht vorbereitet werden.');
+      throw this.redactUnexpectedError(error, messages().errors.vaultPackage.prepareFailed);
     } finally {
       if (!transferred) this.disposeDecoded(decoded);
     }
@@ -530,10 +532,12 @@ export class VaultPackageService {
         ),
       };
       headerBytes = Buffer.from(JSON.stringify(header), 'utf8');
-      this.parseHeader(parseJson(headerBytes, 'Der erzeugte Paketheader ist ungültig.'));
+      this.parseHeader(
+        parseJson(headerBytes, messages().errors.vaultPackage.generatedHeaderInvalid),
+      );
       documentBytes = Buffer.from(JSON.stringify(document), 'utf8');
       if (documentBytes.length > MAX_METADATA_RECORD_BYTES) {
-        throw new VaultaError('FILE_TOO_LARGE', 'Der Tresor ist für ein portables Paket zu groß.');
+        throw VaultaError.from('FILE_TOO_LARGE', messages().errors.vaultPackage.vaultTooLarge);
       }
       const documentDescriptor = this.descriptor(documentBytes);
       const manifestAttachments: VaultPackageAttachmentDescriptor[] = [];
@@ -592,16 +596,16 @@ export class VaultPackageService {
               );
               input.assertAuthorized?.();
               if (plaintext.length !== metadata.size) {
-                throw new VaultaError(
+                throw VaultaError.from(
                   'CORRUPT_DATA',
-                  'Ein Anhang stimmt nicht mit seinen Metadaten überein.',
+                  messages().errors.vaultPackage.attachmentMetadataMismatch,
                 );
               }
               const sha256 = this.crypto.sha256(plaintext).toString('hex');
               if (sha256 !== metadata.sha256) {
-                throw new VaultaError(
+                throw VaultaError.from(
                   'CORRUPT_DATA',
-                  'Ein Anhang stimmt nicht mit seinen Metadaten überein.',
+                  messages().errors.vaultPackage.attachmentMetadataMismatch,
                 );
               }
               for (let offset = 0; offset < plaintext.length; offset += CHUNK_SIZE) {
@@ -685,7 +689,10 @@ export class VaultPackageService {
               inspected.manifest.document.sha256 !== documentDescriptor.sha256 ||
               inspected.manifest.attachments.length !== manifestAttachments.length
             ) {
-              throw new VaultaError('CORRUPT_DATA', 'Das erzeugte Tresor-Paket ist unvollständig.');
+              throw VaultaError.from(
+                'CORRUPT_DATA',
+                messages().errors.vaultPackage.generatedIncomplete,
+              );
             }
           } finally {
             this.disposeDecoded(inspected);
@@ -738,7 +745,7 @@ export class VaultPackageService {
       kdfSalt = decodeBase64Strict(
         parsedHeader.header.kdf.salt,
         16,
-        'Der Paket-KDF-Salt ist ungültig.',
+        messages().errors.vaultPackage.saltInvalid,
       );
       passwordKey = await this.keyDerivation.derive(
         exportPassword,
@@ -752,7 +759,7 @@ export class VaultPackageService {
           this.packageKeyContext(parsedHeader.header.packageId),
         );
       } catch (error) {
-        throw new VaultaError('AUTH_FAILED', 'Das Exportpasswort ist falsch.', null, {
+        throw VaultaError.from('AUTH_FAILED', messages().errors.vaultPackage.passwordWrong, {
           cause: error,
         });
       }
@@ -774,14 +781,11 @@ export class VaultPackageService {
           const ciphertextLength = recordHeader.readUInt32BE(5);
           this.crypto.erase(recordHeader);
           if (index !== expectedIndex || type > MANIFEST_RECORD) {
-            throw new VaultaError(
-              'CORRUPT_DATA',
-              'Die Paketdatensätze sind vertauscht oder ungültig.',
-            );
+            throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultPackage.recordsInvalid);
           }
           const maximum = type === ATTACHMENT_DATA_RECORD ? CHUNK_SIZE : MAX_METADATA_RECORD_BYTES;
           if (ciphertextLength > maximum) {
-            throw new VaultaError('CORRUPT_DATA', 'Ein Paketdatensatz ist zu groß.');
+            throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultPackage.recordTooLarge);
           }
           const tag = await readExact(input, TAG_BYTES, position);
           position += TAG_BYTES;
@@ -804,31 +808,34 @@ export class VaultPackageService {
             assertAuthorized?.();
             if (type === DOCUMENT_RECORD) {
               if (documentBytes !== null || currentAttachment !== null || manifest !== null) {
-                throw new VaultaError(
+                throw VaultaError.from(
                   'CORRUPT_DATA',
-                  'Der Tresorinhalt steht an einer ungültigen Stelle.',
+                  messages().errors.vaultPackage.vaultContentMisplaced,
                 );
               }
               documentBytes = Buffer.from(plaintext);
               documentDescriptor = this.descriptor(documentBytes);
             } else if (type === ATTACHMENT_START_RECORD) {
               if (documentBytes === null || currentAttachment !== null || manifest !== null) {
-                throw new VaultaError(
+                throw VaultaError.from(
                   'CORRUPT_DATA',
-                  'Der Anhangsanfang steht an einer ungültigen Stelle.',
+                  messages().errors.vaultPackage.attachmentStartMisplaced,
                 );
               }
               const start = this.parseAttachmentStart(
-                parseJson(plaintext, 'Der Anhangsanfang ist ungültig.'),
+                parseJson(plaintext, messages().errors.vaultPackage.attachmentStartInvalid),
               );
               if (attachments.some((attachment) => attachment.metadata.id === start.id)) {
-                throw new VaultaError('CORRUPT_DATA', 'Das Paket enthält doppelte Anhangs-IDs.');
+                throw VaultaError.from(
+                  'CORRUPT_DATA',
+                  messages().errors.vaultPackage.duplicateAttachmentIds,
+                );
               }
               totalAttachmentBytes += start.metadata.size;
               if (totalAttachmentBytes > this.maximumTotalAttachmentBytes) {
-                throw new VaultaError(
+                throw VaultaError.from(
                   'FILE_TOO_LARGE',
-                  'Die Anhänge dieses Tresor-Pakets überschreiten das unterstützte Gesamtlimit.',
+                  messages().errors.vaultPackage.attachmentsOverTotalLimit,
                 );
               }
               currentAttachment = {
@@ -839,11 +846,17 @@ export class VaultPackageService {
               };
             } else if (type === ATTACHMENT_DATA_RECORD) {
               if (currentAttachment === null || manifest !== null) {
-                throw new VaultaError('CORRUPT_DATA', 'Ein Anhangschunk besitzt keinen Anhang.');
+                throw VaultaError.from(
+                  'CORRUPT_DATA',
+                  messages().errors.vaultPackage.chunkWithoutAttachment,
+                );
               }
               const activeAttachment: PendingAttachment = currentAttachment;
               if (activeAttachment.size + plaintext.length > activeAttachment.metadata.size) {
-                throw new VaultaError('CORRUPT_DATA', 'Ein Anhang ist größer als angekündigt.');
+                throw VaultaError.from(
+                  'CORRUPT_DATA',
+                  messages().errors.vaultPackage.attachmentLargerThanAnnounced,
+                );
               }
               activeAttachment.hash.update(plaintext);
               activeAttachment.chunks.push(Buffer.from(plaintext));
@@ -855,13 +868,13 @@ export class VaultPackageService {
               };
             } else if (type === ATTACHMENT_END_RECORD) {
               if (currentAttachment === null || manifest !== null) {
-                throw new VaultaError(
+                throw VaultaError.from(
                   'CORRUPT_DATA',
-                  'Ein Anhangsabschluss besitzt keinen Anhang.',
+                  messages().errors.vaultPackage.attachmentEndWithoutAttachment,
                 );
               }
               const end = this.parseAttachmentEnd(
-                parseJson(plaintext, 'Der Anhangsabschluss ist ungültig.'),
+                parseJson(plaintext, messages().errors.attachments.footerInvalid),
               );
               const sha256 = currentAttachment.hash.digest('hex');
               if (
@@ -871,9 +884,9 @@ export class VaultPackageService {
                 currentAttachment.size !== currentAttachment.metadata.size ||
                 sha256 !== currentAttachment.metadata.sha256
               ) {
-                throw new VaultaError(
+                throw VaultaError.from(
                   'CORRUPT_DATA',
-                  'Ein Anhang stimmt nicht mit seinem Abschluss überein.',
+                  messages().errors.vaultPackage.attachmentEndMismatch,
                 );
               }
               const joined = Buffer.concat(currentAttachment.chunks, currentAttachment.size);
@@ -893,13 +906,13 @@ export class VaultPackageService {
                 manifest !== null ||
                 position !== info.size
               ) {
-                throw new VaultaError(
+                throw VaultaError.from(
                   'CORRUPT_DATA',
-                  'Das Paketmanifest steht nicht am Dateiende.',
+                  messages().errors.vaultPackage.manifestNotAtEnd,
                 );
               }
               manifest = this.parseManifest(
-                parseJson(plaintext, 'Das Paketmanifest ist ungültig.'),
+                parseJson(plaintext, messages().errors.vaultPackage.manifestInvalid),
               );
               this.verifyManifest(
                 parsedHeader.header,
@@ -919,10 +932,10 @@ export class VaultPackageService {
         }
 
         if (documentBytes === null || currentAttachment !== null || manifest === null) {
-          throw new VaultaError('CORRUPT_DATA', 'Der authentifizierte Paketabschluss fehlt.');
+          throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultPackage.endRecordMissing);
         }
         const document = parseAuthenticatedVaultPackageDocument(
-          parseJson(documentBytes, 'Der Tresorinhalt im Paket ist ungültig.'),
+          parseJson(documentBytes, messages().errors.vaultPackage.vaultContentInvalid),
         );
         this.validatePackageDocumentReferences(document, attachments, manifest.includesAttachments);
         assertAuthorized?.();
@@ -955,7 +968,7 @@ export class VaultPackageService {
     const magic = await readExact(handle, PACKAGE_MAGIC.length, 0);
     try {
       if (!this.crypto.equals(magic, PACKAGE_MAGIC)) {
-        throw new VaultaError('UNSUPPORTED_FORMAT', 'Die Datei ist kein Kryptris-Tresor-Paket.');
+        throw VaultaError.from('UNSUPPORTED_FORMAT', messages().errors.vaultPackage.notAPackage);
       }
     } finally {
       this.crypto.erase(magic);
@@ -968,12 +981,14 @@ export class VaultPackageService {
       this.crypto.erase(lengthBytes);
     }
     if (headerLength === 0 || headerLength > HEADER_LIMIT) {
-      throw new VaultaError('CORRUPT_DATA', 'Der Paketheader ist ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultPackage.headerInvalid);
     }
     const headerBytes = await readExact(handle, headerLength, PACKAGE_MAGIC.length + 4);
     try {
       return {
-        header: this.parseHeader(parseJson(headerBytes, 'Der Paketheader ist beschädigt.')),
+        header: this.parseHeader(
+          parseJson(headerBytes, messages().errors.vaultPackage.headerDamaged),
+        ),
         headerBytes,
         dataOffset: PACKAGE_MAGIC.length + 4 + headerLength,
       };
@@ -993,10 +1008,13 @@ export class VaultPackageService {
       if (version !== null && version > VAULT_PACKAGE_FORMAT_VERSION) {
         throw new VaultaError(
           'UNSUPPORTED_FORMAT',
-          `Das Tresor-Paket verwendet die neuere Formatversion ${version}.`,
+          messages().errors.vaultPackage.newerVersion.message(version),
         );
       }
-      throw new VaultaError('UNSUPPORTED_FORMAT', 'Das Tresor-Paketformat wird nicht unterstützt.');
+      throw VaultaError.from(
+        'UNSUPPORTED_FORMAT',
+        messages().errors.vaultPackage.formatUnsupported,
+      );
     }
     if (
       typeof value.packageId !== 'string' ||
@@ -1009,14 +1027,18 @@ export class VaultPackageService {
       typeof value.kdf.salt !== 'string' ||
       !isRecord(value.kdf.parameters)
     ) {
-      throw new VaultaError('CORRUPT_DATA', 'Der Paketheader ist ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultPackage.headerInvalid);
     }
-    assertIsoTimestamp(value.createdAt, 'Der Paketzeitpunkt ist ungültig.');
+    assertIsoTimestamp(value.createdAt, messages().errors.vaultPackage.timestampInvalid);
     let noncePrefix: Buffer | null = null;
     let salt: Buffer | null = null;
     try {
-      noncePrefix = decodeBase64Strict(value.noncePrefix, 8, 'Der Paket-Nonce ist ungültig.');
-      salt = decodeBase64Strict(value.kdf.salt, 16, 'Der Paket-KDF-Salt ist ungültig.');
+      noncePrefix = decodeBase64Strict(
+        value.noncePrefix,
+        8,
+        messages().errors.vaultPackage.nonceInvalid,
+      );
+      salt = decodeBase64Strict(value.kdf.salt, 16, messages().errors.vaultPackage.saltInvalid);
       const parameters = this.parseKdfParameters(value.kdf.parameters);
       return {
         format: 'kryptris-vault-package',
@@ -1043,7 +1065,7 @@ export class VaultPackageService {
       typeof value.parallelism !== 'number' ||
       value.hashLength !== 32
     ) {
-      throw new VaultaError('CORRUPT_DATA', 'Die Paket-KDF-Parameter sind ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultPackage.kdfInvalid);
     }
     const parameters: Argon2idParameters = {
       algorithm: 'argon2id',
@@ -1056,7 +1078,7 @@ export class VaultPackageService {
       this.keyDerivation.validateParameters(parameters);
       return parameters;
     } catch (error) {
-      throw new VaultaError('CORRUPT_DATA', 'Die Paket-KDF-Parameter sind ungültig.', null, {
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultPackage.kdfInvalid, {
         cause: error,
       });
     }
@@ -1064,14 +1086,11 @@ export class VaultPackageService {
 
   private parseAttachmentStart(value: unknown): PackageAttachmentStart {
     if (!isRecord(value) || typeof value.id !== 'string' || !isRecord(value.metadata)) {
-      throw new VaultaError('CORRUPT_DATA', 'Der Anhangsanfang ist ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultPackage.attachmentStartInvalid);
     }
     const metadata = this.parseAttachmentMetadata(value.metadata);
     if (metadata.id !== value.id) {
-      throw new VaultaError(
-        'CORRUPT_DATA',
-        'Die Anhangs-ID stimmt nicht mit den Metadaten überein.',
-      );
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultPackage.attachmentIdMismatch);
     }
     return { id: value.id, metadata };
   }
@@ -1085,10 +1104,10 @@ export class VaultPackageService {
       typeof sha256 !== 'string' ||
       !SHA256.test(sha256)
     ) {
-      throw new VaultaError('CORRUPT_DATA', 'Der Anhangsabschluss ist ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.attachments.footerInvalid);
     }
     assertSafeIdentifier(id, 'attachmentId');
-    assertPositiveSafeInteger(value.size, 'Die Anhangsgröße ist ungültig.');
+    assertPositiveSafeInteger(value.size, messages().errors.vaultPackage.attachmentSizeInvalid);
     return { id, size: value.size, sha256 };
   }
 
@@ -1107,17 +1126,17 @@ export class VaultPackageService {
       value.mediaType.length === 0 ||
       value.mediaType.length > 127
     ) {
-      throw new VaultaError('CORRUPT_DATA', 'Die Paket-Anhangsmetadaten sind ungültig.');
-    }
-    assertSafeIdentifier(value.id, 'attachmentId');
-    assertPositiveSafeInteger(value.size, 'Die Anhangsgröße ist ungültig.');
-    if (value.size > MAX_ATTACHMENT_BYTES) {
-      throw new VaultaError(
-        'FILE_TOO_LARGE',
-        'Ein Paket-Anhang überschreitet das unterstützte Limit.',
+      throw VaultaError.from(
+        'CORRUPT_DATA',
+        messages().errors.vaultPackage.attachmentMetadataInvalid,
       );
     }
-    assertIsoTimestamp(value.createdAt, 'Der Anhangszeitpunkt ist ungültig.');
+    assertSafeIdentifier(value.id, 'attachmentId');
+    assertPositiveSafeInteger(value.size, messages().errors.vaultPackage.attachmentSizeInvalid);
+    if (value.size > MAX_ATTACHMENT_BYTES) {
+      throw VaultaError.from('FILE_TOO_LARGE', messages().errors.vaultPackage.attachmentOverLimit);
+    }
+    assertIsoTimestamp(value.createdAt, messages().errors.vaultPackage.attachmentTimeInvalid);
     return {
       id: value.id,
       name: value.name,
@@ -1146,9 +1165,9 @@ export class VaultPackageService {
       typeof rootSha256 !== 'string' ||
       !SHA256.test(rootSha256)
     ) {
-      throw new VaultaError('CORRUPT_DATA', 'Das Paketmanifest ist ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultPackage.manifestInvalid);
     }
-    assertIsoTimestamp(exportedAt, 'Der Paketzeitpunkt ist ungültig.');
+    assertIsoTimestamp(exportedAt, messages().errors.vaultPackage.timestampInvalid);
     const document = this.parseDescriptor(value.document);
     const attachments = value.attachments.map((candidate) =>
       this.parseAttachmentDescriptor(candidate),
@@ -1156,7 +1175,10 @@ export class VaultPackageService {
     const seen = new Set<string>();
     for (const attachment of attachments) {
       if (seen.has(attachment.id)) {
-        throw new VaultaError('CORRUPT_DATA', 'Das Paketmanifest enthält doppelte Anhangs-IDs.');
+        throw VaultaError.from(
+          'CORRUPT_DATA',
+          messages().errors.vaultPackage.manifestDuplicateAttachmentIds,
+        );
       }
       seen.add(attachment.id);
     }
@@ -1175,27 +1197,27 @@ export class VaultPackageService {
   private parseDescriptor(value: Record<string, unknown>): VaultPackageDocumentDescriptor {
     const sha256 = value.sha256;
     if (typeof sha256 !== 'string' || !SHA256.test(sha256)) {
-      throw new VaultaError('CORRUPT_DATA', 'Ein Paket-Manifestwert ist ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultPackage.manifestValueInvalid);
     }
-    assertPositiveSafeInteger(value.size, 'Ein Paket-Manifestwert ist ungültig.');
+    assertPositiveSafeInteger(value.size, messages().errors.vaultPackage.manifestValueInvalid);
     const size = value.size;
     if (size > MAX_METADATA_RECORD_BYTES) {
-      throw new VaultaError('FILE_TOO_LARGE', 'Der Tresorinhalt im Paket ist zu groß.');
+      throw VaultaError.from('FILE_TOO_LARGE', messages().errors.vaultPackage.vaultContentTooLarge);
     }
     return { size, sha256 };
   }
 
   private parseAttachmentDescriptor(value: unknown): VaultPackageAttachmentDescriptor {
     if (!isRecord(value) || typeof value.id !== 'string') {
-      throw new VaultaError('CORRUPT_DATA', 'Ein Paket-Anhangsmanifestwert ist ungültig.');
+      throw VaultaError.from(
+        'CORRUPT_DATA',
+        messages().errors.vaultPackage.attachmentManifestValueInvalid,
+      );
     }
     assertSafeIdentifier(value.id, 'attachmentId');
     const descriptor = this.parseDescriptor(value);
     if (descriptor.size > MAX_ATTACHMENT_BYTES) {
-      throw new VaultaError(
-        'FILE_TOO_LARGE',
-        'Ein Paket-Anhang überschreitet das unterstützte Limit.',
-      );
+      throw VaultaError.from('FILE_TOO_LARGE', messages().errors.vaultPackage.attachmentOverLimit);
     }
     return { id: value.id, ...descriptor };
   }
@@ -1213,13 +1235,13 @@ export class VaultPackageService {
       JSON.stringify(manifest.attachments) !== JSON.stringify(attachments) ||
       manifest.rootSha256 !== this.manifestRootHash(document, attachments)
     ) {
-      throw new VaultaError(
-        'CORRUPT_DATA',
-        'Das Paketmanifest stimmt nicht mit den Daten überein.',
-      );
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultPackage.manifestMismatch);
     }
     if (!manifest.includesAttachments && attachments.length !== 0) {
-      throw new VaultaError('CORRUPT_DATA', 'Ein Paket ohne Anhänge enthält Anhangsdaten.');
+      throw VaultaError.from(
+        'CORRUPT_DATA',
+        messages().errors.vaultPackage.attachmentDataWithoutAttachments,
+      );
     }
   }
 
@@ -1230,56 +1252,56 @@ export class VaultPackageService {
   ): void {
     const knownFolders = new Set(document.folders.map((folder) => folder.id));
     if (knownFolders.size !== document.folders.length) {
-      throw new VaultaError('CORRUPT_DATA', 'Der Paket-Tresor enthält doppelte Ordner-IDs.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultPackage.duplicateFolderIds);
     }
     const knownEntries = new Set<string>();
     const expected = new Map<string, AttachmentMetadata>();
     for (const entry of document.entries) {
       if (knownEntries.has(entry.id)) {
-        throw new VaultaError('CORRUPT_DATA', 'Der Paket-Tresor enthält doppelte Eintrags-IDs.');
+        throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultPackage.duplicateEntryIds);
       }
       knownEntries.add(entry.id);
       if (entry.vaultId !== document.id) {
-        throw new VaultaError(
-          'CORRUPT_DATA',
-          'Ein Paket-Eintrag gehört nicht zum enthaltenen Tresor.',
-        );
+        throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultPackage.entryForeign);
       }
       if (entry.folderId !== null && !knownFolders.has(entry.folderId)) {
-        throw new VaultaError(
-          'CORRUPT_DATA',
-          'Ein Paket-Eintrag verweist auf einen unbekannten Ordner.',
-        );
+        throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultPackage.entryUnknownFolder);
       }
       for (const metadata of entry.attachments) {
         const previous = expected.get(metadata.id);
         if (previous !== undefined) {
           if (!sameAttachmentMetadata(previous, metadata)) {
-            throw new VaultaError(
+            throw VaultaError.from(
               'CORRUPT_DATA',
-              'Ein Paket-Anhang besitzt widersprüchliche Metadaten.',
+              messages().errors.vaultPackage.packageAttachmentContradictory,
             );
           }
-          throw new VaultaError('CORRUPT_DATA', 'Ein Paket-Anhang wird mehrfach referenziert.');
+          throw VaultaError.from(
+            'CORRUPT_DATA',
+            messages().errors.vaultPackage.packageAttachmentReferencedTwice,
+          );
         }
         expected.set(metadata.id, metadata);
       }
     }
     if (!includesAttachments && expected.size !== 0) {
-      throw new VaultaError('CORRUPT_DATA', 'Ein Paket ohne Anhänge enthält Anhangsreferenzen.');
+      throw VaultaError.from(
+        'CORRUPT_DATA',
+        messages().errors.vaultPackage.attachmentReferencesWithoutAttachments,
+      );
     }
     if (expected.size !== attachments.length) {
-      throw new VaultaError(
+      throw VaultaError.from(
         'CORRUPT_DATA',
-        'Paket-Anhangsdaten und Tresorreferenzen stimmen nicht überein.',
+        messages().errors.vaultPackage.attachmentReferencesMismatch,
       );
     }
     for (const attachment of attachments) {
       const metadata = expected.get(attachment.metadata.id);
       if (metadata === undefined || !sameAttachmentMetadata(metadata, attachment.metadata)) {
-        throw new VaultaError(
+        throw VaultaError.from(
           'CORRUPT_DATA',
-          'Paket-Anhangsdaten und Tresorreferenzen stimmen nicht überein.',
+          messages().errors.vaultPackage.attachmentReferencesMismatch,
         );
       }
     }
@@ -1302,16 +1324,22 @@ export class VaultPackageService {
         const previous = collected.get(metadata.id);
         if (previous !== undefined) {
           if (!sameAttachmentMetadata(previous, metadata)) {
-            throw new VaultaError('CORRUPT_DATA', 'Ein Anhang besitzt widersprüchliche Metadaten.');
+            throw VaultaError.from(
+              'CORRUPT_DATA',
+              messages().errors.vaultPackage.attachmentContradictory,
+            );
           }
-          throw new VaultaError('CONFLICT', 'Ein Anhang wird mehrfach referenziert.');
+          throw VaultaError.from(
+            'CONFLICT',
+            messages().errors.vaultPackage.attachmentReferencedTwice,
+          );
         }
         const parsed = this.parseAttachmentMetadata(metadata as unknown as Record<string, unknown>);
         total += parsed.size;
         if (total > this.maximumTotalAttachmentBytes) {
-          throw new VaultaError(
+          throw VaultaError.from(
             'FILE_TOO_LARGE',
-            'Die Anhänge dieses Tresor-Pakets überschreiten das unterstützte Gesamtlimit.',
+            messages().errors.vaultPackage.attachmentsOverTotalLimit,
           );
         }
         collected.set(parsed.id, parsed);
@@ -1335,7 +1363,8 @@ export class VaultPackageService {
     const now = this.now().toISOString();
     const remappedAttachments = attachments.map((attachment) => {
       const id = attachmentIds.get(attachment.metadata.id);
-      if (id === undefined) throw new VaultaError('INTERNAL', 'Die Anhangszuordnung fehlt.');
+      if (id === undefined)
+        throw VaultaError.from('INTERNAL', messages().errors.vaultPackage.attachmentMappingMissing);
       return {
         attachmentId: id,
         name: attachment.metadata.name,
@@ -1354,7 +1383,7 @@ export class VaultPackageService {
       updatedAt: now,
       folders: source.folders.map((folder) => ({
         ...folder,
-        id: this.requireMappedId(folderIds, folder.id, 'Ordner-ID'),
+        id: this.requireMappedId(folderIds, folder.id, 'folderId'),
       })),
       entries: source.entries.map((entry) => ({
         ...entry,
@@ -1363,10 +1392,10 @@ export class VaultPackageService {
         folderId:
           entry.folderId === null
             ? null
-            : this.requireMappedId(folderIds, entry.folderId, 'Ordner-ID'),
+            : this.requireMappedId(folderIds, entry.folderId, 'folderId'),
         attachments: entry.attachments.map((metadata) => ({
           ...metadata,
-          id: this.requireMappedId(attachmentIds, metadata.id, 'Anhangs-ID'),
+          id: this.requireMappedId(attachmentIds, metadata.id, 'attachmentId'),
           previewable: isSafeAttachmentPreviewMediaType(metadata.mediaType),
         })),
       })),
@@ -1416,7 +1445,7 @@ export class VaultPackageService {
     headerBytes: Buffer,
   ): Promise<number> {
     if (index >= 0xffffffff) {
-      throw new VaultaError('FILE_TOO_LARGE', 'Das Tresor-Paket enthält zu viele Datensätze.');
+      throw VaultaError.from('FILE_TOO_LARGE', messages().errors.vaultPackage.tooManyRecords);
     }
     let nonce: Buffer | null = null;
     let aad: Buffer | null = null;
@@ -1480,13 +1509,13 @@ export class VaultPackageService {
       destination.trim().length === 0 ||
       !path.isAbsolute(destination)
     ) {
-      throw new VaultaError('INVALID_INPUT', 'Der Zielpfad des Tresor-Pakets ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.vaultPackage.targetPathInvalid);
     }
     const resolved = path.resolve(destination);
     if (!resolved.toLocaleLowerCase('en-US').endsWith(VAULT_PACKAGE_EXTENSION)) {
       throw new VaultaError(
         'INVALID_INPUT',
-        'Das Tresor-Paket muss die Endung .kryptris-vault besitzen.',
+        messages().errors.vaultPackage.extensionRequired.message(VAULT_PACKAGE_EXTENSION),
       );
     }
     await this.assertSafeExportTarget(resolved, replaceExisting);
@@ -1500,13 +1529,10 @@ export class VaultPackageService {
     await lstat(target).then(
       (info) => {
         if (info.isSymbolicLink() || !info.isFile()) {
-          throw new VaultaError(
-            'UNSAFE_PATH',
-            'Das Ziel des Tresor-Pakets ist keine reguläre Datei.',
-          );
+          throw VaultaError.from('UNSAFE_PATH', messages().errors.vaultPackage.targetNotFile);
         }
         if (replaceExisting !== true) {
-          throw new VaultaError('CONFLICT', 'Am Ziel existiert bereits ein Tresor-Paket.');
+          throw VaultaError.from('CONFLICT', messages().errors.vaultPackage.targetExists);
         }
       },
       (error: NodeJS.ErrnoException) => {
@@ -1524,34 +1550,31 @@ export class VaultPackageService {
       packagePath.trim().length === 0 ||
       !path.isAbsolute(packagePath)
     ) {
-      throw new VaultaError('INVALID_INPUT', 'Der Pfad des Tresor-Pakets ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.vaultPackage.pathInvalid);
     }
     const resolved = path.resolve(packagePath);
     if (
       !resolved.toLocaleLowerCase('en-US').endsWith(VAULT_PACKAGE_EXTENSION) &&
       !(allowAtomicTemporary && ATOMIC_PACKAGE_TEMPORARY.test(path.basename(resolved)))
     ) {
-      throw new VaultaError(
-        'UNSUPPORTED_FORMAT',
-        'Die Datei besitzt kein Kryptris-Tresor-Paketformat.',
-      );
+      throw VaultaError.from('UNSUPPORTED_FORMAT', messages().errors.vaultPackage.noPackageFormat);
     }
     try {
       const info = await lstat(resolved);
       if (info.isSymbolicLink() || !info.isFile()) {
-        throw new VaultaError('UNSAFE_PATH', 'Das Tresor-Paket ist keine reguläre Datei.');
+        throw VaultaError.from('UNSAFE_PATH', messages().errors.vaultPackage.notRegularFile);
       }
       const information = await stat(resolved);
       if (!information.isFile() || information.size < PACKAGE_MAGIC.length + 4) {
-        throw new VaultaError('CORRUPT_DATA', 'Das Tresor-Paket ist unvollständig.');
+        throw VaultaError.from('CORRUPT_DATA', messages().errors.vaultPackage.incomplete);
       }
       if (!sameIdentity(fileIdentity(info), fileIdentity(information))) {
-        throw new VaultaError('CONFLICT', 'Das Tresor-Paket wurde vor dem Einlesen ausgetauscht.');
+        throw VaultaError.from('CONFLICT', messages().errors.vaultPackage.replacedBeforeReading);
       }
       return { path: resolved, identity: fileIdentity(info) };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-        throw new VaultaError('NOT_FOUND', 'Das Tresor-Paket wurde nicht gefunden.');
+        throw VaultaError.from('NOT_FOUND', messages().errors.vaultPackage.notFound);
       }
       throw error;
     }
@@ -1568,7 +1591,7 @@ export class VaultPackageService {
       !sameIdentity(expected.identity, fileIdentity(opened)) ||
       !sameIdentity(expected.identity, fileIdentity(current))
     ) {
-      throw new VaultaError('CONFLICT', 'Das Tresor-Paket wurde vor dem Einlesen ausgetauscht.');
+      throw VaultaError.from('CONFLICT', messages().errors.vaultPackage.replacedBeforeReading);
     }
   }
 
@@ -1576,7 +1599,10 @@ export class VaultPackageService {
     assertSafeIdentifier(input.vaultId, 'vaultId');
     this.assertPassword(input.exportPassword);
     if (input.includeAttachments !== true && input.includeAttachments !== false) {
-      throw new VaultaError('INVALID_INPUT', 'Die Anhangsauswahl des Tresor-Pakets ist ungültig.');
+      throw VaultaError.from(
+        'INVALID_INPUT',
+        messages().errors.vaultPackage.attachmentSelectionInvalid,
+      );
     }
   }
 
@@ -1585,30 +1611,36 @@ export class VaultPackageService {
     if (
       input.existingVaultNames !== undefined &&
       (!Array.isArray(input.existingVaultNames) ||
-        input.existingVaultNames.some((name) => typeof name !== 'string' || name.length > 100))
+        input.existingVaultNames.some(
+          (name) => typeof name !== 'string' || name.length > MAX_TARGET_VAULT_NAME_LENGTH,
+        ))
     ) {
-      throw new VaultaError('INVALID_INPUT', 'Die vorhandenen Tresornamen sind ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.vaultPackage.existingNamesInvalid);
     }
   }
 
   private assertPassword(value: string): void {
-    if (typeof value !== 'string' || value.length === 0 || value.length > 4_096) {
+    if (
+      typeof value !== 'string' ||
+      value.length === 0 ||
+      value.length > MAX_EXPORT_PASSWORD_LENGTH
+    ) {
       throw new VaultaError(
         'INVALID_INPUT',
-        'Das Exportpasswort muss 1 bis 4096 Zeichen lang sein.',
+        messages().errors.vaultPackage.passwordLength.message(MAX_EXPORT_PASSWORD_LENGTH),
       );
     }
   }
 
   private validateVaultName(value: string): string {
     if (typeof value !== 'string') {
-      throw new VaultaError('INVALID_INPUT', 'Der Ziel-Tresorname ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.vaultPackage.targetNameInvalid);
     }
     const normalized = value.trim();
-    if (normalized.length === 0 || normalized.length > 100) {
+    if (normalized.length === 0 || normalized.length > MAX_TARGET_VAULT_NAME_LENGTH) {
       throw new VaultaError(
         'INVALID_INPUT',
-        'Der Ziel-Tresorname muss 1 bis 100 Zeichen lang sein.',
+        messages().errors.vaultPackage.targetNameLength.message(MAX_TARGET_VAULT_NAME_LENGTH),
       );
     }
     return normalized;
@@ -1617,7 +1649,7 @@ export class VaultPackageService {
   private nextPackageId(): string {
     const id = this.generateId();
     if (!UUID_V4.test(id)) {
-      throw new VaultaError('INTERNAL', 'Die erzeugte Paket-ID ist ungültig.');
+      throw VaultaError.from('INTERNAL', messages().errors.vaultPackage.packageIdInvalid);
     }
     return id;
   }
@@ -1636,13 +1668,20 @@ export class VaultPackageService {
         return id;
       }
     }
-    throw new VaultaError('INTERNAL', 'Eine neue technische ID konnte nicht erzeugt werden.');
+    throw VaultaError.from('INTERNAL', messages().errors.vaultPackage.idNotGenerated);
   }
 
-  private requireMappedId(mapping: ReadonlyMap<string, string>, id: string, label: string): string {
+  private requireMappedId(
+    mapping: ReadonlyMap<string, string>,
+    id: string,
+    label: IdentifierLabel,
+  ): string {
     const mapped = mapping.get(id);
     if (mapped === undefined) {
-      throw new VaultaError('CORRUPT_DATA', `Die ${label} konnte nicht zugeordnet werden.`);
+      throw new VaultaError(
+        'CORRUPT_DATA',
+        messages().errors.vaultPackage.idNotMapped.message(label),
+      );
     }
     return mapped;
   }
@@ -1652,8 +1691,8 @@ export class VaultPackageService {
     for (const attachment of decoded.attachments) this.crypto.erase(attachment.plaintext);
   }
 
-  private redactUnexpectedError(error: unknown, message: string): VaultaError {
+  private redactUnexpectedError(error: unknown, failure: ErrorText): VaultaError {
     if (error instanceof VaultaError) return error;
-    return new VaultaError('INTERNAL', message, 'Versuche die Aktion erneut.', { cause: error });
+    return VaultaError.from('INTERNAL', failure, { cause: error });
   }
 }

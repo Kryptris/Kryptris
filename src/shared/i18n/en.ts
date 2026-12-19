@@ -2279,7 +2279,7 @@ export const en: Messages = {
       entries: 'Entries',
       attachments: 'Attachments',
       targetName: 'Name of the new vault',
-      allowSameName: 'Allow the same vault name deliberately',
+      allowSameName: 'Allow the same vault name anyway',
       // Sicherheitsaussage
       sameNameHint: 'The existing vault is not replaced or merged.',
       // Sicherheitsaussage
@@ -2327,7 +2327,7 @@ export const en: Messages = {
         title: 'Always complete',
         // Sicherheitsaussage
         message:
-          'A native backup contains all vaults, entries, settings, attachments and the encrypted activity log. Its scope cannot be reduced, on purpose, so that a full restore stays possible.',
+          'A native backup contains all vaults, entries, settings, attachments and the encrypted activity log. Its scope is fixed on purpose, so that a full restore stays possible.',
       },
       confirmTitle: 'Multi-step confirmation of the unencrypted export',
       unprotected: {
@@ -2680,7 +2680,7 @@ export const en: Messages = {
       score: 'Security score',
     },
     byType: 'Distribution by type',
-    oldest: 'Unchanged for longest',
+    oldest: 'Not changed for the longest time',
     noEntries: {
       title: 'No entries yet',
       description: 'The report fills up with your data.',
@@ -2729,7 +2729,7 @@ export const en: Messages = {
     },
   },
   tools: {
-    description: 'Bring in and back up data, keep things organised, follow changes.',
+    description: 'Bring in and back up data, keep things organised, track changes.',
     groups: { data: 'Data', order: 'Organisation', log: 'Log & help' },
     cards: {
       import: 'Bring in entries from the files of other password managers.',

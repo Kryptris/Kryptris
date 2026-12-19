@@ -80,3 +80,14 @@ Die Direktentsperrung mit Sicherheitsschlüssel ist ab der nächsten Version ent
 ebenfalls in ADR 0011 beschrieben sind ihre Grenzen: Ältere Kopien des Datenordners öffnen sich
 weiter mit Schlüssel und PIN, und wer einmal so entsperrt, kann alle Daten des Profils lesen, auch
 Backups.
+
+Die Browser-Anbindung für Chrome und Edge ([ADR 0012](docs/architecture/adr-0012-browser-bridge.md))
+ist in Vorbereitung und in veröffentlichten Versionen ausgeschaltet; die Erweiterung steht noch in
+keinem Store. Meldungen zum Quellcode sind trotzdem willkommen. Als Lücke gilt dort zum Beispiel:
+jede Netzwerkanfrage der Erweiterung, Zugriff auf die Pipe durch einen anderen Windows-Benutzer
+oder über das Netzwerk, Anmeldedaten für eine andere Origin als genau die angezeigte `https`-Seite,
+eine Übergabe ohne Kopplung, im gesperrten Zustand oder ohne Hinweis und Eintrag im
+Aktivitätsprotokoll, und eine Kopplung ohne den Klick auf „Verbinden“ in Kryptris. Bekannt und in
+ADR 0012 beschrieben ist: Schadsoftware mit deinen Rechten kann eine bestehende Kopplung aus dem
+Browserprofil nutzen, und wer das Store-Konto übernimmt, kann innerhalb der Grenzen Anmeldedaten
+abrufen.

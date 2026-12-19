@@ -29,6 +29,8 @@ Kryptris ist freie Software unter der GNU General Public License Version 3 oder 
   (Schnellentsperrung, siehe [Grenzen](#grenzen))
 - ab der nächsten Version: die ganze App auf Deutsch oder Englisch, wählbar schon auf dem ersten
   Bildschirm (siehe [Sprachen](#sprachen))
+- in Vorbereitung, noch nicht freigeschaltet: Browser-Anbindung für Chrome und Edge, die nach
+  einem Klick die Anmeldedaten für genau die geöffnete Website einfüllt (siehe [Grenzen](#grenzen))
 
 ## Herunterladen
 
@@ -269,6 +271,13 @@ Tresoren ohne Rückfrage. Kryptris selbst ruft ihn nie auf.
   Windows selbst (nicht Kryptris) es einmalig bei Microsoft abholen; bis dahin kann Kryptris das
   Einrichten ablehnen, und du versuchst es später erneut. Die zugehörige Gerätedatei liegt nur in
   `%LOCALAPPDATA%` und nie in einem Backup.
+- Browser-Anbindung (in Vorbereitung, noch nicht freigeschaltet): Die Kryptris-Erweiterung stellt
+  selbst keine Netzwerkanfragen. Nur der Browser fragt wie bei jeder Erweiterung im Chrome Web
+  Store beziehungsweise bei Edge-Add-ons nach Updates; diese Anfrage enthält keine Tresordaten.
+  Erweiterung und Kryptris sprechen über eine Named Pipe, die nur lokale Verbindungen desselben
+  Windows-Benutzers annimmt und nur geöffnet ist, solange die Anbindung eingeschaltet und Kryptris
+  entsperrt ist. Die Liste der letzten Übergaben mit Website steht nur im Arbeitsspeicher; das
+  Aktivitätsprotokoll und der Windows-Hinweis nennen keine Website.
 
 ## Sprachen
 
@@ -313,8 +322,23 @@ Bekannte Grenzen:
 Kryptris schützt deine Daten auf einem ausgeschalteten oder gesperrten Rechner und erkennt
 veränderte Dateien. Es kann ein bereits kompromittiertes Windows, Schadsoftware mit deinen Rechten
 oder Administratorrechten, Keylogger oder eine manipulierte Zwischenablage nicht zuverlässig
-abwehren. Sperre Kryptris, wenn du deinen Platz verlässt. Kryptris hat keine Browser-Erweiterung und
-füllt Passwörter nicht automatisch aus.
+abwehren. Sperre Kryptris, wenn du deinen Platz verlässt. Die veröffentlichten Versionen haben keine
+Browser-Erweiterung und füllen Passwörter nicht automatisch aus.
+
+Die Browser-Anbindung für Chrome und Edge ist in Vorbereitung und noch nicht freigeschaltet
+([ADR 0012](docs/architecture/adr-0012-browser-bridge.md)). Freigeschaltet wird sie erst, wenn die
+Erweiterung in beiden Stores steht und der Projektinhaber sie auf echter Hardware abgenommen hat
+([Abnahme](docs/acceptance.md#browser-anbindung--chrome-und-edge)). Geplant ist: Du schaltest sie
+unter Einstellungen › Sicherheit › „Browser-Anbindung (Chrome und Edge)“ mit dem Master-Passwort
+ein, ausschalten geht ohne und trennt alle Browser. Sie gibt es nur in der installierten Version,
+nicht in der ZIP-Version. Einen Browser verbindest du einmal mit einem sechsstelligen Code, den
+Kryptris im Dialog „Browser-Erweiterung verbinden?“ zeigt; „Verbinden“ lässt sich erst nach einem
+kurzen Moment drücken. Danach füllt die Erweiterung nach einem Klick auf ihr Symbol oder mit
+Strg+Umschalt+L Anmeldedaten nur für genau dieselbe `https`-Adresse ein und nur, solange Kryptris
+entsperrt ist. Jede Übergabe meldet Kryptris als Windows-Hinweis und unter „Verbundene Browser“;
+mehr als 3 Übergaben pro Minute oder 30 pro Stunde pausieren die Verbindung, bis du sie wieder
+aktivierst. Gegen Schadsoftware, die mit deinen Rechten läuft, schützt die Anbindung nicht: Sie
+kann eine bestehende Verbindung aus dem Browserprofil nutzen.
 
 Die Direktentsperrung mit Sicherheitsschlüssel ist ab der nächsten Version enthalten
 ([ADR 0011](docs/architecture/adr-0011-quick-unlock.md)). Du schaltest sie je Schlüssel unter

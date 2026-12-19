@@ -174,6 +174,21 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   Füllen laufen einmal mit Start über `cmd.exe` und einmal mit direktem Start (Richtlinie
   `NativeHostsExecutablesLaunchDirectly`), und der Test prüft am Elternprozess, dass das Relay
   wirklich so gestartet wurde. Der Job entfernt seine Registry-Einträge und Richtlinien wieder.
+- Browser-Anbindung in der App, in der Release-Variante weiter aus und unsichtbar: Einstellung
+  „Browser-Anbindung (Chrome und Edge)“ unter Einstellungen › Sicherheit (Einschalten mit dem
+  Master-Passwort), Dialog „Browser-Erweiterung verbinden?“ ohne Standardschaltfläche, mit Code
+  und Namensfeld, „Verbinden“ erst nach 1,5 Sekunden und Ende nach zwei Minuten oder beim Sperren,
+  Liste „Verbundene Browser“ mit „Trennen“, „Wieder aktivieren“ und den letzten Übergaben seit dem
+  Entsperren. Jede Übergabe meldet ein Windows-Hinweis ohne Website, das Aktivitätsprotokoll
+  erhält „Anmeldedaten an Browser übergeben“ ohne Website und Browsernamen. Ein Anmeldeeintrag
+  passt mit jeder seiner Websites. Kryptris trägt das Relay beim Entsperren für Chrome und Edge in
+  HKCU ein, nur in der installierten Version für den eigenen Benutzer am vorgeschlagenen Ort, und
+  ersetzt Einträge einer anderen Installation nur nach Rückfrage; Update und Deinstallation
+  beenden laufende Relays des eigenen Benutzers, die Deinstallation entfernt die Einträge. Der
+  Testbuild „Kryptris Experimentell“ enthält das Relay, und jedes Release hat die Erweiterung als
+  eigenes ZIP für die Stores. Ein Workflow-Job prüft Registrierung, Update und Deinstallation mit
+  dem echten Installer. Die neuen [Sicherheitsaussagen](docs/i18n-sicherheitsaussagen.md) und die
+  [Handabnahme](docs/acceptance.md#browser-anbindung--chrome-und-edge) stehen noch aus.
 - Die Dateieigenschaften von `Kryptris.exe` nennen als Produktversion jetzt genau die Version (etwa
   „2.0.1“ statt „2.0.1.0“), wie Installer und natives Modul. Der Release-Workflow verlangt das für
   jede geprüfte Datei; eine Signatur über die SignPath Foundation setzt es voraus.

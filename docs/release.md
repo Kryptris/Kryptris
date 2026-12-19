@@ -32,8 +32,8 @@ Verteilungsweg: Kryptris hat keine Update-Prüfung und baut keine Netzwerkverbin
 Auslöser: ein Push eines Tags `v*` oder ein manueller Start („Run workflow“) mit den Eingaben
 `publish` (Standard aus), `release_tag` (Standard `v<package.json-Version>`) und `variant`
 (Standard `release`). Mit `variant` = `experimental` läuft statt `build`,
-`packaged-smoke-arm64` und `publish` nur der Job `experimental` (siehe „Experimentelle
-Testbuilds“).
+`packaged-smoke-arm64`, `browser-bridge-update` und `publish` nur der Job `experimental` (siehe
+„Experimentelle Testbuilds“).
 
 Job `preflight` (`ubuntu-24.04`, nur Leserechte, in wenigen Sekunden): alles, was keinen Build
 braucht, damit ein falscher Tag, eine falsche Eingabe oder ein fehlendes Datum nicht erst nach dem
@@ -127,9 +127,9 @@ Zuletzt deinstalliert er still und prüft, dass Schlüssel, Manifest und Program
 einem Fehler gibt er Bericht, Registry, Manifest, Ordner und Prozesse aus. Die Installer verlassen
 den Job nie; `publish` wartet auf ihn.
 
-Job `publish` (Linux, Schreibrecht nur hier): läuft nur nach grünem `build` und
-`packaged-smoke-arm64` und nur bei einem
-Tag-Push `v*` oder einem manuellen Start mit `publish` an. Er lädt das Artefakt, prüft die fünf
+Job `publish` (Linux, Schreibrecht nur hier): läuft nur nach grünem `build`,
+`packaged-smoke-arm64` und `browser-bridge-update` und nur bei einem
+Tag-Push `v*` oder einem manuellen Start mit `publish` an. Er lädt das Artefakt, prüft die sechs
 Dateien und die Prüfsummen mit `sha256sum --check`, verlangt eine nicht leere Datei
 `docs/release-notes/v<version>.md` im gebauten Commit, die auf die „Code signing policy“ im README
 verlinkt, prüft, dass der Tag auf GitHub existiert und genau auf den gebauten Commit zeigt, und

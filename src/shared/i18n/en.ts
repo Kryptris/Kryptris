@@ -3489,7 +3489,7 @@ export const en: Messages = {
       metadataInvalid: { message: 'The protected profile metadata is invalid.' },
       namespaceInvalid: { message: 'The metadata namespace is invalid.' },
       tooManyNamespaces: {
-        message: 'Too many protected metadata areas are to be invalidated.',
+        message: 'Too many protected metadata areas were requested for invalidation.',
       },
       // Sicherheitsaussage
       missingWithVaultData: {
@@ -3635,7 +3635,7 @@ export const en: Messages = {
       // Sicherheitsaussage
       minimumMemory: {
         message: (mebibytes: number) =>
-          `Argon2id parameters for real use must use at least ${number(mebibytes)} MiB of memory.`,
+          `Argon2id parameters for real use need at least ${number(mebibytes)} MiB of memory.`,
       },
       // Sicherheitsaussage
       limits: { message: 'The Argon2id parameters exceed the supported security limits.' },
@@ -3944,7 +3944,7 @@ export const en: Messages = {
       countMismatch: { message: 'The confirmed number does not match the selection.' },
     },
     duplicates: {
-      foreignFolder: { message: 'A folder from another vault cannot be taken over directly.' },
+      foreignFolder: { message: 'A folder from another vault cannot be carried over directly.' },
       comparisonStartFailed: { message: 'The protected duplicate comparison could not start.' },
       comparisonInactive: { message: 'The duplicate comparison is no longer active.' },
       referenceRepeated: { message: 'An entry reference was passed more than once.' },
@@ -3962,7 +3962,7 @@ export const en: Messages = {
       addressIdCollision: { message: 'An ID collision between addresses needs a new target ID.' },
       addressTargetIdTaken: { message: 'A target ID for addresses is already in use.' },
       attachmentNeedsReservedId: {
-        message: 'An attachment that is taken over needs a new target ID reserved beforehand.',
+        message: 'An attachment that is carried over needs a new target ID reserved beforehand.',
       },
       attachmentTargetIdTaken: { message: 'A target ID for attachments is already in use.' },
       replacementConflict: {
@@ -3992,7 +3992,7 @@ export const en: Messages = {
       mergeTime: { message: 'The merge time is invalid.' },
       candidateLimit: { message: 'The candidate limit is invalid.' },
       scanCancelled: { message: 'The duplicate scan was cancelled.' },
-      attachmentGone: { message: 'The attachment to be taken over no longer exists.' },
+      attachmentGone: { message: 'The attachment to be carried over no longer exists.' },
       reencryptedMismatch: {
         message: 'The re-encrypted attachment does not match its metadata.',
       },

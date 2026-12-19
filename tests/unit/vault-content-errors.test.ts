@@ -281,4 +281,26 @@ describe('Fehler zu Tresorinhalten in der Sprache beim Werfen', () => {
     expect(en.message('customFields')).toBe('Custom fields contain an ambiguous ID.');
     expect(en.message('attachments')).toBe('Attachments contain an ambiguous ID.');
   });
+
+  it('sagt beim Zusammenführen „carried over“ wie das Ergebnis der Zusammenführung', () => {
+    const de = catalogue('de').errors.duplicates;
+    const en = catalogue('en').errors.duplicates;
+    expect(de.foreignFolder.message).toBe(
+      'Ein Ordner aus einem anderen Tresor kann nicht direkt übernommen werden.',
+    );
+    expect(de.attachmentNeedsReservedId.message).toBe(
+      'Ein übernommener Anhang benötigt eine neue, zuvor reservierte Ziel-ID.',
+    );
+    expect(de.attachmentGone.message).toBe('Der zu übernehmende Anhang ist nicht mehr vorhanden.');
+    expect(en.foreignFolder.message).toBe(
+      'A folder from another vault cannot be carried over directly.',
+    );
+    expect(en.attachmentNeedsReservedId.message).toBe(
+      'An attachment that is carried over needs a new target ID reserved beforehand.',
+    );
+    expect(en.attachmentGone.message).toBe('The attachment to be carried over no longer exists.');
+    expect(catalogue('en').dataQuality.duplicates.copiedAttachments(1)).toBe(
+      'One attachment was carried over.',
+    );
+  });
 });

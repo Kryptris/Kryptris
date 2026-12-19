@@ -11,7 +11,7 @@ import { AuthenticationSession } from '../../src/main/services/authentication-se
 import { RecoveryReadinessService } from '../../src/main/services/recovery-readiness-service';
 import { TotpService } from '../../src/main/services/totp-service';
 import { VaultaError } from '../../src/shared/errors';
-import { setLanguage, type Language } from '../../src/shared/i18n';
+import { catalogue, setLanguage, type Language } from '../../src/shared/i18n';
 import type { TotpConfiguration } from '../../src/shared/models';
 
 const crypto = new CryptoService();
@@ -112,7 +112,7 @@ describe('Fehler von Profil und Zugang in der Sprache beim Werfen', () => {
       'Produktive Argon2id-Parameter müssen mindestens 256 MiB Speicher verwenden.',
     );
     expect((await errorIn('en', tooSmall)).message).toBe(
-      'Argon2id parameters for real use must use at least 256 MiB of memory.',
+      'Argon2id parameters for real use need at least 256 MiB of memory.',
     );
 
     const calibration = new KeyDerivationService({
@@ -129,6 +129,15 @@ describe('Fehler von Profil und Zugang in der Sprache beim Werfen', () => {
       message: 'This device could not reliably run the secure Argon2id calibration with 256 MiB.',
       action: 'Close programs that use a lot of memory and try the setup again.',
     });
+  });
+
+  it('nennt zu viele zu invalidierende Metadatenbereiche', () => {
+    expect(catalogue('de').errors.profile.tooManyNamespaces.message).toBe(
+      'Zu viele geschützte Metadatenbereiche sollen invalidiert werden.',
+    );
+    expect(catalogue('en').errors.profile.tooManyNamespaces.message).toBe(
+      'Too many protected metadata areas were requested for invalidation.',
+    );
   });
 
   it('nennt den ungültigen Argon2id-Parameter als ganzen Satz', async () => {

@@ -527,8 +527,9 @@ der deutschen ([ADR 0013](architecture/adr-0013-ui-languages.md)). Der Schalter
 `LANGUAGE_CHOICE_AVAILABLE` ist nur in den Varianten `experimental` und `e2e-flags` an. In der
 Release-Variante ist Kryptris immer deutsch, liest und schreibt keine `preferences.json` und zeigt
 keine Sprachauswahl; `system.setLanguage` antwortet mit `FEATURE_DISABLED`. Die Texte stehen
-inzwischen in den Katalogen. Der zweisprachige Installer und das Einschalten folgen im
-selben Release, erst nach der Handabnahme unten und den drei Bedingungen aus ADR 0013:
+inzwischen in den Katalogen, und der Installer ist zweisprachig (Zeile 8). Das Einschalten folgt
+im selben Release wie der Installer, erst nach der Handabnahme unten und den drei Bedingungen aus
+ADR 0013:
 `tests/fixtures/i18n-pending.json` ist leer, die englischen Tests von Renderer und Main bestehen,
 und die übrigen Literale außerhalb der Kataloge sind einmal von Hand durchgesehen.
 
@@ -549,12 +550,18 @@ und die übrigen Literale außerhalb der Kataloge sind einmal von Hand durchgese
     nach einem weiteren Neustart deutsch (1/1).
 - Sicherheitsaussagen: 317 Markierungen in jedem Katalog, 329 Texte und 14 Bausteine in der Liste
   (siehe unten).
+- Installer (19. Dezember 2026): `installerLanguages` ist `["en_US", "de_DE"]`, ohne
+  Sprachdialog; `tests/unit/release-metadata.test.ts` prüft über electron-builder die Sprachen und
+  ihre Reihenfolge (Englisch zuerst, also Rückfall). Unter Linux übersetzt `makensis` 3.0.4.1 ein
+  Probeskript mit beiden Sprachen und allen Texten von electron-builder in Deutsch und Englisch.
+  Den echten Installer baut nur `windows-release.yml`.
 
 ### Handabnahme unter Windows
 
 Mit einem Build aus `windows-release.yml` desselben Stands, auf dem der Schalter an ist: der
-ZIP-Testbuild (Variante `experimental`) für die Zeilen 1 bis 7 und 9 bis 13, der Installer für
-Zeile 8. Je eine VM mit deutschem und mit englischem Windows 11, für Zeile 12 ein PC mit
+ZIP-Testbuild (Variante `experimental`) für die Zeilen 1 bis 7 und 9 bis 13, für Zeile 8 der
+Installer der Release-Variante (dort ist der Schalter aus; die Sprache des Installers hängt nicht
+von ihm ab). Je eine VM mit deutschem und mit englischem Windows 11, für Zeile 12 ein PC mit
 eingerichtetem Windows Hello. Nur ein Testprofil mit erfundenen Daten verwenden. Die Sprache steht
 in `preferences.json` im Datenordner (`%APPDATA%\Kryptris-Experimentell` beziehungsweise
 `%APPDATA%\Kryptris`).
@@ -568,7 +575,7 @@ in `preferences.json` im Datenordner (`%APPDATA%\Kryptris-Experimentell` beziehu
 | 5   | Einrichten, einen Eintrag anlegen, in den Einstellungen › Erweitert die Sprache wechseln                                                                                                                 | Oberfläche, Untertitel, Feldbezeichnungen, Befunde und Passwortstärke wechseln ohne Neustart; Infobereich ebenfalls                                                    | bestanden (Inhaber, 19.12.2026)             |
 | 6   | Kryptris beenden und neu starten, bei einem Zusatzfeld vom Typ „Datum“ die Datumsauswahl öffnen                                                                                                          | Sprache bleibt; die Datumsauswahl ist jetzt in der gewählten Sprache                                                                                                   | bestanden (Inhaber, 19.12.2026)             |
 | 7   | Eine Erinnerung auslösen, je einmal in beiden Sprachen                                                                                                                                                   | Benachrichtigung in der gewählten Sprache; sie nennt keinen Inhalt                                                                                                     | bestanden (Inhaber, 19.12.2026)             |
-| 8   | Installer auf beiden VMs starten                                                                                                                                                                         | Installer auf dem deutschen Windows deutsch, auf dem englischen englisch; kein Sprachdialog. Ergebnis für ein Windows mit `de-AT` oder `de-CH` notieren, falls möglich | offen: braucht den zweisprachigen Installer |
+| 8   | Installer auf beiden VMs starten                                                                                                                                                                         | Installer auf dem deutschen Windows deutsch, auf dem englischen englisch; kein Sprachdialog. Ergebnis für ein Windows mit `de-AT` oder `de-CH` notieren, falls möglich | offen: Release-Installer noch nicht geprüft |
 | 9   | Auf dem englischen Windows den Ordner `%APPDATA%\Kryptris` einer Installation von 2.0 (mit Tresor, ohne `preferences.json`) nach `%APPDATA%\Kryptris-Experimentell` kopieren, dann den Testbuild starten | Kryptris startet deutsch und schreibt `de` in `preferences.json`                                                                                                       | bestanden (Inhaber, 19.12.2026)             |
 | 10  | In beiden Sprachen ein Backup speichern (Werkzeuge › Sichern & Exportieren › Backup) und eine Importdatei öffnen                                                                                         | Titel und Dateitypen der Dateidialoge in der gewählten Sprache, Dateiendungen unverändert; die Knöpfe des Dialogs zeigt Windows in seiner Sprache                      | bestanden (Inhaber, 19.12.2026)             |
 | 11  | Auf Englisch ein Backup wiederherstellen, bis die Rückfrage vor dem Ersetzen erscheint, dann „Cancel“                                                                                                    | Rückfrage vollständig englisch, „Cancel“ ist vorausgewählt; nach dem Abbruch bleiben die Daten unverändert                                                             | bestanden (Inhaber, 19.12.2026)             |
@@ -577,7 +584,8 @@ in `preferences.json` im Datenordner (`%APPDATA%\Kryptris-Experimentell` beziehu
 
 Der Projektinhaber hat am 19. Dezember 2026 mit dem experimentellen Build die Zeilen 1 bis 7
 und 9 bis 13 bestanden; für Zeile 3 liegt nur die Rückmeldung vor, dass alles wie erwartet
-funktioniert. Zeile 8 bleibt offen, bis der Installer zweisprachig ist.
+funktioniert. Zeile 8 bleibt offen: Der Installer ist inzwischen zweisprachig und wird mit einem
+Installer aus `windows-release.yml` desselben Stands geprüft.
 
 Die Benachrichtigung bei der Übergabe an den Browser (ADR 0012) lässt sich erst mit der
 Browser-Erweiterung aus Autofill Teil 2 auslösen. Ihre Prüfung in beiden Sprachen gehört deshalb in

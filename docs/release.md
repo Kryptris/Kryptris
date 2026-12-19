@@ -142,9 +142,9 @@ Dafür gibt es die Liste in Schritt 2.
    `SHA256SUMS.txt` prüfen.
 3. Von Hand auf echtem Windows prüfen:
    - [ ] Windows 11 x64, frisches Benutzerkonto: SmartScreen-Text und „Trotzdem ausführen“,
-         deutscher Installer mit Wahl „nur für mich“, Ersteinrichtung, Eintrag anlegen, Backup auf
-         einen USB-Stick, Probelauf, Sperren, Entsperren, Deinstallation; `%APPDATA%\Kryptris`
-         bleibt erhalten.
+         Installer in der Sprache von Windows ohne Sprachdialog, Wahl „nur für mich“,
+         Ersteinrichtung, Eintrag anlegen, Backup auf einen USB-Stick, Probelauf, Sperren,
+         Entsperren, Deinstallation; `%APPDATA%\Kryptris` bleibt erhalten.
    - [ ] Installation „für alle Benutzer“ (Administratorrechte), Start, Deinstallation.
    - [ ] Windows 10 x64: dasselbe in Kurzform, dazu die ZIP-Version.
    - [ ] Update von 1.1.0 mit Daten in `%APPDATA%\Vaulta` und einem Backup-Ordner in

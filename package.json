@@ -163,6 +163,7 @@
       "differentialPackage": false,
       "oneClick": false,
       "installerLanguages": [
+        "en_US",
         "de_DE"
       ],
       "language": "1031",

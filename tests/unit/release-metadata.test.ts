@@ -35,22 +35,49 @@ describe('release metadata', () => {
     expect(manifest.build?.nsis?.artifactName).toBe('Kryptris-${version}-${arch}-Setup.${ext}');
   });
 
-  it('builds a German-only NSIS installer without a language selector', () => {
+  it('builds a German and English NSIS installer without a language selector', () => {
     const nsis = manifest.build?.nsis ?? {};
-    expect(nsis.installerLanguages).toEqual(['de_DE']);
+    expect(nsis.installerLanguages).toEqual(['en_US', 'de_DE']);
+    // language only selects the version-info block of the Setup exe; its metadata stays German.
     expect(nsis.language).toBe('1031');
     expect(nsis.oneClick).toBe(false);
     expect(nsis.displayLanguageSelector).toBeUndefined();
+    expect(nsis.multiLanguageInstaller).toBeUndefined();
+    expect(nsis.unicode).toBeUndefined();
 
     // Ask electron-builder itself which MUI languages the installer script gets. Note that
     // multiLanguageInstaller: false would silently fall back to English only.
     const requireFromBuilder = createRequire(
       createRequire(import.meta.url).resolve('electron-builder'),
     );
-    const { LangConfigurator } = requireFromBuilder(
+    const { LangConfigurator, createAddLangsMacro } = requireFromBuilder(
       'app-builder-lib/out/targets/nsis/nsisLang',
-    ) as { LangConfigurator: new (options: unknown) => { langs: string[] } };
-    expect(new LangConfigurator(nsis).langs).toEqual(['de_DE']);
+    ) as {
+      LangConfigurator: new (options: unknown) => { langs: string[]; isMultiLang: boolean };
+      createAddLangsMacro: (
+        generator: { macro: (name: string, lines: string[]) => void },
+        configurator: unknown,
+      ) => void;
+    };
+    const configurator = new LangConfigurator(nsis);
+    expect(configurator.isMultiLang).toBe(true);
+    expect(configurator.langs).toEqual(['en_US', 'de_DE']);
+
+    // NSIS picks the Windows UI language on an exact match, then on the primary language (so
+    // de-AT and de-CH get German), else the first language inserted: English must come first.
+    const macros: Record<string, string[]> = {};
+    createAddLangsMacro(
+      {
+        macro: (name, lines) => {
+          macros[name] = lines;
+        },
+      },
+      configurator,
+    );
+    expect(macros.addLangs).toEqual([
+      '!insertmacro MUI_LANGUAGE "English"',
+      '!insertmacro MUI_LANGUAGE "German"',
+    ]);
   });
 });
 

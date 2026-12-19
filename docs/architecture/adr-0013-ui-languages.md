@@ -210,7 +210,10 @@ zwei aufeinanderfolgende Commits am Ende.
 ### Installer
 
 - `build.nsis.installerLanguages: ["en_US", "de_DE"]`, ohne Sprachdialog. NSIS nimmt die
-  Anzeigesprache von Windows, wenn sie in der Liste steht, sonst den ersten Eintrag (Englisch).
+  Anzeigesprache von Windows, wenn sie in der Liste steht, sonst eine Sprache mit derselben
+  Hauptsprache (`de-AT` und `de-CH` also Deutsch), sonst den ersten Eintrag (Englisch); so steht
+  es im Abschnitt 4.10 „Multiple Languages“ der NSIS-Dokumentation. Seit dem 19. Dezember 2026 in
+  `package.json`; `tests/unit/release-metadata.test.ts` prüft Liste und Reihenfolge.
 - `language: "1031"` bleibt. Es wählt nur den Block der Versionsinformationen;
   `Assert-VersionInfo` in `windows-release.yml` bleibt gültig.
 - Bekannte Grenze (Metadaten bleiben deutsch): Die `FileDescription` der Setup.exe ist die
@@ -333,7 +336,8 @@ Diese Annahmen prüft nur die Handabnahme unter Windows:
   deshalb nur Rückfall;
 - dass `appendSwitch('lang', …)` vor `ready` unter Windows wirkt. Wirkt er nicht, entfällt er; nur
   die Datumsauswahl von Chromium wäre betroffen;
-- dass NSIS auf einem Windows mit `de-AT` oder `de-CH` Deutsch wählt.
+- dass NSIS auf einem Windows mit `de-AT` oder `de-CH` Deutsch wählt. Die NSIS-Dokumentation sagt
+  es so (siehe „Installer“); beobachtet ist es nicht.
 
 ## Verworfen
 

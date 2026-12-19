@@ -30,6 +30,10 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   Codes ist das Master-Passwort erneut nötig. Sperrt Windows oder geht der PC in den Standby,
   verwirft Kryptris die Codeabfrage, auch wenn Kryptris dabei laut Einstellungen nicht sperren soll.
   Ein Code nach einer abgelaufenen oder verworfenen Abfrage zählt nicht als Fehlversuch.
+- Der Installer spricht Deutsch oder Englisch, je nach Anzeigesprache von Windows, und fragt nicht
+  nach der Sprache: deutsch bei deutscher Anzeigesprache (laut NSIS auch Deutsch für Österreich
+  oder die Schweiz), sonst englisch. Die Dateieigenschaften der `Setup.exe` bleiben deutsch. Die
+  englische Oberfläche der App selbst kommt erst mit der Freigabe der Sprachauswahl.
 
 ### Behoben
 

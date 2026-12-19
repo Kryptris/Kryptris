@@ -252,8 +252,10 @@ Bekannte Grenzen:
 - Die Datumsauswahl und andere eingebaute Steuerelemente der Programmoberfläche (Chromium) wechseln
   erst beim nächsten Start von Kryptris. Die Knöpfe der Windows-Dateidialoge und die Abfragen von
   Windows Hello und Sicherheitsschlüsseln zeigt Windows in seiner eigenen Sprache.
-- Der Installer ist bisher nur deutsch. Auch mit dem zweisprachigen Installer bleiben die
-  Dateieigenschaften der `Setup.exe` (die Beschreibung in den Eigenschaften der Datei) deutsch.
+- Der Installer der nächsten Version folgt der Anzeigesprache von Windows: deutsch, wenn Windows
+  deutsch anzeigt (laut NSIS auch bei Deutsch für Österreich oder die Schweiz), sonst englisch;
+  einen Sprachdialog gibt es nicht. Die Dateieigenschaften der `Setup.exe` (die Beschreibung in den
+  Eigenschaften der Datei) bleiben deutsch.
 - Gespeicherte Daten werden nie übersetzt: Namen, die Kryptris beim Anlegen vorgeschlagen hat
   (etwa der erste Tresor „Privat“ oder „Private“), bleiben in der Sprache, in der sie angelegt
   wurden. Das Aktivitätsprotokoll zeigt seine Einträge in der aktuellen Sprache an.

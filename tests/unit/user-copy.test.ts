@@ -205,16 +205,12 @@ function isLegacyDataFolderName(literal: Literal): boolean {
 }
 
 /** ADR-0009: the one hint that names the old data folder, so that the user can find it. */
-const LEGACY_FOLDER_HINT =
-  'Kryptris verwendet deinen Datenordner unter %APPDATA%\\Kryptris. Unter %APPDATA%\\Vaulta liegt noch ein älterer Datenordner mit einem Tresor aus einer früheren Version. Kryptris hat ihn nicht verändert und wird ihn auch nicht verändern. Wenn du ihn nicht mehr brauchst, kannst du ihn selbst sichern oder löschen.';
-
 function isLegacyFolderHint(literal: Literal): boolean {
   return (
-    (literal.file === 'src/main/data-folder-note.ts' && literal.text === LEGACY_FOLDER_HINT) ||
-    (CATALOGUES.includes(literal.file) &&
-      isInsideProperty(literal.node, 'legacyFolderHint') &&
-      // The catalogue hint may name the old folder, never the product.
-      !OLD_PRODUCT_NAME.test(literal.text.replaceAll('%APPDATA%\\Vaulta', '')))
+    CATALOGUES.includes(literal.file) &&
+    isInsideProperty(literal.node, 'legacyFolderHint') &&
+    // The catalogue hint may name the old folder, never the product.
+    !OLD_PRODUCT_NAME.test(literal.text.replaceAll('%APPDATA%\\Vaulta', ''))
   );
 }
 

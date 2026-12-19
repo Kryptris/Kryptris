@@ -8,6 +8,7 @@ import {
   handleUnhandledRejection,
 } from '../../src/main/process-failures';
 import { VaultaError } from '../../src/shared/errors';
+import { setLanguage } from '../../src/shared/i18n';
 
 function setup() {
   const steps: string[] = [];
@@ -70,6 +71,42 @@ describe('Fehler, die im Hauptprozess niemand abgefangen hat', () => {
       'lock',
       'warn:Ein interner Fehler ist aufgetreten; Kryptris wurde gesperrt.',
     ]);
+  });
+
+  it('meldet in der Sprache, die beim Melden gilt (ADR 0013)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { target } = setup();
+    setLanguage('en');
+    handleUnhandledRejection(target, new Error('harmlos'));
+    handleUncaughtException(target, new Error('kaputt'), () => undefined);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(
+      target.reportBackgroundWarning.mock.calls.map(([kind, warning]) => [kind, warning]),
+    ).toEqual([
+      [
+        'internal',
+        {
+          message: 'An internal error occurred.',
+          action: 'If Kryptris behaves unusually, lock it and restart it.',
+        },
+      ],
+      [
+        'internal-lock',
+        {
+          message: 'An internal error occurred; Kryptris has been locked.',
+          action: 'Unlock Kryptris again. If this keeps happening, restart Kryptris.',
+        },
+      ],
+    ]);
+
+    setLanguage('de');
+    handleUnhandledRejection(target, new Error('wieder'));
+    expect(target.reportBackgroundWarning.mock.lastCall?.[1]).toEqual({
+      message: 'Ein interner Fehler ist aufgetreten.',
+      action: 'Falls sich Kryptris ungewöhnlich verhält, sperre es und starte es neu.',
+    });
   });
 
   it('beendet vor dem Start sichtbar und schreibt keine Fehlermeldung ins Protokoll', () => {

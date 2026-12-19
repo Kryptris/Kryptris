@@ -1,3 +1,4 @@
+import { messages } from '../../shared/i18n';
 import type { LocalReminderPreferences } from './windows-integration-service';
 
 const DEFAULT_REMINDER_INTERVAL_MS = 15 * 60 * 1_000;
@@ -151,7 +152,7 @@ export class LocalReminderService {
       this.lastNotifiedSignature = signature;
       const notification = this.createNotification({
         title: 'Kryptris',
-        body: 'Eine lokale Erinnerung ist fällig. Öffne Kryptris, um sie nach dem Entsperren zu prüfen.',
+        body: messages().desktop.notifications.reminderDue,
       });
       assertActive();
       if (notification === null) return;

@@ -1,10 +1,6 @@
 {
-  "src/main/data-folder-note.ts": 2,
-  "src/main/index.ts": 9,
   "src/main/migrations/format-version.ts": 8,
   "src/main/migrations/forward-migration-dispatcher.ts": 12,
-  "src/main/process-failures.ts": 4,
-  "src/main/renderer-server.ts": 1,
   "src/main/security/crypto-service.ts": 10,
   "src/main/security/key-derivation.ts": 19,
   "src/main/security/key-unlock-wrap.ts": 3,
@@ -16,7 +12,6 @@
   "src/main/services/backup-health-service.ts": 10,
   "src/main/services/backup-service.ts": 85,
   "src/main/services/breach-list-manifest-service.ts": 2,
-  "src/main/services/browser-bridge-service.ts": 2,
   "src/main/services/data-quality-fix-service.ts": 8,
   "src/main/services/data-quality-service.ts": 10,
   "src/main/services/duplicate-merge-coordinator.ts": 16,
@@ -32,7 +27,6 @@
   "src/main/services/import-service.ts": 76,
   "src/main/services/integrity-check-service.ts": 1,
   "src/main/services/local-job-coordinator.ts": 5,
-  "src/main/services/local-reminder-service.ts": 1,
   "src/main/services/offline-breach-service.ts": 54,
   "src/main/services/password-generator-service.ts": 15,
   "src/main/services/password-strength.ts": 6,
@@ -51,11 +45,10 @@
   "src/main/services/trash-retention-service.ts": 3,
   "src/main/services/vault-package-service.ts": 103,
   "src/main/services/vault-service.ts": 50,
-  "src/main/services/windows-integration-service.ts": 3,
   "src/main/services/zip-reader.ts": 15,
   "src/main/storage/cleartext-file.ts": 9,
   "src/main/storage/encrypted-container.ts": 6,
   "src/main/storage/multi-file-transaction.ts": 73,
   "src/main/storage/path-safety.ts": 4,
-  "src/main/vaulta-controller.ts": 256
+  "src/main/vaulta-controller.ts": 201
 }

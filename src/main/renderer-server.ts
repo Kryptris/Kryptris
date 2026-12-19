@@ -4,6 +4,7 @@ import { createServer, type RequestListener, type Server } from 'node:http';
 import { extname, normalize, resolve, sep } from 'node:path';
 
 import { VaultaError } from '../shared/errors';
+import { messages } from '../shared/i18n';
 
 const CONTENT_TYPES: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
@@ -124,10 +125,7 @@ export class RendererServer {
     const address = ipv4Server.address();
     if (address === null || typeof address === 'string') {
       await closeServer(ipv4Server);
-      throw new VaultaError(
-        'INTERNAL',
-        'Die lokale Kryptris-Oberfläche konnte nicht gestartet werden.',
-      );
+      throw VaultaError.from('INTERNAL', messages().errors.rendererStart);
     }
 
     const servers = [ipv4Server];

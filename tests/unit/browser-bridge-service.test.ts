@@ -31,6 +31,7 @@ import {
   type PairAppMessage,
   type SealedEnvelope,
 } from '../../src/shared/browser-protocol';
+import { setLanguage } from '../../src/shared/i18n';
 
 interface Login extends BrowserLoginCandidate {
   password: string;
@@ -545,6 +546,18 @@ describe('BrowserBridgeService', () => {
       ]);
       await vi.waitFor(() =>
         expect(storedBridge().pairings[0]?.lastUsedAt).toBe(new Date(START).toISOString()),
+      );
+    });
+
+    it('meldet die Übergabe in der Sprache, die beim Übergeben gilt (ADR 0013)', async () => {
+      await enable();
+      const connection = await open(await pair());
+      await ask(connection, 'find', { origin: 'https://example.com' });
+      setLanguage('en');
+      await ask(connection, 'get', { origin: 'https://example.com', entryId: example.entryId });
+
+      expect(notify).toHaveBeenCalledExactlyOnceWith(
+        'Kryptris has handed login details over to Chrome.',
       );
     });
 

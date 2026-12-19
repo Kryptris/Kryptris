@@ -89,7 +89,9 @@ vertretbar.
   Benachrichtigungen (auch die Übergabe an den Browser aus ADR 0012) und Hinweise aus dem
   Hintergrund entstehen, wenn sie gezeigt werden. Ein Hinweis, der vor dem Umschalten entstand und
   nach einem Neuladen der Seite erneut gesendet wird, behält seine Sprache. Das ist selten und
-  flüchtig und wird hingenommen.
+  flüchtig und wird hingenommen. Die vorgeschlagenen Dateinamen der Speicherdialoge sind übersetzt
+  („Kryptris-Tresor-…“ / „Kryptris-vault-…“), die Dateiendungen bleiben im Code. „Kryptris“ als
+  Titel von Absturzdialog und Benachrichtigung ist der Produktname und bleibt.
 - Texte, die heute als Logik verglichen werden, bekommen vorher eine sprachfreie Kennung: die
   nicht lesbare Tresordatei in `vault-service.ts` und die Ladefehler der Seitenleiste. Den Fehler
   einer fehlenden oder beschädigten Tresordatei erkennt die Tresorliste an

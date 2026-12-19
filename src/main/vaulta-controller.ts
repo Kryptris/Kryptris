@@ -1032,7 +1032,7 @@ export class VaultaController {
       onError: (error) =>
         this.backgroundWarnings.report(
           'trash-sweep',
-          'Die automatische Papierkorbbereinigung ist fehlgeschlagen. Es wurden keine Teiländerungen übernommen.',
+          messages().desktop.warnings.trashSweep,
           error,
         ),
     });
@@ -1045,11 +1045,10 @@ export class VaultaController {
   private reportDerivationInProcess(): void {
     if (this.derivationInProcessNoticed) return;
     this.derivationInProcessNoticed = true;
-    this.backgroundWarnings.report('derivation-in-process', {
-      message:
-        'Die Schlüsselableitung läuft ausnahmsweise im Hauptprozess. Das Fenster kann kurz nicht reagieren.',
-      action: 'Installiere Kryptris neu, falls dieser Hinweis wiederholt erscheint.',
-    });
+    this.backgroundWarnings.report(
+      'derivation-in-process',
+      messages().desktop.warnings.derivationInProcess,
+    );
   }
 
   public async initialize(): Promise<AppState> {
@@ -1307,14 +1306,7 @@ export class VaultaController {
       failures.push(error);
     }
     if (failures.length > 0) {
-      this.backgroundWarnings.report(
-        'lock',
-        {
-          message: 'Kryptris ist gesperrt, aber nicht alle Aufräumschritte sind gelungen.',
-          action: 'Prüfe die Zwischenablage und starte Kryptris neu, falls etwas auffällig ist.',
-        },
-        failures[0],
-      );
+      this.backgroundWarnings.report('lock', messages().desktop.warnings.lock, failures[0]);
     }
   }
 
@@ -2078,10 +2070,11 @@ export class VaultaController {
     if (entry.data.type !== 'ssh-key' || entry.data.value.privateKey.length === 0)
       throw new VaultaError('NOT_FOUND', 'Der private Schlüssel wurde nicht gefunden.');
     const privateKey = entry.data.value.privateKey;
+    const copy = messages().desktop.dialogs.sshKeyExport;
     const result = await dialog.showSaveDialog(this.requireWindow(), {
-      title: 'Privaten SSH-Schlüssel exportieren',
+      title: copy.title,
       defaultPath: `${safeFileName(entry.title, 'vaulta-key')}.key`,
-      filters: [{ name: 'SSH-Schlüssel', extensions: ['key', 'pem'] }],
+      filters: [{ name: copy.filter, extensions: ['key', 'pem'] }],
     });
     this.assertAuthenticated(epoch);
     if (result.canceled || result.filePath.length === 0) return false;
@@ -2134,7 +2127,7 @@ export class VaultaController {
     this.requireUnlocked();
     requireEntry(await this.vaults.readVault(input.vaultId), input.entryId);
     const result = await dialog.showOpenDialog(this.requireWindow(), {
-      title: 'Datei verschlüsselt anhängen',
+      title: messages().desktop.dialogs.attachmentAdd.title,
       properties: ['openFile'],
     });
     const sourcePath = result.filePaths[0];
@@ -2192,9 +2185,10 @@ export class VaultaController {
     const attachment = entry.attachments.find((candidate) => candidate.id === input.attachmentId);
     if (attachment === undefined)
       throw new VaultaError('NOT_FOUND', 'Der Anhang wurde nicht gefunden.');
+    const copy = messages().desktop.dialogs.attachmentExport;
     const result = await dialog.showSaveDialog(this.requireWindow(), {
-      title: 'Anhang entschlüsselt exportieren',
-      defaultPath: safeFileName(attachment.name, 'Kryptris-Anhang'),
+      title: copy.title,
+      defaultPath: safeFileName(attachment.name, copy.fallbackName),
     });
     this.assertAuthenticated(epoch);
     if (result.canceled || result.filePath.length === 0) return false;
@@ -2281,10 +2275,11 @@ export class VaultaController {
     const epoch = this.requireUnlocked();
     let values: string[] = [];
     if (source === 'file') {
+      const copy = messages().desktop.dialogs.totpQr;
       const result = await dialog.showOpenDialog(this.requireWindow(), {
-        title: 'TOTP-QR-Code lokal einlesen',
+        title: copy.title,
         properties: ['openFile'],
-        filters: [{ name: 'Bilder', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+        filters: [{ name: copy.filter, extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
       });
       const filePath = result.filePaths[0];
       this.assertAuthenticated(epoch);
@@ -2585,10 +2580,11 @@ export class VaultaController {
         'Der redigierte Integritätsbericht ist abgelaufen. Bitte führe die Prüfung erneut aus.',
       );
     }
+    const copy = messages().desktop.dialogs.integrityReport;
     const result = await dialog.showSaveDialog(this.requireWindow(), {
-      title: 'Redigierten Integritätsbericht speichern',
-      defaultPath: `Kryptris-Integritätsbericht-${pending.report.generatedAt.slice(0, 10)}.json`,
-      filters: [{ name: 'JSON-Bericht', extensions: ['json'] }],
+      title: copy.title,
+      defaultPath: `${copy.fileName(pending.report.generatedAt.slice(0, 10))}.json`,
+      filters: [{ name: copy.filter, extensions: ['json'] }],
     });
     this.assertAuthenticated(epoch);
     if (result.canceled || result.filePath.length === 0) return false;
@@ -2892,10 +2888,11 @@ export class VaultaController {
   private async createManualBackup(): Promise<BackupCreateResult | null> {
     const epoch = this.requireUnlocked();
     this.pendingSkippingBackup = null;
+    const copy = messages().desktop.dialogs;
     const result = await dialog.showSaveDialog(this.requireWindow(), {
-      title: 'Verschlüsseltes Kryptris-Backup erstellen',
+      title: copy.backupCreate.title,
       defaultPath: `Kryptris-${new Date().toISOString().slice(0, 10)}.vaulta-backup`,
-      filters: [{ name: 'Kryptris-Backup', extensions: ['vaulta-backup'] }],
+      filters: [{ name: copy.backupFilter, extensions: ['vaulta-backup'] }],
     });
     this.assertAuthenticated(epoch);
     if (result.canceled || result.filePath.length === 0) return null;
@@ -3115,10 +3112,11 @@ export class VaultaController {
 
   public async dryRunBackup(input: BackupDryRunInput) {
     const epoch = this.requireUnlocked();
+    const copy = messages().desktop.dialogs;
     const result = await dialog.showOpenDialog(this.requireWindow(), {
-      title: 'Backup probeweise prüfen',
+      title: copy.backupDryRun.title,
       properties: ['openFile'],
-      filters: [{ name: 'Kryptris-Backup', extensions: ['vaulta-backup'] }],
+      filters: [{ name: copy.backupFilter, extensions: ['vaulta-backup'] }],
     });
     this.assertAuthenticated(epoch);
     const backupPath = result.filePaths[0];
@@ -3158,10 +3156,11 @@ export class VaultaController {
   }
 
   public async restoreBackup(input: BackupRestoreInput): Promise<AppState | null> {
+    const dialogs = messages().desktop.dialogs;
     const result = await dialog.showOpenDialog(this.requireWindow(), {
-      title: 'Verschlüsseltes Kryptris-Backup wiederherstellen',
+      title: dialogs.backupRestore.title,
       properties: ['openFile'],
-      filters: [{ name: 'Kryptris-Backup', extensions: ['vaulta-backup'] }],
+      filters: [{ name: dialogs.backupFilter, extensions: ['vaulta-backup'] }],
     });
     const backupPath = result.filePaths[0];
     if (result.canceled || backupPath === undefined) return null;
@@ -3172,13 +3171,13 @@ export class VaultaController {
       );
     }
     await this.backups.inspectBackup(backupPath, input.credential);
+    const copy = messages();
     const confirmation = await dialog.showMessageBox(this.requireWindow(), {
       type: 'warning',
-      title: 'Lokale Daten ersetzen?',
-      message: 'Das geprüfte Backup ersetzt das aktuelle lokale Kryptris-Profil vollständig.',
-      detail:
-        'Dieser Vorgang kann nicht rückgängig gemacht werden. Kryptris prüft Integrität und Zugangsschlüssel vor dem Austausch.',
-      buttons: ['Abbrechen', 'Wiederherstellen'],
+      title: copy.desktop.restoreConfirmation.title,
+      message: copy.desktop.restoreConfirmation.message,
+      detail: copy.desktop.restoreConfirmation.detail,
+      buttons: [copy.common.cancel, copy.desktop.restoreConfirmation.confirm],
       defaultId: 0,
       cancelId: 0,
       noLink: true,
@@ -3263,7 +3262,7 @@ export class VaultaController {
     const epoch = this.requireUnlocked();
     this.authorizedBackupFolder = null;
     const result = await dialog.showOpenDialog(this.requireWindow(), {
-      title: 'Ordner für automatische Backups wählen',
+      title: messages().desktop.dialogs.backupFolder.title,
       properties: ['openDirectory', 'createDirectory'],
     });
     this.assertAuthenticated(epoch);
@@ -3277,19 +3276,20 @@ export class VaultaController {
   public async previewImport(input: ImportPreviewInput) {
     const epoch = this.requireUnlocked();
     try {
+      const copy = messages().desktop.dialogs.importSource;
       const result = await dialog.showOpenDialog(this.requireWindow(), {
-        title: 'Passwortdaten importieren',
+        title: copy.title,
         properties: ['openFile'],
         filters: [
           {
-            name: 'Passwort-Exporte',
+            name: copy.filter,
             // Only the Proton Pass export comes as a ZIP file.
             extensions:
               input.format === undefined || input.format === 'protonpass-json'
                 ? ['zip', 'json', 'csv']
                 : ['json', 'csv'],
           },
-          { name: 'Alle Dateien', extensions: ['*'] },
+          { name: copy.allFiles, extensions: ['*'] },
         ],
       });
       this.assertAuthenticated(epoch);
@@ -3536,10 +3536,11 @@ export class VaultaController {
   ): Promise<VaultPackageExportResult | null> {
     const epoch = this.requireUnlocked();
     return this.vaultPackageOperations.run(async () => {
+      const copy = messages().desktop.dialogs;
       const result = await dialog.showSaveDialog(this.requireWindow(), {
-        title: 'Verschlüsseltes Tresor-Paket exportieren',
-        defaultPath: `Kryptris-Tresor-${new Date().toISOString().slice(0, 10)}.kryptris-vault`,
-        filters: [{ name: 'Kryptris-Tresor-Paket', extensions: ['kryptris-vault'] }],
+        title: copy.vaultPackageExport.title,
+        defaultPath: `${copy.vaultPackageExport.fileName(new Date().toISOString().slice(0, 10))}.kryptris-vault`,
+        filters: [{ name: copy.vaultPackageFilter, extensions: ['kryptris-vault'] }],
       });
       this.assertAuthenticated(epoch);
       if (result.canceled || result.filePath.length === 0) return null;
@@ -3567,10 +3568,11 @@ export class VaultaController {
   ): Promise<VaultPackagePreviewDto | null> {
     const epoch = this.requireUnlocked();
     return this.vaultPackageOperations.run(async () => {
+      const copy = messages().desktop.dialogs;
       const result = await dialog.showOpenDialog(this.requireWindow(), {
-        title: 'Kryptris-Tresor-Paket auswählen',
+        title: copy.vaultPackageOpen.title,
         properties: ['openFile'],
-        filters: [{ name: 'Kryptris-Tresor-Paket', extensions: ['kryptris-vault'] }],
+        filters: [{ name: copy.vaultPackageFilter, extensions: ['kryptris-vault'] }],
       });
       this.assertAuthenticated(epoch);
       const packagePath = result.filePaths[0];
@@ -3785,7 +3787,7 @@ export class VaultaController {
         } catch (cleanupError) {
           if (committed || importFailure !== null) {
             this.reportNonFatalVaultPackageImportPostCommitIssue(
-              'Verschlüsselte temporäre Paketdaten konnten nicht vollständig bereinigt werden. Bitte starte Kryptris neu.',
+              messages().desktop.warnings.vaultPackageCleanup,
             );
           } else if (cleanupFailure === null) {
             cleanupFailure = cleanupError;
@@ -3800,7 +3802,7 @@ export class VaultaController {
               // only newly encrypted attachment bytes at this point; a hostile
               // path must not turn a completed import into a retryable failure.
               this.reportNonFatalVaultPackageImportPostCommitIssue(
-                'Verschlüsselte temporäre Paketdaten konnten nicht vollständig bereinigt werden. Bitte starte Kryptris neu.',
+                messages().desktop.warnings.vaultPackageCleanup,
               );
             } else {
               cleanupFailure = cleanupError;
@@ -3844,9 +3846,10 @@ export class VaultaController {
     const prepared = this.exporter.prepare(input.format, documents, {
       includeAttachmentMetadata: input.includeAttachments,
     });
+    const copy = messages().desktop.dialogs.cleartextExport;
     const result = await dialog.showSaveDialog(this.requireWindow(), {
-      title: 'Unverschlüsselte Daten exportieren',
-      defaultPath: `Kryptris-Klartext-Export.${prepared.extension}`,
+      title: copy.title,
+      defaultPath: `${copy.fileName}.${prepared.extension}`,
       filters: [{ name: prepared.extension.toUpperCase(), extensions: [prepared.extension] }],
     });
     this.assertAuthenticated(epoch);
@@ -3970,11 +3973,7 @@ export class VaultaController {
       await this.desktopSettingsPolicy.apply(structuredClone(previousSettings));
     } catch {
       // The reporter never throws, so the original failed settings operation stays the result.
-      this.backgroundWarnings.report('tray', {
-        message:
-          'Die Windows-Integration konnte nach einem fehlgeschlagenen Einstellungs-Speichervorgang nicht vollständig zurückgesetzt werden.',
-        action: 'Starte Kryptris neu und prüfe die Einstellungen.',
-      });
+      this.backgroundWarnings.report('tray', messages().desktop.warnings.trayRestore);
     }
   }
 
@@ -4207,10 +4206,11 @@ export class VaultaController {
 
   public async importBreachList(input: BreachImportInput): Promise<BreachListStatusDto | null> {
     const epoch = this.requireUnlocked();
+    const copy = messages().desktop.dialogs.breachList;
     const result = await dialog.showOpenDialog(this.requireWindow(), {
-      title: 'Lokale Datenleckliste importieren',
+      title: copy.title,
       properties: ['openFile'],
-      filters: [{ name: 'SHA-1-Hashliste', extensions: ['txt'] }],
+      filters: [{ name: copy.filter, extensions: ['txt'] }],
     });
     this.assertAuthenticated(epoch);
     const sourcePath = result.filePaths[0];
@@ -4809,7 +4809,7 @@ export class VaultaController {
       }
       if (!this.isAuthenticationCurrent(epoch)) return;
       this.reportNonFatalVaultPackageImportPostCommitIssue(
-        'Der Tresor-Paketimport wurde gespeichert, aber die lokale Ansicht konnte nicht aktualisiert werden. Bitte sperre und entsperre Kryptris erneut.',
+        messages().desktop.warnings.vaultPackageView,
       );
     }
   }
@@ -5029,8 +5029,8 @@ export class VaultaController {
         // A damaged file does not heal by retrying; only a restore brings it back.
         message:
           reason.code === 'CORRUPT_DATA'
-            ? 'Das Aktivitätsprotokoll ist beschädigt; neue Ereignisse werden nicht eingetragen.'
-            : `Das Aktivitätsprotokoll konnte nicht ergänzt werden; Kryptris holt das nach. ${reason.message}`,
+            ? messages().desktop.warnings.auditDamaged
+            : messages().desktop.warnings.auditWrite(reason.message),
         action: reason.action,
       },
       error,
@@ -5087,10 +5087,7 @@ export class VaultaController {
     if (count === 0) return;
     this.missingAttachmentsAfterRestore = 0;
     this.backgroundWarnings.report('restore-missing-attachments', {
-      message:
-        count === 1
-          ? 'Nach der Wiederherstellung fehlt 1 Anhang. Die Einträge sind vollständig; der Anhang lässt sich nicht öffnen.'
-          : `Nach der Wiederherstellung fehlen ${String(count)} Anhänge. Die Einträge sind vollständig; die Anhänge lassen sich nicht öffnen.`,
+      message: messages().desktop.warnings.missingAttachments(count),
       action: null,
     });
   }
@@ -5134,14 +5131,7 @@ export class VaultaController {
           this.statePushRetry.unref();
           return;
         }
-        this.backgroundWarnings.report(
-          'state-push',
-          {
-            message: 'Die Anzahl der Einträge konnte nicht aktualisiert werden.',
-            action: 'Sperre Kryptris und entsperre es erneut, falls die Zahlen veraltet wirken.',
-          },
-          error,
-        );
+        this.backgroundWarnings.report('state-push', messages().desktop.warnings.statePush, error);
       },
     );
   }
@@ -5247,7 +5237,7 @@ export class VaultaController {
       this.backgroundWarnings.report(
         'usage-write',
         {
-          message: `Die letzte Verwendung des Eintrags wurde nicht gespeichert. ${reason.message}`,
+          message: messages().desktop.warnings.usageWrite(reason.message),
           action: reason.action,
         },
         error,
@@ -6861,22 +6851,10 @@ export class VaultaController {
     this.backgroundWarnings.report(
       'automatic-backup',
       error instanceof UnusableAttachmentError
-        ? {
-            message:
-              'Das automatische Backup ist fehlgeschlagen, weil ein Anhang beschädigt ist oder fehlt.',
-            action:
-              'Erstelle ein Backup manuell; Kryptris fragt dann, ob ohne diesen Anhang gesichert werden soll.',
-          }
+        ? messages().desktop.warnings.automaticBackup.unusableAttachment
         : error instanceof VaultaError && error.code === 'CORRUPT_DATA'
-          ? {
-              message:
-                'Das automatische Backup ist fehlgeschlagen, weil beschädigte Daten gefunden wurden.',
-              action: 'Starte die Integritätsprüfung unter „Sicherheit“.',
-            }
-          : {
-              message: 'Das automatische Backup ist fehlgeschlagen.',
-              action: 'Prüfe Zielordner und freien Speicherplatz.',
-            },
+          ? messages().desktop.warnings.automaticBackup.damaged
+          : messages().desktop.warnings.automaticBackup.failed,
       error,
     );
     try {
@@ -6896,7 +6874,7 @@ export class VaultaController {
       if (!this.authentication.isAuthenticated(this.profile.isUnlocked())) return;
       this.backgroundWarnings.report(
         'automatic-backup',
-        'Der Status des letzten Backups konnte lokal nicht aktualisiert werden.',
+        messages().desktop.warnings.automaticBackup.statusNotSaved,
         recordError,
       );
     }

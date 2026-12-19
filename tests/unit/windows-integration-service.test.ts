@@ -8,6 +8,7 @@ import {
   wasStartedMinimized,
   type WindowsIntegrationSettings,
 } from '../../src/main/services/windows-integration-service';
+import { setLanguage } from '../../src/shared/i18n';
 
 const DEFAULT_SETTINGS: WindowsIntegrationSettings = {
   minimizeToTray: false,
@@ -162,6 +163,46 @@ describe('WindowsIntegrationService', () => {
     expect(templates).toHaveLength(before + 1);
     expect(labels(templates.at(-1) ?? [])[0]).toBe('Kryptris – entsperrt');
     expect(tray.setToolTip).toHaveBeenLastCalledWith('Kryptris – entsperrt');
+  });
+
+  it('beschriftet Menü und Tooltip nach dem Wechsel auf Englisch und wieder auf Deutsch', () => {
+    const tray = createTrayHarness();
+    const templates: MenuItemConstructorOptions[][] = [];
+    const service = new WindowsIntegrationService({
+      app: { setLoginItemSettings: vi.fn() },
+      createTray: () => tray.tray,
+      buildMenu: (template) => {
+        templates.push(template);
+        return {} as Menu;
+      },
+      onOpen: vi.fn(),
+      onLock: vi.fn(),
+      onQuit: vi.fn(),
+    });
+    service.initialize();
+    service.updateState({ locked: false, settings: DEFAULT_SETTINGS });
+
+    setLanguage('en');
+    service.refreshLabels();
+    expect(labels(templates.at(-1) ?? [])).toEqual([
+      'Kryptris – unlocked',
+      'Open',
+      'Lock now',
+      'Quit',
+    ]);
+    expect(tray.setToolTip).toHaveBeenLastCalledWith('Kryptris – unlocked');
+    service.updateState({ locked: true, settings: DEFAULT_SETTINGS });
+    expect(tray.setToolTip).toHaveBeenLastCalledWith('Kryptris – locked');
+    expect(findMenuItem(templates.at(-1) ?? [], 'Lock now').enabled).toBe(false);
+
+    setLanguage('de');
+    service.refreshLabels();
+    expect(labels(templates.at(-1) ?? [])).toEqual([
+      'Kryptris – gesperrt',
+      'Öffnen',
+      'Jetzt sperren',
+      'Beenden',
+    ]);
   });
 
   it('lässt refreshLabels ohne Tray-Symbol folgenlos', () => {

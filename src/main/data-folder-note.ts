@@ -2,6 +2,7 @@ import nodeFs from 'node:fs';
 import path from 'node:path';
 
 import type { DataFolderDecision } from './data-folder';
+import { messages } from '../shared/i18n';
 import type { BackgroundWarningEvent } from '../shared/models';
 
 /** Content-free memory of the last logged decision, kept in the folder the session uses. */
@@ -17,14 +18,14 @@ export interface DataFolderNote {
 
 export type DataFolderNoteFs = Pick<typeof nodeFs, 'readFileSync' | 'writeFileSync' | 'renameSync'>;
 
-/** ADR-0009: shown once per old folder when both folders hold a vault; no action is offered. */
-export const LEGACY_FOLDER_HINT: BackgroundWarningEvent = {
-  title: 'Älterer Datenordner gefunden',
-  tone: 'info',
-  message:
-    'Kryptris verwendet deinen Datenordner unter %APPDATA%\\Kryptris. Unter %APPDATA%\\Vaulta liegt noch ein älterer Datenordner mit einem Tresor aus einer früheren Version. Kryptris hat ihn nicht verändert und wird ihn auch nicht verändern. Wenn du ihn nicht mehr brauchst, kannst du ihn selbst sichern oder löschen.',
-  action: null,
-};
+/**
+ * ADR-0009: shown once per old folder when both folders hold a vault; no action is offered.
+ * Read from the catalogue when pushed, so it is in the language stored for this session.
+ */
+export function legacyFolderHint(): BackgroundWarningEvent {
+  const hint = messages().desktop.legacyFolderHint;
+  return { title: hint.title, tone: 'info', message: hint.message, action: null };
+}
 
 /** The normal states: they leave no log line and no note. */
 const QUIET_OUTCOMES: ReadonlySet<string> = new Set(['fresh', 'already-moved']);

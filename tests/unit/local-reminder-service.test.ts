@@ -5,6 +5,7 @@ import {
   type LocalReminderNotification,
   type LocalReminderSnapshot,
 } from '../../src/main/services/local-reminder-service';
+import { setLanguage } from '../../src/shared/i18n';
 
 interface SchedulerHarness {
   readonly schedule: (callback: () => void, delayMs: number) => NodeJS.Timeout;
@@ -87,6 +88,36 @@ describe('LocalReminderService', () => {
     click?.();
     await flushPromises();
     expect(onOpenLocked).toHaveBeenCalledOnce();
+  });
+
+  it('zeigt den Hinweis in der Sprache, die beim Anzeigen gilt, auch auf Englisch ohne Inhalt', async () => {
+    const scheduler = createSchedulerHarness();
+    const createNotification = vi.fn((): LocalReminderNotification => ({
+      on: vi.fn(),
+      show: vi.fn(),
+    }));
+    const service = new LocalReminderService({
+      createNotification,
+      onOpenLocked: vi.fn(),
+      schedule: scheduler.schedule,
+      cancelScheduled: scheduler.cancel,
+      intervalMs: 1_000,
+    });
+    // The language switches after the reminders were started: the text is read when shown.
+    service.start({ rotation: true, expiry: true, backup: true }, () =>
+      Promise.resolve({ rotationDue: 2, expirationDue: 0, staleBackup: false }),
+    );
+    setLanguage('en');
+    scheduler.runNext();
+    await flushPromises();
+
+    expect(createNotification).toHaveBeenCalledExactlyOnceWith({
+      title: 'Kryptris',
+      body: 'A local reminder is due. Open Kryptris to check it after unlocking.',
+    });
+    expect(JSON.stringify(createNotification.mock.calls[0])).not.toMatch(
+      /vault|entry|entries|password|secret|\d/i,
+    );
   });
 
   it('startet bei deaktivierten Kategorien keinen Scan', () => {

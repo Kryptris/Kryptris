@@ -22,7 +22,7 @@ import {
   LANGUAGE_CHOICE_AVAILABLE,
   PRODUCT_NAME,
 } from '../shared/features.generated';
-import { getLanguage, subscribeLanguage } from '../shared/i18n';
+import { getLanguage, messages, subscribeLanguage } from '../shared/i18n';
 import {
   installDiagnosticSink,
   reportDiagnostic,
@@ -38,7 +38,7 @@ import {
   type DataFolderDecision,
 } from './data-folder';
 import {
-  LEGACY_FOLDER_HINT,
+  legacyFolderHint,
   markDataFolderHintWhenSeen,
   noteDataFolderDecision,
 } from './data-folder-note';
@@ -119,7 +119,7 @@ let dataFolderHintPending =
     reportDiagnosticSync('startup.data-folder', error, { reason }),
   );
 // Held until the page has loaded, like every other warning from main.
-if (dataFolderHintPending) backgroundWarnings.push(LEGACY_FOLDER_HINT);
+if (dataFolderHintPending) backgroundWarnings.push(legacyFolderHint());
 app.enableSandbox();
 app.commandLine.appendSwitch('disable-background-networking');
 app.commandLine.appendSwitch('disable-component-update');
@@ -195,27 +195,12 @@ function resolveTrayIcon() {
 const reportTrayError = createDesktopIntegrationErrorReporter({
   platform: process.platform,
   warn: (error) =>
-    controller?.reportBackgroundWarning(
-      'tray',
-      {
-        message:
-          'Die Windows-Integration (Infobereich oder Autostart) konnte nicht vollständig ausgeführt werden.',
-        action: 'Starte Kryptris neu, falls das Symbol im Infobereich oder der Autostart fehlt.',
-      },
-      error,
-    ),
+    controller?.reportBackgroundWarning('tray', messages().desktop.warnings.tray, error),
   log: (error) => reportDiagnostic('background.tray', error),
 });
 
 function reportReminderError(error: unknown): void {
-  controller?.reportBackgroundWarning(
-    'reminders',
-    {
-      message: 'Lokale Erinnerungen konnten nicht geprüft oder angezeigt werden.',
-      action: 'Prüfe Fälligkeiten nach dem Entsperren in der Übersicht.',
-    },
-    error,
-  );
+  controller?.reportBackgroundWarning('reminders', messages().desktop.warnings.reminders, error);
 }
 
 function syncLocalReminders(state: AppState): void {
@@ -357,12 +342,13 @@ function reloadRenderer(window: BrowserWindow, url: string): void {
 }
 
 async function askAfterRepeatedCrashes(window: BrowserWindow): Promise<'reload' | 'quit'> {
+  const copy = messages().desktop.crash;
   const options = {
     type: 'error' as const,
     title: 'Kryptris',
-    message: 'Die Anzeige von Kryptris ist wiederholt abgestürzt.',
-    detail: 'Kryptris wurde gesperrt. Du kannst die Anzeige neu laden oder Kryptris beenden.',
-    buttons: ['Neu laden', 'Beenden'],
+    message: copy.message,
+    detail: copy.detail,
+    buttons: [copy.reload, copy.quit],
     defaultId: 0,
     cancelId: 1,
     noLink: true,
@@ -564,10 +550,10 @@ async function createWindow(): Promise<void> {
 
 function exitWithStartupError(error: unknown, area: DiagnosticArea = 'startup.failed'): void {
   reportDiagnosticSync(area, error);
-  // Raw file-system errors carry paths; show the German message and action instead.
+  // Raw file-system errors carry paths; show the catalogue's message and action instead.
   const reason = toVaultaError(error);
   const message = reason.action === null ? reason.message : `${reason.message}\n\n${reason.action}`;
-  dialog.showErrorBox('Kryptris konnte nicht gestartet werden', message);
+  dialog.showErrorBox(messages().desktop.startupFailed, message);
   app.exit(1);
 }
 

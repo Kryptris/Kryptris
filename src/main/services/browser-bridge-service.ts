@@ -20,6 +20,7 @@ import {
   type SealedBodies,
   type SealedEnvelope,
 } from '../../shared/browser-protocol';
+import { messages } from '../../shared/i18n';
 import { reportDiagnostic } from '../diagnostics/diagnostics';
 import type { PipeHandler, PipeTransport } from '../native/browser-pipe';
 
@@ -921,7 +922,9 @@ export class BrowserBridgeService {
       ...this.handoverList,
     ].slice(0, MAX_HANDOVERS);
     try {
-      this.options.notify(`Kryptris hat Anmeldedaten an ${current.browserName} übergeben.`);
+      this.options.notify(
+        messages().desktop.notifications.credentialsHandedOver(current.browserName),
+      );
     } catch {
       // A missing notification must not undo the handover; the list and the audit log keep it.
     }

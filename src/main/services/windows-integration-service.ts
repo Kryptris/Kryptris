@@ -1,5 +1,7 @@
 import type { App, Menu, MenuItemConstructorOptions, Tray } from 'electron';
 
+import { messages } from '../../shared/i18n';
+
 export const START_MINIMIZED_ARGUMENT = '--start-minimized';
 
 export interface LocalReminderPreferences {
@@ -188,15 +190,16 @@ export class WindowsIntegrationService {
   private refreshTray(): void {
     const tray = this.tray;
     if (tray === null || tray.isDestroyed()) return;
-    const status = this.locked ? 'gesperrt' : 'entsperrt';
-    tray.setToolTip(`Kryptris – ${status}`);
+    const copy = messages().desktop.tray;
+    const status = this.locked ? copy.locked : copy.unlocked;
+    tray.setToolTip(status);
     tray.setContextMenu(
       this.buildMenu([
-        { label: `Kryptris – ${status}`, enabled: false },
+        { label: status, enabled: false },
         { type: 'separator' },
-        { label: 'Öffnen', click: () => this.onOpen() },
+        { label: copy.open, click: () => this.onOpen() },
         {
-          label: 'Jetzt sperren',
+          label: copy.lockNow,
           enabled: !this.locked,
           click: () => {
             void Promise.resolve()
@@ -207,7 +210,7 @@ export class WindowsIntegrationService {
         },
         { type: 'separator' },
         {
-          label: 'Beenden',
+          label: copy.quit,
           click: () => {
             this.locked = true;
             this.refreshTray();

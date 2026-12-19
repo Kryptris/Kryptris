@@ -1,3 +1,4 @@
+import { messages } from '../shared/i18n';
 import { diagnosticAppRoot, reportDiagnostic } from './diagnostics/diagnostics';
 import { sanitizeError } from './diagnostics/error-log';
 import type { BackgroundWarningKind } from './services/background-warnings';
@@ -44,28 +45,20 @@ export function handleUncaughtException(
     return;
   }
   reportDiagnostic('main.uncaught', error);
-  void target.lock().then(() =>
-    target.reportBackgroundWarning(
-      'internal-lock',
-      {
-        message: 'Ein interner Fehler ist aufgetreten; Kryptris wurde gesperrt.',
-        action: 'Entsperre Kryptris erneut. Falls das wiederholt passiert, starte Kryptris neu.',
-      },
-      error,
-    ),
-  );
+  void target
+    .lock()
+    .then(() =>
+      target.reportBackgroundWarning(
+        'internal-lock',
+        messages().desktop.warnings.internalLock,
+        error,
+      ),
+    );
 }
 
 /** process 'unhandledRejection': reported once per session; a lock or cancel is not reported. */
 export function handleUnhandledRejection(target: FailureTarget | null, reason: unknown): void {
   console.error(`Kryptris: unhandled rejection in the main process: ${describeForLog(reason)}`);
   reportDiagnostic('main.rejection', reason);
-  target?.reportBackgroundWarning(
-    'internal',
-    {
-      message: 'Ein interner Fehler ist aufgetreten.',
-      action: 'Falls sich Kryptris ungewöhnlich verhält, sperre es und starte es neu.',
-    },
-    reason,
-  );
+  target?.reportBackgroundWarning('internal', messages().desktop.warnings.internal, reason);
 }

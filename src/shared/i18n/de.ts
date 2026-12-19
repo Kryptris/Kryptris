@@ -2947,6 +2947,181 @@ export const de = {
       close: 'Offene Auswahl oder Navigation schließen',
     },
   },
+  /** Windows surfaces that main shows itself: built from the catalogue each time they are shown. */
+  desktop: {
+    /** The tray menu and its tooltip: the status only, never a vault or an entry. */
+    tray: {
+      locked: 'Kryptris – gesperrt',
+      unlocked: 'Kryptris – entsperrt',
+      open: 'Öffnen',
+      lockNow: 'Jetzt sperren',
+      quit: 'Beenden',
+    },
+    /** The question after the window crashed repeatedly; the session is locked before it. */
+    crash: {
+      message: 'Die Anzeige von Kryptris ist wiederholt abgestürzt.',
+      // Sicherheitsaussage
+      detail: 'Kryptris wurde gesperrt. Du kannst die Anzeige neu laden oder Kryptris beenden.',
+      reload: 'Neu laden',
+      quit: 'Beenden',
+    },
+    /** The title of the error box when the start fails; the error's message and action follow. */
+    startupFailed: 'Kryptris konnte nicht gestartet werden',
+    /** Windows notifications. They never name an entry, a vault or a file. */
+    notifications: {
+      reminderDue:
+        'Eine lokale Erinnerung ist fällig. Öffne Kryptris, um sie nach dem Entsperren zu prüfen.',
+      /** Autofill: shown after each hand-over; {browserName} is the name the user gave the browser. */
+      // Sicherheitsaussage
+      credentialsHandedOver: (browserName: string) =>
+        `Kryptris hat Anmeldedaten an ${browserName} übergeben.`,
+    },
+    /** The file dialogs of Windows. The file extensions stay in the code. */
+    dialogs: {
+      sshKeyExport: {
+        title: 'Privaten SSH-Schlüssel exportieren',
+        filter: 'SSH-Schlüssel',
+      },
+      attachmentAdd: { title: 'Datei verschlüsselt anhängen' },
+      attachmentExport: {
+        title: 'Anhang entschlüsselt exportieren',
+        /** Only when the attachment's own name gives no usable file name. */
+        fallbackName: 'Kryptris-Anhang',
+      },
+      totpQr: { title: 'TOTP-QR-Code lokal einlesen', filter: 'Bilder' },
+      integrityReport: {
+        title: 'Redigierten Integritätsbericht speichern',
+        /** {date} is the day of the check, as YYYY-MM-DD; ".json" follows. */
+        fileName: (date: string) => `Kryptris-Integritätsbericht-${date}`,
+        filter: 'JSON-Bericht',
+      },
+      backupFilter: 'Kryptris-Backup',
+      backupCreate: { title: 'Verschlüsseltes Kryptris-Backup erstellen' },
+      backupDryRun: { title: 'Backup probeweise prüfen' },
+      backupRestore: { title: 'Verschlüsseltes Kryptris-Backup wiederherstellen' },
+      backupFolder: { title: 'Ordner für automatische Backups wählen' },
+      importSource: {
+        title: 'Passwortdaten importieren',
+        filter: 'Passwort-Exporte',
+        allFiles: 'Alle Dateien',
+      },
+      vaultPackageFilter: 'Kryptris-Tresor-Paket',
+      vaultPackageExport: {
+        title: 'Verschlüsseltes Tresor-Paket exportieren',
+        /** {date} is today, as YYYY-MM-DD; ".kryptris-vault" follows. */
+        fileName: (date: string) => `Kryptris-Tresor-${date}`,
+      },
+      vaultPackageOpen: { title: 'Kryptris-Tresor-Paket auswählen' },
+      cleartextExport: {
+        title: 'Unverschlüsselte Daten exportieren',
+        /** The format's extension follows. */
+        fileName: 'Kryptris-Klartext-Export',
+      },
+      breachList: { title: 'Lokale Datenleckliste importieren', filter: 'SHA-1-Hashliste' },
+    },
+    /** Asked after the backup has been checked and before anything is replaced. */
+    restoreConfirmation: {
+      // Sicherheitsaussage
+      title: 'Lokale Daten ersetzen?',
+      // Sicherheitsaussage
+      message: 'Das geprüfte Backup ersetzt das aktuelle lokale Kryptris-Profil vollständig.',
+      // Sicherheitsaussage
+      detail:
+        'Dieser Vorgang kann nicht rückgängig gemacht werden. Kryptris prüft Integrität und Zugangsschlüssel vor dem Austausch.',
+      confirm: 'Wiederherstellen',
+    },
+    /**
+     * Work that failed without a user action waiting for it. Rendered when reported; a warning
+     * shown again after a reload keeps the language it was reported in.
+     */
+    warnings: {
+      tray: {
+        message:
+          'Die Windows-Integration (Infobereich oder Autostart) konnte nicht vollständig ausgeführt werden.',
+        action: 'Starte Kryptris neu, falls das Symbol im Infobereich oder der Autostart fehlt.',
+      },
+      trayRestore: {
+        message:
+          'Die Windows-Integration konnte nach einem fehlgeschlagenen Einstellungs-Speichervorgang nicht vollständig zurückgesetzt werden.',
+        action: 'Starte Kryptris neu und prüfe die Einstellungen.',
+      },
+      reminders: {
+        message: 'Lokale Erinnerungen konnten nicht geprüft oder angezeigt werden.',
+        action: 'Prüfe Fälligkeiten nach dem Entsperren in der Übersicht.',
+      },
+      // Sicherheitsaussage
+      trashSweep:
+        'Die automatische Papierkorbbereinigung ist fehlgeschlagen. Es wurden keine Teiländerungen übernommen.',
+      derivationInProcess: {
+        message:
+          'Die Schlüsselableitung läuft ausnahmsweise im Hauptprozess. Das Fenster kann kurz nicht reagieren.',
+        action: 'Installiere Kryptris neu, falls dieser Hinweis wiederholt erscheint.',
+      },
+      lock: {
+        // Sicherheitsaussage
+        message: 'Kryptris ist gesperrt, aber nicht alle Aufräumschritte sind gelungen.',
+        action: 'Prüfe die Zwischenablage und starte Kryptris neu, falls etwas auffällig ist.',
+      },
+      vaultPackageView:
+        'Der Tresor-Paketimport wurde gespeichert, aber die lokale Ansicht konnte nicht aktualisiert werden. Bitte sperre und entsperre Kryptris erneut.',
+      vaultPackageCleanup:
+        'Verschlüsselte temporäre Paketdaten konnten nicht vollständig bereinigt werden. Bitte starte Kryptris neu.',
+      auditDamaged:
+        'Das Aktivitätsprotokoll ist beschädigt; neue Ereignisse werden nicht eingetragen.',
+      /** {reason} is the message of the error, already in the current language. */
+      auditWrite: (reason: string) =>
+        `Das Aktivitätsprotokoll konnte nicht ergänzt werden; Kryptris holt das nach. ${reason}`,
+      /** A count only: the warning never names an entry or a file. */
+      missingAttachments: (count: number) =>
+        plural(count, {
+          one: `Nach der Wiederherstellung fehlt ${String(count)} Anhang. Die Einträge sind vollständig; der Anhang lässt sich nicht öffnen.`,
+          other: `Nach der Wiederherstellung fehlen ${String(count)} Anhänge. Die Einträge sind vollständig; die Anhänge lassen sich nicht öffnen.`,
+        }),
+      statePush: {
+        message: 'Die Anzahl der Einträge konnte nicht aktualisiert werden.',
+        action: 'Sperre Kryptris und entsperre es erneut, falls die Zahlen veraltet wirken.',
+      },
+      /** {reason} is the message of the error, already in the current language. */
+      usageWrite: (reason: string) =>
+        `Die letzte Verwendung des Eintrags wurde nicht gespeichert. ${reason}`,
+      automaticBackup: {
+        unusableAttachment: {
+          message:
+            'Das automatische Backup ist fehlgeschlagen, weil ein Anhang beschädigt ist oder fehlt.',
+          // Sicherheitsaussage
+          action:
+            'Erstelle ein Backup manuell; Kryptris fragt dann, ob ohne diesen Anhang gesichert werden soll.',
+        },
+        damaged: {
+          message:
+            'Das automatische Backup ist fehlgeschlagen, weil beschädigte Daten gefunden wurden.',
+          action: 'Starte die Integritätsprüfung unter „Sicherheit“.',
+        },
+        failed: {
+          message: 'Das automatische Backup ist fehlgeschlagen.',
+          action: 'Prüfe Zielordner und freien Speicherplatz.',
+        },
+        statusNotSaved: 'Der Status des letzten Backups konnte lokal nicht aktualisiert werden.',
+      },
+      /** An uncaught exception in main; the session was locked before this is shown. */
+      internalLock: {
+        // Sicherheitsaussage
+        message: 'Ein interner Fehler ist aufgetreten; Kryptris wurde gesperrt.',
+        action: 'Entsperre Kryptris erneut. Falls das wiederholt passiert, starte Kryptris neu.',
+      },
+      internal: {
+        message: 'Ein interner Fehler ist aufgetreten.',
+        action: 'Falls sich Kryptris ungewöhnlich verhält, sperre es und starte es neu.',
+      },
+    },
+    /** ADR-0009: shown once per old folder when both folders hold a vault; no action is offered. */
+    legacyFolderHint: {
+      title: 'Älterer Datenordner gefunden',
+      // Sicherheitsaussage
+      message:
+        'Kryptris verwendet deinen Datenordner unter %APPDATA%\\Kryptris. Unter %APPDATA%\\Vaulta liegt noch ein älterer Datenordner mit einem Tresor aus einer früheren Version. Kryptris hat ihn nicht verändert und wird ihn auch nicht verändern. Wenn du ihn nicht mehr brauchst, kannst du ihn selbst sichern oder löschen.',
+    },
+  },
   errors: {
     generic: 'Die Aktion konnte nicht abgeschlossen werden.',
     /** A security-key prompt that failed in the browser engine, by what went wrong. */
@@ -3005,6 +3180,8 @@ export const de = {
       message: 'Kryptris konnte die Aktion nicht abschließen.',
       action: 'Versuche es erneut. Falls der Fehler bleibt, starte Kryptris neu.',
     },
+    /** The loopback server of the window could not start (renderer-server.ts). */
+    rendererStart: { message: 'Die lokale Kryptris-Oberfläche konnte nicht gestartet werden.' },
     /** A request that main refuses before any handler runs (ipc/safe-handler.ts). */
     request: {
       foreignSender: { message: 'Die Anfrage stammt nicht aus dem Kryptris-Hauptfenster.' },

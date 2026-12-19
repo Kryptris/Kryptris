@@ -2837,6 +2837,153 @@ export const en: Messages = {
       close: 'Close an open selection or the navigation',
     },
   },
+  desktop: {
+    tray: {
+      locked: 'Kryptris – locked',
+      unlocked: 'Kryptris – unlocked',
+      open: 'Open',
+      lockNow: 'Lock now',
+      quit: 'Quit',
+    },
+    crash: {
+      message: 'The Kryptris window has crashed repeatedly.',
+      // Sicherheitsaussage
+      detail: 'Kryptris has been locked. You can reload the window or quit Kryptris.',
+      reload: 'Reload',
+      quit: 'Quit',
+    },
+    startupFailed: 'Kryptris could not be started',
+    notifications: {
+      reminderDue: 'A local reminder is due. Open Kryptris to check it after unlocking.',
+      // Sicherheitsaussage
+      credentialsHandedOver: (browserName: string) =>
+        `Kryptris has handed login details over to ${browserName}.`,
+    },
+    dialogs: {
+      sshKeyExport: {
+        title: 'Export private SSH key',
+        filter: 'SSH keys',
+      },
+      attachmentAdd: { title: 'Attach a file encrypted' },
+      attachmentExport: {
+        title: 'Export attachment decrypted',
+        fallbackName: 'Kryptris-attachment',
+      },
+      totpQr: { title: 'Read TOTP QR code locally', filter: 'Images' },
+      integrityReport: {
+        title: 'Save redacted integrity report',
+        fileName: (date: string) => `Kryptris-integrity-report-${date}`,
+        filter: 'JSON report',
+      },
+      backupFilter: 'Kryptris backup',
+      backupCreate: { title: 'Create encrypted Kryptris backup' },
+      backupDryRun: { title: 'Check backup in a dry run' },
+      backupRestore: { title: 'Restore encrypted Kryptris backup' },
+      backupFolder: { title: 'Choose folder for automatic backups' },
+      importSource: {
+        title: 'Import password data',
+        filter: 'Password exports',
+        allFiles: 'All files',
+      },
+      vaultPackageFilter: 'Kryptris vault package',
+      vaultPackageExport: {
+        title: 'Export encrypted vault package',
+        fileName: (date: string) => `Kryptris-vault-${date}`,
+      },
+      vaultPackageOpen: { title: 'Choose Kryptris vault package' },
+      cleartextExport: {
+        title: 'Export unencrypted data',
+        fileName: 'Kryptris-unencrypted-export',
+      },
+      breachList: { title: 'Import local breach list', filter: 'SHA-1 hash list' },
+    },
+    restoreConfirmation: {
+      // Sicherheitsaussage
+      title: 'Replace local data?',
+      // Sicherheitsaussage
+      message: 'The verified backup completely replaces the current local Kryptris profile.',
+      // Sicherheitsaussage
+      detail:
+        'This cannot be undone. Kryptris checks integrity and access keys before the replacement.',
+      confirm: 'Restore',
+    },
+    warnings: {
+      tray: {
+        message: 'The Windows integration (notification area or autostart) could not be completed.',
+        action:
+          'Restart Kryptris if the icon in the notification area or the autostart is missing.',
+      },
+      trayRestore: {
+        message: 'The Windows integration could not be fully reset after settings failed to save.',
+        action: 'Restart Kryptris and check the settings.',
+      },
+      reminders: {
+        message: 'Local reminders could not be checked or shown.',
+        action: 'Check what is due in the overview after unlocking.',
+      },
+      // Sicherheitsaussage
+      trashSweep: 'Automatic trash clean-up failed. No partial changes were applied.',
+      derivationInProcess: {
+        message:
+          'Key derivation is running in the main process this time. The window may not respond for a moment.',
+        action: 'Reinstall Kryptris if this notice appears repeatedly.',
+      },
+      lock: {
+        // Sicherheitsaussage
+        message: 'Kryptris is locked, but not all clean-up steps succeeded.',
+        action: 'Check the clipboard and restart Kryptris if anything seems unusual.',
+      },
+      vaultPackageView:
+        'The vault package import has been saved, but the local view could not be updated. Please lock and unlock Kryptris again.',
+      vaultPackageCleanup:
+        'Encrypted temporary package data could not be cleaned up completely. Please restart Kryptris.',
+      auditDamaged: 'The activity log is damaged; new events are not being recorded.',
+      auditWrite: (reason: string) =>
+        `The activity log could not be updated; Kryptris will catch up later. ${reason}`,
+      missingAttachments: (count: number) =>
+        plural(count, {
+          one: `After the restore, ${number(count)} attachment is missing. The entries are complete; the attachment cannot be opened.`,
+          other: `After the restore, ${number(count)} attachments are missing. The entries are complete; the attachments cannot be opened.`,
+        }),
+      statePush: {
+        message: 'The number of entries could not be updated.',
+        action: 'Lock and unlock Kryptris again if the numbers look out of date.',
+      },
+      usageWrite: (reason: string) => `The last use of the entry was not saved. ${reason}`,
+      automaticBackup: {
+        unusableAttachment: {
+          message: 'The automatic backup failed because an attachment is damaged or missing.',
+          // Sicherheitsaussage
+          action:
+            'Create a backup manually; Kryptris will then ask whether to back up without this attachment.',
+        },
+        damaged: {
+          message: 'The automatic backup failed because damaged data was found.',
+          action: 'Start the integrity check under “Security”.',
+        },
+        failed: {
+          message: 'The automatic backup failed.',
+          action: 'Check the destination folder and the free disk space.',
+        },
+        statusNotSaved: 'The status of the last backup could not be updated locally.',
+      },
+      internalLock: {
+        // Sicherheitsaussage
+        message: 'An internal error occurred; Kryptris has been locked.',
+        action: 'Unlock Kryptris again. If this keeps happening, restart Kryptris.',
+      },
+      internal: {
+        message: 'An internal error occurred.',
+        action: 'If Kryptris behaves unusually, lock it and restart it.',
+      },
+    },
+    legacyFolderHint: {
+      title: 'Older data folder found',
+      // Sicherheitsaussage
+      message:
+        'Kryptris uses your data folder at %APPDATA%\\Kryptris. At %APPDATA%\\Vaulta there is still an older data folder with a vault from an earlier version. Kryptris has not changed it and will not change it. If you no longer need it, you can back it up or delete it yourself.',
+    },
+  },
   errors: {
     generic: 'The action could not be completed.',
     securityKey: {
@@ -2892,6 +3039,7 @@ export const en: Messages = {
       message: 'Kryptris could not complete the action.',
       action: 'Try again. If the error persists, restart Kryptris.',
     },
+    rendererStart: { message: 'The local Kryptris interface could not be started.' },
     request: {
       foreignSender: { message: 'The request does not come from the Kryptris main window.' },
       invalid: {

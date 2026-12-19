@@ -5,10 +5,11 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { setLanguage } from '../../src/shared/i18n';
 import type { DataFolderDecision } from '../../src/main/data-folder';
 import {
   DATA_FOLDER_NOTE_FILE,
-  LEGACY_FOLDER_HINT,
+  legacyFolderHint,
   markDataFolderHintShown,
   markDataFolderHintWhenSeen,
   noteDataFolderDecision,
@@ -203,12 +204,28 @@ describe('Hinweis auf den älteren Datenordner', () => {
   });
 
   it('ist ein ruhiger Hinweis ohne Aktion, der beide Ordner nennt', () => {
-    expect(LEGACY_FOLDER_HINT).toMatchObject({
+    expect(legacyFolderHint()).toMatchObject({
       title: 'Älterer Datenordner gefunden',
       tone: 'info',
       action: null,
     });
-    expect(LEGACY_FOLDER_HINT.message).toContain('%APPDATA%\\Kryptris');
-    expect(LEGACY_FOLDER_HINT.message).toContain('%APPDATA%\\Vaulta');
+    expect(legacyFolderHint().message).toContain('%APPDATA%\\Kryptris');
+    expect(legacyFolderHint().message).toContain('%APPDATA%\\Vaulta');
+  });
+
+  it('steht in der Sprache, die beim Anzeigen gilt, und nennt auf Englisch dieselben Ordner', () => {
+    setLanguage('en');
+    const hint = legacyFolderHint();
+
+    expect(hint).toEqual({
+      title: 'Older data folder found',
+      tone: 'info',
+      message:
+        'Kryptris uses your data folder at %APPDATA%\\Kryptris. At %APPDATA%\\Vaulta there is still an older data folder with a vault from an earlier version. Kryptris has not changed it and will not change it. If you no longer need it, you can back it up or delete it yourself.',
+      action: null,
+    });
+
+    setLanguage('de');
+    expect(legacyFolderHint().title).toBe('Älterer Datenordner gefunden');
   });
 });

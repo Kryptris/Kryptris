@@ -4150,7 +4150,7 @@ export const en: Messages = {
       accessHeaderInvalid: { message: 'The technical access header of the backup is invalid.' },
       argon2Invalid: { message: 'The Argon2id parameters in the backup are invalid.' },
       recoveryAccessInvalid: {
-        message: 'The access with the recovery key in the backup is invalid.',
+        message: 'The recovery key access in the backup is invalid.',
       },
       formatInvalid: { message: 'The backup format is invalid.' },
       headerInvalid: { message: 'The backup header is invalid.' },
@@ -4180,7 +4180,7 @@ export const en: Messages = {
         message: 'A Kryptris file was replaced before the backup read it.',
       },
       fileChangedDuringBackup: {
-        message: 'A Kryptris file was changed during the backup. Please make the backup again.',
+        message: 'A Kryptris file was changed during the backup. Create the backup again.',
       },
       // Sicherheitsaussage
       dataChangedNotReplaced: {
@@ -4356,8 +4356,8 @@ export const en: Messages = {
       vaultChanged: { message: 'The vault data changed during the breach check.' },
       listReplaced: { message: 'The local breach list was replaced during the check.' },
       findingStale: { message: 'A breach finding refers to an outdated vault revision.' },
-      manifestDamaged: { message: 'The protected details of the local breach list are damaged.' },
-      manifestInvalid: { message: 'The details of the breach list are invalid.' },
+      manifestDamaged: { message: 'The protected metadata of the local breach list is damaged.' },
+      manifestInvalid: { message: 'The metadata of the breach list is invalid.' },
     },
     staging: {
       unsafeItem: { message: 'The internal staging folder contains an unsafe item.' },
@@ -4904,13 +4904,13 @@ export const en: Messages = {
     },
     importProfiles: {
       limit: {
-        message: (maximum: number) => `At most ${number(maximum)} import profiles can be saved.`,
+        message: (maximum: number) => `At most ${number(maximum)} saved mappings can be kept.`,
       },
-      snapshotUnknown: { message: 'The saved import profiles have an unknown format.' },
-      snapshotTooMany: { message: 'The saved import profiles contain too many profiles.' },
-      profileInvalid: { message: 'An import profile is invalid.' },
-      idInvalid: { message: 'The import profile ID is invalid.' },
-      nameInvalid: { message: 'The name of the import profile is invalid.' },
+      snapshotUnknown: { message: 'The saved mappings have an unknown format.' },
+      snapshotTooMany: { message: 'There are too many saved mappings.' },
+      profileInvalid: { message: 'A saved mapping is invalid.' },
+      idInvalid: { message: 'The ID of a saved mapping is invalid.' },
+      nameInvalid: { message: 'The name of the mapping is invalid.' },
     },
     offlineBreach: {
       sourceLimitInvalid: { message: 'The size limit of the offline hash list is invalid.' },

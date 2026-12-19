@@ -326,12 +326,10 @@ describe('Fehler zu Import, Export und Datenleckabgleich in der Sprache beim Wer
     expect((await errorIn('de', full)).message).toBe(
       'Es können höchstens 100 Importprofile gespeichert werden.',
     );
-    expect((await errorIn('en', full)).message).toBe('At most 100 import profiles can be saved.');
+    expect((await errorIn('en', full)).message).toBe('At most 100 saved mappings can be kept.');
 
     const unnamed = () => new ImportMappingProfileService().save({ name: ' ', mapping });
-    expect((await errorIn('en', unnamed)).message).toBe(
-      'The name of the import profile is invalid.',
-    );
+    expect((await errorIn('en', unnamed)).message).toBe('The name of the mapping is invalid.');
   });
 
   it('schreibt die Warnung des JSON-Exports in der Sprache beim Export', () => {
@@ -351,7 +349,7 @@ describe('Fehler zu Import, Export und Datenleckabgleich in der Sprache beim Wer
       'Die geschützten Metadaten der lokalen Datenleckliste sind beschädigt.',
     );
     expect((await errorIn('en', manifest)).message).toBe(
-      'The protected details of the local breach list are damaged.',
+      'The protected metadata of the local breach list is damaged.',
     );
 
     const limit = () => new OfflineBreachService({ maxRecords: 0 });

@@ -1,12 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { VaultaError } from '../../src/shared/errors';
-import type { EntryListQuery, VaultEntry } from '../../src/shared/models';
+import { setLanguage } from '../../src/shared/i18n';
+import {
+  ENTRY_TYPES,
+  type EntryListQuery,
+  type EntryType,
+  type VaultEntry,
+} from '../../src/shared/models';
 import {
   SecurityCheckService,
   type SecurityScanOptions,
 } from '../../src/main/services/security-check-service';
 import { EntryLifecycleService } from '../../src/main/services/entry-lifecycle-service';
+import { emptyEntryData, entrySubtitle } from '../../src/main/services/entry-utils';
 import { EntryViewService } from '../../src/main/services/entry-view-service';
 import { credentialEntry } from './service-fixtures';
 
@@ -18,6 +25,214 @@ const query = (view: EntryListQuery['view']): EntryListQuery => ({
   tags: [],
   folderId: null,
   security: [],
+});
+
+/** An entry of the type with every value filled in, lists with two values. */
+function filledEntry(type: EntryType): VaultEntry {
+  const data = emptyEntryData(type);
+  const value = data.value as unknown as Record<string, unknown>;
+  for (const [key, current] of Object.entries(value)) {
+    if (typeof current === 'string') value[key] = `${key}-wert`;
+    else if (key === 'addresses')
+      value[key] = [
+        {
+          id: 'a1',
+          label: '',
+          street: 'Weg 1',
+          postalCode: '1',
+          city: 'Ort',
+          region: '',
+          country: '',
+        },
+      ];
+    else if (Array.isArray(current)) value[key] = [`${key}-1`, `${key}-2`];
+  }
+  if (data.type === 'credit-card') {
+    data.value.expiryMonth = 3;
+    data.value.expiryYear = 2030;
+  }
+  return { ...credentialEntry({ id: `${type}-1` }), data };
+}
+
+const detailLabels = (type: EntryType): string[] =>
+  new EntryViewService().detail(filledEntry(type)).fields.map((field) => field.label);
+
+const GERMAN_LABELS: Record<EntryType, string[]> = {
+  credential: ['Benutzername', 'Passwort', 'Webseite', 'Webseite 2', 'App', 'App 2'],
+  'secure-note': ['Inhalt'],
+  'credit-card': [
+    'Kartenname',
+    'Karteninhaber',
+    'Kartennummer',
+    'Ablaufdatum',
+    'CVC/CVV',
+    'PIN',
+    'Herausgeber',
+    'Kartentyp',
+    'Rechnungsadresse',
+    'Service-Telefon',
+    'Webseite',
+  ],
+  identity: [
+    'Anrede',
+    'Vorname',
+    'Weitere Vornamen',
+    'Nachname',
+    'Geburtsdatum',
+    'E-Mail',
+    'E-Mail 2',
+    'Telefon',
+    'Telefon 2',
+    'Adresse 1',
+    'Ausweisnummer',
+    'Reisepassnummer',
+    'Steuerdaten',
+  ],
+  wifi: [
+    'SSID',
+    'Passwort',
+    'Sicherheitsart',
+    'Verstecktes Netzwerk',
+    'Router-Adresse',
+    'Router-Benutzername',
+  ],
+  'software-license': [
+    'Produkt',
+    'Hersteller',
+    'Version',
+    'Lizenzschlüssel',
+    'Lizenziert für',
+    'Kaufdatum',
+    'Aktivierungsdatum',
+    'Ablaufdatum',
+    'Bestellnummer',
+    'Download-Adresse',
+    'Kaufpreis',
+  ],
+  'ssh-key': [
+    'Host',
+    'Port',
+    'Benutzername',
+    'Schlüsseltyp',
+    'Fingerabdruck',
+    'Öffentlicher Schlüssel',
+    'Privater Schlüssel',
+    'Passphrase',
+  ],
+  file: ['Beschreibung'],
+  custom: ['Beschreibung'],
+};
+
+const ENGLISH_LABELS: Record<EntryType, string[]> = {
+  credential: ['Username', 'Password', 'Website', 'Website 2', 'App', 'App 2'],
+  'secure-note': ['Content'],
+  'credit-card': [
+    'Card name',
+    'Cardholder',
+    'Card number',
+    'Expiry date',
+    'CVC/CVV',
+    'PIN',
+    'Issuer',
+    'Card type',
+    'Billing address',
+    'Service phone',
+    'Website',
+  ],
+  identity: [
+    'Salutation',
+    'First name',
+    'Middle names',
+    'Last name',
+    'Date of birth',
+    'Email',
+    'Email 2',
+    'Phone',
+    'Phone 2',
+    'Address 1',
+    'ID card number',
+    'Passport number',
+    'Tax details',
+  ],
+  wifi: [
+    'SSID',
+    'Password',
+    'Security type',
+    'Hidden network',
+    'Router address',
+    'Router username',
+  ],
+  'software-license': [
+    'Product',
+    'Manufacturer',
+    'Version',
+    'Licence key',
+    'Licensed to',
+    'Purchase date',
+    'Activation date',
+    'Expiry date',
+    'Order number',
+    'Download address',
+    'Purchase price',
+  ],
+  'ssh-key': [
+    'Host',
+    'Port',
+    'Username',
+    'Key type',
+    'Fingerprint',
+    'Public key',
+    'Private key',
+    'Passphrase',
+  ],
+  file: ['Description'],
+  custom: ['Description'],
+};
+
+describe('EntryViewService: Anzeigetexte in der aktuellen Sprache (ADR 0013)', () => {
+  it('benennt die Felder jedes Typs deutsch und nach einem Wechsel englisch', () => {
+    for (const type of ENTRY_TYPES) expect(detailLabels(type)).toEqual(GERMAN_LABELS[type]);
+    setLanguage('en');
+    for (const type of ENTRY_TYPES) expect(detailLabels(type)).toEqual(ENGLISH_LABELS[type]);
+  });
+
+  it('zeigt ohne eigene Angaben den Typ als Untertitel', () => {
+    const subtitles = () =>
+      ENTRY_TYPES.map((type) =>
+        entrySubtitle({ ...credentialEntry({ id: type }), data: emptyEntryData(type) }),
+      );
+    expect(subtitles()).toEqual([
+      'Zugangsdaten',
+      'Sichere Notiz',
+      'Kreditkarte',
+      'Identität',
+      'WLAN',
+      'Softwarelizenz',
+      'SSH-Schlüssel',
+      'Datei',
+      'Sonstiger Eintrag',
+    ]);
+    setLanguage('en');
+    expect(subtitles()).toEqual([
+      'Login',
+      'Secure note',
+      'Credit card',
+      'Identity',
+      'Wi-Fi',
+      'Software licence',
+      'SSH key',
+      'File',
+      'Other entry',
+    ]);
+  });
+
+  it('gibt Ein/Aus-Werte zum Kopieren als Ja/Nein der aktuellen Sprache', () => {
+    const wifi = filledEntry('wifi');
+    const service = new EntryViewService();
+    expect(service.fieldValue(wifi, 'data.hidden')).toBe('Nein');
+    setLanguage('en');
+    expect(service.fieldValue(wifi, 'data.hidden')).toBe('No');
+  });
 });
 
 describe('EntryViewService', () => {

@@ -409,102 +409,6 @@ function samePackageFileIdentity(left: PackageFileIdentity, right: PackageFileId
   );
 }
 
-const DUPLICATE_FIELD_LABELS: Readonly<Record<string, string>> = {
-  title: 'Titel',
-  folderId: 'Ordner',
-  favorite: 'Favorit',
-  tags: 'Tags',
-  note: 'Notiz',
-  customFields: 'Eigene Felder',
-  attachments: 'Anhänge',
-  'credential.username': 'Benutzername',
-  'credential.password': 'Passwort',
-  'credential.totp': 'Zwei-Faktor-Konfiguration',
-  'credential.websites': 'Websites',
-  'credential.appNames': 'Anwendungsnamen',
-  'credit-card.cardName': 'Kartenname',
-  'credit-card.cardholder': 'Karteninhaber',
-  'credit-card.number': 'Kartennummer',
-  'credit-card.expiryMonth': 'Ablaufmonat',
-  'credit-card.expiryYear': 'Ablaufjahr',
-  'credit-card.cvc': 'Prüfnummer',
-  'credit-card.pin': 'PIN',
-  'credit-card.issuer': 'Herausgeber',
-  'credit-card.cardType': 'Kartentyp',
-  'credit-card.billingAddress': 'Rechnungsadresse',
-  'credit-card.servicePhone': 'Servicetelefon',
-  'credit-card.website': 'Website',
-  'identity.salutation': 'Anrede',
-  'identity.firstName': 'Vorname',
-  'identity.middleName': 'Weitere Vornamen',
-  'identity.lastName': 'Nachname',
-  'identity.birthDate': 'Geburtsdatum',
-  'identity.idNumber': 'Ausweisnummer',
-  'identity.passportNumber': 'Reisepassnummer',
-  'identity.taxNumber': 'Steuernummer',
-  'identity.emails': 'E-Mail-Adressen',
-  'identity.phones': 'Telefonnummern',
-  'identity.addresses': 'Adressen',
-  'wifi.ssid': 'Netzwerkname',
-  'wifi.password': 'WLAN-Passwort',
-  'wifi.security': 'WLAN-Sicherheit',
-  'wifi.hidden': 'Verstecktes Netzwerk',
-  'wifi.routerAddress': 'Router-Adresse',
-  'wifi.routerUsername': 'Router-Benutzername',
-  'software-license.product': 'Produkt',
-  'software-license.manufacturer': 'Hersteller',
-  'software-license.version': 'Version',
-  'software-license.licenseKey': 'Lizenzschlüssel',
-  'software-license.licensedTo': 'Lizenziert für',
-  'software-license.purchaseDate': 'Kaufdatum',
-  'software-license.activationDate': 'Aktivierungsdatum',
-  'software-license.expiryDate': 'Ablaufdatum',
-  'software-license.orderNumber': 'Bestellnummer',
-  'software-license.downloadUrl': 'Download-Adresse',
-  'software-license.purchasePrice': 'Kaufpreis',
-  'ssh-key.host': 'SSH-Host',
-  'ssh-key.port': 'SSH-Port',
-  'ssh-key.username': 'SSH-Benutzername',
-  'ssh-key.keyType': 'Schlüsseltyp',
-  'ssh-key.fingerprint': 'Fingerabdruck',
-  'ssh-key.publicKey': 'Öffentlicher Schlüssel',
-  'ssh-key.privateKey': 'Privater Schlüssel',
-  'ssh-key.passphrase': 'Passphrase',
-  'file.description': 'Dateibeschreibung',
-  'custom.description': 'Beschreibung',
-  'secure-note.markdown': 'Notizinhalt',
-};
-
-const DATA_QUALITY_FIX_COPY: Readonly<
-  Record<DataQualityFinding['fixCode'] & string, { title: string; description: string }>
-> = {
-  'normalize-url-https-whitespace': {
-    title: 'Webadresse normalisieren',
-    description: 'Leerzeichen werden entfernt und eine eindeutige HTTPS-Adresse wird gespeichert.',
-  },
-  'remove-exact-duplicate-url': {
-    title: 'Doppelte Website entfernen',
-    description: 'Nur die exakt doppelte Website-Zeile wird entfernt.',
-  },
-  'replace-unambiguous-title': {
-    title: 'Eindeutigen Titel übernehmen',
-    description: 'Der Platzhalter wird durch einen lokal eindeutig ableitbaren Titel ersetzt.',
-  },
-  'clear-orphan-folder': {
-    title: 'Ungültige Ordnerzuordnung lösen',
-    description: 'Der Eintrag bleibt erhalten und wird keinem Ordner mehr zugeordnet.',
-  },
-  'remove-saved-view-references': {
-    title: 'Verwaiste Ansichtsfilter bereinigen',
-    description:
-      'Nur nicht mehr vorhandene Ordner- und Tag-Verweise werden aus der Ansicht entfernt.',
-  },
-  'update-authenticated-attachment-metadata': {
-    title: 'Anhangsmetadaten berichtigen',
-    description: 'Größe und Prüfsumme werden aus dem authentifiziert gelesenen Anhang übernommen.',
-  },
-};
-
 const EMPTY_FACTORS: FactorStatus = {
   totpEnabled: false,
   securityKeys: [],
@@ -657,8 +561,11 @@ function requireVaultDocument(
   return document;
 }
 
+/** The merge preview's name of a field, in the current language. */
 function duplicateFieldLabel(field: string): string {
-  return DUPLICATE_FIELD_LABELS[field] ?? 'Eintragsfeld';
+  const merge = messages().dataQuality.merge;
+  const labels: Readonly<Record<string, string>> = merge.fields;
+  return Object.hasOwn(labels, field) ? labels[field]! : merge.fieldFallback;
 }
 
 function isDuplicateScalarField(value: string): value is DuplicateMergeScalarField {
@@ -693,16 +600,18 @@ function duplicateScalarPreview(
   secret: boolean,
 ): string {
   const value = duplicateScalarValue(entry, field);
-  if (secret) return hasDuplicatePreviewValue(value) ? 'Gesetzt' : 'Leer';
-  if (field === 'folderId') return value === null ? 'Kein Ordner' : 'Zugeordnet';
-  if (typeof value === 'boolean') return value ? 'Ja' : 'Nein';
+  const { merge } = messages().dataQuality;
+  if (secret) return hasDuplicatePreviewValue(value) ? merge.preview.set : merge.empty;
+  if (field === 'folderId') return value === null ? merge.preview.noFolder : merge.preview.inFolder;
+  if (typeof value === 'boolean')
+    return value ? messages().entryDetail.yes : messages().entryDetail.no;
   if (typeof value === 'number') return String(value);
   if (typeof value === 'string') {
     const normalized = value.normalize('NFKC').trim();
-    return normalized.length === 0 ? 'Leer' : normalized.slice(0, 80);
+    return normalized.length === 0 ? merge.empty : normalized.slice(0, 80);
   }
-  if (Array.isArray(value)) return `${String(value.length)} Elemente`;
-  return hasDuplicatePreviewValue(value) ? 'Ausgefüllt' : 'Leer';
+  if (Array.isArray(value)) return merge.preview.items(value.length);
+  return hasDuplicatePreviewValue(value) ? merge.preview.filled : merge.empty;
 }
 
 function duplicateCollectionCount(entry: VaultEntry, field: DuplicateMergeCollectionField): number {
@@ -2835,7 +2744,7 @@ export class VaultaController {
     } catch (error) {
       toDataQualityError(error);
     }
-    const copy = DATA_QUALITY_FIX_COPY[plan.fixCode];
+    const copy = messages().dataQuality.fix.plans[plan.fixCode];
     const token = randomUUID();
     const expiresAt = Date.now() + DATA_QUALITY_FIX_TTL_MS;
     this.pendingDataQualityFixes.set(token, {

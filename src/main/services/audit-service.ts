@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { VaultaError } from '../../shared/errors';
-import { messages } from '../../shared/i18n';
+import { catalogue, messages } from '../../shared/i18n';
 import type { AuditEvent, AuditEventType } from '../../shared/models';
 import { requireCurrentFormatVersion } from '../migrations/format-version';
 import { CryptoService } from '../security/crypto-service';
@@ -48,53 +48,22 @@ export interface PreparedAuditWrite {
   readonly expectedSha256: string | null;
 }
 
-const AUDIT_SUMMARIES: Record<AuditEventType, string> = {
-  'profile-created': 'Lokales Profil erstellt',
-  unlocked: 'Kryptris entsperrt',
-  'unlock-failed': 'Entsperrversuch fehlgeschlagen',
-  locked: 'Kryptris gesperrt',
-  'vault-created': 'Tresor erstellt',
-  'vault-updated': 'Tresor geändert',
-  'vault-deleted': 'Tresor gelöscht',
-  'entry-created': 'Eintrag erstellt',
-  'entry-updated': 'Eintrag geändert',
-  'entry-moved-to-trash': 'Eintrag in den Papierkorb verschoben',
-  'entry-restored': 'Eintrag wiederhergestellt',
-  'entry-purged': 'Eintrag endgültig gelöscht',
-  'entry-copied-to-vault': 'Eintrag in einen anderen Tresor kopiert',
-  'entry-moved-to-vault': 'Eintrag in einen anderen Tresor verschoben',
-  'entries-merged': 'Dubletten zusammengeführt',
-  'data-quality-fixed': 'Bestätigte Datenqualitätskorrektur angewendet',
-  'trash-auto-purged': 'Abgelaufene Papierkorbeinträge automatisch gelöscht',
-  'attachment-added': 'Anhang hinzugefügt',
-  'attachment-exported': 'Anhang exportiert',
-  'private-key-exported': 'Privaten Schlüssel exportiert',
-  'import-completed': 'Import abgeschlossen',
-  'export-completed': 'Export abgeschlossen',
-  'backup-created': 'Verschlüsseltes Backup erstellt',
-  'backup-restored': 'Verschlüsseltes Backup wiederhergestellt',
-  'backup-dry-run-completed': 'Verschlüsseltes Backup probeweise geprüft',
-  'import-mapping-profile-updated': 'Import-Feldzuordnung aktualisiert',
-  'vault-package-exported': 'Verschlüsseltes Tresor-Paket exportiert',
-  'vault-package-imported': 'Verschlüsseltes Tresor-Paket importiert',
-  'settings-updated': 'Sicherheitseinstellungen geändert',
-  'factor-added': 'Zusätzlicher Entsperrfaktor registriert',
-  'factor-removed': 'Zusätzlicher Entsperrfaktor entfernt',
-  'key-unlock-enabled': 'Direktentsperrung mit Sicherheitsschlüssel eingerichtet',
-  'key-unlock-disabled': 'Direktentsperrung mit Sicherheitsschlüssel entfernt',
-  'unlocked-with-key': 'Mit Sicherheitsschlüssel entsperrt',
-  'windows-hello-enabled': 'Schnellentsperrung mit Windows Hello eingerichtet',
-  'windows-hello-disabled': 'Schnellentsperrung mit Windows Hello entfernt',
-  'unlocked-with-windows-hello': 'Mit Windows Hello entsperrt',
-  'recovery-rotated': 'Wiederherstellungsschlüssel ersetzt',
-  'recovery-used': 'Wiederherstellungsschlüssel verwendet',
-  'recovery-readiness-succeeded': 'Wiederherstellungsbereitschaft erfolgreich geprüft',
-  'recovery-readiness-failed': 'Wiederherstellungsbereitschaft konnte nicht bestätigt werden',
-  'integrity-check-completed': 'Vollständige Integritätsprüfung abgeschlossen',
-  'breach-list-imported': 'Lokale Datenleckliste importiert',
-  'breach-list-removed': 'Lokale Datenleckliste entfernt',
-  'browser-credentials-handed-over': 'Anmeldedaten für Browser freigegeben',
-};
+/**
+ * The summary stored with a new event: always the German text, the canonical form that is never
+ * rewritten (ADR 0013). What the user sees is `displayedSummary`.
+ */
+function storedSummary(type: AuditEventType): string {
+  return catalogue('de').auditLog.summaries[type];
+}
+
+/**
+ * The summary shown for a stored event: the current wording of its type in the current language,
+ * whatever version or language wrote it ("Vaulta entsperrt"). An unknown type keeps its own text.
+ */
+function displayedSummary(event: AuditEvent): string {
+  const summaries: Readonly<Record<string, string>> = messages().auditLog.summaries;
+  return Object.hasOwn(summaries, event.type) ? summaries[event.type]! : event.summary;
+}
 
 export function readAuditDocumentFormatVersion(value: unknown): number {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -165,13 +134,13 @@ export class AuditService {
         type: input.type,
         vaultId: input.vaultId ?? null,
         entryId: input.entryId ?? null,
-        summary: AUDIT_SUMMARIES[input.type],
+        summary: storedSummary(input.type),
         ...(input.pairingId === undefined ? {} : { pairingId: input.pairingId }),
       };
       document.events.push(event);
       document.events = this.applyRetention(document.events, now);
       await this.writeDocument(document);
-      return event;
+      return { ...event, summary: displayedSummary(event) };
     });
   }
 
@@ -227,7 +196,7 @@ export class AuditService {
           type: input.type,
           vaultId: input.vaultId ?? null,
           entryId: input.entryId ?? null,
-          summary: AUDIT_SUMMARIES[input.type],
+          summary: storedSummary(input.type),
           ...(input.pairingId === undefined ? {} : { pairingId: input.pairingId }),
         }));
         document.events.push(...events);
@@ -263,20 +232,11 @@ export class AuditService {
       throw new VaultaError('INVALID_INPUT', 'Der Protokollausschnitt ist ungültig.');
     }
     const document = await this.readDocument();
-    return (
-      document.events
-        .slice()
-        .sort((left, right) => right.occurredAt.localeCompare(left.occurredAt))
-        .slice(offset, offset + limit)
-        // The stored summary is the wording of the version that wrote it ("Vaulta entsperrt");
-        // shown is the current wording for the event type. An unknown type keeps its own.
-        .map((event) => ({
-          ...event,
-          summary: Object.hasOwn(AUDIT_SUMMARIES, event.type)
-            ? AUDIT_SUMMARIES[event.type]
-            : event.summary,
-        }))
-    );
+    return document.events
+      .slice()
+      .sort((left, right) => right.occurredAt.localeCompare(left.occurredAt))
+      .slice(offset, offset + limit)
+      .map((event) => ({ ...event, summary: displayedSummary(event) }));
   }
 
   public async inspectStoredDocumentFormatVersion(): Promise<number> {

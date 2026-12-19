@@ -1,3 +1,4 @@
+import { messages } from '../../shared/i18n';
 import type { EntryData, EntryInput, EntryType, VaultEntry } from '../../shared/models';
 
 export function emptyEntryData(type: EntryType): EntryData {
@@ -107,27 +108,28 @@ export function emptyEntryInput(type: EntryType, title = ''): EntryInput {
 }
 
 export function entrySubtitle(entry: VaultEntry): string {
+  // Read when the summary is built, in the current language (ADR 0013).
+  const fallback = messages().entrySubtitles;
   switch (entry.data.type) {
     case 'credential':
-      return entry.data.value.username || entry.data.value.websites[0] || 'Zugangsdaten';
+      return entry.data.value.username || entry.data.value.websites[0] || fallback[entry.data.type];
     case 'secure-note':
-      return 'Sichere Notiz';
+      return fallback[entry.data.type];
     case 'credit-card':
-      return entry.data.value.cardholder || entry.data.value.issuer || 'Kreditkarte';
+      return entry.data.value.cardholder || entry.data.value.issuer || fallback[entry.data.type];
     case 'identity':
       return (
         [entry.data.value.firstName, entry.data.value.lastName].filter(Boolean).join(' ') ||
-        'Identität'
+        fallback[entry.data.type]
       );
     case 'wifi':
-      return entry.data.value.ssid || 'WLAN';
+      return entry.data.value.ssid || fallback[entry.data.type];
     case 'software-license':
-      return entry.data.value.manufacturer || entry.data.value.product || 'Softwarelizenz';
+      return entry.data.value.manufacturer || entry.data.value.product || fallback[entry.data.type];
     case 'ssh-key':
-      return entry.data.value.host || 'SSH-Schlüssel';
+      return entry.data.value.host || fallback[entry.data.type];
     case 'file':
-      return 'Datei';
     case 'custom':
-      return 'Sonstiger Eintrag';
+      return fallback[entry.data.type];
   }
 }

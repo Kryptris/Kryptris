@@ -15,6 +15,7 @@ vi.mock('@simplewebauthn/server', () => webauthn);
 import { FactorService, type FactorProfileAdapter } from '../../src/main/services/factor-service';
 import type { MasterGate, ProfileFactorStateUpdate } from '../../src/main/services/profile-service';
 import { TotpService } from '../../src/main/services/totp-service';
+import { setLanguage } from '../../src/shared/i18n';
 import type { TotpConfiguration } from '../../src/shared/models';
 import { holdsSecret } from './reachable-secret';
 
@@ -289,6 +290,43 @@ describe('FactorService ohne reale Hardware', () => {
       }),
     ]);
     expect(JSON.stringify(status)).not.toContain('Geheimer Schluesselname');
+  });
+
+  it('liefert Erklärung, Warnung und Ersatznamen in der aktuellen Sprache', async () => {
+    const profile = new MemoryFactorProfile();
+    const service = createService(profile);
+    setLanguage('en');
+
+    const setup = await service.beginTotpSetup('master-passwort');
+    expect(setup.explanation).toBe(
+      'TOTP is an additional local access lock. It does not give equivalent protection against a complete copy of the device and tampering with it.',
+    );
+    const pending = await service.beginSecurityKeyRegistration({
+      name: 'Backup-Key',
+      masterPassword: 'master-passwort',
+    });
+    await expect(
+      service.completeSecurityKeyRegistration({ challengeId: pending.challengeId, response: {} }),
+    ).resolves.toEqual({
+      verified: true,
+      mode: 'presence',
+      warning:
+        'This key does not support the PRF extension. It serves only as a visible presence check and is cryptographically weaker.',
+    });
+
+    profile.policy.additionalKeyIds = [prfKey.keyId];
+    profile.publicData = publicFactors([prfKey]);
+    profile.protectedData = protectedFactors();
+    expect((await service.getStatus()).securityKeys).toEqual([
+      expect.objectContaining({ id: prfKey.keyId, name: 'Security key 1' }),
+    ]);
+    expect((await service.getStatus(false)).securityKeys).toEqual([
+      expect.objectContaining({ id: prfKey.keyId, name: 'Cryptographic security key 1' }),
+    ]);
+    setLanguage('de');
+    expect((await service.getStatus()).securityKeys).toEqual([
+      expect.objectContaining({ id: prfKey.keyId, name: 'Sicherheitsschlüssel 1' }),
+    ]);
   });
 
   it('verweigert manipulierte Public-Faktordaten', async () => {

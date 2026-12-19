@@ -1,4 +1,5 @@
 import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import type {
   DisplayField,
   EntryDetail,
@@ -74,16 +75,21 @@ function safeHttps(value: string): boolean {
 }
 
 function fieldsForEntry(entry: VaultEntry): DisplayField[] {
+  // Read when the detail is built: a language switch shows the next detail in the new language.
+  const names = messages().entryEditor.fields;
+  const labels = messages().entryDetail.labels;
   const fields: DisplayField[] = [];
   switch (entry.data.type) {
     case 'credential': {
-      fields.push(text('data.username', 'Benutzername', entry.data.value.username));
-      fields.push(text('data.password', 'Passwort', entry.data.value.password, { secret: true }));
+      fields.push(text('data.username', labels.username, entry.data.value.username));
+      fields.push(
+        text('data.password', names.password, entry.data.value.password, { secret: true }),
+      );
       entry.data.value.websites.forEach((website, index) =>
         fields.push(
           text(
             `data.websites.${index}`,
-            index === 0 ? 'Webseite' : `Webseite ${index + 1}`,
+            index === 0 ? labels.website : labels.websiteNumbered(index + 1),
             website,
             {
               kind: 'url',
@@ -94,68 +100,82 @@ function fieldsForEntry(entry: VaultEntry): DisplayField[] {
       );
       entry.data.value.appNames.forEach((appName, index) =>
         fields.push(
-          text(`data.appNames.${index}`, index === 0 ? 'App' : `App ${index + 1}`, appName),
+          text(
+            `data.appNames.${index}`,
+            index === 0 ? labels.app : labels.appNumbered(index + 1),
+            appName,
+          ),
         ),
       );
       break;
     }
     case 'secure-note':
-      fields.push(text('data.markdown', 'Inhalt', entry.data.value.markdown, { kind: 'markdown' }));
+      fields.push(
+        text('data.markdown', names.content, entry.data.value.markdown, { kind: 'markdown' }),
+      );
       break;
     case 'credit-card':
-      fields.push(text('data.cardName', 'Kartenname', entry.data.value.cardName));
-      fields.push(text('data.cardholder', 'Karteninhaber', entry.data.value.cardholder));
-      fields.push(text('data.number', 'Kartennummer', entry.data.value.number, { secret: true }));
+      fields.push(text('data.cardName', names.cardName, entry.data.value.cardName));
+      fields.push(text('data.cardholder', names.cardholder, entry.data.value.cardholder));
+      fields.push(text('data.number', names.cardNumber, entry.data.value.number, { secret: true }));
       fields.push(
         text(
           'data.expiry',
-          'Ablaufdatum',
+          names.expiryDate,
           entry.data.value.expiryMonth > 0
             ? `${String(entry.data.value.expiryMonth).padStart(2, '0')}/${entry.data.value.expiryYear}`
             : '',
           { kind: 'date' },
         ),
       );
-      fields.push(text('data.cvc', 'CVC/CVV', entry.data.value.cvc, { secret: true }));
-      fields.push(text('data.pin', 'PIN', entry.data.value.pin, { secret: true }));
-      fields.push(text('data.issuer', 'Herausgeber', entry.data.value.issuer));
-      fields.push(text('data.cardType', 'Kartentyp', entry.data.value.cardType));
+      fields.push(text('data.cvc', names.cvc, entry.data.value.cvc, { secret: true }));
+      fields.push(text('data.pin', names.pin, entry.data.value.pin, { secret: true }));
+      fields.push(text('data.issuer', names.issuer, entry.data.value.issuer));
+      fields.push(text('data.cardType', names.cardType, entry.data.value.cardType));
       fields.push(
-        text('data.billingAddress', 'Rechnungsadresse', entry.data.value.billingAddress, {
+        text('data.billingAddress', names.billingAddress, entry.data.value.billingAddress, {
           kind: 'multiline',
         }),
       );
-      fields.push(text('data.servicePhone', 'Service-Telefon', entry.data.value.servicePhone));
+      fields.push(text('data.servicePhone', names.servicePhone, entry.data.value.servicePhone));
       fields.push(
-        text('data.website', 'Webseite', entry.data.value.website, {
+        text('data.website', labels.website, entry.data.value.website, {
           kind: 'url',
           openable: safeHttps(entry.data.value.website),
         }),
       );
       break;
     case 'identity': {
-      fields.push(text('data.salutation', 'Anrede', entry.data.value.salutation));
-      fields.push(text('data.firstName', 'Vorname', entry.data.value.firstName));
-      fields.push(text('data.middleName', 'Weitere Vornamen', entry.data.value.middleName));
-      fields.push(text('data.lastName', 'Nachname', entry.data.value.lastName));
+      fields.push(text('data.salutation', names.salutation, entry.data.value.salutation));
+      fields.push(text('data.firstName', names.firstName, entry.data.value.firstName));
+      fields.push(text('data.middleName', names.middleName, entry.data.value.middleName));
+      fields.push(text('data.lastName', names.lastName, entry.data.value.lastName));
       fields.push(
-        text('data.birthDate', 'Geburtsdatum', entry.data.value.birthDate, { kind: 'date' }),
+        text('data.birthDate', names.birthDate, entry.data.value.birthDate, { kind: 'date' }),
       );
       entry.data.value.emails.forEach((email, index) =>
         fields.push(
-          text(`data.emails.${index}`, index === 0 ? 'E-Mail' : `E-Mail ${index + 1}`, email),
+          text(
+            `data.emails.${index}`,
+            index === 0 ? labels.email : labels.emailNumbered(index + 1),
+            email,
+          ),
         ),
       );
       entry.data.value.phones.forEach((phone, index) =>
         fields.push(
-          text(`data.phones.${index}`, index === 0 ? 'Telefon' : `Telefon ${index + 1}`, phone),
+          text(
+            `data.phones.${index}`,
+            index === 0 ? labels.phone : labels.phoneNumbered(index + 1),
+            phone,
+          ),
         ),
       );
       entry.data.value.addresses.forEach((address, index) =>
         fields.push(
           text(
             `data.addresses.${index}`,
-            address.label || `Adresse ${index + 1}`,
+            address.label || labels.address(index + 1),
             [
               address.street,
               `${address.postalCode} ${address.city}`.trim(),
@@ -169,81 +189,85 @@ function fieldsForEntry(entry: VaultEntry): DisplayField[] {
         ),
       );
       fields.push(
-        text('data.idNumber', 'Ausweisnummer', entry.data.value.idNumber, { secret: true }),
+        text('data.idNumber', names.idNumber, entry.data.value.idNumber, { secret: true }),
       );
       fields.push(
-        text('data.passportNumber', 'Reisepassnummer', entry.data.value.passportNumber, {
+        text('data.passportNumber', names.passportNumber, entry.data.value.passportNumber, {
           secret: true,
         }),
       );
       fields.push(
-        text('data.taxNumber', 'Steuerdaten', entry.data.value.taxNumber, { secret: true }),
+        text('data.taxNumber', labels.taxData, entry.data.value.taxNumber, { secret: true }),
       );
       break;
     }
     case 'wifi':
-      fields.push(text('data.ssid', 'SSID', entry.data.value.ssid));
-      fields.push(text('data.password', 'Passwort', entry.data.value.password, { secret: true }));
-      fields.push(text('data.security', 'Sicherheitsart', entry.data.value.security));
-      fields.push(text('data.hidden', 'Verstecktes Netzwerk', entry.data.value.hidden));
-      fields.push(text('data.routerAddress', 'Router-Adresse', entry.data.value.routerAddress));
+      fields.push(text('data.ssid', names.ssid, entry.data.value.ssid));
       fields.push(
-        text('data.routerUsername', 'Router-Benutzername', entry.data.value.routerUsername),
+        text('data.password', names.password, entry.data.value.password, { secret: true }),
+      );
+      fields.push(text('data.security', names.wifiSecurity, entry.data.value.security));
+      fields.push(text('data.hidden', names.hiddenNetwork, entry.data.value.hidden));
+      fields.push(text('data.routerAddress', names.routerAddress, entry.data.value.routerAddress));
+      fields.push(
+        text('data.routerUsername', names.routerUsername, entry.data.value.routerUsername),
       );
       break;
     case 'software-license':
-      fields.push(text('data.product', 'Produkt', entry.data.value.product));
-      fields.push(text('data.manufacturer', 'Hersteller', entry.data.value.manufacturer));
-      fields.push(text('data.version', 'Version', entry.data.value.version));
+      fields.push(text('data.product', names.product, entry.data.value.product));
+      fields.push(text('data.manufacturer', names.manufacturer, entry.data.value.manufacturer));
+      fields.push(text('data.version', names.version, entry.data.value.version));
       fields.push(
-        text('data.licenseKey', 'Lizenzschlüssel', entry.data.value.licenseKey, { secret: true }),
+        text('data.licenseKey', names.licenseKey, entry.data.value.licenseKey, { secret: true }),
       );
-      fields.push(text('data.licensedTo', 'Lizenziert für', entry.data.value.licensedTo));
+      fields.push(text('data.licensedTo', names.licensedTo, entry.data.value.licensedTo));
       fields.push(
-        text('data.purchaseDate', 'Kaufdatum', entry.data.value.purchaseDate, { kind: 'date' }),
-      );
-      fields.push(
-        text('data.activationDate', 'Aktivierungsdatum', entry.data.value.activationDate, {
+        text('data.purchaseDate', names.purchaseDate, entry.data.value.purchaseDate, {
           kind: 'date',
         }),
       );
       fields.push(
-        text('data.expiryDate', 'Ablaufdatum', entry.data.value.expiryDate, { kind: 'date' }),
+        text('data.activationDate', names.activationDate, entry.data.value.activationDate, {
+          kind: 'date',
+        }),
       );
-      fields.push(text('data.orderNumber', 'Bestellnummer', entry.data.value.orderNumber));
       fields.push(
-        text('data.downloadUrl', 'Download-Adresse', entry.data.value.downloadUrl, {
+        text('data.expiryDate', names.expiryDate, entry.data.value.expiryDate, { kind: 'date' }),
+      );
+      fields.push(text('data.orderNumber', names.orderNumber, entry.data.value.orderNumber));
+      fields.push(
+        text('data.downloadUrl', names.downloadUrl, entry.data.value.downloadUrl, {
           kind: 'url',
           openable: safeHttps(entry.data.value.downloadUrl),
         }),
       );
-      fields.push(text('data.purchasePrice', 'Kaufpreis', entry.data.value.purchasePrice));
+      fields.push(text('data.purchasePrice', names.purchasePrice, entry.data.value.purchasePrice));
       break;
     case 'ssh-key':
-      fields.push(text('data.host', 'Host', entry.data.value.host));
-      fields.push(text('data.port', 'Port', entry.data.value.port));
-      fields.push(text('data.username', 'Benutzername', entry.data.value.username));
-      fields.push(text('data.keyType', 'Schlüsseltyp', entry.data.value.keyType));
-      fields.push(text('data.fingerprint', 'Fingerabdruck', entry.data.value.fingerprint));
+      fields.push(text('data.host', names.host, entry.data.value.host));
+      fields.push(text('data.port', names.port, entry.data.value.port));
+      fields.push(text('data.username', labels.username, entry.data.value.username));
+      fields.push(text('data.keyType', names.keyType, entry.data.value.keyType));
+      fields.push(text('data.fingerprint', names.fingerprint, entry.data.value.fingerprint));
       fields.push(
-        text('data.publicKey', 'Öffentlicher Schlüssel', entry.data.value.publicKey, {
+        text('data.publicKey', names.publicKey, entry.data.value.publicKey, {
           kind: 'multiline',
         }),
       );
       fields.push(
-        text('data.privateKey', 'Privater Schlüssel', entry.data.value.privateKey, {
+        text('data.privateKey', names.privateKey, entry.data.value.privateKey, {
           kind: 'multiline',
           secret: true,
         }),
       );
       fields.push(
-        text('data.passphrase', 'Passphrase', entry.data.value.passphrase, { secret: true }),
+        text('data.passphrase', names.passphrase, entry.data.value.passphrase, { secret: true }),
       );
       break;
     case 'file':
     case 'custom':
       fields.push(
-        text('data.description', 'Beschreibung', entry.data.value.description, {
+        text('data.description', names.description, entry.data.value.description, {
           kind: 'multiline',
         }),
       );
@@ -587,8 +611,8 @@ export class EntryViewService {
         throw new VaultaError('NOT_FOUND', 'Das Feld wurde nicht gefunden.');
       return typeof custom.value === 'boolean'
         ? custom.value
-          ? 'Ja'
-          : 'Nein'
+          ? messages().entryDetail.yes
+          : messages().entryDetail.no
         : String(custom.value);
     }
     return this.dataFieldValue(entry, fieldPath);
@@ -628,7 +652,8 @@ export class EntryViewService {
       return value;
     }
     if (typeof raw === 'string' || typeof raw === 'number') return String(raw);
-    if (typeof raw === 'boolean') return raw ? 'Ja' : 'Nein';
+    if (typeof raw === 'boolean')
+      return raw ? messages().entryDetail.yes : messages().entryDetail.no;
     throw new VaultaError('NOT_FOUND', 'Das Feld wurde nicht gefunden.');
   }
 }

@@ -15,6 +15,7 @@ import { z } from 'zod';
 
 import { VaultaError } from '../../shared/errors';
 import { KEY_UNLOCK_AVAILABLE } from '../../shared/features.generated';
+import { messages } from '../../shared/i18n';
 import type {
   FactorStatus,
   KeyUnlockChallenge,
@@ -365,7 +366,7 @@ export class FactorService {
         totpEnabled: false,
         securityKeys: policy.additionalKeyIds.map((id, index) => ({
           id,
-          name: `Kryptografischer Sicherheitsschlüssel ${index + 1}`,
+          name: messages().settings.factors.lockedKeyName(index + 1),
           mode: 'prf' as const,
           createdAt: '',
         })),
@@ -386,7 +387,7 @@ export class FactorService {
       totpEnabled: publicData.totpEnabled,
       securityKeys: publicData.securityKeys.map((key, index) => ({
         id: key.keyId,
-        name: names[key.keyId] ?? `Sicherheitsschlüssel ${index + 1}`,
+        name: names[key.keyId] ?? messages().settings.factors.keyName(index + 1),
         mode: key.mode,
         createdAt: key.createdAt,
         ...(slotKeyIds.has(key.keyId) ? { directUnlock: true as const } : {}),
@@ -995,8 +996,7 @@ export class FactorService {
       secret: config.secret,
       uri,
       qrDataUrl: await QRCode.toDataURL(uri, { errorCorrectionLevel: 'M', margin: 2, width: 240 }),
-      explanation:
-        'TOTP ist eine zusätzliche lokale Zugangssperre. Es schützt nicht gleichwertig gegen eine vollständige Kopie und Manipulation des Geräts.',
+      explanation: messages().settings.totp.explanation,
     };
   }
 
@@ -1146,10 +1146,7 @@ export class FactorService {
       prfSecret?.fill(0);
     }
 
-    const warning =
-      mode === 'prf'
-        ? null
-        : 'Dieser Schlüssel unterstützt die PRF-Erweiterung nicht. Er dient nur als sichtbare Anwesenheitsprüfung und ist kryptografisch schwächer.';
+    const warning = mode === 'prf' ? null : messages().settings.securityKey.presenceOnlyWarning;
     return { verified: true, mode, warning };
   }
 

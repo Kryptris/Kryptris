@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { VaultaError } from '../../src/shared/errors';
+import { setLanguage } from '../../src/shared/i18n';
 import { ENTRY_TYPES, type EntryInput } from '../../src/shared/models';
 import { entryInputSchema } from '../../src/shared/schemas';
 import { KeyDerivationService } from '../../src/main/security/key-derivation';
@@ -543,5 +544,54 @@ describe('Profil- und Tresorpersistenz', () => {
       'Kryptris entsperrt',
       'Kryptris gesperrt',
     ]);
+  });
+
+  it('speichert den deutschen Text und zeigt Ereignisse nach Typ in der aktuellen Sprache', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'vaulta-audit-'));
+    roots.push(root);
+    const { profile } = await setupProfile(root);
+    const audit = new AuditService({ rootDir: root, profileService: profile });
+    const readStored = async () =>
+      (
+        await (
+          audit as unknown as {
+            readDocument: () => Promise<{ events: { type: string; summary: string }[] }>;
+          }
+        ).readDocument()
+      ).events.map((event) => [event.type, event.summary]);
+    await audit.record({ type: 'unlocked' });
+
+    setLanguage('en');
+    const recorded = await audit.record({
+      type: 'browser-credentials-handed-over',
+      entryId: 'entry-technical-id',
+      pairingId: 'pairing-technical-id',
+    });
+
+    // What record() returns is shown; what is stored stays the German canonical text.
+    expect(recorded.summary).toBe('Login details handed over to a browser');
+    expect((await audit.list()).map((event) => event.summary).sort()).toEqual([
+      'Kryptris unlocked',
+      'Login details handed over to a browser',
+    ]);
+    expect((await readStored()).sort()).toEqual([
+      ['browser-credentials-handed-over', 'Anmeldedaten für Browser freigegeben'],
+      ['unlocked', 'Kryptris entsperrt'],
+    ]);
+
+    // A type this version does not know keeps its stored text in every language.
+    const [known] = await audit.list();
+    if (known === undefined) throw new Error('Das Ereignis fehlt.');
+    const internals = audit as unknown as {
+      readDocument: () => Promise<{ formatVersion: 1; events: unknown[] }>;
+    };
+    internals.readDocument = () =>
+      Promise.resolve({
+        formatVersion: 1,
+        events: [{ ...known, id: 'future', type: 'future-type', summary: 'Künftiges Ereignis' }],
+      });
+    expect((await audit.list()).map((event) => event.summary)).toEqual(['Künftiges Ereignis']);
+    setLanguage('de');
+    expect((await audit.list()).map((event) => event.summary)).toEqual(['Künftiges Ereignis']);
   });
 });

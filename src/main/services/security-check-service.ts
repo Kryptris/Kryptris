@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import type {
   SecurityFinding,
   SecurityReport,
@@ -102,6 +103,8 @@ export class SecurityCheckService {
   }
 
   private inspectEntry(entry: VaultEntry, state: SecurityScanState): void {
+    // Read for each scan: a report built after a language switch is in the new language.
+    const texts = messages().security.entryFindings;
     const lifecycle = this.lifecycle.status(entry, state.now);
     if (lifecycle.rotationDue) {
       state.findings.push(
@@ -109,8 +112,10 @@ export class SecurityCheckService {
           entry,
           'rotation-due',
           'warning',
-          'Rotation fällig',
-          `Bestätige nach dem Ändern des Geheimnisses die Rotation${lifecycle.nextRotationDate ? ` (fällig seit ${lifecycle.nextRotationDate})` : ''}.`,
+          texts['rotation-due'].title,
+          lifecycle.nextRotationDate
+            ? texts['rotation-due'].recommendationSince(lifecycle.nextRotationDate)
+            : texts['rotation-due'].recommendation,
         ),
       );
     }
@@ -120,8 +125,8 @@ export class SecurityCheckService {
           entry,
           'two-factor-missing',
           'info',
-          'Kein lokal bestätigter Zwei-Faktor-Schutz',
-          'Prüfe den Anbieter und markiere den lokalen Zwei-Faktor-Status im Eintrag.',
+          texts['two-factor-missing'].title,
+          texts['two-factor-missing'].recommendation,
         ),
       );
     }
@@ -131,8 +136,8 @@ export class SecurityCheckService {
           entry,
           'expiry-reminder-due',
           'warning',
-          'Ablauf-Erinnerung fällig',
-          'Prüfe Laufzeit oder Gültigkeit und aktualisiere anschließend das Erinnerungsdatum.',
+          texts['expiry-reminder-due'].title,
+          texts['expiry-reminder-due'].recommendation,
         ),
       );
     }
@@ -151,8 +156,8 @@ export class SecurityCheckService {
             entry,
             'weak',
             strength.score <= 1 ? 'critical' : 'warning',
-            'Schwaches Passwort',
-            'Ersetze es durch ein langes, einzigartiges Passwort oder eine Passphrase.',
+            texts.weak.title,
+            texts.weak.recommendation,
           ),
         );
       }
@@ -168,8 +173,8 @@ export class SecurityCheckService {
             entry,
             'old',
             'info',
-            'Lange nicht geändert',
-            `Prüfe, ob dieses Geheimnis nach mehr als ${state.oldAfterDays} Tagen erneuert werden sollte.`,
+            texts.old.title,
+            texts.old.recommendation(state.oldAfterDays),
           ),
         );
       }
@@ -181,8 +186,8 @@ export class SecurityCheckService {
           entry,
           'incomplete',
           'warning',
-          'Unvollständiger Eintrag',
-          'Ergänze die für die Anmeldung erforderlichen Angaben.',
+          texts.incomplete.title,
+          texts.incomplete.recommendation,
         ),
       );
     }
@@ -197,8 +202,8 @@ export class SecurityCheckService {
           entry,
           'unprotected-key',
           'critical',
-          'Privater Schlüssel ohne Passphrase',
-          'Schütze den privaten Schlüssel mit einer starken, separaten Passphrase.',
+          texts['unprotected-key'].title,
+          texts['unprotected-key'].recommendation,
         ),
       );
     }
@@ -210,8 +215,8 @@ export class SecurityCheckService {
             entry,
             'sensitive-field',
             'warning',
-            'Sichtbares sensibles Feld',
-            `Markiere das Feld „${field.label}“ als Geheimnis.`,
+            texts['sensitive-field'].title,
+            texts['sensitive-field'].recommendation(field.label),
           ),
           id: `${entry.id}:sensitive-field:${field.id}`,
         });
@@ -220,17 +225,12 @@ export class SecurityCheckService {
   }
 
   private finish(state: SecurityScanState): SecurityReport {
+    const reused = messages().security.entryFindings.reused;
     for (const group of state.passwordGroups.values()) {
       if (group.length < 2) continue;
       for (const entry of group) {
         state.findings.push(
-          finding(
-            entry,
-            'reused',
-            'critical',
-            'Mehrfach verwendetes Passwort',
-            'Vergib für jeden Zugang ein eigenes zufälliges Passwort.',
-          ),
+          finding(entry, 'reused', 'critical', reused.title, reused.recommendation),
         );
       }
     }

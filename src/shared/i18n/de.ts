@@ -108,6 +108,18 @@ export const de = {
     file: 'Dateien',
     custom: 'Sonstige',
   },
+  /** The subtitle of a listed entry whose own data gives none, by type (set by main). */
+  entrySubtitles: {
+    credential: 'Zugangsdaten',
+    'secure-note': 'Sichere Notiz',
+    'credit-card': 'Kreditkarte',
+    identity: 'Identität',
+    wifi: 'WLAN',
+    'software-license': 'Softwarelizenz',
+    'ssh-key': 'SSH-Schlüssel',
+    file: 'Datei',
+    custom: 'Sonstiger Eintrag',
+  },
   smartViews: {
     'recently-changed': 'Kürzlich geändert',
     'without-folder': 'Ohne Ordner',
@@ -831,6 +843,24 @@ export const de = {
     moveToTrash: 'In Papierkorb verschieben',
     yes: 'Ja',
     no: 'Nein',
+    /**
+     * Labels of the shown values that the editor's field labels do not cover (set by main).
+     * {number} counts from 1; the first value of a list has the plain label.
+     */
+    labels: {
+      username: 'Benutzername',
+      website: 'Webseite',
+      websiteNumbered: (number: number) => `Webseite ${String(number)}`,
+      app: 'App',
+      appNumbered: (number: number) => `App ${String(number)}`,
+      email: 'E-Mail',
+      emailNumbered: (number: number) => `E-Mail ${String(number)}`,
+      phone: 'Telefon',
+      phoneNumbered: (number: number) => `Telefon ${String(number)}`,
+      /** An address without a label of its own. */
+      address: (number: number) => `Adresse ${String(number)}`,
+      taxData: 'Steuerdaten',
+    },
     /** A secret field without a value: shown as a dash, read out as this. */
     notStored: 'Nicht gespeichert',
     maskedValue: 'Maskierter Wert',
@@ -1355,6 +1385,10 @@ export const de = {
       // Sicherheitsaussage
       presenceWarning: (mode: string) =>
         `Ein Schlüssel im Modus „${mode}“ ist sichtbar schwächer und bindet keinen hardwarebasierten Geheimwert in die Entschlüsselung ein.`,
+      /** The name of a registered key whose own name is unavailable; {number} counts from 1. */
+      keyName: (number: number) => `Sicherheitsschlüssel ${String(number)}`,
+      /** The same while locked, when only the cryptographic keys are known. */
+      lockedKeyName: (number: number) => `Kryptografischer Sicherheitsschlüssel ${String(number)}`,
     },
     totp: {
       setUpTitle: 'TOTP-Zugangssperre einrichten',
@@ -1379,6 +1413,10 @@ export const de = {
       setupKey: 'Alternativer Einrichtungsschlüssel',
       currentCode: 'Aktuellen Code zur Bestätigung',
       confirm: 'TOTP bestätigen',
+      /** Shown by the setup next to the QR code (set by main). */
+      // Sicherheitsaussage
+      explanation:
+        'TOTP ist eine zusätzliche lokale Zugangssperre. Es schützt nicht gleichwertig gegen eine vollständige Kopie und Manipulation des Geräts.',
     },
     securityKey: {
       /** The prefilled name of a new key; once registered, the name is user data (ADR 0013). */
@@ -1403,6 +1441,10 @@ export const de = {
       removeConfirm: 'Schlüssel entfernen',
       removeFailed: 'Schlüssel konnte nicht entfernt werden',
       removed: 'Sicherheitsschlüssel entfernt',
+      /** Main's warning after a key without the PRF extension was registered. */
+      // Sicherheitsaussage
+      presenceOnlyWarning:
+        'Dieser Schlüssel unterstützt die PRF-Erweiterung nicht. Er dient nur als sichtbare Anwesenheitsprüfung und ist kryptografisch schwächer.',
     },
     /** ADR 0011, "Ehrliche Einordnung" and "Wann ein Slot ungültig wird". */
     keyUnlock: {
@@ -1580,6 +1622,56 @@ export const de = {
       incomplete: 'Unvollständig',
       'unprotected-key': 'Schlüssel ohne Passphrase',
       'sensitive-field': 'Sichtbare sensible Felder',
+    },
+    /** Main's finding for one entry, by kind: what was found and what to do about it. */
+    entryFindings: {
+      'rotation-due': {
+        title: 'Rotation fällig',
+        recommendation: 'Bestätige nach dem Ändern des Geheimnisses die Rotation.',
+        /** {date} is the due date as stored, YYYY-MM-DD. */
+        recommendationSince: (date: string) =>
+          `Bestätige nach dem Ändern des Geheimnisses die Rotation (fällig seit ${date}).`,
+      },
+      'two-factor-missing': {
+        title: 'Kein lokal bestätigter Zwei-Faktor-Schutz',
+        recommendation:
+          'Prüfe den Anbieter und markiere den lokalen Zwei-Faktor-Status im Eintrag.',
+      },
+      'expiry-reminder-due': {
+        title: 'Ablauf-Erinnerung fällig',
+        recommendation:
+          'Prüfe Laufzeit oder Gültigkeit und aktualisiere anschließend das Erinnerungsdatum.',
+      },
+      weak: {
+        title: 'Schwaches Passwort',
+        recommendation: 'Ersetze es durch ein langes, einzigartiges Passwort oder eine Passphrase.',
+      },
+      old: {
+        title: 'Lange nicht geändert',
+        /** {days} is the setting, at least 30. */
+        recommendation: (days: number) =>
+          plural(days, {
+            one: `Prüfe, ob dieses Geheimnis nach mehr als ${String(days)} Tag erneuert werden sollte.`,
+            other: `Prüfe, ob dieses Geheimnis nach mehr als ${String(days)} Tagen erneuert werden sollte.`,
+          }),
+      },
+      incomplete: {
+        title: 'Unvollständiger Eintrag',
+        recommendation: 'Ergänze die für die Anmeldung erforderlichen Angaben.',
+      },
+      'unprotected-key': {
+        title: 'Privater Schlüssel ohne Passphrase',
+        recommendation: 'Schütze den privaten Schlüssel mit einer starken, separaten Passphrase.',
+      },
+      'sensitive-field': {
+        title: 'Sichtbares sensibles Feld',
+        /** {label} is the field's own label, user data. */
+        recommendation: (label: string) => `Markiere das Feld „${label}“ als Geheimnis.`,
+      },
+      reused: {
+        title: 'Mehrfach verwendetes Passwort',
+        recommendation: 'Vergib für jeden Zugang ein eigenes zufälliges Passwort.',
+      },
     },
     /** The areas of the overview and what each one rates. */
     cards: {
@@ -2186,6 +2278,83 @@ export const de = {
           one: 'Ein möglicherweise gleicher Anhang wird vor dem Merge über den authentifizierten Inhaltspfad verifiziert.',
           other: `${String(count)} möglicherweise gleiche Anhänge werden vor dem Merge über den authentifizierten Inhaltspfad verifiziert.`,
         }),
+      /** The merge preview's name of each field (set by main), by main's field key. */
+      fields: {
+        title: 'Titel',
+        folderId: 'Ordner',
+        favorite: 'Favorit',
+        tags: 'Tags',
+        note: 'Notiz',
+        customFields: 'Eigene Felder',
+        attachments: 'Anhänge',
+        'credential.username': 'Benutzername',
+        'credential.password': 'Passwort',
+        'credential.totp': 'Zwei-Faktor-Konfiguration',
+        'credential.websites': 'Websites',
+        'credential.appNames': 'Anwendungsnamen',
+        'credit-card.cardName': 'Kartenname',
+        'credit-card.cardholder': 'Karteninhaber',
+        'credit-card.number': 'Kartennummer',
+        'credit-card.expiryMonth': 'Ablaufmonat',
+        'credit-card.expiryYear': 'Ablaufjahr',
+        'credit-card.cvc': 'Prüfnummer',
+        'credit-card.pin': 'PIN',
+        'credit-card.issuer': 'Herausgeber',
+        'credit-card.cardType': 'Kartentyp',
+        'credit-card.billingAddress': 'Rechnungsadresse',
+        'credit-card.servicePhone': 'Servicetelefon',
+        'credit-card.website': 'Website',
+        'identity.salutation': 'Anrede',
+        'identity.firstName': 'Vorname',
+        'identity.middleName': 'Weitere Vornamen',
+        'identity.lastName': 'Nachname',
+        'identity.birthDate': 'Geburtsdatum',
+        'identity.idNumber': 'Ausweisnummer',
+        'identity.passportNumber': 'Reisepassnummer',
+        'identity.taxNumber': 'Steuernummer',
+        'identity.emails': 'E-Mail-Adressen',
+        'identity.phones': 'Telefonnummern',
+        'identity.addresses': 'Adressen',
+        'wifi.ssid': 'Netzwerkname',
+        'wifi.password': 'WLAN-Passwort',
+        'wifi.security': 'WLAN-Sicherheit',
+        'wifi.hidden': 'Verstecktes Netzwerk',
+        'wifi.routerAddress': 'Router-Adresse',
+        'wifi.routerUsername': 'Router-Benutzername',
+        'software-license.product': 'Produkt',
+        'software-license.manufacturer': 'Hersteller',
+        'software-license.version': 'Version',
+        'software-license.licenseKey': 'Lizenzschlüssel',
+        'software-license.licensedTo': 'Lizenziert für',
+        'software-license.purchaseDate': 'Kaufdatum',
+        'software-license.activationDate': 'Aktivierungsdatum',
+        'software-license.expiryDate': 'Ablaufdatum',
+        'software-license.orderNumber': 'Bestellnummer',
+        'software-license.downloadUrl': 'Download-Adresse',
+        'software-license.purchasePrice': 'Kaufpreis',
+        'ssh-key.host': 'SSH-Host',
+        'ssh-key.port': 'SSH-Port',
+        'ssh-key.username': 'SSH-Benutzername',
+        'ssh-key.keyType': 'Schlüsseltyp',
+        'ssh-key.fingerprint': 'Fingerabdruck',
+        'ssh-key.publicKey': 'Öffentlicher Schlüssel',
+        'ssh-key.privateKey': 'Privater Schlüssel',
+        'ssh-key.passphrase': 'Passphrase',
+        'file.description': 'Dateibeschreibung',
+        'custom.description': 'Beschreibung',
+        'secure-note.markdown': 'Notizinhalt',
+      },
+      /** A field without a name of its own. */
+      fieldFallback: 'Eintragsfeld',
+      /** What main shows of a non-secret value, or of a secret one without revealing it. */
+      preview: {
+        set: 'Gesetzt',
+        noFolder: 'Kein Ordner',
+        inFolder: 'Zugeordnet',
+        /** A list value; German keeps one form for every count, as it always has. */
+        items: (count: number) => `${String(count)} Elemente`,
+        filled: 'Ausgefüllt',
+      },
       confirmTitle: 'Merge verbindlich bestätigen',
       // Sicherheitsaussage
       confirm:
@@ -2210,6 +2379,38 @@ export const de = {
       confirm: 'Vorschau bestätigen',
       proposed: 'Vorgeschlagene Änderung',
       validUntil: (date: string) => `Vorschau gültig bis ${date}`,
+      /** What each automatic fix does (set by main), by fix code. */
+      plans: {
+        'normalize-url-https-whitespace': {
+          title: 'Webadresse normalisieren',
+          description:
+            'Leerzeichen werden entfernt und eine eindeutige HTTPS-Adresse wird gespeichert.',
+        },
+        'remove-exact-duplicate-url': {
+          title: 'Doppelte Website entfernen',
+          description: 'Nur die exakt doppelte Website-Zeile wird entfernt.',
+        },
+        'replace-unambiguous-title': {
+          title: 'Eindeutigen Titel übernehmen',
+          description:
+            'Der Platzhalter wird durch einen lokal eindeutig ableitbaren Titel ersetzt.',
+        },
+        'clear-orphan-folder': {
+          title: 'Ungültige Ordnerzuordnung lösen',
+          description: 'Der Eintrag bleibt erhalten und wird keinem Ordner mehr zugeordnet.',
+        },
+        'remove-saved-view-references': {
+          title: 'Verwaiste Ansichtsfilter bereinigen',
+          description:
+            'Nur nicht mehr vorhandene Ordner- und Tag-Verweise werden aus der Ansicht entfernt.',
+        },
+        'update-authenticated-attachment-metadata': {
+          title: 'Anhangsmetadaten berichtigen',
+          // Sicherheitsaussage
+          description:
+            'Größe und Prüfsumme werden aus dem authentifiziert gelesenen Anhang übernommen.',
+        },
+      },
     },
   },
   /** Import, export and the vault package (Werkzeuge › Importieren, Sichern & Exportieren). */
@@ -2683,6 +2884,57 @@ export const de = {
       'integrity-check-completed': 'Integritätsprüfung abgeschlossen',
       'breach-list-imported': 'Datenleckliste importiert',
       'breach-list-removed': 'Datenleckliste entfernt',
+      'browser-credentials-handed-over': 'Anmeldedaten für Browser freigegeben',
+    },
+    /**
+     * The summary of each event type. The German one is stored with the event and never
+     * rewritten; the list shows the summary of the current language (ADR 0013).
+     */
+    summaries: {
+      'profile-created': 'Lokales Profil erstellt',
+      unlocked: 'Kryptris entsperrt',
+      'unlock-failed': 'Entsperrversuch fehlgeschlagen',
+      locked: 'Kryptris gesperrt',
+      'vault-created': 'Tresor erstellt',
+      'vault-updated': 'Tresor geändert',
+      'vault-deleted': 'Tresor gelöscht',
+      'entry-created': 'Eintrag erstellt',
+      'entry-updated': 'Eintrag geändert',
+      'entry-moved-to-trash': 'Eintrag in den Papierkorb verschoben',
+      'entry-restored': 'Eintrag wiederhergestellt',
+      'entry-purged': 'Eintrag endgültig gelöscht',
+      'entry-copied-to-vault': 'Eintrag in einen anderen Tresor kopiert',
+      'entry-moved-to-vault': 'Eintrag in einen anderen Tresor verschoben',
+      'entries-merged': 'Dubletten zusammengeführt',
+      'data-quality-fixed': 'Bestätigte Datenqualitätskorrektur angewendet',
+      'trash-auto-purged': 'Abgelaufene Papierkorbeinträge automatisch gelöscht',
+      'attachment-added': 'Anhang hinzugefügt',
+      'attachment-exported': 'Anhang exportiert',
+      'private-key-exported': 'Privaten Schlüssel exportiert',
+      'import-completed': 'Import abgeschlossen',
+      'export-completed': 'Export abgeschlossen',
+      'backup-created': 'Verschlüsseltes Backup erstellt',
+      'backup-restored': 'Verschlüsseltes Backup wiederhergestellt',
+      'backup-dry-run-completed': 'Verschlüsseltes Backup probeweise geprüft',
+      'import-mapping-profile-updated': 'Import-Feldzuordnung aktualisiert',
+      'vault-package-exported': 'Verschlüsseltes Tresor-Paket exportiert',
+      'vault-package-imported': 'Verschlüsseltes Tresor-Paket importiert',
+      'settings-updated': 'Sicherheitseinstellungen geändert',
+      'factor-added': 'Zusätzlicher Entsperrfaktor registriert',
+      'factor-removed': 'Zusätzlicher Entsperrfaktor entfernt',
+      'key-unlock-enabled': 'Direktentsperrung mit Sicherheitsschlüssel eingerichtet',
+      'key-unlock-disabled': 'Direktentsperrung mit Sicherheitsschlüssel entfernt',
+      'unlocked-with-key': 'Mit Sicherheitsschlüssel entsperrt',
+      'windows-hello-enabled': 'Schnellentsperrung mit Windows Hello eingerichtet',
+      'windows-hello-disabled': 'Schnellentsperrung mit Windows Hello entfernt',
+      'unlocked-with-windows-hello': 'Mit Windows Hello entsperrt',
+      'recovery-rotated': 'Wiederherstellungsschlüssel ersetzt',
+      'recovery-used': 'Wiederherstellungsschlüssel verwendet',
+      'recovery-readiness-succeeded': 'Wiederherstellungsbereitschaft erfolgreich geprüft',
+      'recovery-readiness-failed': 'Wiederherstellungsbereitschaft konnte nicht bestätigt werden',
+      'integrity-check-completed': 'Vollständige Integritätsprüfung abgeschlossen',
+      'breach-list-imported': 'Lokale Datenleckliste importiert',
+      'breach-list-removed': 'Lokale Datenleckliste entfernt',
       'browser-credentials-handed-over': 'Anmeldedaten für Browser freigegeben',
     },
   },

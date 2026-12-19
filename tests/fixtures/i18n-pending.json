@@ -7,7 +7,7 @@
   "src/main/security/recovery-key.ts": 5,
   "src/main/security/windows-hello-wrap.ts": 2,
   "src/main/services/attachment-service.ts": 78,
-  "src/main/services/audit-service.ts": 50,
+  "src/main/services/audit-service.ts": 5,
   "src/main/services/authentication-session.ts": 7,
   "src/main/services/backup-health-service.ts": 10,
   "src/main/services/backup-service.ts": 85,
@@ -18,10 +18,9 @@
   "src/main/services/duplicate-service.ts": 38,
   "src/main/services/entry-lifecycle-service.ts": 6,
   "src/main/services/entry-transaction-service.ts": 10,
-  "src/main/services/entry-utils.ts": 8,
-  "src/main/services/entry-view-service.ts": 59,
+  "src/main/services/entry-view-service.ts": 9,
   "src/main/services/export-service.ts": 2,
-  "src/main/services/factor-service.ts": 51,
+  "src/main/services/factor-service.ts": 47,
   "src/main/services/import-mapping-profile-service.ts": 7,
   "src/main/services/import-mapping-utils.ts": 1,
   "src/main/services/import-service.ts": 76,
@@ -39,7 +38,7 @@
   "src/main/services/report-service.ts": 2,
   "src/main/services/safe-import-source-reader.ts": 16,
   "src/main/services/security-center-service.ts": 4,
-  "src/main/services/security-check-service.ts": 24,
+  "src/main/services/security-check-service.ts": 3,
   "src/main/services/template-service.ts": 15,
   "src/main/services/totp-service.ts": 13,
   "src/main/services/trash-retention-service.ts": 3,
@@ -50,5 +49,5 @@
   "src/main/storage/encrypted-container.ts": 6,
   "src/main/storage/multi-file-transaction.ts": 73,
   "src/main/storage/path-safety.ts": 4,
-  "src/main/vaulta-controller.ts": 201
+  "src/main/vaulta-controller.ts": 124
 }

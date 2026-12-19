@@ -4,7 +4,9 @@ import type {
   MultiFileChange,
   MultiFileExecuteOptions,
 } from '../../src/main/storage/multi-file-transaction';
+import type { DuplicateMergeDescription } from '../../src/main/services/duplicate-service';
 import { VaultaController } from '../../src/main/vaulta-controller';
+import { setLanguage } from '../../src/shared/i18n';
 import {
   createDefaultEntryLifecycleMetadata,
   type VaultDocument,
@@ -210,6 +212,103 @@ describe('VaultaController Datenqualitaet', () => {
       harness.controller.applyDataQualityFix({ token: preview.token }),
     ).rejects.toMatchObject({ code: 'LOCKED' });
     expect(harness.execute).not.toHaveBeenCalled();
+  });
+});
+
+describe('VaultaController: Anzeigetexte von Datenqualität und Dubletten (ADR 0013)', () => {
+  it('beschreibt eine Korrekturvorschau in der Sprache, die beim Erstellen gilt', async () => {
+    const harness = createHarness(qualityDocument());
+    const preview = async () => {
+      const report = await harness.controller.scanDataQuality({
+        vaultId: VAULT_ID,
+        requestId: REQUEST_ID,
+      });
+      const finding = report.findings.find(
+        (candidate) => candidate.code === 'url-needs-normalization',
+      );
+      return harness.controller.previewDataQualityFix({
+        vaultId: VAULT_ID,
+        findingId: finding!.id,
+      });
+    };
+
+    expect(await preview()).toMatchObject({
+      title: 'Webadresse normalisieren',
+      description:
+        'Leerzeichen werden entfernt und eine eindeutige HTTPS-Adresse wird gespeichert.',
+    });
+    setLanguage('en');
+    expect(await preview()).toMatchObject({
+      title: 'Normalise web address',
+      description: 'Spaces are removed and an unambiguous HTTPS address is saved.',
+    });
+  });
+
+  it('benennt Felder und Vorschauwerte einer Zusammenführung in der aktuellen Sprache', () => {
+    const harness = createHarness(qualityDocument());
+    const survivor = baseEntry({ websites: ['https://a.example.test'], deletedAt: null });
+    const duplicate = baseEntry({
+      id: '00000000-0000-4000-8000-000000000106',
+      websites: [],
+      deletedAt: null,
+    });
+    duplicate.folderId = '00000000-0000-4000-8000-000000000107';
+    const description = {
+      type: 'credential',
+      scalarFields: [
+        { field: 'credential.password', secret: true },
+        { field: 'folderId', secret: false },
+        { field: 'favorite', secret: false },
+      ],
+      collectionFields: [
+        { field: 'credential.websites', supportsUnion: true },
+        { field: 'unbekannt.feld', supportsUnion: false },
+      ],
+      potentialAttachmentDuplicates: [],
+      duplicateDisposition: 'trash',
+    } as unknown as DuplicateMergeDescription;
+    const describeMerge = () =>
+      privateMethod<
+        (
+          description: DuplicateMergeDescription,
+          survivor: VaultEntry,
+          duplicate: VaultEntry,
+        ) => {
+          scalarFields: { label: string; survivorPreview: string; duplicatePreview: string }[];
+          collectionFields: { label: string }[];
+        }
+      >(harness.controller, 'toDuplicateMergeDescriptionDto').call(
+        harness.controller,
+        description,
+        survivor,
+        duplicate,
+      );
+    const shown = (dto: ReturnType<typeof describeMerge>) => ({
+      scalar: dto.scalarFields.map((field) => [
+        field.label,
+        field.survivorPreview,
+        field.duplicatePreview,
+      ]),
+      collections: dto.collectionFields.map((field) => field.label),
+    });
+
+    expect(shown(describeMerge())).toEqual({
+      scalar: [
+        ['Passwort', 'Gesetzt', 'Gesetzt'],
+        ['Ordner', 'Kein Ordner', 'Zugeordnet'],
+        ['Favorit', 'Nein', 'Nein'],
+      ],
+      collections: ['Websites', 'Eintragsfeld'],
+    });
+    setLanguage('en');
+    expect(shown(describeMerge())).toEqual({
+      scalar: [
+        ['Password', 'Set', 'Set'],
+        ['Folder', 'No folder', 'In a folder'],
+        ['Favourite', 'No', 'No'],
+      ],
+      collections: ['Websites', 'Entry field'],
+    });
   });
 });
 

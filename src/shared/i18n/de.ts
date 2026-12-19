@@ -2427,9 +2427,11 @@ export const de = {
         'Wähle einen sicheren Zielordner und lösche nicht mehr benötigte Klartextkopien.',
       // Sicherheitsaussage
       backupAdvice: 'Dieses Format bewahrt Verschlüsselung, Anhänge und Integritätsinformationen.',
+      // Sicherheitsaussage
       skippedTitle: 'Backup erstellt. Nicht enthalten:',
       backupExported: 'Verschlüsseltes Backup exportiert',
       /** {path} is where the backup was written; {left} counts the attachments left out. */
+      // Sicherheitsaussage
       backupIncomplete: (path: string, left: number) =>
         `${path} – ${plural(left, {
           one: `${String(left)} Anhang ist`,

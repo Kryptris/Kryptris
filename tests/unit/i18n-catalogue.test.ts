@@ -206,6 +206,11 @@ describe('Sprachkataloge', () => {
         'dataQuality.fix.description',
         'confirmations.exportCleartext',
         'transfer.export.unprotected.message',
+        // The same completeness warning after a backup, on the Export tab and the backup page.
+        'transfer.export.skippedTitle',
+        'transfer.export.backupIncomplete',
+        'backup.session.notIncludedTitle',
+        'backup.created.notIncluded',
         'backup.restore.warning',
         'auditLog.description',
         'help.offline.message',

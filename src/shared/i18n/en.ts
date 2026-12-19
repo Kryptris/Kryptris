@@ -2345,8 +2345,10 @@ export const en: Messages = {
       // Sicherheitsaussage
       backupAdvice:
         'This format keeps the encryption, the attachments and the integrity information.',
+      // Sicherheitsaussage
       skippedTitle: 'Backup created. Not included:',
       backupExported: 'Encrypted backup exported',
+      // Sicherheitsaussage
       backupIncomplete: (path: string, left: number) =>
         `${path} – ${plural(left, {
           one: `${number(left)} attachment is`,

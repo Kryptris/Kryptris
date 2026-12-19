@@ -285,7 +285,8 @@ Direktentsperrung, den Klartextexport, die Offline-Zusagen und die Backup-Texte.
   von `new Error(…)` und die zod-Meldungen in `schemas.ts` (Eigenschaft `message`, Meldung von
   `.refine(…)`); die beiden letzten kommen nie bei der Nutzerin oder dem Nutzer an. Ebenfalls
   ausgenommen sind Daten in ihrer eigenen Sprache (siehe oben): die gespeicherten WLAN-Werte in
-  `WIFI_SECURITY_VALUES` und die Spaltennamen, die `column(…)` in `import-service.ts` erkennt.
+  `WIFI_SECURITY_VALUES` und die Spaltennamen, die `import-service.ts` in fremden Exporten
+  erkennt (die Namen für `column(…)` und die Namenslisten für `readFirst(…)`, etwa „Favorit“).
   Testattrappen und die deutsche Wortliste liest der Test ohnehin nicht.
 - Ein Test vergleicht die Kataloge: gleiche Schlüsselpfade, keine leeren Texte, gleiche Zahl der
   Parameter, gleiche Platzhalter, Mehrzahl für 0, 1, 2 und 1000 und vollständiges `meta`.

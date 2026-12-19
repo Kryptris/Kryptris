@@ -4716,7 +4716,8 @@ export class VaultaController {
     }
     // Only an empty key registry gets a first vault; missing vault files are listed, not replaced.
     if (summaries.length === 0) {
-      const created = await this.vaults.createVault('Privat', '#14b8a6');
+      // The name the setup screen suggests; user data from here on, in the language of creation.
+      const created = await this.vaults.createVault(messages().setup.defaultVaultName, '#14b8a6');
       this.authentication.assertEpoch(epoch);
       summaries.push(this.summaryForVault(created));
     }
@@ -6409,7 +6410,7 @@ export class VaultaController {
             folder,
             safeFileName(document.name, document.id),
             safeFileName(entry.title, entry.id),
-            `${attachment.id.slice(0, 8)}-${safeFileName(attachment.name, 'Anhang')}`,
+            `${attachment.id.slice(0, 8)}-${safeFileName(attachment.name, messages().exports.attachmentFallbackName)}`,
           );
           await this.attachments.decryptToFile(
             document.id,
@@ -6424,7 +6425,8 @@ export class VaultaController {
   }
 
   private cleartextAttachmentFolder(exportPath: string): string {
-    return `${exportPath.slice(0, -path.extname(exportPath).length)}-Anhänge-${randomUUID().slice(0, 8)}`;
+    const folder = messages().exports.attachmentFolder;
+    return `${exportPath.slice(0, -path.extname(exportPath).length)}-${folder}-${randomUUID().slice(0, 8)}`;
   }
 
   private configureTrashRetention(): void {

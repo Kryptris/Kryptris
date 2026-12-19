@@ -1,4 +1,5 @@
 import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import type { VaultDocument, VaultEntry } from '../../shared/models';
 
 export interface CleartextExportOptions {
@@ -36,10 +37,7 @@ export class ExportService {
         entryCount: entries.length,
       };
     }
-    throw new VaultaError(
-      'UNSUPPORTED_FORMAT',
-      'Dieses Klartext-Exportformat wird nicht unterstützt.',
-    );
+    throw VaultaError.from('UNSUPPORTED_FORMAT', messages().errors.export.formatUnsupported);
   }
 
   private prepareJson(vaults: readonly VaultDocument[], options: CleartextExportOptions): string {
@@ -49,7 +47,8 @@ export class ExportService {
       format: 'vaulta-cleartext-json',
       formatVersion: 1,
       exportedAt: new Date().toISOString(),
-      warning: 'Diese Datei enthält unverschlüsselte Geheimnisse.',
+      // Written in the language at export time; the file is the user's, not Kryptris data.
+      warning: messages().exports.jsonWarning,
       vaults: vaults.map((vault) => ({
         id: vault.id,
         name: vault.name,

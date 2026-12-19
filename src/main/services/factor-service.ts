@@ -964,7 +964,8 @@ export class FactorService {
     const config: TotpConfiguration = {
       secret: encodeBase32(randomBytes(20)),
       issuer: 'Kryptris',
-      account: 'Lokales Profil',
+      // The authenticator app keeps this name, in the language of the setup.
+      account: messages().settings.totp.accountName,
       algorithm: 'SHA1',
       digits: 6,
       period: 30,
@@ -1032,7 +1033,7 @@ export class FactorService {
       rpName: 'Kryptris',
       rpID: RP_ID,
       userName: 'vaulta-local',
-      userDisplayName: 'Kryptris – lokales Profil',
+      userDisplayName: messages().settings.securityKey.userDisplayName,
       userID: randomBytes(32),
       attestationType: 'none',
       excludeCredentials: publicData.securityKeys.map((key) => ({

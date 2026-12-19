@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import type { ImportMapping, ImportMappingProfile } from '../../shared/models';
 import { validateImportMapping } from './import-mapping-utils';
 
@@ -50,7 +51,7 @@ export class ImportMappingProfileService {
     if (existing === undefined && this.profiles.size >= MAX_PROFILES) {
       throw new VaultaError(
         'INVALID_INPUT',
-        'Es können höchstens 100 Importprofile gespeichert werden.',
+        messages().errors.importProfiles.limit.message(MAX_PROFILES),
       );
     }
     const profile: ImportMappingProfile = {
@@ -93,10 +94,10 @@ function parseSnapshot(snapshot: unknown): ImportMappingProfile[] {
     snapshot.version !== SNAPSHOT_VERSION ||
     !Array.isArray(snapshot.profiles)
   ) {
-    throw new VaultaError('CORRUPT_DATA', 'Das Importprofil-Snapshot hat ein unbekanntes Format.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.importProfiles.snapshotUnknown);
   }
   if (snapshot.profiles.length > MAX_PROFILES) {
-    throw new VaultaError('CORRUPT_DATA', 'Das Importprofil-Snapshot enthält zu viele Profile.');
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.importProfiles.snapshotTooMany);
   }
 
   const seen = new Set<string>();
@@ -107,11 +108,11 @@ function parseSnapshot(snapshot: unknown): ImportMappingProfile[] {
       typeof value.name !== 'string' ||
       typeof value.updatedAt !== 'string'
     ) {
-      throw new VaultaError('CORRUPT_DATA', 'Ein Importprofil ist ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.importProfiles.profileInvalid);
     }
     const id = assertProfileId(value.id);
     if (seen.has(id) || !Number.isFinite(Date.parse(value.updatedAt))) {
-      throw new VaultaError('CORRUPT_DATA', 'Ein Importprofil ist ungültig.');
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.importProfiles.profileInvalid);
     }
     seen.add(id);
     return {
@@ -125,7 +126,7 @@ function parseSnapshot(snapshot: unknown): ImportMappingProfile[] {
 
 function assertProfileId(value: unknown): string {
   if (typeof value !== 'string' || !UUID_PATTERN.test(value)) {
-    throw new VaultaError('INVALID_INPUT', 'Die Importprofil-ID ist ungültig.');
+    throw VaultaError.from('INVALID_INPUT', messages().errors.importProfiles.idInvalid);
   }
   return value.toLowerCase();
 }
@@ -137,7 +138,7 @@ function normalizeProfileName(value: string): string {
     normalized.length > MAX_PROFILE_NAME_LENGTH ||
     /[\0\r\n]/u.test(normalized)
   ) {
-    throw new VaultaError('INVALID_INPUT', 'Der Name des Importprofils ist ungültig.');
+    throw VaultaError.from('INVALID_INPUT', messages().errors.importProfiles.nameInvalid);
   }
   return normalized;
 }

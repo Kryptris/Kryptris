@@ -1,7 +1,8 @@
 import { promisify } from 'node:util';
 import { crc32, inflateRaw } from 'node:zlib';
 
-import { VaultaError } from '../../shared/errors';
+import { type ErrorText, VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 
 const inflateRawAsync = promisify(inflateRaw);
 
@@ -66,7 +67,7 @@ export class ZipArchive {
       end >= ZIP64_END_LOCATOR_LENGTH &&
       buffer.readUInt32LE(end - ZIP64_END_LOCATOR_LENGTH) === ZIP64_END_LOCATOR_SIGNATURE
     ) {
-      throw unsupported('ZIP64-Archive werden nicht unterstützt.');
+      throw unsupported(messages().errors.zip.zip64);
     }
     const disk = buffer.readUInt16LE(end + 4);
     const directoryDisk = buffer.readUInt16LE(end + 6);
@@ -75,13 +76,13 @@ export class ZipArchive {
     const directorySize = buffer.readUInt32LE(end + 12);
     const directoryOffset = buffer.readUInt32LE(end + 16);
     if (entryCount === 0xffff || directorySize === 0xffffffff || directoryOffset === 0xffffffff) {
-      throw unsupported('ZIP64-Archive werden nicht unterstützt.');
+      throw unsupported(messages().errors.zip.zip64);
     }
     if (disk !== 0 || directoryDisk !== 0 || entriesOnDisk !== entryCount) {
-      throw unsupported('Mehrteilige ZIP-Archive werden nicht unterstützt.');
+      throw unsupported(messages().errors.zip.multiPart);
     }
     if (entryCount > maxEntries) {
-      throw new VaultaError('FILE_TOO_LARGE', 'Die ZIP-Datei enthält zu viele Dateien.');
+      throw VaultaError.from('FILE_TOO_LARGE', messages().errors.zip.tooManyFiles);
     }
     if (directoryOffset + directorySize !== end) throw corrupt();
 
@@ -114,16 +115,14 @@ export class ZipArchive {
         });
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE') {
-          throw corrupt('Eine Datei in der ZIP-Datei ist größer als angegeben.');
+          throw corrupt(messages().errors.zip.fileLargerThanStated);
         }
         throw corrupt();
       }
     }
     if (content.length !== entry.uncompressedSize || crc32(content) !== entry.crc32) {
       content.fill(0);
-      throw corrupt(
-        'Eine Datei in der ZIP-Datei ist beschädigt (Prüfsumme oder Größe stimmt nicht).',
-      );
+      throw corrupt(messages().errors.zip.fileDamaged);
     }
     return content;
   }
@@ -146,7 +145,7 @@ export class ZipArchive {
     const nameLength = buffer.readUInt16LE(offset + 26);
     const extraLength = buffer.readUInt16LE(offset + 28);
     if ((flags & (FLAG_ENCRYPTED | FLAG_STRONG_ENCRYPTION)) !== 0) {
-      throw unsupported('Verschlüsselte ZIP-Dateien werden nicht unterstützt.');
+      throw unsupported(messages().errors.zip.encrypted);
     }
     if (
       method !== entry.method ||
@@ -249,7 +248,7 @@ function readCentralHeader(
   if (next > directoryEnd) throw corrupt();
 
   if ((flags & (FLAG_ENCRYPTED | FLAG_STRONG_ENCRYPTION | FLAG_ENCRYPTED_DIRECTORY)) !== 0) {
-    throw unsupported('Verschlüsselte ZIP-Dateien werden nicht unterstützt.');
+    throw unsupported(messages().errors.zip.encrypted);
   }
   if (
     compressedSize === 0xffffffff ||
@@ -257,14 +256,14 @@ function readCentralHeader(
     localHeaderOffset === 0xffffffff ||
     hasExtraField(buffer.subarray(extraStart, extraStart + extraLength), ZIP64_EXTRA_FIELD_ID)
   ) {
-    throw unsupported('ZIP64-Archive werden nicht unterstützt.');
+    throw unsupported(messages().errors.zip.zip64);
   }
-  if (startDisk !== 0) throw unsupported('Mehrteilige ZIP-Archive werden nicht unterstützt.');
+  if (startDisk !== 0) throw unsupported(messages().errors.zip.multiPart);
   if (method !== METHOD_STORED && method !== METHOD_DEFLATE) {
-    throw unsupported('Die ZIP-Datei verwendet ein nicht unterstütztes Komprimierungsverfahren.');
+    throw unsupported(messages().errors.zip.compressionUnsupported);
   }
   if (uncompressedSize > maxEntryBytes) {
-    throw new VaultaError('FILE_TOO_LARGE', 'Eine Datei in der ZIP-Datei ist zu groß.');
+    throw VaultaError.from('FILE_TOO_LARGE', messages().errors.zip.fileTooLarge);
   }
   if (
     (method === METHOD_STORED && compressedSize !== uncompressedSize) ||
@@ -319,18 +318,18 @@ function assertSafeEntryName(name: string): void {
     /^[a-z]:/iu.test(name) ||
     segments.some((segment) => segment === '..')
   ) {
-    throw new VaultaError('UNSAFE_PATH', 'Die ZIP-Datei enthält einen unzulässigen Dateinamen.');
+    throw VaultaError.from('UNSAFE_PATH', messages().errors.zip.unsafeName);
   }
 }
 
-function corrupt(message = 'Die ZIP-Datei ist beschädigt oder unvollständig.'): VaultaError {
-  return new VaultaError('CORRUPT_DATA', message);
+function corrupt(text: ErrorText = messages().errors.zip.damaged): VaultaError {
+  return VaultaError.from('CORRUPT_DATA', text);
 }
 
 function inconsistent(): VaultaError {
-  return corrupt('Die Größenangaben in der ZIP-Datei widersprechen sich.');
+  return corrupt(messages().errors.zip.sizesInconsistent);
 }
 
-function unsupported(message: string): VaultaError {
-  return new VaultaError('UNSUPPORTED_FORMAT', message);
+function unsupported(text: ErrorText): VaultaError {
+  return VaultaError.from('UNSUPPORTED_FORMAT', text);
 }

@@ -215,6 +215,7 @@ describe('FactorService ohne reale Hardware', () => {
     expect(setup.uri).toMatch(/^otpauth:\/\/totp\//u);
     expect(setup.qrDataUrl).toMatch(/^data:image\/png;base64,/u);
     expect(setup.explanation).toContain('vollständige Kopie');
+    expect(new TotpService().parseOtpAuthUri(setup.uri).account).toBe('Lokales Profil');
 
     const totp = new TotpService();
     const config = totp.parseOtpAuthUri(setup.uri);
@@ -301,10 +302,15 @@ describe('FactorService ohne reale Hardware', () => {
     expect(setup.explanation).toBe(
       'TOTP is an additional local access lock. It does not give equivalent protection against a complete copy of the device and tampering with it.',
     );
+    // Created data: the authenticator app and the key keep the names of the setup's language.
+    expect(new TotpService().parseOtpAuthUri(setup.uri).account).toBe('Local profile');
     const pending = await service.beginSecurityKeyRegistration({
       name: 'Backup-Key',
       masterPassword: 'master-passwort',
     });
+    expect(webauthn.generateRegistrationOptions).toHaveBeenLastCalledWith(
+      expect.objectContaining({ userDisplayName: 'Kryptris – local profile' }),
+    );
     await expect(
       service.completeSecurityKeyRegistration({ challengeId: pending.challengeId, response: {} }),
     ).resolves.toEqual({
@@ -400,6 +406,9 @@ describe('FactorService ohne reale Hardware', () => {
       name: 'Backup-Key',
       masterPassword: 'master-passwort',
     });
+    expect(webauthn.generateRegistrationOptions).toHaveBeenLastCalledWith(
+      expect.objectContaining({ userDisplayName: 'Kryptris – lokales Profil' }),
+    );
     const prfResult = Buffer.alloc(32, 7).toString('base64url');
 
     await expect(

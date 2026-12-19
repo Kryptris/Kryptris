@@ -2,7 +2,8 @@ import { constants, type Stats } from 'node:fs';
 import { lstat, open, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 
-import { VaultaError } from '../../shared/errors';
+import { type ErrorText, VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 
 /** Matches the import parser limit while keeping the descriptor read bounded. */
 export const MAX_IMPORT_SOURCE_BYTES = 50 * 1024 * 1024;
@@ -67,11 +68,11 @@ export class SafeImportSourceReader {
       !path.isAbsolute(sourcePath) ||
       sourcePath.includes('\0')
     ) {
-      throw new VaultaError('INVALID_INPUT', 'Die Importquelle ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.importSource.invalid);
     }
 
     const initialPathState = await this.readPathState(sourcePath, 'NOT_FOUND');
-    this.assertRegularFile(initialPathState, 'Die Importquelle muss eine reguläre Datei sein.');
+    this.assertRegularFile(initialPathState);
     this.assertSize(initialPathState);
     await assertAuthorized?.();
     await this.onInitialPathValidated?.(sourcePath);
@@ -82,10 +83,10 @@ export class SafeImportSourceReader {
     try {
       handle = await this.openReadOnly(sourcePath);
       const initialHandleState = await handle.stat();
-      this.assertRegularFile(initialHandleState, 'Die Importquelle muss eine reguläre Datei sein.');
+      this.assertRegularFile(initialHandleState);
       this.assertSize(initialHandleState);
       if (!sameFileIdentity(initialPathState, initialHandleState)) {
-        throw this.sourceChanged('Die Importquelle wurde vor dem Einlesen ausgetauscht.');
+        throw this.sourceChanged(messages().errors.importSource.swapped);
       }
 
       const openedPathState = await this.readPathState(sourcePath, 'CONFLICT');
@@ -94,7 +95,7 @@ export class SafeImportSourceReader {
         !openedPathState.isFile() ||
         !sameFileIdentity(initialPathState, openedPathState)
       ) {
-        throw this.sourceChanged('Die Importquelle wurde vor dem Einlesen ausgetauscht.');
+        throw this.sourceChanged(messages().errors.importSource.swapped);
       }
 
       await assertAuthorized?.();
@@ -113,7 +114,7 @@ export class SafeImportSourceReader {
         !sameFileIdentity(initialPathState, finalPathState) ||
         !sameFileIdentity(finalHandleState, finalPathState)
       ) {
-        throw this.sourceChanged('Die Importquelle wurde während des Einlesens verändert.');
+        throw this.sourceChanged(messages().errors.importSource.changed);
       }
       await assertAuthorized?.();
       return content;
@@ -130,7 +131,7 @@ export class SafeImportSourceReader {
     try {
       return await open(sourcePath, constants.O_RDONLY | noFollow);
     } catch (error) {
-      throw this.sourceChanged('Die Importquelle konnte nicht sicher geöffnet werden.', error);
+      throw this.sourceChanged(messages().errors.importSource.openFailed, error);
     }
   }
 
@@ -147,14 +148,14 @@ export class SafeImportSourceReader {
         await assertAuthorized?.();
         const { bytesRead } = await handle.read(content, offset, content.length - offset, offset);
         if (bytesRead === 0) {
-          throw this.sourceChanged('Die Importquelle wurde während des Einlesens verändert.');
+          throw this.sourceChanged(messages().errors.importSource.changed);
         }
         offset += bytesRead;
       }
       await assertAuthorized?.();
       const { bytesRead } = await handle.read(probe, 0, probe.length, expectedSize);
       if (bytesRead !== 0) {
-        throw this.sourceChanged('Die Importquelle wurde während des Einlesens verändert.');
+        throw this.sourceChanged(messages().errors.importSource.changed);
       }
       return content;
     } catch (error) {
@@ -174,32 +175,31 @@ export class SafeImportSourceReader {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
         if (missingCode === 'NOT_FOUND') {
-          throw new VaultaError('NOT_FOUND', 'Die Importquelle wurde nicht gefunden.');
+          throw VaultaError.from('NOT_FOUND', messages().errors.importSource.notFound);
         }
-        throw this.sourceChanged('Die Importquelle wurde während des Einlesens verändert.');
+        throw this.sourceChanged(messages().errors.importSource.changed);
       }
-      throw this.sourceChanged(
-        'Der Status der Importquelle konnte nicht sicher gelesen werden.',
-        error,
-      );
+      throw this.sourceChanged(messages().errors.importSource.statusUnreadable, error);
     }
   }
 
-  private assertRegularFile(info: Stats, message: string): void {
-    if (info.isSymbolicLink() || !info.isFile()) throw new VaultaError('INVALID_INPUT', message);
+  private assertRegularFile(info: Stats): void {
+    if (info.isSymbolicLink() || !info.isFile()) {
+      throw VaultaError.from('INVALID_INPUT', messages().errors.importSource.notRegularFile);
+    }
   }
 
   private assertSize(info: Stats): void {
     if (!Number.isSafeInteger(info.size) || info.size < 0) {
-      throw this.sourceChanged('Die Größe der Importquelle ist ungültig.');
+      throw this.sourceChanged(messages().errors.importSource.sizeInvalid);
     }
     if (info.size > this.maxBytes) {
-      throw new VaultaError('FILE_TOO_LARGE', 'Die Importdatei ist zu groß.');
+      throw VaultaError.from('FILE_TOO_LARGE', messages().errors.importSource.tooLarge);
     }
   }
 
-  private sourceChanged(message: string, cause?: unknown): VaultaError {
-    return new VaultaError('CONFLICT', message, null, cause === undefined ? undefined : { cause });
+  private sourceChanged(text: ErrorText, cause?: unknown): VaultaError {
+    return VaultaError.from('CONFLICT', text, cause === undefined ? undefined : { cause });
   }
 }
 
@@ -223,11 +223,7 @@ export function decodeImportText(content: Buffer): string {
     text = content.toString('utf8');
   }
   if (BINARY_CONTROL_CHARACTER.test(text)) {
-    throw new VaultaError(
-      'UNSUPPORTED_FORMAT',
-      'Die Datei ist keine Textdatei.',
-      'Wähle die CSV- oder JSON-Datei, die dein bisheriger Passwortmanager exportiert hat.',
-    );
+    throw VaultaError.from('UNSUPPORTED_FORMAT', messages().errors.importSource.notText);
   }
   return text;
 }

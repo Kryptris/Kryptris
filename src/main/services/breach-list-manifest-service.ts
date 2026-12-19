@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import type { BreachListStatusDto } from '../../shared/models';
 import { storedTimestampSchema } from '../../shared/schemas';
 import type { OfflineBreachIndexBuildResult } from './offline-breach-service';
@@ -30,10 +31,7 @@ export class BreachListManifestService {
     if (value === null || value === undefined) return null;
     const parsed = manifestSchema.safeParse(value);
     if (!parsed.success) {
-      throw new VaultaError(
-        'CORRUPT_DATA',
-        'Die geschützten Metadaten der lokalen Datenleckliste sind beschädigt.',
-      );
+      throw VaultaError.from('CORRUPT_DATA', messages().errors.breach.manifestDamaged);
     }
     return parsed.data;
   }
@@ -57,7 +55,7 @@ export class BreachListManifestService {
     };
     const parsed = manifestSchema.safeParse(value);
     if (!parsed.success) {
-      throw new VaultaError('INVALID_INPUT', 'Die Metadaten der Datenleckliste sind ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.breach.manifestInvalid);
     }
     return parsed.data;
   }

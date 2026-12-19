@@ -238,7 +238,8 @@ function isZodMessage(node: ts.Node): boolean {
 
 /**
  * Words that are data, never text of the interface: the stored WiFi security values, which main
- * compares, and the column names that the CSV import recognises in other apps' exports.
+ * compares, and the column names that the import recognises in other apps' exports (the names
+ * given to `column(…)` and the list of names given to `readFirst(…)`).
  */
 function isDataWord(literal: Literal): boolean {
   const parent = literal.node.parent as ts.Node | undefined;
@@ -253,11 +254,14 @@ function isDataWord(literal: Literal): boolean {
       declaration.parent.name.getText() === 'WIFI_SECURITY_VALUES'
     );
   }
+  if (literal.file !== 'src/main/services/import-service.ts') return false;
+  const call = ts.isArrayLiteralExpression(parent) ? parent.parent : parent;
+  const name = ts.isArrayLiteralExpression(parent) ? 'readFirst' : 'column';
   return (
-    literal.file === 'src/main/services/import-service.ts' &&
-    ts.isCallExpression(parent) &&
-    ts.isIdentifier(parent.expression) &&
-    parent.expression.text === 'column'
+    call !== undefined &&
+    ts.isCallExpression(call) &&
+    ts.isIdentifier(call.expression) &&
+    call.expression.text === name
   );
 }
 
@@ -523,8 +527,10 @@ describe('Texte, die noch in die Sprachkataloge umziehen', () => {
     expect(
       probe('src/main/services/import-service.ts', [
         "const map = { username: column('username', 'Benutzername'), note: column('Notizen') };",
+        "const favorite = readFirst(record, ['favorite', 'Favorit']);",
         "warnings.push('Benutzername fehlt.');",
+        "const labels = list(['Favorit']);",
       ]),
-    ).toEqual({ 'src/main/services/import-service.ts': 1 });
+    ).toEqual({ 'src/main/services/import-service.ts': 2 });
   });
 });

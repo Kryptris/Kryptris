@@ -2,9 +2,8 @@ import { randomUUID } from 'node:crypto';
 
 import Papa from 'papaparse';
 
-import { VaultaError } from '../../shared/errors';
-import { messages } from '../../shared/i18n';
-import { formatNumber } from '../../shared/i18n/format';
+import { type ErrorText, VaultaError } from '../../shared/errors';
+import { type ImportLimitedField, type Messages, messages } from '../../shared/i18n';
 import type {
   CustomField,
   EntryInput,
@@ -25,44 +24,41 @@ import { summarizeImportPreview, type ImportSummary } from './import-summary';
 import { createTimeSlicer } from './time-slice';
 import { TotpService } from './totp-service';
 
-const MAX_IMPORT_BYTES = 50 * 1024 * 1024;
+const BYTES_PER_MEGABYTE = 1024 * 1024;
+const MAX_IMPORT_BYTES = 50 * BYTES_PER_MEGABYTE;
 const MAX_IMPORT_ROWS = 100_000;
 const CSV_DELIMITERS = [',', ';', '\t'] as const;
 const IMPORT_SESSION_TTL_MS = 15 * 60 * 1_000;
 const IMPORT_MATCHER_VAULT_ID = '00000000-0000-4000-8000-000000000008';
 const IMPORT_MATCHER_TIMESTAMP = '1970-01-01T00:00:00.000Z';
 const IMPORT_VALIDATION_ENTRY_ID = '00000000-0000-4000-8000-000000000009';
-const UNREADABLE_RECORD_MESSAGE = 'Dieser Datensatz konnte nicht gelesen werden.';
-const LIMIT_EXCEEDED_MESSAGE =
-  'Der Datensatz überschreitet eine Grenze von Kryptris und wurde nicht importiert.';
-const TOTP_OMITTED_WARNING = 'Der TOTP-Wert war ungültig und wurde ausgelassen.';
 
 /**
  * Names the data fields a stored entry limits. A value that is too long is never cut, because the
  * user needs it exactly; the record is reported instead, naming the field but never its value.
  */
-const LIMITED_FIELD_NAMES: Readonly<Record<string, string>> = {
-  note: 'Die Notiz',
-  'customFields.value': 'Der Wert eines Zusatzfelds',
-  'data.value.username': 'Der Benutzername',
-  'data.value.password': 'Das Passwort',
-  'data.value.websites': 'Eine Webseite',
-  'data.value.markdown': 'Die Notiz',
-  'data.value.cardName': 'Der Kartenname',
-  'data.value.cardholder': 'Der Karteninhaber',
-  'data.value.number': 'Die Kartennummer',
-  'data.value.cvc': 'Die Prüfnummer',
-  'data.value.pin': 'Die PIN',
-  'data.value.issuer': 'Der Kartenaussteller',
-  'data.value.cardType': 'Der Kartentyp',
-  'data.value.salutation': 'Die Anrede',
-  'data.value.firstName': 'Der Vorname',
-  'data.value.middleName': 'Der zweite Vorname',
-  'data.value.lastName': 'Der Nachname',
-  'data.value.emails': 'Eine E-Mail-Adresse',
-  'data.value.phones': 'Eine Telefonnummer',
-  'data.value.passportNumber': 'Die Passnummer',
-  'data.value.taxNumber': 'Die Steuernummer',
+const LIMITED_FIELDS: Readonly<Record<string, ImportLimitedField>> = {
+  note: 'note',
+  'customFields.value': 'customFieldValue',
+  'data.value.username': 'username',
+  'data.value.password': 'password',
+  'data.value.websites': 'website',
+  'data.value.markdown': 'note',
+  'data.value.cardName': 'cardName',
+  'data.value.cardholder': 'cardholder',
+  'data.value.number': 'cardNumber',
+  'data.value.cvc': 'cvc',
+  'data.value.pin': 'pin',
+  'data.value.issuer': 'issuer',
+  'data.value.cardType': 'cardType',
+  'data.value.salutation': 'salutation',
+  'data.value.firstName': 'firstName',
+  'data.value.middleName': 'middleName',
+  'data.value.lastName': 'lastName',
+  'data.value.emails': 'email',
+  'data.value.phones': 'phone',
+  'data.value.passportNumber': 'passportNumber',
+  'data.value.taxNumber': 'taxNumber',
 };
 
 type RawRecord = Record<string, unknown>;
@@ -73,14 +69,8 @@ type StoredEntryIssue = NonNullable<
 /** A record that was read but cannot be stored. Its message never contains an imported value. */
 class ImportRowError extends Error {}
 
-const PROTON_ALIAS_MESSAGE = 'Proton-Aliasse werden nicht importiert.';
-const PROTON_UNKNOWN_TYPE_WARNING =
-  'Unbekannter Proton-Pass-Eintragstyp; als Zugangsdaten übernommen.';
-
 /** The columns Proton Pass itself requires of its CSV export; type and vault follow in exports. */
 const PROTON_CSV_HEADERS = ['name', 'url', 'username', 'password', 'note', 'totp'] as const;
-const PROTON_CSV_CONTENT_WARNING =
-  'Die Karten- oder Identitätsdaten waren nicht lesbar und wurden als sichere Notiz übernommen.';
 
 type ProtonItemType = 'login' | 'note' | 'creditcard' | 'identity' | 'alias' | 'other';
 
@@ -171,10 +161,7 @@ export class ImportService {
     if (isWelleTenVendorFormat(input.format)) {
       const detected = this.detectFormat(input.sourceName, input.content);
       if (detected !== input.format) {
-        throw new VaultaError(
-          'UNSUPPORTED_FORMAT',
-          'Die Importdatei besitzt nicht die erwartete, dokumentierte Spaltenstruktur.',
-        );
+        throw VaultaError.from('UNSUPPORTED_FORMAT', messages().errors.import.columnsNotDocumented);
       }
     }
     const parsed = parseSource(input.format, input.content);
@@ -182,11 +169,7 @@ export class ImportService {
       input.format === 'protonpass-csv' &&
       !hasHeaders(new Set(parsed.detectedColumns.map(normalizeName)), ...PROTON_CSV_HEADERS)
     ) {
-      throw new VaultaError(
-        'UNSUPPORTED_FORMAT',
-        'Die Importdatei besitzt nicht die Spalten eines CSV-Exports von Proton Pass.',
-        'Exportiere deine Daten in Proton Pass als CSV-Datei oder wähle das passende Format.',
-      );
+      throw VaultaError.from('UNSUPPORTED_FORMAT', messages().errors.import.protonCsvColumns);
     }
     const mapping = validateImportMapping(
       input.mapping ?? detectMapping(parsed.detectedColumns, input.format),
@@ -294,7 +277,7 @@ export class ImportService {
     const epoch = this.epoch;
     const assertCurrent = (): void => {
       if (this.epoch !== epoch || session.rebuilds !== rebuild) {
-        throw new VaultaError('CANCELLED', 'Die Importvorschau wurde abgebrochen.');
+        throw VaultaError.from('CANCELLED', messages().errors.import.previewCancelled);
       }
     };
     const slice = createTimeSlicer(this.yieldControl);
@@ -315,7 +298,10 @@ export class ImportService {
       } catch (error) {
         rowErrors.push({
           row: index + 1,
-          message: error instanceof ImportRowError ? error.message : UNREADABLE_RECORD_MESSAGE,
+          message:
+            error instanceof ImportRowError
+              ? error.message
+              : messages().importPreview.rows.unreadable,
         });
       }
       await checkpoint();
@@ -352,7 +338,9 @@ export class ImportService {
         const matcherEntry = importMatcherEntry(entry, row.sourceIndex);
         const matches = matcher.add(matcherEntry);
         const duplicateOf = selectDuplicateSource(matches, matcherEntry, knownReferences);
-        if (duplicateOf !== null) row.result.warnings.push('Mögliche Dublette erkannt.');
+        if (duplicateOf !== null) {
+          row.result.warnings.push(messages().importPreview.warnings.possibleDuplicate);
+        }
 
         const credential = entry.data.type === 'credential' ? entry.data.value : null;
         candidates.push({
@@ -446,7 +434,7 @@ export class ImportService {
     ]);
     if (totpValue.length > 0) {
       const totp = this.parseTotp(totpValue, title, username);
-      if (totp === null) warnings.push(TOTP_OMITTED_WARNING);
+      if (totp === null) warnings.push(messages().importPreview.warnings.totpOmitted);
       else entry.data.value.totp = totp;
     }
     if (format === 'firefox-csv' && website.length === 0) {
@@ -460,7 +448,7 @@ export class ImportService {
   private prepareBitwarden(record: RawRecord, sourceIndex: number): PreparedResult {
     const rawTitle = stringValue(record.name);
     const warnings: string[] =
-      rawTitle.trim().length === 0 ? ['Titel fehlte und wurde ersetzt.'] : [];
+      rawTitle.trim().length === 0 ? [messages().importPreview.warnings.titleReplaced] : [];
     const title = importTitle(rawTitle, sourceIndex, warnings);
     const typeNumber = numberValue(record.type, 1);
     const type: EntryType =
@@ -491,7 +479,7 @@ export class ImportService {
       const totpValue = stringValue(login.totp);
       if (totpValue.length > 0) {
         const totp = this.parseTotp(totpValue, title, username);
-        if (totp === null) warnings.push(TOTP_OMITTED_WARNING);
+        if (totp === null) warnings.push(messages().importPreview.warnings.totpOmitted);
         else entry.data.value.totp = totp;
       }
     } else if (entry.data.type === 'secure-note') {
@@ -532,7 +520,7 @@ export class ImportService {
     }
 
     if (arrayValue(record.attachments).length > 0) {
-      warnings.push('Anhänge müssen über den geschützten Anhangsimport übernommen werden.');
+      warnings.push(messages().importPreview.warnings.attachmentsSeparate);
     }
     return { prepared: { sourceIndex, folderName, entry }, warnings };
   }
@@ -589,7 +577,7 @@ export class ImportService {
     if (type === 'creditcard' || type === 'identity') {
       const parsed = parseJsonRecord(note);
       if (parsed === null) {
-        warnings.push(PROTON_CSV_CONTENT_WARNING);
+        warnings.push(messages().importPreview.warnings.protonCsvContent);
         type = 'note';
       } else {
         content = parsed;
@@ -623,7 +611,7 @@ export class ImportService {
    * exports of the same item give the same entry.
    */
   private prepareProtonItem(item: ProtonItem, sourceIndex: number): PreparedResult {
-    if (item.type === 'alias') throw new ImportRowError(PROTON_ALIAS_MESSAGE);
+    if (item.type === 'alias') throw new ImportRowError(messages().importPreview.rows.protonAlias);
     const warnings: string[] = [...item.warnings];
     const title = importTitle(item.rawTitle, sourceIndex, warnings);
     const { folderName } = item;
@@ -633,7 +621,8 @@ export class ImportService {
       if (entry.data.type !== 'secure-note') throw new Error('Unerwarteter Eintragstyp.');
       entry.data.value.markdown = item.note;
       entry.customFields = numberFields(item.customFields);
-      if (item.rawTitle.length === 0) warnings.push('Titel fehlte und wurde ersetzt.');
+      if (item.rawTitle.length === 0)
+        warnings.push(messages().importPreview.warnings.titleReplaced);
       return { prepared: { sourceIndex, folderName, entry }, warnings };
     }
 
@@ -644,7 +633,9 @@ export class ImportService {
       const fields: CustomField[] = [];
       const rawExpiry = readFirst(content, ['expirationDate']).trim();
       const expiry = parseProtonExpiry(rawExpiry);
-      if (expiry === null && rawExpiry.length > 0) fields.push(textField('Ablaufdatum', rawExpiry));
+      if (expiry === null && rawExpiry.length > 0) {
+        fields.push(textField(messages().imports.labels.expiryDate, rawExpiry));
+      }
       entry.data.value = {
         cardName: title,
         cardholder: readFirst(content, ['cardholderName']),
@@ -661,7 +652,9 @@ export class ImportService {
       };
       entry.note = item.note;
       entry.customFields = numberFields([...fields, ...item.customFields]);
-      if (item.rawTitle.trim().length === 0) warnings.push('Titel fehlte und wurde ersetzt.');
+      if (item.rawTitle.trim().length === 0) {
+        warnings.push(messages().importPreview.warnings.titleReplaced);
+      }
       return { prepared: { sourceIndex, folderName, entry }, warnings };
     }
 
@@ -672,7 +665,9 @@ export class ImportService {
       entry.data.value = identity.value;
       entry.note = item.note;
       entry.customFields = numberFields([...identity.fields, ...item.customFields]);
-      if (item.rawTitle.trim().length === 0) warnings.push('Titel fehlte und wurde ersetzt.');
+      if (item.rawTitle.trim().length === 0) {
+        warnings.push(messages().importPreview.warnings.titleReplaced);
+      }
       return { prepared: { sourceIndex, folderName, entry }, warnings };
     }
 
@@ -686,15 +681,15 @@ export class ImportService {
     entry.note = item.note;
     entry.customFields = numberFields([
       ...(accountName.length > 0 && email.length > 0 && email !== accountName
-        ? [textField('E-Mail', email)]
+        ? [textField(messages().imports.labels.email, email)]
         : []),
       ...item.customFields,
     ]);
-    if (item.type === 'other') warnings.push(PROTON_UNKNOWN_TYPE_WARNING);
+    if (item.type === 'other') warnings.push(messages().importPreview.warnings.protonUnknownType);
     warnings.push(...basicWarnings(item.rawTitle, username, item.password, websites[0] ?? ''));
     if (item.totp.length > 0) {
       const totp = this.parseTotp(item.totp, title, username);
-      if (totp === null) warnings.push(TOTP_OMITTED_WARNING);
+      if (totp === null) warnings.push(messages().importPreview.warnings.totpOmitted);
       else entry.data.value.totp = totp;
     }
     return { prepared: { sourceIndex, folderName, entry }, warnings };
@@ -716,7 +711,7 @@ export class ImportService {
     const session = this.sessions.get(token);
     if (session === undefined || Date.now() - session.createdAt > IMPORT_SESSION_TTL_MS) {
       this.sessions.delete(token);
-      throw new VaultaError('NOT_FOUND', 'Die Importvorschau ist abgelaufen.');
+      throw VaultaError.from('NOT_FOUND', messages().errors.import.previewExpired);
     }
     return session;
   }
@@ -853,15 +848,14 @@ function parseCsv(content: string): {
     skipEmptyLines: 'greedy',
     transformHeader: (header) => header.trim(),
   });
-  if (parsed.data.length > MAX_IMPORT_ROWS)
-    throw invalid('Die Importdatei enthält zu viele Datensätze.');
+  if (parsed.data.length > MAX_IMPORT_ROWS) throw invalid(messages().errors.import.tooManyRecords);
   const columns = parsed.meta.fields?.filter((field) => field.length > 0) ?? [];
   return {
     records: parsed.data.map((record) => ({ ...record })),
     detectedColumns: columns,
     errors: parsed.errors.map((error) => ({
       row: (error.row ?? 0) + 1,
-      message: 'Eine CSV-Zeile konnte nicht eindeutig gelesen werden.',
+      message: messages().importPreview.rows.csvAmbiguous,
     })),
   };
 }
@@ -878,11 +872,7 @@ function parseJson(
   try {
     root = JSON.parse(content.replace(/^\uFEFF/u, ''));
   } catch {
-    throw new VaultaError(
-      'CORRUPT_DATA',
-      'Die JSON-Importdatei ist ungültig.',
-      'Wähle das Format, in dem die Datei exportiert wurde (z. B. CSV), und versuche es erneut.',
-    );
+    throw VaultaError.from('CORRUPT_DATA', messages().errors.import.jsonInvalid);
   }
 
   let records: RawRecord[];
@@ -890,24 +880,17 @@ function parseJson(
   else if (format === 'protonpass-json') records = protonRecords(root);
   else records = genericJsonRecords(root);
 
-  if (records.length > MAX_IMPORT_ROWS)
-    throw invalid('Die Importdatei enthält zu viele Datensätze.');
+  if (records.length > MAX_IMPORT_ROWS) throw invalid(messages().errors.import.tooManyRecords);
   return { records, detectedColumns: collectColumns(records), errors: [] };
 }
 
 function bitwardenRecords(root: unknown): RawRecord[] {
   const source = asRecord(root);
   if (source === null || !Array.isArray(source.items)) {
-    throw new VaultaError(
-      'UNSUPPORTED_FORMAT',
-      'Die Datei ist kein unterstützter Bitwarden-Export.',
-    );
+    throw VaultaError.from('UNSUPPORTED_FORMAT', messages().errors.import.notBitwarden);
   }
   if (source.encrypted === true) {
-    throw new VaultaError(
-      'UNSUPPORTED_FORMAT',
-      'Verschlüsselte Bitwarden-Exporte müssen vor dem Import in Bitwarden entsperrt werden.',
-    );
+    throw VaultaError.from('UNSUPPORTED_FORMAT', messages().errors.import.bitwardenEncrypted);
   }
   const folders = new Map<string, string>();
   for (const rawFolder of arrayValue(source.folders)) {
@@ -925,7 +908,7 @@ function bitwardenRecords(root: unknown): RawRecord[] {
 function protonRecords(root: unknown): RawRecord[] {
   const source = asRecord(root);
   if (source === null)
-    throw new VaultaError('UNSUPPORTED_FORMAT', 'Die Datei ist kein Proton-Pass-Export.');
+    throw VaultaError.from('UNSUPPORTED_FORMAT', messages().errors.import.notProton);
   const result: RawRecord[] = [];
   const vaults = asRecord(source.vaults);
   if (vaults !== null) {
@@ -952,7 +935,7 @@ function protonRecords(root: unknown): RawRecord[] {
     }
   }
   if (result.length === 0) {
-    throw new VaultaError('UNSUPPORTED_FORMAT', 'Der Proton-Pass-Export enthält keine Einträge.');
+    throw VaultaError.from('UNSUPPORTED_FORMAT', messages().errors.import.protonEmpty);
   }
   return result;
 }
@@ -998,7 +981,7 @@ function genericJsonRecords(root: unknown): RawRecord[] {
         ? source.entries
         : [];
   if (values.length === 0) {
-    throw new VaultaError('UNSUPPORTED_FORMAT', 'Die JSON-Datei enthält keine Eintragsliste.');
+    throw VaultaError.from('UNSUPPORTED_FORMAT', messages().errors.import.noEntryList);
   }
   return values.flatMap((value) => {
     const record = asRecord(value);
@@ -1150,11 +1133,12 @@ function basicWarnings(
   password: string,
   website: string,
 ): string[] {
+  const text = messages().importPreview.warnings;
   const warnings: string[] = [];
-  if (title.trim().length === 0) warnings.push('Titel fehlte und wurde ersetzt.');
-  if (username.length === 0) warnings.push('Benutzername fehlt.');
-  if (password.length === 0) warnings.push('Passwort fehlt.');
-  if (website.length === 0) warnings.push('Webseite oder App-Bezeichnung fehlt.');
+  if (title.trim().length === 0) warnings.push(text.titleReplaced);
+  if (username.length === 0) warnings.push(text.usernameMissing);
+  if (password.length === 0) warnings.push(text.passwordMissing);
+  if (website.length === 0) warnings.push(text.websiteMissing);
   return warnings;
 }
 
@@ -1163,7 +1147,7 @@ function importTitle(rawTitle: string, sourceIndex: number, warnings: string[]):
   if (title.length === 0) return messages().imports.placeholderTitle(sourceIndex + 1);
   const limit = STORED_ENTRY_LABEL_LIMITS.title;
   if (characterCount(title) <= limit) return title;
-  warnings.push(`Titel wurde auf ${String(limit)} Zeichen gekürzt.`);
+  warnings.push(messages().importPreview.warnings.titleShortened(limit));
   return truncateCharacters(title, limit).trimEnd();
 }
 
@@ -1178,7 +1162,7 @@ function fitToStoredEntry({ prepared, warnings }: PreparedResult): void {
   const labelLimit = STORED_ENTRY_LABEL_LIMITS.customFieldLabel;
   entry.customFields = entry.customFields.map((field) => {
     if (characterCount(field.label) <= labelLimit) return field;
-    warnings.push(`Zu lange Feldnamen wurden auf ${String(labelLimit)} Zeichen gekürzt.`);
+    warnings.push(messages().importPreview.warnings.fieldNamesShortened(labelLimit));
     return { ...field, label: truncateCharacters(field.label, labelLimit) };
   });
   if (entry.data.type === 'credential' && entry.data.value.totp !== undefined) {
@@ -1186,7 +1170,7 @@ function fitToStoredEntry({ prepared, warnings }: PreparedResult): void {
     const issuer = truncateCharacters(totp.issuer, STORED_ENTRY_LABEL_LIMITS.totpIssuer);
     const account = truncateCharacters(totp.account, STORED_ENTRY_LABEL_LIMITS.totpAccount);
     if (issuer !== totp.issuer || account !== totp.account) {
-      warnings.push('Die Bezeichnung des TOTP-Werts wurde gekürzt.');
+      warnings.push(messages().importPreview.warnings.totpLabelShortened);
       entry.data.value.totp = { ...totp, issuer, account };
     }
   }
@@ -1194,7 +1178,7 @@ function fitToStoredEntry({ prepared, warnings }: PreparedResult): void {
   let issues = storedEntryIssues(entry);
   if (entry.data.type === 'credential' && issues.some(isTotpIssue)) {
     delete entry.data.value.totp;
-    warnings.push(TOTP_OMITTED_WARNING);
+    warnings.push(messages().importPreview.warnings.totpOmitted);
     issues = storedEntryIssues(entry);
   }
   const issue = issues[0];
@@ -1204,11 +1188,13 @@ function fitToStoredEntry({ prepared, warnings }: PreparedResult): void {
 function fitTags(tags: readonly string[], warnings: string[]): string[] {
   const names = tags.map(normalizeTagName).filter((name) => name.length > 0);
   const fitting = names.filter((name) => characterCount(name) <= STORED_ENTRY_LABEL_LIMITS.tagName);
-  if (fitting.length < names.length) warnings.push('Zu lange Tags wurden ausgelassen.');
+  if (fitting.length < names.length) {
+    warnings.push(messages().importPreview.warnings.tagsTooLong);
+  }
   const unique = normalizeTags(fitting);
   const limit = STORED_ENTRY_LABEL_LIMITS.tagCount;
   if (unique.length <= limit) return unique;
-  warnings.push(`Nur die ersten ${String(limit)} Tags wurden übernommen.`);
+  warnings.push(messages().importPreview.warnings.tagsLimited(limit));
   return unique.slice(0, limit);
 }
 
@@ -1237,12 +1223,12 @@ function isTotpIssue(issue: StoredEntryIssue): boolean {
 }
 
 function limitMessage(issue: StoredEntryIssue): string {
-  if (issue.code !== 'too_big' || issue.origin !== 'string') return LIMIT_EXCEEDED_MESSAGE;
-  const field = issue.path.filter((part) => typeof part === 'string').join('.');
-  const name = LIMITED_FIELD_NAMES[field];
-  if (name === undefined) return LIMIT_EXCEEDED_MESSAGE;
-  const maximum = formatNumber(Number(issue.maximum));
-  return `${name} ist länger als ${maximum} Zeichen. Der Datensatz wurde nicht importiert.`;
+  const text = messages().importPreview.rows;
+  if (issue.code !== 'too_big' || issue.origin !== 'string') return text.limitExceeded;
+  const path = issue.path.filter((part) => typeof part === 'string').join('.');
+  const field = LIMITED_FIELDS[path];
+  if (field === undefined) return text.limitExceeded;
+  return text.fieldTooLong(field, Number(issue.maximum));
 }
 
 /** Counts like the stored schema: in code points, so a surrogate pair is one character. */
@@ -1405,24 +1391,47 @@ function protonCardType(value: unknown): string {
   return /^\d+$/u.test(text) ? (PROTON_CARD_TYPES[Number(text)] ?? '') : text;
 }
 
-/** Proton Pass identity fields without a place in the Kryptris form, kept as text fields. */
-const PROTON_IDENTITY_TEXT_FIELDS: ReadonlyArray<readonly [key: string, label: string]> = [
-  ['gender', 'Geschlecht'],
-  ['organization', 'Organisation'],
-  ['floor', 'Etage'],
-  ['county', 'Landkreis'],
-  ['licenseNumber', 'Führerscheinnummer'],
-  ['website', 'Webseite'],
-  ['xHandle', 'X'],
-  ['linkedin', 'LinkedIn'],
-  ['reddit', 'Reddit'],
-  ['facebook', 'Facebook'],
-  ['yahoo', 'Yahoo'],
-  ['instagram', 'Instagram'],
-  ['company', 'Firma'],
-  ['jobTitle', 'Berufsbezeichnung'],
-  ['personalWebsite', 'Persönliche Webseite'],
-];
+type ProtonIdentityField = keyof Messages['imports']['identityFields'];
+
+/** Proton Pass identity fields named by a service; the label is the service's own name. */
+const PROTON_IDENTITY_SERVICE_FIELDS = {
+  xHandle: 'X',
+  linkedin: 'LinkedIn',
+  reddit: 'Reddit',
+  facebook: 'Facebook',
+  yahoo: 'Yahoo',
+  instagram: 'Instagram',
+} as const;
+type ProtonIdentityServiceField = keyof typeof PROTON_IDENTITY_SERVICE_FIELDS;
+
+/**
+ * Proton Pass identity fields without a place in the Kryptris form, kept as text fields in this
+ * order. Their labels are created in the language of the import.
+ */
+const PROTON_IDENTITY_TEXT_FIELDS: ReadonlyArray<ProtonIdentityField | ProtonIdentityServiceField> =
+  [
+    'gender',
+    'organization',
+    'floor',
+    'county',
+    'licenseNumber',
+    'website',
+    'xHandle',
+    'linkedin',
+    'reddit',
+    'facebook',
+    'yahoo',
+    'instagram',
+    'company',
+    'jobTitle',
+    'personalWebsite',
+  ];
+
+function protonIdentityLabel(key: ProtonIdentityField | ProtonIdentityServiceField): string {
+  return key in PROTON_IDENTITY_SERVICE_FIELDS
+    ? PROTON_IDENTITY_SERVICE_FIELDS[key as ProtonIdentityServiceField]
+    : messages().imports.identityFields[key as ProtonIdentityField];
+}
 
 function protonIdentity(content: RawRecord): {
   value: Extract<EntryInput['data'], { type: 'identity' }>['value'];
@@ -1434,11 +1443,11 @@ function protonIdentity(content: RawRecord): {
   const fields: CustomField[] = [];
   if (names.every((name) => name.length === 0)) names[0] = fullName;
   else if (fullName.length > 0 && fullName !== compact(names).join(' ')) {
-    fields.push(textField('Vollständiger Name', fullName));
+    fields.push(textField(messages().imports.labels.fullName, fullName));
   }
-  for (const [key, label] of PROTON_IDENTITY_TEXT_FIELDS) {
+  for (const key of PROTON_IDENTITY_TEXT_FIELDS) {
     const value = text(key);
-    if (value.length > 0) fields.push(textField(label, value));
+    if (value.length > 0) fields.push(textField(protonIdentityLabel(key), value));
   }
   for (const key of [
     'extraPersonalDetails',
@@ -1468,7 +1477,7 @@ function protonIdentity(content: RawRecord): {
       emails: compact([text('email'), text('workEmail')]),
       phones: compact([text('phoneNumber'), text('secondPhoneNumber'), text('workPhoneNumber')]),
       addresses: Object.values(address).some(Boolean)
-        ? [{ id: randomUUID(), label: 'Adresse', ...address }]
+        ? [{ id: randomUUID(), label: messages().imports.labels.address, ...address }]
         : [],
       idNumber: '',
       passportNumber: text('passportNumber'),
@@ -1628,15 +1637,18 @@ function sanitizeSourceName(value: string): string {
       })
       .join('')
       .trim() ?? '';
-  return name.slice(0, 120) || 'Importdatei';
+  return name.slice(0, 120) || messages().importPreview.sourceFallback;
 }
 
 function ensureSafeSize(content: string): void {
   if (Buffer.byteLength(content, 'utf8') > MAX_IMPORT_BYTES) {
-    throw new VaultaError('FILE_TOO_LARGE', 'Die Importdatei ist größer als 50 MB.');
+    throw new VaultaError(
+      'FILE_TOO_LARGE',
+      messages().errors.import.fileTooLarge.message(MAX_IMPORT_BYTES / BYTES_PER_MEGABYTE),
+    );
   }
 }
 
-function invalid(message: string): VaultaError {
-  return new VaultaError('INVALID_INPUT', message);
+function invalid(text: ErrorText): VaultaError {
+  return VaultaError.from('INVALID_INPUT', text);
 }

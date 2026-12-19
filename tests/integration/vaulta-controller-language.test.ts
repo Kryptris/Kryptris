@@ -62,6 +62,7 @@ const roots: string[] = [];
 const controllers: VaultaController[] = [];
 
 afterEach(async () => {
+  setLanguage('de');
   for (const controller of controllers.splice(0)) controller.dispose();
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
@@ -96,6 +97,30 @@ describe('VaultaController: Wechsel der Sprache (ADR 0013)', () => {
     expect(clearCaches).toHaveBeenCalledOnce();
     expect(discardResults).toHaveBeenCalledExactlyOnceWith();
     expect(strength.cleared).toBe(clearedBefore + 1);
+  });
+
+  it('benennt den Anhangsordner eines Klartextexports in der Sprache beim Export', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'kryptris-language-'));
+    roots.push(root);
+    const controller = new VaultaController({
+      rootDir: path.join(root, 'data'),
+      version: 'test',
+      getWindow: () => null,
+      getOrigin: () => 'https://kryptris.invalid',
+      onStateChanged: vi.fn(),
+      onLocked: vi.fn(),
+      onClipboardCleared: vi.fn(),
+      onBackgroundWarning: vi.fn(),
+    });
+    controllers.push(controller);
+    const folder = (
+      Reflect.get(controller, 'cleartextAttachmentFolder') as (file: string) => string
+    ).bind(controller);
+    const exportPath = path.join(root, 'Kryptris-Export.json');
+
+    expect(folder(exportPath)).toMatch(/Kryptris-Export-Anhänge-[0-9a-f]{8}$/u);
+    setLanguage('en');
+    expect(folder(exportPath)).toMatch(/Kryptris-Export-Attachments-[0-9a-f]{8}$/u);
   });
 
   it('liefert nach einem Wechsel im entsperrten Zustand nur noch Texte der neuen Sprache', async () => {

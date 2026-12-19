@@ -1,4 +1,5 @@
 import { VaultaError } from '../../shared/errors';
+import { messages } from '../../shared/i18n';
 import type { ImportMapping } from '../../shared/models';
 
 export const IMPORT_MAPPING_FIELDS = [
@@ -21,7 +22,7 @@ export function validateImportMapping(mapping: ImportMapping): ImportMapping {
   for (const key of IMPORT_MAPPING_FIELDS) {
     const value = mapping[key];
     if (typeof value !== 'string' || value.length > 200 || /[\r\n\0]/u.test(value)) {
-      throw new VaultaError('INVALID_INPUT', 'Die Importzuordnung ist ungültig.');
+      throw VaultaError.from('INVALID_INPUT', messages().errors.import.mappingInvalid);
     }
     result[key] = value;
   }

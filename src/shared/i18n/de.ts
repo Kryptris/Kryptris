@@ -99,6 +99,53 @@ const TRANSACTION_OUTCOME_NAMES: Readonly<Record<TransactionOutcome, string>> = 
   committed: 'Commit',
   'rolled-back': 'Rollback',
 };
+/** A value of an imported record that the stored entry limits, named when the record is refused. */
+export type ImportLimitedField =
+  | 'note'
+  | 'customFieldValue'
+  | 'username'
+  | 'password'
+  | 'website'
+  | 'cardName'
+  | 'cardholder'
+  | 'cardNumber'
+  | 'cvc'
+  | 'pin'
+  | 'issuer'
+  | 'cardType'
+  | 'salutation'
+  | 'firstName'
+  | 'middleName'
+  | 'lastName'
+  | 'email'
+  | 'phone'
+  | 'passportNumber'
+  | 'taxNumber';
+const IMPORT_LIMITED_FIELD_NAMES: Readonly<Record<ImportLimitedField, string>> = {
+  note: 'Die Notiz',
+  customFieldValue: 'Der Wert eines Zusatzfelds',
+  username: 'Der Benutzername',
+  password: 'Das Passwort',
+  website: 'Eine Webseite',
+  cardName: 'Der Kartenname',
+  cardholder: 'Der Karteninhaber',
+  cardNumber: 'Die Kartennummer',
+  cvc: 'Die Prüfnummer',
+  pin: 'Die PIN',
+  issuer: 'Der Kartenaussteller',
+  cardType: 'Der Kartentyp',
+  salutation: 'Die Anrede',
+  firstName: 'Der Vorname',
+  middleName: 'Der zweite Vorname',
+  lastName: 'Der Nachname',
+  email: 'Eine E-Mail-Adresse',
+  phone: 'Eine Telefonnummer',
+  passportNumber: 'Die Passnummer',
+  taxNumber: 'Die Steuernummer',
+};
+/** Where to choose the Proton Pass archive: the source as the import view names it. */
+const PROTON_ARCHIVE_SOURCE = '„Proton Pass · ZIP- oder JSON-Export“';
+
 /** What to do when other programs hold Kryptris files (the start of the sentence differs). */
 const CLOSE_LOCKING_PROGRAMS =
   'Schließe Programme, die Kryptris-Dateien sperren (z. B. Virenscanner, OneDrive),';
@@ -1540,10 +1587,14 @@ export const de = {
       // Sicherheitsaussage
       explanation:
         'TOTP ist eine zusätzliche lokale Zugangssperre. Es schützt nicht gleichwertig gegen eine vollständige Kopie und Manipulation des Geräts.',
+      /** The account the authenticator app shows; set when TOTP is set up, then kept by the app. */
+      accountName: 'Lokales Profil',
     },
     securityKey: {
       /** The prefilled name of a new key; once registered, the name is user data (ADR 0013). */
       defaultName: 'Mein Sicherheitsschlüssel',
+      /** The user name a key registration names; the key may keep it, as of the registration. */
+      userDisplayName: 'Kryptris – lokales Profil',
       title: 'Sicherheitsschlüssel registrieren',
       // Sicherheitsaussage
       description: 'Kryptris versucht den hardwaregebundenen PRF-/hmac-secret-Modus zu verwenden.',
@@ -4540,6 +4591,7 @@ export const de = {
       privateKeyNotFound: { message: 'Der private Schlüssel wurde nicht gefunden.' },
       // Sicherheitsaussage
       cleartextNotConfirmed: { message: 'Der Klartext-Export wurde nicht vollständig bestätigt.' },
+      formatUnsupported: { message: 'Dieses Klartext-Exportformat wird nicht unterstützt.' },
     },
     /** The controller's checks of an import preview. */
     import: {
@@ -4550,6 +4602,34 @@ export const de = {
       entryInvalid: {
         message: 'Ein Eintrag aus der Importdatei ist ungültig. Bitte die Vorschau neu laden.',
       },
+      previewCancelled: { message: 'Die Importvorschau wurde abgebrochen.' },
+      columnsNotDocumented: {
+        message: 'Die Importdatei besitzt nicht die erwartete, dokumentierte Spaltenstruktur.',
+      },
+      protonCsvColumns: {
+        message: 'Die Importdatei besitzt nicht die Spalten eines CSV-Exports von Proton Pass.',
+        action:
+          'Exportiere deine Daten in Proton Pass als CSV-Datei oder wähle das passende Format.',
+      },
+      tooManyRecords: { message: 'Die Importdatei enthält zu viele Datensätze.' },
+      jsonInvalid: {
+        message: 'Die JSON-Importdatei ist ungültig.',
+        action:
+          'Wähle das Format, in dem die Datei exportiert wurde (z. B. CSV), und versuche es erneut.',
+      },
+      notBitwarden: { message: 'Die Datei ist kein unterstützter Bitwarden-Export.' },
+      bitwardenEncrypted: {
+        message:
+          'Verschlüsselte Bitwarden-Exporte müssen vor dem Import in Bitwarden entsperrt werden.',
+      },
+      notProton: { message: 'Die Datei ist kein Proton-Pass-Export.' },
+      protonEmpty: { message: 'Der Proton-Pass-Export enthält keine Einträge.' },
+      noEntryList: { message: 'Die JSON-Datei enthält keine Eintragsliste.' },
+      /** {megabytes} comes from the import limit. */
+      fileTooLarge: {
+        message: (megabytes: number) => `Die Importdatei ist größer als ${number(megabytes)} MB.`,
+      },
+      mappingInvalid: { message: 'Die Importzuordnung ist ungültig.' },
     },
     /** The integrity check as the controller runs it. */
     integrity: {
@@ -4580,6 +4660,10 @@ export const de = {
       findingStale: {
         message: 'Ein Datenleckbefund verweist auf eine veraltete Tresorrevision.',
       },
+      manifestDamaged: {
+        message: 'Die geschützten Metadaten der lokalen Datenleckliste sind beschädigt.',
+      },
+      manifestInvalid: { message: 'Die Metadaten der Datenleckliste sind ungültig.' },
     },
     /** The controller's own staging folder for imports and packages. */
     staging: {
@@ -5072,11 +5156,233 @@ export const de = {
       requestInvalid: { message: 'Die lokale Auswertungsanfrage ist ungültig.' },
       progressInvalid: { message: 'Ein lokaler Fortschrittswert ist ungültig.' },
     },
+    /** Reading the file chosen as import source, bound to the checked file. */
+    importSource: {
+      invalid: { message: 'Die Importquelle ist ungültig.' },
+      notRegularFile: { message: 'Die Importquelle muss eine reguläre Datei sein.' },
+      swapped: { message: 'Die Importquelle wurde vor dem Einlesen ausgetauscht.' },
+      changed: { message: 'Die Importquelle wurde während des Einlesens verändert.' },
+      openFailed: { message: 'Die Importquelle konnte nicht sicher geöffnet werden.' },
+      notFound: { message: 'Die Importquelle wurde nicht gefunden.' },
+      statusUnreadable: {
+        message: 'Der Status der Importquelle konnte nicht sicher gelesen werden.',
+      },
+      sizeInvalid: { message: 'Die Größe der Importquelle ist ungültig.' },
+      tooLarge: { message: 'Die Importdatei ist zu groß.' },
+      notText: {
+        message: 'Die Datei ist keine Textdatei.',
+        action:
+          'Wähle die CSV- oder JSON-Datei, die dein bisheriger Passwortmanager exportiert hat.',
+      },
+    },
+    /** Reading a ZIP file, in memory. */
+    zip: {
+      zip64: { message: 'ZIP64-Archive werden nicht unterstützt.' },
+      multiPart: { message: 'Mehrteilige ZIP-Archive werden nicht unterstützt.' },
+      tooManyFiles: { message: 'Die ZIP-Datei enthält zu viele Dateien.' },
+      fileLargerThanStated: { message: 'Eine Datei in der ZIP-Datei ist größer als angegeben.' },
+      fileDamaged: {
+        message: 'Eine Datei in der ZIP-Datei ist beschädigt (Prüfsumme oder Größe stimmt nicht).',
+      },
+      encrypted: { message: 'Verschlüsselte ZIP-Dateien werden nicht unterstützt.' },
+      compressionUnsupported: {
+        message: 'Die ZIP-Datei verwendet ein nicht unterstütztes Komprimierungsverfahren.',
+      },
+      fileTooLarge: { message: 'Eine Datei in der ZIP-Datei ist zu groß.' },
+      unsafeName: { message: 'Die ZIP-Datei enthält einen unzulässigen Dateinamen.' },
+      damaged: { message: 'Die ZIP-Datei ist beschädigt oder unvollständig.' },
+      sizesInconsistent: { message: 'Die Größenangaben in der ZIP-Datei widersprechen sich.' },
+    },
+    /** The ZIP export of Proton Pass, the only ZIP file Kryptris imports. */
+    protonArchive: {
+      /** {megabytes} comes from the import limit. */
+      tooLarge: {
+        message: (megabytes: number) =>
+          `Die ZIP-Datei ist größer als ${number(megabytes)} MB. Meist enthält sie Dateianhänge, die Kryptris nicht importiert.`,
+        action: 'Exportiere in Proton Pass erneut ohne Dateianhänge oder als CSV-Datei.',
+      },
+      notCsv: {
+        message: 'Die ZIP-Datei von Proton Pass ist kein CSV-Export.',
+        action: `Wähle als Quelle ${PROTON_ARCHIVE_SOURCE} oder die CSV-Datei, die Proton Pass exportiert hat.`,
+      },
+      onlyProton: {
+        message: 'Kryptris liest ZIP-Dateien nur als Proton-Pass-Export.',
+        action: `Wähle als Quelle ${PROTON_ARCHIVE_SOURCE} oder die Datei, die dein bisheriger Passwortmanager als CSV oder JSON exportiert hat.`,
+      },
+      ambiguous: {
+        message:
+          'Die ZIP-Datei enthält mehr als eine Datei „data.json“ und ist kein eindeutiger Proton-Pass-Export.',
+        action:
+          'Exportiere deine Daten in Proton Pass erneut als unverschlüsselte ZIP-Datei oder als CSV-Datei.',
+      },
+      encrypted: {
+        message:
+          'Dieser Proton-Pass-Export ist mit PGP verschlüsselt (data.pgp) und kann nicht direkt gelesen werden.',
+        action:
+          'Exportiere in Proton Pass erneut als unverschlüsselte ZIP-Datei oder als CSV-Datei. Oder entschlüssle data.pgp, wie es die Hilfe von Proton beschreibt, und importiere die entschlüsselte JSON-Datei.',
+      },
+      noData: {
+        message: 'Die ZIP-Datei enthält keinen Proton-Pass-Export (data.json fehlt).',
+        action:
+          'Wähle die ZIP-Datei, die Proton Pass unverschlüsselt exportiert hat, oder dessen CSV-Export.',
+      },
+    },
+    /** Saved column mappings of the import. */
+    importProfiles: {
+      /** {maximum} comes from the service's limit. */
+      limit: {
+        message: (maximum: number) =>
+          `Es können höchstens ${number(maximum)} Importprofile gespeichert werden.`,
+      },
+      snapshotUnknown: { message: 'Das Importprofil-Snapshot hat ein unbekanntes Format.' },
+      snapshotTooMany: { message: 'Das Importprofil-Snapshot enthält zu viele Profile.' },
+      profileInvalid: { message: 'Ein Importprofil ist ungültig.' },
+      idInvalid: { message: 'Die Importprofil-ID ist ungültig.' },
+      nameInvalid: { message: 'Der Name des Importprofils ist ungültig.' },
+    },
+    /** Building and reading the local breach list's offline index. */
+    offlineBreach: {
+      sourceLimitInvalid: { message: 'Das Größenlimit der Offline-Hashliste ist ungültig.' },
+      recordLimitInvalid: { message: 'Das Datensatzlimit der Offline-Hashliste ist ungültig.' },
+      lineLimitInvalid: { message: 'Das Zeilenlimit der Offline-Hashliste ist ungültig.' },
+      chunkSizeInvalid: { message: 'Die Chunkgröße der Offline-Hashliste ist ungültig.' },
+      yieldIntervalInvalid: {
+        message: 'Das Freigabeintervall des Offline-Abgleichs ist ungültig.',
+      },
+      sameSourceAndStaging: { message: 'Quell- und Stagingdatei müssen verschieden sein.' },
+      listEmpty: { message: 'Die Offline-Hashliste ist leer oder ungültig.' },
+      listTooLarge: {
+        message: 'Die Offline-Hashliste überschreitet das dokumentierte Größenlimit.',
+      },
+      stagingFileExists: { message: 'Die interne Stagingdatei existiert bereits.' },
+      indexFileCreateFailed: { message: 'Die interne Indexdatei konnte nicht angelegt werden.' },
+      stagingFileNotRegular: { message: 'Die interne Stagingdatei ist keine reguläre Datei.' },
+      listChanged: { message: 'Die Offline-Hashliste wurde während des Imports verändert.' },
+      lineTooLong: { message: 'Die Offline-Hashliste enthält eine zu lange Zeile.' },
+      noRecord: { message: 'Die Offline-Hashliste enthält keinen Datensatz.' },
+      preparedIndexUnverified: {
+        message: 'Der vorbereitete Offline-Index konnte nicht verifiziert werden.',
+      },
+      prepareFailed: { message: 'Der Offline-Index konnte nicht sicher vorbereitet werden.' },
+      inspectFailed: { message: 'Der Offline-Index konnte nicht sicher geprüft werden.' },
+      checkFailed: {
+        message: 'Der lokale Datenleckabgleich konnte nicht sicher abgeschlossen werden.',
+      },
+      lineInvalid: { message: 'Die Offline-Hashliste enthält eine ungültige Zeile.' },
+      formatInvalid: {
+        message: 'Die Offline-Hashliste entspricht nicht dem dokumentierten Format.',
+      },
+      countInvalid: { message: 'Die Offline-Hashliste enthält einen ungültigen Vorkommenswert.' },
+      tooManyRecords: { message: 'Die Offline-Hashliste enthält zu viele Datensätze.' },
+      listNotSorted: { message: 'Die Offline-Hashliste ist nicht streng sortiert und eindeutig.' },
+      expectedChecksumInvalid: { message: 'Die erwartete Indexprüfsumme ist ungültig.' },
+      indexTruncated: { message: 'Der Offline-Index ist abgeschnitten.' },
+      notIndex: { message: 'Die Datei ist kein unterstützter Offline-Index.' },
+      indexNewer: {
+        message: 'Der Offline-Index verwendet eine neuere, nicht unterstützte Formatversion.',
+      },
+      indexVersionInvalid: { message: 'Die Formatversion des Offline-Indexes ist ungültig.' },
+      indexHeaderInvalid: { message: 'Der technische Header des Offline-Indexes ist ungültig.' },
+      indexCountInvalid: { message: 'Die Datensatzanzahl des Offline-Indexes ist ungültig.' },
+      indexLengthInvalid: { message: 'Der Offline-Index besitzt eine ungültige Dateilänge.' },
+      prefixTableInvalid: { message: 'Die Präfixtabelle des Offline-Indexes ist ungültig.' },
+      indexRecordInvalid: { message: 'Der Offline-Index enthält einen ungültigen Datensatz.' },
+      indexNotSorted: { message: 'Der Offline-Index ist nicht streng sortiert und eindeutig.' },
+      prefixTableMismatch: {
+        message: 'Die Präfixtabelle des Offline-Indexes passt nicht zu den Daten.',
+      },
+      indexChecksumMismatch: { message: 'Die Prüfsumme des Offline-Indexes stimmt nicht.' },
+      referenceInvalid: { message: 'Ein technischer Passwortverweis ist ungültig.' },
+      sourceNotFound: { message: 'Die ausgewählte Offline-Hashliste wurde nicht gefunden.' },
+      indexNotFound: { message: 'Der lokale Offline-Index wurde nicht gefunden.' },
+      sourceNotRegular: { message: 'Die ausgewählte Offline-Hashliste ist keine reguläre Datei.' },
+      indexNotRegular: { message: 'Der lokale Offline-Index ist keine reguläre Datei.' },
+      openFailed: { message: 'Die lokale Datei konnte nicht sicher geöffnet werden.' },
+      fileSwapped: { message: 'Die lokale Datei wurde vor dem Einlesen ausgetauscht.' },
+      fileChanged: { message: 'Die lokale Datei wurde während des Einlesens verändert.' },
+      statusUnreadable: { message: 'Der lokale Dateistatus konnte nicht sicher gelesen werden.' },
+      indexWriteIncomplete: {
+        message: 'Die interne Indexdatei konnte nicht vollständig geschrieben werden.',
+      },
+      pathNotAbsolute: { message: 'Die lokale Datei benötigt einen absoluten Main-Prozess-Pfad.' },
+      pathNotLocalDrive: {
+        message: 'Die lokale Datei muss auf einem lokalen Windows-Laufwerk liegen.',
+      },
+      cancelled: { message: 'Die lokale Offline-Prüfung wurde abgebrochen.' },
+    },
   },
   /** Texts that an import writes into the vault: stored data, in the language of the import. */
   imports: {
     /** The title of an entry that had none; data quality finds it in every language. */
     placeholderTitle: (index: number) => `Importierter Eintrag ${String(index)}`,
+    /** Field labels an import creates for values without a place in the form. */
+    labels: {
+      expiryDate: 'Ablaufdatum',
+      email: 'E-Mail',
+      fullName: 'Vollständiger Name',
+      address: 'Adresse',
+    },
+    /** Proton Pass identity fields kept as text fields, by Proton's own key. */
+    identityFields: {
+      gender: 'Geschlecht',
+      organization: 'Organisation',
+      floor: 'Etage',
+      county: 'Landkreis',
+      licenseNumber: 'Führerscheinnummer',
+      website: 'Webseite',
+      company: 'Firma',
+      jobTitle: 'Berufsbezeichnung',
+      personalWebsite: 'Persönliche Webseite',
+    },
+  },
+  /** What an import preview says about the rows of the file; shown, never stored. */
+  importPreview: {
+    /** The name of an import source whose file name is empty. */
+    sourceFallback: 'Importdatei',
+    /** Why a row is not imported; never with an imported value. */
+    rows: {
+      unreadable: 'Dieser Datensatz konnte nicht gelesen werden.',
+      limitExceeded:
+        'Der Datensatz überschreitet eine Grenze von Kryptris und wurde nicht importiert.',
+      /** {maximum} comes from the stored entry's limit. */
+      fieldTooLong: (field: ImportLimitedField, maximum: number) =>
+        `${IMPORT_LIMITED_FIELD_NAMES[field]} ist länger als ${number(maximum)} Zeichen. Der Datensatz wurde nicht importiert.`,
+      protonAlias: 'Proton-Aliasse werden nicht importiert.',
+      csvAmbiguous: 'Eine CSV-Zeile konnte nicht eindeutig gelesen werden.',
+    },
+    warnings: {
+      totpOmitted: 'Der TOTP-Wert war ungültig und wurde ausgelassen.',
+      protonUnknownType: 'Unbekannter Proton-Pass-Eintragstyp; als Zugangsdaten übernommen.',
+      protonCsvContent:
+        'Die Karten- oder Identitätsdaten waren nicht lesbar und wurden als sichere Notiz übernommen.',
+      possibleDuplicate: 'Mögliche Dublette erkannt.',
+      titleReplaced: 'Titel fehlte und wurde ersetzt.',
+      attachmentsSeparate: 'Anhänge müssen über den geschützten Anhangsimport übernommen werden.',
+      usernameMissing: 'Benutzername fehlt.',
+      passwordMissing: 'Passwort fehlt.',
+      websiteMissing: 'Webseite oder App-Bezeichnung fehlt.',
+      /** {limit} comes from the stored entry's limit ("Zeichen" is the same for every count). */
+      titleShortened: (limit: number) => `Titel wurde auf ${String(limit)} Zeichen gekürzt.`,
+      fieldNamesShortened: (limit: number) =>
+        `Zu lange Feldnamen wurden auf ${String(limit)} Zeichen gekürzt.`,
+      totpLabelShortened: 'Die Bezeichnung des TOTP-Werts wurde gekürzt.',
+      tagsTooLong: 'Zu lange Tags wurden ausgelassen.',
+      tagsLimited: (limit: number) =>
+        plural(limit, {
+          one: 'Nur der erste Tag wurde übernommen.',
+          other: `Nur die ersten ${String(limit)} Tags wurden übernommen.`,
+        }),
+    },
+  },
+  /** Texts an unencrypted export writes, in the language at export time. */
+  exports: {
+    /** The `warning` field at the top of the JSON export. */
+    // Sicherheitsaussage
+    jsonWarning: 'Diese Datei enthält unverschlüsselte Geheimnisse.',
+    /** The folder for the decrypted attachments, between the export's name and a random suffix. */
+    attachmentFolder: 'Anhänge',
+    /** The file name of an attachment whose own name gives no usable one. */
+    attachmentFallbackName: 'Anhang',
   },
 } as const satisfies CatalogueTree;
 

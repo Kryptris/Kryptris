@@ -1,13 +1,1 @@
-{
-  "src/main/services/breach-list-manifest-service.ts": 2,
-  "src/main/services/export-service.ts": 2,
-  "src/main/services/factor-service.ts": 2,
-  "src/main/services/import-mapping-profile-service.ts": 7,
-  "src/main/services/import-mapping-utils.ts": 1,
-  "src/main/services/import-service.ts": 76,
-  "src/main/services/offline-breach-service.ts": 54,
-  "src/main/services/proton-pass-archive.ts": 12,
-  "src/main/services/safe-import-source-reader.ts": 16,
-  "src/main/services/zip-reader.ts": 15,
-  "src/main/vaulta-controller.ts": 3
-}
+{}

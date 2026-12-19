@@ -6,6 +6,7 @@ export type {
   FormatName,
   GeneratorCharacterGroup,
   IdentifierLabel,
+  ImportLimitedField,
   LoadFailure,
   MergeCollection,
   Messages,

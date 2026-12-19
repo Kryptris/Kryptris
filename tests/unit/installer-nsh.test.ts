@@ -64,8 +64,13 @@ describe('build/installer.nsh', () => {
 
   it('entfernt Schlüssel und Manifest nur bei einer echten Deinstallation', () => {
     const body = macro('customUnInstall');
-    const guarded = /\$\{ifNot\} \$\{isUpdated\}\r?\n([\s\S]*)\$\{endIf\}\s*$/u.exec(body)?.[1];
+    const guarded =
+      /\$\{ifNot\} \$\{isUpdated\}\r?\n\s*\$\{if\} \$installMode != "all"\r?\n([\s\S]*)\$\{endIf\}\s*\$\{endIf\}\s*$/u.exec(
+        body,
+      )?.[1];
     expect(guarded).toBeDefined();
+    // Never the keys or the AppData of another account (an elevated uninstallation for all users).
+    expect(body).not.toContain('SetShellVarContext');
     for (const line of [
       'DeleteRegKey HKCU "Software\\Google\\Chrome\\NativeMessagingHosts\\${KRYPTRIS_BROWSER_HOST}"',
       'DeleteRegKey HKCU "Software\\Microsoft\\Edge\\NativeMessagingHosts\\${KRYPTRIS_BROWSER_HOST}"',

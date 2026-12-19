@@ -43,20 +43,17 @@
 !macroend
 
 ; An update keeps the keys: the next unlock of the new version writes them again. Only a real
-; uninstallation removes both keys and the host manifest. Main writes the manifest into the
-; roaming AppData of the user who installed for themselves, never for all users.
+; uninstallation removes both keys and the host manifest. Main registers only from the per-user
+; installation, so the uninstallation for all users has nothing to remove; it runs elevated,
+; possibly as another account, whose own keys and manifest it must not touch.
 !macro customUnInstall
   ${ifNot} ${isUpdated}
-    DeleteRegKey HKCU "Software\Google\Chrome\NativeMessagingHosts\${KRYPTRIS_BROWSER_HOST}"
-    DeleteRegKey HKCU "Software\Microsoft\Edge\NativeMessagingHosts\${KRYPTRIS_BROWSER_HOST}"
-    ${if} $installMode == "all"
-      SetShellVarContext current
-    ${endIf}
-    Delete "$APPDATA\${KRYPTRIS_DATA_DIR}\browser\${KRYPTRIS_BROWSER_HOST}.json"
-    ; Removed only when empty; the data folder itself stays (deleteAppDataOnUninstall: false).
-    RMDir "$APPDATA\${KRYPTRIS_DATA_DIR}\browser"
-    ${if} $installMode == "all"
-      SetShellVarContext all
+    ${if} $installMode != "all"
+      DeleteRegKey HKCU "Software\Google\Chrome\NativeMessagingHosts\${KRYPTRIS_BROWSER_HOST}"
+      DeleteRegKey HKCU "Software\Microsoft\Edge\NativeMessagingHosts\${KRYPTRIS_BROWSER_HOST}"
+      Delete "$APPDATA\${KRYPTRIS_DATA_DIR}\browser\${KRYPTRIS_BROWSER_HOST}.json"
+      ; Removed only when empty; the data folder itself stays (deleteAppDataOnUninstall: false).
+      RMDir "$APPDATA\${KRYPTRIS_DATA_DIR}\browser"
     ${endIf}
   ${endIf}
 !macroend

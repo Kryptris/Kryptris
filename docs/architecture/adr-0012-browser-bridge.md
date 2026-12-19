@@ -503,7 +503,9 @@ Entwickler-ID; er ist nicht für echte Daten gedacht.
   Relays sind zustandslos und kurzlebig; trifft das auch das Relay einer anderen Installation,
   kostet das höchstens einen wiederholten Klick in der Erweiterung.
 - **Deinstallation** entfernt die Schlüssel. Kopplungen in der Erweiterung bleiben bis zum
-  Entfernen der Erweiterung liegen, sind ohne Kryptris aber nutzlos.
+  Entfernen der Erweiterung liegen, sind ohne Kryptris aber nutzlos. Die Deinstallation einer
+  Installation für alle Benutzer registriert nichts und entfernt nichts: Sie läuft mit
+  Administratorrechten, womöglich unter einem anderen Konto, dessen eigene Schlüssel bleiben.
 
 ## Kein Netzwerk
 

@@ -775,6 +775,8 @@ jobs:
           version="${tag#v}"
           notes="docs/release-notes/v$version.md"
           test -s "$notes" || { echo "Release Notes fehlen: $notes" >&2; exit 1; }
+          # SignPath Foundation terms: every release page names the "Code signing policy".
+          grep -qF '(https://github.com/Kryptris/Kryptris#code-signing-policy)' "$notes" || { echo "Release Notes ohne Link auf die Code signing policy: $notes" >&2; exit 1; }
           # The binaries were built from GITHUB_SHA; the existing tag must name that commit.
           if ! tag_commit="$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)"; then
             echo "Der Tag $tag existiert nicht auf GitHub. Erst den Tag pushen." >&2

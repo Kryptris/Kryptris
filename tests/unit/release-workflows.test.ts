@@ -156,6 +156,10 @@ describe('release workflows', () => {
     expect(publish).toContain('--draft');
     expect(publish).toContain('--notes-file "$notes"');
     expect(publish).toContain('notes="docs/release-notes/v$version.md"');
+    // Every release page names the Code signing policy (SignPath Foundation terms).
+    expect(publish).toContain(
+      `grep -qF '(https://github.com/Kryptris/Kryptris#code-signing-policy)' "$notes" || {`,
+    );
     expect(release).not.toContain('--generate-notes');
   });
 

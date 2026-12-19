@@ -12,6 +12,8 @@ const notesFile = `docs/release-notes/v${version}.md`;
 /** Documents published with the repository or as the release text. */
 const PUBLIC_DOCS = ['README.md', 'SECURITY.md', 'CHANGELOG.md', 'docs/release.md', notesFile];
 const EMAIL_ADDRESS = /[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/iu;
+/** windows-release.yml refuses release notes without this link (SignPath Foundation terms). */
+const POLICY_LINK = '(https://github.com/Kryptris/Kryptris#code-signing-policy)';
 
 describe('release documents', () => {
   it('provide release notes for the package version without placeholders', () => {
@@ -27,6 +29,16 @@ describe('release documents', () => {
     ]) {
       expect(notes).toContain(asset);
     }
+  });
+
+  it('link the Code signing policy from every release after 2.0.0', () => {
+    // The template for later versions: the markdown block in the section "Release Notes".
+    const section = read('docs/release.md').split('\n## Release Notes\n')[1]!;
+    const template = section.split('```markdown\n')[1]!.split('\n```\n')[0]!;
+    expect(template).toContain('## Hinweis: Windows SmartScreen');
+    expect(template).toContain(`[Code signing policy]${POLICY_LINK}`);
+    // 2.0.0 was published before; its notes stay as published.
+    if (version !== '2.0.0') expect(read(notesFile)).toContain(POLICY_LINK);
   });
 
   it('give the package version its own changelog section with a compare link', () => {

@@ -110,8 +110,9 @@ Job `publish` (Linux, Schreibrecht nur hier): läuft nur nach grünem `build` un
 `packaged-smoke-arm64` und nur bei einem
 Tag-Push `v*` oder einem manuellen Start mit `publish` an. Er lädt das Artefakt, prüft die fünf
 Dateien und die Prüfsummen mit `sha256sum --check`, verlangt eine nicht leere Datei
-`docs/release-notes/v<version>.md` im gebauten Commit, prüft, dass der Tag auf GitHub existiert und
-genau auf den gebauten Commit zeigt, und legt dann mit
+`docs/release-notes/v<version>.md` im gebauten Commit, die auf die „Code signing policy“ im README
+verlinkt, prüft, dass der Tag auf GitHub existiert und genau auf den gebauten Commit zeigt, und
+legt dann mit
 `gh release create … --verify-tag --draft --notes-file docs/release-notes/v<version>.md` den Entwurf
 an.
 
@@ -237,6 +238,9 @@ Kryptris ist noch nicht digital signiert. Windows zeigt deshalb „Der Computer 
 geschützt“ und „Unbekannter Herausgeber“. Nach geprüfter Prüfsumme: „Weitere Informationen“ ›
 „Trotzdem ausführen“. Mit eingeschalteter intelligenter App-Steuerung (Windows 11) lässt sich
 Kryptris derzeit nicht starten.
+
+Eine kostenlose Signatur über die SignPath Foundation ist beantragt, siehe
+[Code signing policy](https://github.com/Kryptris/Kryptris#code-signing-policy).
 
 ## Update
 

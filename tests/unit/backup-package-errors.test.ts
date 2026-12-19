@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -70,6 +70,38 @@ describe('Fehler zu Backup und Tresor-Paket in der Sprache beim Werfen', () => {
       backups.inspectBackup(path.join(root, 'fehlt.vaulta-backup'), { type: 'master', value: 'x' });
     expect((await errorIn('de', missing)).message).toBe('Die Backup-Datei wurde nicht gefunden.');
     expect((await errorIn('en', missing)).message).toBe('The backup file was not found.');
+  });
+
+  it('beschreibt die Bereinigung nach einem unterbrochenen Restore nicht als Abschluss', async () => {
+    const root = await tempRoot();
+    const target = path.join(root, 'profile');
+    const rollback = path.join(root, '.profile.vaulta-restore-rollback');
+    const discard = path.join(root, '.profile.vaulta-restore-discard');
+    const backups = new BackupService({ rootDir: target, profileService: {} as ProfileService });
+    const recover = () => backups.recoverInterruptedRestore(target);
+
+    await mkdir(target);
+    await writeFile(path.join(target, 'unverified'), 'neu');
+    await mkdir(rollback);
+    await writeFile(path.join(rollback, 'previous'), 'alt');
+    expect(await errorIn('de', recover)).toMatchObject({
+      code: 'CONFLICT',
+      message:
+        'Restore-Recovery hat sowohl einen unverifizierten Zielstand als auch einen Rollback gefunden. Beide Stände bleiben unangetastet.',
+    });
+    expect((await errorIn('en', recover)).message).toBe(
+      'While cleaning up after an interrupted restore, Kryptris found both an unverified new state and a rollback. Both states are left untouched.',
+    );
+
+    await mkdir(discard);
+    expect(await errorIn('de', recover)).toMatchObject({
+      code: 'CONFLICT',
+      message:
+        'Restore-Recovery hat gleichzeitig Rollback- und Cleanup-Daten gefunden. Beide bleiben unangetastet.',
+    });
+    expect((await errorIn('en', recover)).message).toBe(
+      'While cleaning up after an interrupted restore, Kryptris found both rollback and clean-up data. Both are left untouched.',
+    );
   });
 
   it('nennt ungültige Zeitpunkte des Backup-Status als ganze Sätze', async () => {

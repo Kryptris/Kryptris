@@ -4243,12 +4243,12 @@ export const en: Messages = {
       // Sicherheitsaussage
       rollbackAndCleanupFound: {
         message:
-          'Completing the interrupted restore found both rollback and clean-up data. Both are left untouched.',
+          'While cleaning up after an interrupted restore, Kryptris found both rollback and clean-up data. Both are left untouched.',
       },
       // Sicherheitsaussage
       targetAndRollbackFound: {
         message:
-          'Completing the interrupted restore found both an unverified new state and a rollback. Both states are left untouched.',
+          'While cleaning up after an interrupted restore, Kryptris found both an unverified new state and a rollback. Both states are left untouched.',
       },
       stateChanged: { message: 'The state of the restore was changed during the check.' },
       cleanupPending: { message: 'The clean-up after a restore is not finished yet.' },

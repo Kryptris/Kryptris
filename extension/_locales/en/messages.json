@@ -59,6 +59,10 @@
     "message": "Connected to Kryptris.",
     "description": "Sicherheitsaussage: Kopplung abgeschlossen."
   },
+  "pairNext": {
+    "message": "You can close this tab now. To fill in login details, click the Kryptris icon on the login page.",
+    "description": "Nach der Kopplung im eigenen Tab der Kopplung."
+  },
   "pairBusy": {
     "message": "Another connection request is already waiting in Kryptris. Please try again later.",
     "description": "Kryptris hat schon eine offene Kopplung."

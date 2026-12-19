@@ -264,6 +264,12 @@ Beide Seiten erzeugen für jede Kopplung ein neues X25519-Schlüsselpaar und neu
 6. Kryptris → Erweiterung: `app-confirm { mac: macA }`. Die Erweiterung prüft den Wert und
    speichert die Kopplung erst danach.
 
+Die Erweiterung führt die Kopplung in einem eigenen Tab (`popup.html#pair`), nicht im Fenster an
+ihrem Symbol: Chrome und Edge schließen dieses Fenster, sobald das Browserfenster den Fokus
+verliert, und der Benutzer muss zu Kryptris wechseln, um den Code zu lesen und „Verbinden“ zu
+klicken. Mit dem Fenster endete auch die Verbindung zum Relay und damit die Kopplung. Der Tab
+übersteht den Wechsel; schließt der Benutzer ihn, endet die Kopplung.
+
 Lehnt der Benutzer ab, läuft die Zeit ab oder ist schon eine Kopplung offen, antwortet Kryptris
 mit `error { code }` (zum Beispiel `REJECTED`, `TIMEOUT`, `BUSY`) und vergisst alle Werte.
 
@@ -556,5 +562,8 @@ dass eine getrennte Kopplung mit einem älteren Backup zurückkehrt.
   der an den echten `BrowserBridgeService` weiterreicht (`tests/e2e/extension.spec.ts`, CI-Job
   `e2e-extension`, Deutsch und Englisch), dazu ein Windows-Job mit dem echten Relay in beiden
   Startarten. Das Fenster öffnet der Test über seine Adresse; den echten Klick auf das Symbol und
-  damit `activeTab` kann Playwright nicht auslösen, das prüft die Handabnahme.
+  damit `activeTab` kann Playwright nicht auslösen, das prüft die Handabnahme. Die Kopplung läuft
+  im eigenen Tab zu Ende, nachdem das Fenster geschlossen und ein anderer Tab vorn ist; dass ein
+  echtes Fenster beim Wechsel zu Kryptris schließt und der Tab bleibt, prüft ebenfalls die
+  Handabnahme.
 - Handabnahme in Chrome und Edge auf echten Anmeldeseiten ([docs/acceptance.md](../acceptance.md)).

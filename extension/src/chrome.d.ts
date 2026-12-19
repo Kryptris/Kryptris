@@ -16,6 +16,7 @@ declare namespace chrome {
     }
     const lastError: { message?: string } | undefined;
     function connectNative(application: string): Port;
+    function getURL(path: string): string;
   }
 
   namespace tabs {
@@ -25,6 +26,8 @@ declare namespace chrome {
     }
     function query(filter: { active: boolean; currentWindow: boolean }): Promise<Tab[]>;
     function get(tabId: number): Promise<Tab>;
+    /** Only for the extension's own pairing tab; needs no permission. */
+    function create(properties: { url: string }): Promise<Tab>;
   }
 
   namespace scripting {

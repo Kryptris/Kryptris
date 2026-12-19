@@ -10,6 +10,9 @@
  * https://*.kryptris.test, which --host-resolver-rules maps to 127.0.0.1 with a certificate made by
  * openssl for the run.
  *
+ * The pairing runs in its own extension tab (popup.html#pair), because a real popup closes as soon
+ * as the browser window loses focus, which the switch to the Kryptris dialog does.
+ *
  * Not covered here: a real toolbar click and the real shortcut (Playwright can do neither; the
  * popup opens as a page for a named tab and the shortcut runs through a hook of the test variant),
  * so activeTab comes from the test variant's host_permissions; the Windows registry lookup, the
@@ -410,26 +413,41 @@ for (const language of ['de', 'en'] as const) {
     });
 
     test('koppelt mit dem Code aus Kryptris und füllt nur auf Klick, ohne Absenden', async () => {
-      const { page, popup } = await openPopup(`${origin('kryptris.test')}/login`);
-      await state(popup, 'not-paired');
-      await expect(popup.locator('#content')).toContainText(text(messages, 'pairIntro'));
-      await popup.getByRole('button', { name: text(messages, 'pairStart') }).click();
-      await state(popup, 'pairing');
+      const first = await openPopup(`${origin('kryptris.test')}/login`);
+      await state(first.popup, 'not-paired');
+      await expect(first.popup.locator('#content')).toContainText(text(messages, 'pairIntro'));
+      // The pairing runs in its own tab, which survives the switch to Kryptris; a real popup
+      // closes as soon as the browser window loses focus.
+      const opened = context.waitForEvent('page', (candidate) =>
+        candidate.url().endsWith('/popup.html#pair'),
+      );
+      await first.popup.getByRole('button', { name: text(messages, 'pairStart') }).click();
+      const pairing = await opened;
+      await first.popup.close();
+      await state(pairing, 'pairing');
       await expect.poll(() => bridge.state.pendingCode).not.toBeNull();
       const code = bridge.state.pendingCode ?? '';
-      const field = popup.getByLabel(text(messages, 'pairCodePrompt'));
+      const field = pairing.getByLabel(text(messages, 'pairCodePrompt'));
 
       // A wrong code is refused by the extension itself and may be typed again.
       await field.fill(code === '000000' ? '111111' : '000000');
-      await popup.getByRole('button', { name: text(messages, 'pairConfirm') }).click();
-      await expect(popup.getByRole('status')).toHaveText(text(messages, 'pairCodeMismatch'));
+      await pairing.getByRole('button', { name: text(messages, 'pairConfirm') }).click();
+      await expect(pairing.getByRole('status')).toHaveText(text(messages, 'pairCodeMismatch'));
 
       await field.fill(code);
-      await popup.getByRole('button', { name: text(messages, 'pairConfirm') }).click();
-      await expect(popup.getByRole('status')).toHaveText(text(messages, 'pairWaiting'));
+      await pairing.getByRole('button', { name: text(messages, 'pairConfirm') }).click();
+      await expect(pairing.getByRole('status')).toHaveText(text(messages, 'pairWaiting'));
+      // Stands in for the switch to the Kryptris window and the click on "Verbinden" there.
+      await first.page.bringToFront();
       bridge.connect();
-      await state(popup, 'entries');
+      await state(pairing, 'paired');
+      await expect(pairing.locator('#content')).toContainText(text(messages, 'pairNext'));
       expect(bridge.pairingIds()).toHaveLength(1);
+      await pairing.close();
+      await first.page.close();
+
+      const { page, popup } = await openPopup(`${origin('kryptris.test')}/login`);
+      await state(popup, 'entries');
 
       // Only the entry of exactly this origin, with title and username.
       const items = popup.locator('li');

@@ -1,6 +1,8 @@
 // The popup (ADR 0012): opened by a click on the toolbar icon, which grants activeTab for the tab.
-// It shows the tab's host in punycode, pairs with Kryptris on first use (the user types the code
-// Kryptris shows), lists the entries for the tab's exact https origin and fills one on "Ausfüllen".
+// It shows the tab's host in punycode, lists the entries for the tab's exact https origin and
+// fills one on "Ausfüllen". The pairing runs in its own extension tab (popup.html#pair): Chrome and
+// Edge close a popup as soon as the browser window loses focus, and the user has to switch to
+// Kryptris to read the code and click "Verbinden" there; a closed popup would end the pairing.
 // Texts only through textContent: titles and usernames come from the vault.
 import './zod-setup';
 
@@ -16,6 +18,9 @@ import {
   type Target,
 } from './actions';
 import { type MessageKey, t } from './i18n';
+
+/** This page is the pairing tab, not the popup of a website's tab. */
+const PAIRING_PAGE = location.hash === '#pair';
 
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -51,7 +56,15 @@ function button(key: MessageKey, onClick: () => void): HTMLButtonElement {
 }
 
 function retry(): HTMLButtonElement {
-  return button('retry', () => void start());
+  return button('retry', () => void (PAIRING_PAGE ? pair() : start()));
+}
+
+/** Opens the pairing tab; the popup itself would close on the switch to Kryptris. */
+function openPairingTab(): void {
+  chrome.tabs.create({ url: chrome.runtime.getURL('popup.html#pair') }).then(
+    () => window.close(),
+    () => showFailure('protocol'),
+  );
 }
 
 async function activeTab(): Promise<chrome.tabs.Tab | undefined> {
@@ -63,7 +76,7 @@ async function activeTab(): Promise<chrome.tabs.Tab | undefined> {
   return tab;
 }
 
-function showFailure(failure: Failure, target: Target | null): void {
+function showFailure(failure: Failure): void {
   switch (failure) {
     case 'not-https': {
       const hint = paragraph('httpHint');
@@ -90,18 +103,10 @@ function showFailure(failure: Failure, target: Target | null): void {
       show('host-missing', paragraph('hostMissing'), retry());
       return;
     case 'not-paired':
-      show(
-        'not-paired',
-        paragraph('pairIntro'),
-        button('pairStart', () => void pair(target)),
-      );
+      show('not-paired', paragraph('pairIntro'), button('pairStart', openPairingTab));
       return;
     case 'unknown-pairing':
-      show(
-        'unknown-pairing',
-        paragraph('unknownPairing'),
-        button('reconnect', () => void pair(target)),
-      );
+      show('unknown-pairing', paragraph('unknownPairing'), button('reconnect', openPairingTab));
       return;
     case 'paused':
       show('paused', paragraph('paused'), retry());
@@ -128,14 +133,17 @@ function showFailure(failure: Failure, target: Target | null): void {
   }
 }
 
-/** The pairing: Kryptris shows a code, the user types it here and clicks "Verbinden" there. */
-async function pair(target: Target | null): Promise<void> {
+/**
+ * The pairing, in the pairing tab: Kryptris shows a code, the user types it here and clicks
+ * "Verbinden" there. Closing the tab ends the pairing.
+ */
+async function pair(): Promise<void> {
   show('loading', paragraph('loading'));
   let flow: PairingFlow;
   try {
     flow = await PairingFlow.start();
   } catch (error) {
-    showFailure(failureOf(error), target);
+    showFailure(failureOf(error));
     return;
   }
   window.addEventListener('pagehide', () => flow.cancel(), { once: true });
@@ -159,14 +167,11 @@ async function pair(target: Target | null): Promise<void> {
     input.disabled = true;
     status.textContent = t('pairWaiting');
     flow.confirm(input.value).then(
-      () => {
-        show('paired', paragraph('pairDone'));
-        if (target !== null) void findFor(target);
-      },
+      () => show('paired', paragraph('pairDone'), paragraph('pairNext')),
       (error: unknown) => {
         const failure = failureOf(error);
         if (failure !== 'code-mismatch') {
-          showFailure(failure, target);
+          showFailure(failure);
           return;
         }
         status.textContent = t('pairCodeMismatch');
@@ -195,7 +200,7 @@ function entryList(target: Target, matches: Match[]): HTMLUListElement {
       for (const other of buttons) other.disabled = true;
       fillEntry(target, match.entryId).then(
         () => show('filled', paragraph('filled')),
-        (error: unknown) => showFailure(failureOf(error), target),
+        (error: unknown) => showFailure(failureOf(error)),
       );
     });
     fill.setAttribute('aria-label', t('fillEntry', match.title));
@@ -212,7 +217,7 @@ async function findFor(target: Target): Promise<void> {
     if (matches.length === 0) show('no-entries', paragraph('noEntries', target.host));
     else show('entries', entryList(target, matches));
   } catch (error) {
-    showFailure(failureOf(error), target);
+    showFailure(failureOf(error));
   }
 }
 
@@ -230,11 +235,12 @@ async function start(): Promise<void> {
     if (tab === undefined) throw new Error('no tab');
     target = await inspectTab(tab);
   } catch (error) {
-    showFailure(failureOf(error) === 'protocol' ? 'unsupported' : failureOf(error), null);
+    showFailure(failureOf(error) === 'protocol' ? 'unsupported' : failureOf(error));
     return;
   }
   await findFor(target);
 }
 
 document.documentElement.lang = t('htmlLang');
-void start();
+if (PAIRING_PAGE) void pair();
+else void start();

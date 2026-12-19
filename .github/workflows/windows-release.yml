@@ -817,9 +817,181 @@ jobs:
           VAULTA_E2E_MODE: packaged
         run: pnpm exec playwright test tests/e2e/packaged-native.spec.ts
 
+  browser-bridge-update:
+    # ADR 0012, R6 and R7: the NSIS installer keeps the browser registration across a silent
+    # update even while a relay runs, and the uninstaller removes it. The e2e-flags variant has
+    # the bridge switched on and a test extension ID, so the installed app registers its packaged
+    # relay with the real code (src/e2e-support/installer-registration.ts); the release variant
+    # registers nothing until step 9. Both installers are test builds and never leave this job.
+    if: inputs.variant != 'experimental'
+    needs: preflight
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      RUSTUP_AUTO_INSTALL: '0'
+      CARGO_TERM_COLOR: never
+      # The identity of e2e-flags (scripts/write-features.mjs) and its test extension ID.
+      KRYPTRIS_HOST_NAME: org.kryptris.browser.e2e
+      KRYPTRIS_TEST_ORIGIN: chrome-extension://eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: pnpm 11.29.1 installieren
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.29.1
+          run_install: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Rust-Toolchain aus native/rust-toolchain.toml installieren
+        working-directory: native
+        shell: pwsh
+        run: |
+          rustup --version
+          if ($LASTEXITCODE -ne 0) { throw 'rustup fehlt auf dem Runner.' }
+          rustup toolchain install
+          if ($LASTEXITCODE -ne 0) { throw 'Die Toolchain aus rust-toolchain.toml ließ sich nicht installieren.' }
+          cargo -V
+          if ($LASTEXITCODE -ne 0) { throw 'cargo fehlt.' }
+      - name: Relay der Testvariante e2e-flags bauen (x64)
+        # Its pipe prefix never reaches an installed Kryptris; pnpm build:e2e-flags embeds its hash.
+        env:
+          KRYPTRIS_BUILD_VARIANT: e2e-flags
+        run: node scripts/build-native.mjs --arch=x64 --browser-host
+      - run: pnpm build:e2e-flags
+      - name: Installer der Testvariante in einer älteren und der aktuellen Version bauen
+        shell: pwsh
+        run: |
+          # electron-builder.e2e-flags.cjs: identity of e2e-flags, x64 NSIS, only the relay.
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          foreach ($installerVersion in @('0.9.0', $version)) {
+            $env:KRYPTRIS_INSTALLER_TEST_VERSION = $installerVersion
+            pnpm exec electron-builder --win --publish never --config electron-builder.e2e-flags.cjs
+            if ($LASTEXITCODE -ne 0) { throw "electron-builder ist für die Version $installerVersion fehlgeschlagen." }
+            $setup = "release/installer-test-$installerVersion/Kryptris-e2e-$installerVersion-x64-Setup.exe"
+            if (!(Test-Path -LiteralPath $setup -PathType Leaf)) { throw "$setup fehlt." }
+          }
+          "KRYPTRIS_OLD_SETUP=$((Resolve-Path 'release/installer-test-0.9.0/Kryptris-e2e-0.9.0-x64-Setup.exe').Path)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+          "KRYPTRIS_NEW_SETUP=$((Resolve-Path "release/installer-test-$version/Kryptris-e2e-$version-x64-Setup.exe").Path)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: 'R6: ältere Version installieren und das Relay registrieren'
+        shell: pwsh
+        run: |
+          # Electron and NSIS resolve the folders through the shell folder API, as in the build job.
+          $installDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\Kryptris E2E'
+          $manifest = Join-Path ([Environment]::GetFolderPath('ApplicationData')) "Kryptris-E2E\browser\$env:KRYPTRIS_HOST_NAME.json"
+          $report = Join-Path $env:RUNNER_TEMP 'kryptris-registration.json'
+          "KRYPTRIS_INSTALL_DIR=$installDir" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+          "KRYPTRIS_MANIFEST=$manifest" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+          "KRYPTRIS_E2E_REGISTRATION_REPORT=$report" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+          $keys = @("HKCU:\Software\Google\Chrome\NativeMessagingHosts\$env:KRYPTRIS_HOST_NAME", "HKCU:\Software\Microsoft\Edge\NativeMessagingHosts\$env:KRYPTRIS_HOST_NAME")
+          foreach ($path in @($installDir, $manifest) + $keys) {
+            if (Test-Path -LiteralPath $path) { throw "Vor dem Test existiert schon $path." }
+          }
+          # No /D: the installer's own per-user default, the only place the app registers from.
+          $process = Start-Process -FilePath $env:KRYPTRIS_OLD_SETUP -ArgumentList @('/currentuser', '/S') -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Der ältere Installer endete mit Exitcode $($process.ExitCode)." }
+          $exe = Join-Path $installDir 'Kryptris E2E.exe'
+          $relay = Join-Path $installDir 'resources\browser-host\kryptris-browser-host.exe'
+          foreach ($file in @($exe, $relay, (Join-Path $installDir 'Uninstall Kryptris E2E.exe'))) {
+            if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Die Installation enthält $file nicht." }
+          }
+          Remove-Item -LiteralPath Env:VAULTA_E2E_MODE, Env:KRYPTRIS_E2E_DATA_DIR -ErrorAction SilentlyContinue
+          $process = Start-Process -FilePath $exe -ArgumentList @('--kryptris-e2e-register-browser-host') -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Die Registrierung endete mit Exitcode $($process.ExitCode)." }
+          foreach ($key in $keys) {
+            $value = (Get-Item -LiteralPath $key).GetValue('')
+            if ($value -ne $manifest) { throw "$key zeigt auf '$value', erwartet $manifest." }
+          }
+          $json = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+          if ($json.name -cne $env:KRYPTRIS_HOST_NAME -or $json.type -cne 'stdio' -or $json.path -ne $relay) {
+            throw "Das Manifest stimmt nicht: $($json | ConvertTo-Json -Compress)"
+          }
+          if ((@($json.allowed_origins) -join ',') -cne $env:KRYPTRIS_TEST_ORIGIN) {
+            throw "allowed_origins ist '$($json.allowed_origins -join ',')', erwartet $env:KRYPTRIS_TEST_ORIGIN."
+          }
+          "KRYPTRIS_MANIFEST_SHA256=$((Get-FileHash -Algorithm SHA256 -LiteralPath $manifest).Hash)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: 'R6: mit laufendem Relay still auf die aktuelle Version aktualisieren'
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $relay = Join-Path $env:KRYPTRIS_INSTALL_DIR 'resources\browser-host\kryptris-browser-host.exe'
+          # The name the relay computes (native/kryptris-browser-host/src/lib.rs, pipe_name):
+          # prefix + hex(SHA-256(%APPDATA% with ASCII letters lowered))[0..32].
+          $lowered = [regex]::Replace($env:APPDATA, '[A-Z]', { param($letter) $letter.Value.ToLowerInvariant() })
+          $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($lowered))).ToLowerInvariant()
+          $server = [IO.Pipes.NamedPipeServerStream]::new("kryptris-browser-e2e-$($digest.Substring(0, 32))", [IO.Pipes.PipeDirection]::InOut, 1, [IO.Pipes.PipeTransmissionMode]::Byte, [IO.Pipes.PipeOptions]::Asynchronous)
+          try {
+            $connected = $server.WaitForConnectionAsync()
+            # Started like Chrome starts it: the origin as argument, stdin held open by this step.
+            $start = [Diagnostics.ProcessStartInfo]::new($relay)
+            $start.ArgumentList.Add($env:KRYPTRIS_TEST_ORIGIN)
+            $start.UseShellExecute = $false
+            $start.RedirectStandardInput = $true
+            $start.RedirectStandardOutput = $true
+            $start.CreateNoWindow = $true
+            $relayProcess = [Diagnostics.Process]::Start($start)
+            if (!$connected.Wait(15000)) { throw 'Das installierte Relay hat sich nicht mit der Test-Pipe verbunden.' }
+            Start-Sleep -Seconds 1
+            if ($relayProcess.HasExited) { throw "Das Relay endete vor dem Update mit Exitcode $($relayProcess.ExitCode)." }
+            "Relay $($relayProcess.Id) hält die Pipe und seine EXE im Installationsordner offen."
+            $process = Start-Process -FilePath $env:KRYPTRIS_NEW_SETUP -ArgumentList @('/currentuser', '/S') -Wait -PassThru
+            if ($process.ExitCode -ne 0) { throw "Das Update endete mit Exitcode $($process.ExitCode)." }
+            # build/installer.nsh, customInit: taskkill ends the relay before the old files go.
+            if (!$relayProcess.WaitForExit(10000)) { throw 'Das Relay läuft nach dem Update noch.' }
+          } finally {
+            $server.Dispose()
+          }
+          $exe = Join-Path $env:KRYPTRIS_INSTALL_DIR 'Kryptris E2E.exe'
+          $installed = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
+          if ($installed -cne $version) { throw "Nach dem Update ist $installed installiert, erwartet $version." }
+          $expectedRelay = (Get-FileHash -Algorithm SHA256 -LiteralPath 'native/dist/browser-host/x64/kryptris-browser-host.exe').Hash
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $relay).Hash -ne $expectedRelay) { throw 'Nach dem Update fehlt das Relay oder es ist ein anderes.' }
+          # customUnInstall skips the cleanup with --updated: keys and manifest stay as they were.
+          foreach ($key in @("HKCU:\Software\Google\Chrome\NativeMessagingHosts\$env:KRYPTRIS_HOST_NAME", "HKCU:\Software\Microsoft\Edge\NativeMessagingHosts\$env:KRYPTRIS_HOST_NAME")) {
+            if (!(Test-Path -LiteralPath $key)) { throw "Das Update hat $key entfernt." }
+            $value = (Get-Item -LiteralPath $key).GetValue('')
+            if ($value -ne $env:KRYPTRIS_MANIFEST) { throw "$key zeigt nach dem Update auf '$value'." }
+          }
+          if (!(Test-Path -LiteralPath $env:KRYPTRIS_MANIFEST -PathType Leaf) -or (Get-FileHash -Algorithm SHA256 -LiteralPath $env:KRYPTRIS_MANIFEST).Hash -ne $env:KRYPTRIS_MANIFEST_SHA256) {
+            throw 'Das Update hat das Manifest entfernt oder verändert.'
+          }
+      - name: 'R7: still deinstallieren und Registrierung entfernt prüfen'
+        shell: pwsh
+        run: |
+          $uninstaller = Join-Path $env:KRYPTRIS_INSTALL_DIR 'Uninstall Kryptris E2E.exe'
+          $process = Start-Process -FilePath $uninstaller -ArgumentList @('/currentuser', '/S') -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Der Uninstaller endete mit Exitcode $($process.ExitCode)." }
+          $keys = @("HKCU:\Software\Google\Chrome\NativeMessagingHosts\$env:KRYPTRIS_HOST_NAME", "HKCU:\Software\Microsoft\Edge\NativeMessagingHosts\$env:KRYPTRIS_HOST_NAME")
+          $leftovers = @($env:KRYPTRIS_INSTALL_DIR, $env:KRYPTRIS_MANIFEST, (Split-Path -Parent $env:KRYPTRIS_MANIFEST)) + $keys
+          # The uninstaller continues from a copy in %TEMP%; wait for it like the build job does.
+          for ($attempt = 0; $attempt -lt 120 -and @($leftovers | Where-Object { Test-Path -LiteralPath $_ }).Count -ne 0; $attempt += 1) {
+            Start-Sleep -Milliseconds 250
+          }
+          $left = @($leftovers | Where-Object { Test-Path -LiteralPath $_ })
+          if ($left.Count -ne 0) { throw "Nach der Deinstallation existiert noch: $($left -join ', ')" }
+      - name: Diagnose der Installer-Prüfung
+        if: failure()
+        shell: pwsh
+        run: |
+          'Bericht der Registrierung:'
+          if ($env:KRYPTRIS_E2E_REGISTRATION_REPORT -and (Test-Path -LiteralPath $env:KRYPTRIS_E2E_REGISTRATION_REPORT)) { Get-Content -LiteralPath $env:KRYPTRIS_E2E_REGISTRATION_REPORT }
+          foreach ($browser in @('Google\Chrome', 'Microsoft\Edge')) {
+            & "$env:SystemRoot\System32\reg.exe" query "HKCU\Software\$browser\NativeMessagingHosts" /s
+          }
+          if ($env:KRYPTRIS_MANIFEST -and (Test-Path -LiteralPath $env:KRYPTRIS_MANIFEST)) { Get-Content -LiteralPath $env:KRYPTRIS_MANIFEST }
+          $appData = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'Kryptris-E2E'
+          if (Test-Path -LiteralPath $appData) { Get-ChildItem -LiteralPath $appData -Recurse -Force | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 300 }
+          if ($env:KRYPTRIS_INSTALL_DIR -and (Test-Path -LiteralPath $env:KRYPTRIS_INSTALL_DIR)) { Get-ChildItem -LiteralPath $env:KRYPTRIS_INSTALL_DIR -Force | Select-Object Name, Length | Format-Table -AutoSize | Out-String -Width 300 }
+          Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' | ForEach-Object { Get-ItemProperty -LiteralPath $_.PSPath } | Where-Object { $_.DisplayName -like 'Kryptris*' } | Select-Object DisplayName, DisplayVersion, InstallLocation, UninstallString | Format-List
+          Get-Process | Where-Object { $_.Name -like 'kryptris*' -or $_.Name -like 'Kryptris*' } | Select-Object Id, Name, Path | Format-Table -AutoSize | Out-String -Width 300
+
   publish:
-    if: needs.build.result == 'success' && needs.packaged-smoke-arm64.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish))
-    needs: [build, packaged-smoke-arm64]
+    if: needs.build.result == 'success' && needs.packaged-smoke-arm64.result == 'success' && needs.browser-bridge-update.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish))
+    needs: [build, packaged-smoke-arm64, browser-bridge-update]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

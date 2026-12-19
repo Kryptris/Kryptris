@@ -123,13 +123,20 @@ export function renderE2EAdapters(variant) {
     '',
   ];
   if (values.BUILD_VARIANT === 'e2e-flags') {
-    lines.push("export { createE2EWindowsHello } from '../e2e-support/fake-windows-hello';");
+    lines.push(
+      "export { createE2EWindowsHello } from '../e2e-support/fake-windows-hello';",
+      "export { runInstallerRegistrationTest } from '../e2e-support/installer-registration';",
+    );
   } else {
     lines.push(
       "import type { WindowsHelloAdapter } from './native/windows-hello';",
       '',
       '/** Only the e2e-flags build replaces Windows Hello with its fake (src/e2e-support). */',
       'export const createE2EWindowsHello = null as (() => WindowsHelloAdapter) | null;',
+      '/** Only the e2e-flags build has the installer test of windows-release.yml (R6, R7). */',
+      'export const runInstallerRegistrationTest = null as',
+      '  | ((argv: readonly string[]) => Promise<number> | null)',
+      '  | null;',
     );
   }
   return `${lines.join('\n')}\n`;

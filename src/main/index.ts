@@ -30,7 +30,7 @@ import {
   type DiagnosticArea,
 } from './diagnostics/diagnostics';
 import { ErrorLog } from './diagnostics/error-log';
-import { createE2EWindowsHello } from './e2e-adapters.generated';
+import { createE2EWindowsHello, runInstallerRegistrationTest } from './e2e-adapters.generated';
 import {
   dataFolderMove,
   resolveDataFolder,
@@ -126,11 +126,16 @@ app.commandLine.appendSwitch('disable-component-update');
 app.commandLine.appendSwitch('disable-domain-reliability');
 app.commandLine.appendSwitch('disable-sync');
 
-const ownsInstance = app.requestSingleInstanceLock();
+// e2e-flags only: the installer test of windows-release.yml registers the installed relay and
+// ends (src/e2e-support/installer-registration.ts). A release build has no such path.
+const installerTest = runInstallerRegistrationTest?.(process.argv) ?? null;
+const ownsInstance = installerTest === null && app.requestSingleInstanceLock();
 // A session on the old folder needs the same folder after the lock: if another start renamed it
 // meanwhile, the lock has just created an empty Vaulta. Start once more, then Kryptris is found.
 const dataFolderReplaced = ownsInstance && dataFolder !== null && !stillSameFolder(dataFolder);
-if (dataFolderReplaced) {
+if (installerTest !== null) {
+  void installerTest.then((code) => app.exit(code));
+} else if (dataFolderReplaced) {
   reportDiagnosticSync('startup.data-folder', undefined, { reason: 'identity-changed' });
   app.releaseSingleInstanceLock();
   if (!process.argv.includes(RELAUNCHED_ARGUMENT)) {

@@ -291,11 +291,12 @@ describe('release workflows', () => {
       'run: node scripts/check-build-variant.cjs --variant=release --release-features dist release/win-unpacked/resources/app.asar release/win-arm64-unpacked/resources/app.asar',
     );
     expect(build.indexOf('- run: pnpm make')).toBeLessThan(build.indexOf(variant));
-    // The publish job only ever sees the build job's artefact, after the arm64 packaged smoke.
+    // The publish job only ever sees the build job's artefact, after the arm64 packaged smoke
+    // and the installer test of the browser registration.
     const publish = job(release, 'publish');
-    expect(publish).toContain('needs: [build, packaged-smoke-arm64]\n');
+    expect(publish).toContain('needs: [build, packaged-smoke-arm64, browser-bridge-update]\n');
     expect(publish).toContain(
-      "if: needs.build.result == 'success' && needs.packaged-smoke-arm64.result == 'success' &&",
+      "if: needs.build.result == 'success' && needs.packaged-smoke-arm64.result == 'success' && needs.browser-bridge-update.result == 'success' &&",
     );
   });
 
@@ -321,7 +322,9 @@ describe('release workflows', () => {
     );
     // The test build and its two relays (native-arm64 builds the arm64 relay only for it).
     expect(release.match(/KRYPTRIS_BUILD_VARIANT: experimental\n/gu)).toHaveLength(3);
-    expect(release.match(/KRYPTRIS_BUILD_VARIANT/gu)).toHaveLength(3);
+    // The fourth: the e2e-flags relay of the installer test (job browser-bridge-update).
+    expect(release.match(/KRYPTRIS_BUILD_VARIANT: e2e-flags\n/gu)).toHaveLength(1);
+    expect(release.match(/KRYPTRIS_BUILD_VARIANT/gu)).toHaveLength(4);
     const checks = step(
       experimental,
       'Testbuild-Variante, Fuses, app.asar, natives Modul, Relay und Hinweise prüfen',
@@ -614,5 +617,74 @@ describe('release workflows', () => {
     expect(load).toContain('VAULTA_E2E_MODE: packaged');
     expect(load).toContain('run: pnpm exec playwright test tests/e2e/packaged-native.spec.ts');
     expect(arm64Smoke).not.toMatch(/gh release|contents: write|upload-artifact/u);
+  });
+  it('test the browser registration across a silent update and the uninstall (R6, R7)', () => {
+    const update = job(release, 'browser-bridge-update');
+    expect(update).toContain("if: inputs.variant != 'experimental'\n");
+    expect(update).toContain('needs: preflight\n');
+    expect(update).toContain('runs-on: windows-2025\n');
+    expect(update).toContain('KRYPTRIS_HOST_NAME: org.kryptris.browser.e2e\n');
+    expect(update).toContain(
+      'KRYPTRIS_TEST_ORIGIN: chrome-extension://eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee/\n',
+    );
+    // Test builds only: nothing of this job is uploaded or published.
+    expect(update).not.toMatch(/upload-artifact|gh release|contents: write/u);
+
+    const relay = step(update, 'Relay der Testvariante e2e-flags bauen (x64)');
+    expect(relay).toContain('KRYPTRIS_BUILD_VARIANT: e2e-flags\n');
+    expect(relay).toContain('run: node scripts/build-native.mjs --arch=x64 --browser-host');
+    const builders = step(
+      update,
+      'Installer der Testvariante in einer älteren und der aktuellen Version bauen',
+    );
+    expect(builders).toContain("foreach ($installerVersion in @('0.9.0', $version))");
+    expect(builders).toContain(
+      'pnpm exec electron-builder --win --publish never --config electron-builder.e2e-flags.cjs',
+    );
+    const order = [relay, '- run: pnpm build:e2e-flags', builders].map((part) =>
+      update.indexOf(part),
+    );
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+
+    const install = step(update, "'R6: ältere Version installieren und das Relay registrieren'");
+    expect(install).toContain("'Programs\\Kryptris E2E'");
+    expect(install).toContain(
+      "-FilePath $env:KRYPTRIS_OLD_SETUP -ArgumentList @('/currentuser', '/S') -Wait -PassThru",
+    );
+    expect(install).not.toContain('/D=');
+    expect(install).toContain("-ArgumentList @('--kryptris-e2e-register-browser-host')");
+    expect(install).toContain("(Get-Item -LiteralPath $key).GetValue('')");
+    expect(install).toContain('$json.path -ne $relay');
+
+    const upgrade = step(
+      update,
+      "'R6: mit laufendem Relay still auf die aktuelle Version aktualisieren'",
+    );
+    expect(upgrade).toContain('[IO.Pipes.NamedPipeServerStream]::new("kryptris-browser-e2e-');
+    expect(upgrade).toContain('$start.RedirectStandardInput = $true');
+    expect(upgrade).toContain('if (!$connected.Wait(15000))');
+    expect(upgrade).toContain('if ($relayProcess.HasExited)');
+    expect(upgrade).toContain(
+      "-FilePath $env:KRYPTRIS_NEW_SETUP -ArgumentList @('/currentuser', '/S') -Wait -PassThru",
+    );
+    expect(upgrade).toContain('if (!$relayProcess.WaitForExit(10000))');
+    expect(upgrade).toContain('if ($installed -cne $version)');
+    expect(upgrade).toContain('throw "Das Update hat $key entfernt."');
+    expect(upgrade).toContain('$env:KRYPTRIS_MANIFEST_SHA256');
+    expect(upgrade.indexOf('$relayProcess = [Diagnostics.Process]::Start($start)')).toBeLessThan(
+      upgrade.indexOf('$env:KRYPTRIS_NEW_SETUP'),
+    );
+
+    const uninstall = step(update, "'R7: still deinstallieren und Registrierung entfernt prüfen'");
+    expect(uninstall).toContain("Join-Path $env:KRYPTRIS_INSTALL_DIR 'Uninstall Kryptris E2E.exe'");
+    expect(uninstall).toContain(
+      '$leftovers = @($env:KRYPTRIS_INSTALL_DIR, $env:KRYPTRIS_MANIFEST, (Split-Path -Parent $env:KRYPTRIS_MANIFEST)) + $keys',
+    );
+    const diagnostics = step(update, 'Diagnose der Installer-Prüfung');
+    expect(diagnostics).toContain('if: failure()\n');
+    expect(diagnostics).toContain('$env:KRYPTRIS_E2E_REGISTRATION_REPORT');
+    expect(diagnostics).toContain('NativeMessagingHosts" /s');
+    const steps = [install, upgrade, uninstall, diagnostics].map((part) => update.indexOf(part));
+    expect(steps).toEqual([...steps].sort((a, b) => a - b));
   });
 });

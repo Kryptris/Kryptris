@@ -165,20 +165,27 @@ describe('write-features.mjs', () => {
       const exports: Record<string, unknown> = {};
       const required: string[] = [];
       const fake = () => 'fake';
+      const hook = () => null;
       runInNewContext(js, {
         exports,
         require: (name: string) => {
           required.push(name);
-          return { createE2EWindowsHello: fake };
+          return { createE2EWindowsHello: fake, runInstallerRegistrationTest: hook };
         },
       });
       if (variant === 'e2e-flags') {
-        expect(required).toEqual(['../e2e-support/fake-windows-hello']);
+        expect(required).toEqual([
+          '../e2e-support/fake-windows-hello',
+          '../e2e-support/installer-registration',
+        ]);
         expect(exports.createE2EWindowsHello).toBe(fake);
+        expect(exports.runInstallerRegistrationTest).toBe(hook);
       } else {
-        // A type-only import: the release main requires nothing and gets no fake.
+        // A type-only import: the release main requires nothing and gets no fake and no
+        // installer test hook.
         expect(required).toEqual([]);
         expect(exports.createE2EWindowsHello).toBeNull();
+        expect(exports.runInstallerRegistrationTest).toBeNull();
       }
     },
   );
@@ -523,5 +530,70 @@ describe('electron-builder.experimental.cjs', () => {
     expect(rest).toEqual(release);
     expect(build.appId).toBe(generator.featuresFor('release').APP_ID);
     expect(build.productName).toBe(generator.featuresFor('release').PRODUCT_NAME);
+  });
+});
+
+describe('electron-builder.e2e-flags.cjs', () => {
+  const file = path.resolve('electron-builder.e2e-flags.cjs');
+  const load = (version: string | undefined): Record<string, unknown> => {
+    const require = createRequire(import.meta.url);
+    delete require.cache[file];
+    const before = process.env.KRYPTRIS_INSTALLER_TEST_VERSION;
+    if (version === undefined) delete process.env.KRYPTRIS_INSTALLER_TEST_VERSION;
+    else process.env.KRYPTRIS_INSTALLER_TEST_VERSION = version;
+    try {
+      return require(file) as Record<string, unknown>;
+    } finally {
+      if (before === undefined) delete process.env.KRYPTRIS_INSTALLER_TEST_VERSION;
+      else process.env.KRYPTRIS_INSTALLER_TEST_VERSION = before;
+      delete require.cache[file];
+    }
+  };
+
+  it('packt den Installertest unter der Identität von e2e-flags mit Relay, nur als x64-NSIS', () => {
+    const { build } = JSON.parse(readFileSync('package.json', 'utf8')) as {
+      build: Record<string, unknown> & {
+        files: string[];
+        nsis: Record<string, unknown>;
+        win: Record<string, unknown>;
+        directories: Record<string, unknown>;
+      };
+    };
+    const config = load('0.9.0');
+    const e2e = generator.featuresFor('e2e-flags');
+    expect(config.appId).toBe(e2e.APP_ID);
+    expect(config.productName).toBe(e2e.PRODUCT_NAME);
+    expect(e2e.BROWSER_BRIDGE_AVAILABLE).toBe(true);
+    expect(config.extraMetadata).toEqual({ version: '0.9.0' });
+    expect(config.directories).toEqual({
+      ...build.directories,
+      output: 'release/installer-test-0.9.0',
+    });
+    expect(config.files).toEqual([
+      { from: 'dist-e2e-flags', to: 'dist', filter: ['**/*', '!**/*.map'] },
+      ...build.files.filter((pattern) => !pattern.includes('dist/')),
+    ]);
+    expect(config.extraResources).toEqual([
+      {
+        from: 'native/dist/browser-host/${arch}/kryptris-browser-host.exe',
+        to: 'browser-host/kryptris-browser-host.exe',
+      },
+    ]);
+    expect(config.win).toEqual({ ...build.win, target: [{ target: 'nsis', arch: ['x64'] }] });
+    expect(config.nsis).toEqual({
+      ...build.nsis,
+      artifactName: 'Kryptris-e2e-${version}-${arch}-Setup.${ext}',
+      shortcutName: 'Kryptris E2E',
+      createDesktopShortcut: false,
+      createStartMenuShortcut: false,
+    });
+    // Same hooks as the release: fuses and the product version of the exe.
+    expect(config.afterPack).toBe(build.afterPack);
+    expect(config.afterSign).toBe(build.afterSign);
+  });
+
+  it('verlangt eine Version x.y.z', () => {
+    expect(() => load(undefined)).toThrow('KRYPTRIS_INSTALLER_TEST_VERSION');
+    expect(() => load('2.0.0-beta.1')).toThrow('KRYPTRIS_INSTALLER_TEST_VERSION');
   });
 });

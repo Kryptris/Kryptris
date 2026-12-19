@@ -111,6 +111,17 @@ Job `packaged-smoke-arm64` (`windows-11-arm`, nach `build`): prüft das arm64-ZI
 gegen `SHA256SUMS.txt`, entpackt es, prüft die Fuses und das native Modul, schaltet in einer
 markierten Kopie nur die Inspector-Fuse ein und führt dort `tests/e2e/packaged-native.spec.ts` aus.
 
+Job `browser-bridge-update` (`windows-2025`, ADR 0012, R6 und R7): baut das Relay und die App der
+Testvariante `e2e-flags` (Browser-Anbindung an, Test-Erweiterungs-ID) und mit
+`electron-builder.e2e-flags.cjs` je einen x64-Installer in Version 0.9.0 und in der aktuellen
+Version. Er installiert die ältere still, lässt die installierte App ihr Relay mit dem echten Code
+registrieren (`--kryptris-e2e-register-browser-host`, nur in `e2e-flags`) und prüft Manifest und
+beide Schlüssel. Dann verbindet er das installierte Relay mit einer Test-Pipe und aktualisiert
+still: Das Update muss gelingen, das Relay beenden und Schlüssel und Manifest unverändert lassen.
+Zuletzt deinstalliert er still und prüft, dass Schlüssel, Manifest und Programmordner weg sind. Bei
+einem Fehler gibt er Bericht, Registry, Manifest, Ordner und Prozesse aus. Die Installer verlassen
+den Job nie; `publish` wartet auf ihn.
+
 Job `publish` (Linux, Schreibrecht nur hier): läuft nur nach grünem `build` und
 `packaged-smoke-arm64` und nur bei einem
 Tag-Push `v*` oder einem manuellen Start mit `publish` an. Er lädt das Artefakt, prüft die fünf

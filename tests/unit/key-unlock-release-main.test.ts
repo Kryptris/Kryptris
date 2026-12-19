@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // Stage 7-2 is on in the release build since the owner's acceptance (docs/acceptance.md). This
 // suite runs main with the generated release features, unmocked: the five direct-unlock entry
-// points pass the switch, the other stage-7 features stay off.
+// points pass the switch. Windows Hello is on as well (windows-hello-release-main); the browser
+// bridge and the language choice stay off.
 
 vi.mock('electron', () => ({
   clipboard: { writeText: vi.fn(), readText: vi.fn(() => ''), clear: vi.fn() },
@@ -27,7 +28,7 @@ afterEach(async () => {
 });
 
 describe('Release-Main und die Direktentsperrung', () => {
-  it('schaltet nur die Direktentsperrung ein', () => {
+  it('schaltet Direktentsperrung und Windows Hello ein, die übrigen Funktionen nicht', () => {
     expect(features.BUILD_VARIANT).toBe('release');
     expect({
       KEY_UNLOCK_AVAILABLE: features.KEY_UNLOCK_AVAILABLE,
@@ -36,7 +37,7 @@ describe('Release-Main und die Direktentsperrung', () => {
       LANGUAGE_CHOICE_AVAILABLE: features.LANGUAGE_CHOICE_AVAILABLE,
     }).toEqual({
       KEY_UNLOCK_AVAILABLE: true,
-      WINDOWS_HELLO_AVAILABLE: false,
+      WINDOWS_HELLO_AVAILABLE: true,
       BROWSER_BRIDGE_AVAILABLE: false,
       LANGUAGE_CHOICE_AVAILABLE: false,
     });

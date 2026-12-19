@@ -121,8 +121,9 @@ Windows-Hello-Geste (Gesicht, Fingerabdruck oder Windows-PIN) ersetzt auf diesem
 Windows-Konto das Master-Passwort, höchstens sieben Tage nach dem letzten Entsperren mit dem
 Master-Passwort (Entscheidung F2). Authenticator-Code und ein verpflichtender PRF-Schlüssel bleiben
 erforderlich. Eingerichtet wird der Weg nur aus einer entsperrten Sitzung mit erneut eingegebenem
-Master-Passwort; solange `WINDOWS_HELLO_AVAILABLE` in der Release-Variante aus ist, gibt es ihn dort
-nicht, und das native Modul wird nicht geladen.
+Master-Passwort. Nach der Handabnahme ist der Schalter
+`WINDOWS_HELLO_AVAILABLE` seit dem 19. Dezember 2026 auch in der Release-Variante an; dort lädt
+der Main-Prozess unter Windows das native Modul.
 
 Damit genügt für eine Entschlüsselung auf dem PC mit eingerichtetem Windows Hello auch eine
 Hello-Geste in diesem Windows-Konto, zusammen mit den eingerichteten Zusatzfaktoren. Für ruhende

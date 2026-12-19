@@ -155,7 +155,9 @@ Neu geprüft wird ein Umschreiben erst, wenn einer dieser Auslöser eintritt:
   Stufe 7-4). Die Paketprüfung braucht die Inspector-Kopie der installierten App, die nur der
   Release-Job erzeugt; Installer-Nutzlast, Scan, Hinweise und Prüfsummen sind damit vor dem
   Einschalten erprobt, und das Einschalten ändert nur den Schalter. Bei ausgeschaltetem Schalter
-  lädt der Release-Main das Modul nie (`tests/unit/windows-hello-release-main.test.ts`); im
-  Programmordner liegt dann eine ungenutzte DLL ([Release-Ablauf](../release.md)).
+  lädt der Release-Main das Modul nie (`tests/unit/windows-hello-loader.test.ts`); im
+  Programmordner liegt dann eine ungenutzte DLL ([Release-Ablauf](../release.md)). Nach der
+  Handabnahme ist der Schalter seit dem 19. Dezember 2026 auch im Release an; der Release-Main
+  lädt das Modul seitdem unter Windows (`tests/unit/windows-hello-release-main.test.ts`).
 - Die Kryptris-eigenen Binärdateien werden mit der späteren Signatur über die SignPath Foundation
   mitsigniert ([Release-Ablauf](../release.md)).

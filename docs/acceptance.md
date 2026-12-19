@@ -375,8 +375,9 @@ eigener PIN kann Kryptris ohne Master-Passwort und ohne Authenticator-Code entsp
 zeigte weder die Schaltfläche noch den Schalter, und alle fünf neuen Kanäle antworteten mit
 `FEATURE_DISABLED`. Nach der bestandenen Handabnahme vom 19. Dezember 2026 hat ein eigener
 Commit den Schalter auch in der Release-Variante eingeschaltet. Seitdem verlangt
-`node scripts/check-build-variant.cjs --variant=release --release-features dist` dort genau diesen
-Schalter an und Windows Hello, Browser-Anbindung und Sprachauswahl aus.
+`node scripts/check-build-variant.cjs --variant=release --release-features dist` dort diesen
+Schalter an (seit der Freischaltung von Stufe 7-4 auch Windows Hello) und Browser-Anbindung und
+Sprachauswahl aus.
 
 ### Lokale Prüfungen
 
@@ -436,17 +437,20 @@ Profilschlüssel austauscht.
 
 Stand: 19. Dezember 2026
 
-**Experimentell, in Release-Builds ausgeschaltet.** Eine Windows-Hello-Geste (Gesicht,
-Fingerabdruck oder Windows-PIN) ersetzt auf diesem PC und in diesem Windows-Konto das
-Master-Passwort, höchstens sieben Tage nach dem letzten Entsperren mit dem Master-Passwort und auch
-nach einem Neustart (F2, [ADR 0011](architecture/adr-0011-quick-unlock.md) Teil 2). Der Schalter
-`WINDOWS_HELLO_AVAILABLE` ist nur in den Varianten `experimental` und `e2e-flags` an. In der
-Release-Variante zeigt Kryptris weder die Schaltfläche noch den Schalter, alle Windows-Hello-Kanäle
-antworten mit `FEATURE_DISABLED`, und der Main-Prozess lädt das native Modul nicht, obwohl es
-unsigniert unter `resources\native\kryptris_native.node` im Paket liegt
-([Release-Anleitung](release.md)). Eingeschaltet wird die Funktion erst mit einem eigenen Commit
-nach der Handabnahme unten; ausgeliefert wird das Modul dann unsigniert (F4,
-[Erweiterungsplan](extensions.md) Abschnitt 13.2).
+**In Release-Builds eingeschaltet.** Eine Windows-Hello-Geste (Gesicht, Fingerabdruck oder
+Windows-PIN) ersetzt auf diesem PC und in diesem Windows-Konto das Master-Passwort, höchstens sieben
+Tage nach dem letzten Entsperren mit dem Master-Passwort und auch nach einem Neustart (F2,
+[ADR 0011](architecture/adr-0011-quick-unlock.md) Teil 2). Bis zur Handabnahme unten war der
+Schalter `WINDOWS_HELLO_AVAILABLE` nur in den Varianten `experimental` und `e2e-flags` an; die
+Release-Variante zeigte weder die Schaltfläche noch den Schalter, alle Windows-Hello-Kanäle
+antworteten mit `FEATURE_DISABLED`, und der Main-Prozess lud das native Modul nicht, obwohl es
+unsigniert unter `resources\native\kryptris_native.node` im Paket lag
+([Release-Anleitung](release.md)). Nach der bestandenen Handabnahme vom 19. Dezember 2026 (Zeilen
+1 bis 19) hat ein eigener Commit den Schalter auch in der Release-Variante eingeschaltet;
+ausgeliefert wird das Modul unsigniert (F4, [Erweiterungsplan](extensions.md) Abschnitt 13.2).
+Seitdem verlangt `node scripts/check-build-variant.cjs --variant=release --release-features dist`
+dort Direktentsperrung und Windows Hello an und Browser-Anbindung und Sprachauswahl aus. Offen ist
+noch Zeile 0 mit dem Installer der Release-Variante.
 
 ### Lokale Prüfungen
 
@@ -473,6 +477,16 @@ nach der Handabnahme unten; ausgeliefert wird das Modul dann unsigniert (F4,
   x64 und ARM64 prüft `windows-release.yml` (`tests/e2e/packaged-native.spec.ts`, ohne
   Hello-Abfrage); echte Abfragen, TPM-Nachweis, Vordergrund und Remotedesktop prüft nur die
   Tabelle unten.
+- Mit der Freischaltung (19. Dezember 2026): `pnpm format:check`, `pnpm lint`, `pnpm typecheck`,
+  `pnpm build`, `node scripts/check-build-variant.cjs --variant=release --release-features dist`,
+  `pnpm audit:prod`, `pnpm licenses:prod` und die Rust-Prüfungen bestanden; `pnpm test`:
+  202 Testdateien bestanden, 1 übersprungen; 2.284 Tests bestanden, 4 übersprungen. Darunter Unit
+  `windows-hello-release-main`: Der Release-Main lädt das Modul aus `resources/native/`, keiner der
+  drei Einstiege antwortet mit `FEATURE_DISABLED`, und ohne Windows Hello oder ohne ladbares Modul
+  ist es nur nicht verfügbar. Playwright unter Linux: Im Release-Build steht Windows Hello in den
+  Einstellungen, der Schalter ist als nicht verfügbar gesperrt, die Kanäle antworten mit
+  `NOT_FOUND`, und das Master-Passwort entsperrt danach sofort (1/1); in `dist-e2e-flags` weiter
+  Einrichtung, Entsperren, Pausen und Ausschalten (1/1).
 
 ### Handabnahme mit echtem Windows Hello
 
@@ -485,7 +499,7 @@ Gerätedatei liegt in `%LOCALAPPDATA%\Kryptris-Experimentell\device`, das Profil
 
 | Nr. | Schritt                                                                                                                                                                  | Erwartung                                                                                                                                                                                                                                                                                                     | Ergebnis                                |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| 0   | Release-Build installieren, Einstellungen › Zugang & Faktoren öffnen und sperren                                                                                         | kein Abschnitt „Windows Hello“, keine Schaltfläche „Mit Windows Hello entsperren“; `resources\native\kryptris_native.node` liegt im Programmordner                                                                                                                                                            | offen: braucht den Release-Installer    |
+| 0   | Release-Installer aus dem Probebau von `main` installieren, Windows Hello unter Einstellungen › Zugang & Faktoren einrichten, sperren und mit Windows Hello entsperren   | Abschnitt „Windows Hello“ mit dem Schalter; Einrichtung wie in Zeile 1, Entsperren wie in Zeile 3; die Gerätedatei liegt in `%LOCALAPPDATA%\Kryptris\device`, `resources\native\kryptris_native.node` im Programmordner                                                                                       | offen: braucht den Release-Installer    |
 | 1   | Einstellungen › Zugang & Faktoren › „Schnell entsperren mit Windows Hello“ einschalten, Master-Passwort eingeben, „Windows Hello einrichten“                             | Windows fragt ein- oder zweimal nach Windows Hello; Meldung „Windows Hello eingerichtet“, Schalter an, Hinweis „Windows Hello gilt bis …“; im Protokoll „Schnellentsperrung mit Windows Hello eingerichtet“; im Ordner `device` liegt `windows-hello-<Profil-ID>.json`                                        | bestanden (Inhaber, 19.12.2026)         |
 | 2   | Während Schritt 1 und bei jeder Abfrage unten auf das Fenster achten                                                                                                     | die Abfrage von Windows erscheint vor dem Kryptris-Fenster und nimmt Eingaben sofort an, ohne vorher hineinzuklicken                                                                                                                                                                                          | bestanden (Inhaber, 19.12.2026)         |
 | 3   | Sperren, „Mit Windows Hello entsperren“, Geste bestätigen                                                                                                                | Tresor offen ohne Master-Passwort; im Protokoll „Mit Windows Hello entsperrt“. Mit eingerichtetem Authenticator-Code folgt danach der Codeschritt                                                                                                                                                             | bestanden (Inhaber, 19.12.2026)         |
@@ -503,15 +517,31 @@ Gerätedatei liegt in `%LOCALAPPDATA%\Kryptris-Experimentell\device`, das Profil
 | 15  | Hyper-V-VM ohne vTPM, Windows-PIN eingerichtet: Windows Hello in Kryptris einrichten                                                                                     | „Windows Hello ist auf diesem Gerät nicht nachweisbar an einen Sicherheitschip (TPM) gebunden und wird deshalb nicht unterstützt.“; Schalter bleibt aus, keine Gerätedatei                                                                                                                                    | bestanden (Inhaber, 19.12.2026)         |
 | 16  | Hyper-V-VM mit vTPM: einrichten. Gelingt das, Zeitsynchronisierung mit dem Host ausschalten, Uhr der VM acht Tage vorstellen, Kryptris sperren                           | Ergebnis der Einrichtung notieren. Nach dem Vorstellen: „Windows Hello pausiert, weil Kryptris seit 7 Tagen nicht mit dem Master-Passwort entsperrt wurde. …“, Schaltfläche deaktiviert, keine Abfrage; nach dem Master-Passwort wieder nutzbar. Danach die Uhr zurückstellen                                 | bestanden (Inhaber, 19.12.2026)         |
 | 17  | Am PC einrichten; per Remotedesktop anmelden, sperren, „Mit Windows Hello entsperren“, aus- und wieder einschalten versuchen; Sitzung trennen                            | Hinweis „Über Remotedesktop ist die Entsperrung mit Windows Hello nicht möglich.“; ein Klick zeigt ihn als Fehler, ohne Abfrage und ohne gezählten Versuch; die Einrichtung scheitert ebenso. Danach am PC selbst anmelden: Hinweis weg, Entsperren wie in Zeile 3                                            | bestanden (Inhaber, 19.12.2026)         |
-| 18  | Ressourcenmonitor › Netzwerk (alle Prozesse) oder `pktmon` mitlaufen lassen und Windows Hello einrichten; danach mit getrenntem Netz erneut einrichten                   | `Kryptris.exe` baut keine Verbindung auf. Verbindungen von Windows-Diensten während des TPM-Nachweises und das Ergebnis ohne Netz notieren und in README „Datenschutz“ übernehmen, bevor der Schalter eingeschaltet wird                                                                                      | offen: Beobachtung des Netzes steht aus |
+| 18  | Ressourcenmonitor › Netzwerk (alle Prozesse) oder `pktmon` mitlaufen lassen und Windows Hello einrichten; danach mit getrenntem Netz erneut einrichten                   | `Kryptris.exe` baut keine Verbindung auf. Verbindungen von Windows-Diensten während des TPM-Nachweises und das Ergebnis ohne Netz notieren und in README „Datenschutz“ übernehmen, bevor der Schalter eingeschaltet wird                                                                                      | bestanden (Messung Inhaber, 19.12.2026) |
 | 19  | Auf einem Windows-11-PC mit ARM64, falls vorhanden: Zeilen 1, 3 und 7                                                                                                    | wie dort                                                                                                                                                                                                                                                                                                      | bestanden (Inhaber, 19.12.2026)         |
 
 Der Projektinhaber hat am 19. Dezember 2026 mit dem experimentellen Build die Zeilen 1 bis 17
 und 19 bestanden. Für die Zeilen mit „Ergebnis notieren“ (10, 11, 12 und 16) liegt nur die
-Rückmeldung vor, dass alles wie erwartet funktioniert, keine weitere Notiz. Offen sind Zeile 0,
-die den Release-Installer braucht, und Zeile 18: Die Verbindungen beim Einrichten wurden noch
-nicht beobachtet, ihr Ergebnis fehlt deshalb in README „Datenschutz“, und der Schalter bleibt
-bis dahin aus.
+Rückmeldung vor, dass alles wie erwartet funktioniert, keine weitere Notiz.
+
+Zeile 18 hat der Inhaber am selben Tag auf seinem PC mit dem experimentellen Build aus `cfc2a3b`
+gemessen, statt mit Ressourcenmonitor oder `pktmon`: PowerShell als Administrator fragte alle
+200 ms `Get-NetTCPConnection` ab (Verbindungen außerhalb von Loopback, neu gegenüber einer
+Ausgangsliste, mit Prozess und Dienst); den DNS-Cache von Windows leerte er zu Beginn und gab ihn
+am Ende aus. Dazwischen richtete er Windows Hello in Kryptris ein. Ergebnis: keine Verbindung von
+Kryptris, keine von `svchost` oder einem anderen Windows-Dienst und keine Namensauflösung eines
+Microsoft-Hosts für den TPM-Nachweis (`microsoftaik.azure.net` fehlte im Cache); die übrigen
+Zeilen gehörten zu anderen Programmen. Ein zweiter Lauf im Flugmodus: Das Einrichten gelang ohne
+Netz. Grenze: Eine Abfrage alle 200 ms kann sehr kurze Verbindungen übersehen; diese hätten aber
+einen Eintrag im DNS-Cache hinterlassen, und es gab keinen. Auf diesem PC lag das Zertifikat des
+Nachweisschlüssels (AIK) des TPM schon vor, der Nachweis lief deshalb lokal. Hat Windows dieses
+Zertifikat auf einem PC noch nicht, kann Windows selbst (nicht Kryptris) es einmalig bei Microsoft
+abholen; bis dahin kann `GetAttestationAsync` einen vorübergehenden Fehler melden, und Kryptris
+lehnt das Einrichten ab (nur `success` gilt), sodass man es später erneut versucht. Kryptris selbst
+baut nie eine Verbindung auf. Das Ergebnis steht in README „Datenschutz“.
+
+Offen ist Zeile 0: Sie braucht den Installer der Release-Variante aus dem neuen `main`. Der Inhaber
+prüft sie mit demselben Installer wie Zeile 8 der [Sprachabnahme](#handabnahme-unter-windows).
 
 Windows Hello ersetzt kein vergessenes Master-Passwort: Es öffnet Kryptris höchstens sieben Tage
 nach dem letzten Entsperren mit dem Master-Passwort und nie Backups, die Wiederherstellung oder das

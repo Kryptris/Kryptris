@@ -1,8 +1,8 @@
 # ADR 0011: Schnellentsperrung (Sicherheitsschlüssel und Windows Hello)
 
 - Status: angenommen für Teil 1 (Sicherheitsschlüssel, Stufe 7-2) und Teil 2 (Windows Hello,
-  Stufe 7-4); Teil 1 ist nach dem Hardwaretest des Projektinhabers seit dem 19. Dezember 2026 in
-  der Release-Variante eingeschaltet, Teil 2 bleibt dort bis zu seinem Hardwaretest ausgeschaltet
+  Stufe 7-4); beide sind nach den Hardwaretests des Projektinhabers seit dem 19. Dezember 2026 in
+  der Release-Variante eingeschaltet
 - Datum: 18. Dezember 2026
 - Bezug: Stufe 7-2 und 7-4, Entscheidungen F1, F2 und F4 des Projektinhabers
 
@@ -248,11 +248,13 @@ Fingerabdruck oder die Windows-PIN) das Master-Passwort. Der Projektinhaber hat 
 - Sicherungen, andere PCs, die Wiederherstellung und das Einrichten von Faktoren brauchen weiter
   das Master-Passwort oder den Wiederherstellungsschlüssel. Ein Backup öffnet sich nie mit Windows
   Hello.
-- Der Schalter `WINDOWS_HELLO_AVAILABLE` ist in der Release-Variante `false`. Dort lehnt der
-  Main-Prozess jeden Einstieg mit `FEATURE_DISABLED` ab und lädt das native Modul nicht.
+- Der Schalter `WINDOWS_HELLO_AVAILABLE` war in der Release-Variante `false`. Dort lehnte der
+  Main-Prozess jeden Einstieg mit `FEATURE_DISABLED` ab und lud das native Modul nicht.
   Eingeschaltet wird er erst nach dem Hardwaretest des Projektinhabers in einem experimentellen
   Build (eigener Commit, `docs/acceptance.md`); ausgeliefert wird dann unsigniert, die Signatur
-  folgt mit SignPath (F4, [Erweiterungsplan](../extensions.md) Abschnitt 13.2).
+  folgt mit SignPath (F4, [Erweiterungsplan](../extensions.md) Abschnitt 13.2). Diesen Test hat
+  der Projektinhaber am 19. Dezember 2026 bestanden; seitdem ist der Schalter auch in der
+  Release-Variante `true`.
 
 ### Mechanismus: Schlüssel von Windows Hello, Kek aus der Signatur
 
@@ -285,8 +287,12 @@ eingerichtet (`helloIsSupported()`), und die Sitzung ist keine Remotedesktop-Sit
    angenommen. Jeder andere Status (`NotSupported`, `UnknownError`, `TemporaryFailure`) führt zum
    Abbruch mit „Windows Hello ist auf diesem Gerät nicht nachweisbar an einen Sicherheitschip (TPM)
    gebunden und wird deshalb nicht unterstützt.“; der Schlüssel wird gelöscht. Kryptris wertet den
-   Nachweis nicht selbst aus, sondern nimmt das Ergebnis von Windows; ob Windows dafür das Netz
-   nutzt, prüft der Hardwaretest mit einem Netzwerkmonitor.
+   Nachweis nicht selbst aus, sondern nimmt das Ergebnis von Windows. Im Hardwaretest baute dabei
+   weder Kryptris noch Windows eine Verbindung auf, auch ohne Netz gelang die Einrichtung; das
+   AIK-Zertifikat des TPM lag auf diesem PC schon vor. Fehlt es noch, kann Windows selbst es
+   einmalig bei Microsoft abholen und bis dahin `TemporaryFailure` melden; Kryptris lehnt die
+   Einrichtung dann ab, ein späterer Versuch kann gelingen ([docs/acceptance.md](../acceptance.md),
+   Zeile 18).
 4. `challenge` = 32 zufällige Bytes; `sig = helloSign(Name, challenge, Fenster)` (Hello-Abfrage;
    Windows kann sie mit der aus Schritt 2 zusammenfassen).
 5. `sig` muss als RSASSA-PKCS1-v1_5 mit SHA-256 zum öffentlichen Schlüssel (SPKI aus Schritt 2)
@@ -551,19 +557,22 @@ belegt; die kryptografische UV-Bindung prüft deshalb nur die Integration mit na
 Schlüssel. Echte Schlüssel über `webauthn.dll` prüft die
 Handmatrix in [docs/acceptance.md](../acceptance.md).
 
-Teil 2 (Stufe 7-4): Integration `windows-hello` mit nachgebildetem Hello-Adapter
-(`src/e2e-support`) und echten RSA-Schlüsseln aus `node:crypto` (Umschlag, AAD und `epoch`, jeder
-Ungültigkeitspunkt, Pause nach 5 Fehlversuchen samt Abbruch, gefälschter `validUntil`, kein Löschen
-bei HMAC-Fehler, Remotedesktop, Allowlist des Nachweises, TOTP über den Codeschritt, PRF-Pflicht,
-Protokoll-Canary) und Unit `windows-hello-loader` (bei ausgeschaltetem Schalter wird das Modul nie
-geladen). Das Modul selbst prüft die CI auf `windows-2025` und `windows-11-arm` ohne Hello-Abfrage
-(Rückgabetypen, keine Remotesitzung, `helloOpen` eines fehlenden Namens). Echtes Windows Hello prüft
-nur die Handmatrix in [docs/acceptance.md](../acceptance.md).
+Teil 2 (Stufe 7-4): Integration `windows-hello` mit nachgebildetem Hello-Adapter (`src/e2e-support`)
+und echten RSA-Schlüsseln aus `node:crypto` (Umschlag, AAD und `epoch`, jeder Ungültigkeitspunkt,
+Pause nach 5 Fehlversuchen samt Abbruch, gefälschter `validUntil`, kein Löschen bei HMAC-Fehler,
+Remotedesktop, Allowlist des Nachweises, TOTP über den Codeschritt, PRF-Pflicht, Protokoll-Canary)
+und Unit `windows-hello-loader` (bei ausgeschaltetem Schalter wird das Modul nie geladen, in der
+Release-Variante unter Windows schon). Das Modul selbst prüft die CI auf `windows-2025` und
+`windows-11-arm` ohne Hello-Abfrage (Rückgabetypen, keine Remotesitzung, `helloOpen` eines fehlenden
+Namens). Echtes Windows Hello prüft nur die Handmatrix in [docs/acceptance.md](../acceptance.md).
 
 Dazu (Stufe 7-4, Oberfläche und Paket): Unit `ipc-windows-hello-schemas` (strikte Schemas), UI
 `windows-hello` (Sperrbildschirm, Einstellungen und Einrichtungsdialog mit nachgebildetem
-Funktionsmodul, je nur eine Anfrage bei Doppelklick), E2E `windows-hello` in Electron (Release
-ohne Oberfläche und mit `FEATURE_DISABLED`; in `dist-e2e-flags` Einrichtung, Entsperren, Pause
-nach fünf Abbrüchen, Ablauf nach sieben Tagen, Ausschalten) und Unit `windows-hello-release-main`
-(der Release-Main lädt das mitgelieferte Modul nie). `windows-release.yml` lädt das gepackte Modul
-in der App unter x64 und ARM64 (`tests/e2e/packaged-native.spec.ts`, ohne Hello-Abfrage).
+Funktionsmodul, je nur eine Anfrage bei Doppelklick), E2E `windows-hello` in Electron (Release ohne
+Windows Hello: Schalter sichtbar, aber als nicht verfügbar gesperrt, Kanäle mit `NOT_FOUND`; bis zur
+Freischaltung ohne Oberfläche und mit `FEATURE_DISABLED`; in `dist-e2e-flags` Einrichtung,
+Entsperren, Pause nach fünf Abbrüchen, Ablauf nach sieben Tagen, Ausschalten) und Unit
+`windows-hello-release-main` (der Release-Main lädt das mitgelieferte Modul aus `resources/native/`,
+kein Einstieg antwortet mit `FEATURE_DISABLED`, ohne Windows Hello oder ohne ladbares Modul ist es
+nur nicht verfügbar; bis zur Freischaltung lud er es nie). `windows-release.yml` lädt das gepackte
+Modul in der App unter x64 und ARM64 (`tests/e2e/packaged-native.spec.ts`, ohne Hello-Abfrage).

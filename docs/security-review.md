@@ -76,9 +76,10 @@ Stand: 19. Dezember 2026. Nach der Handabnahme in Release-Builds eingeschaltet
       auf allen fünf Kanälen `FEATURE_DISABLED`, bevor Controller- oder Dienstlogik läuft
       (ungültige Eingaben scheitern wie auf jedem Kanal vorher mit `INVALID_INPUT`); Integration
       und UI `key-unlock` belegen das
-- [x] die Release-Variante schaltet nur diese Funktion ein: `check-build-variant --release-features`
-      verlangt `KEY_UNLOCK_AVAILABLE` an und Windows Hello, Browser-Anbindung und Sprachauswahl aus;
-      Unit `key-unlock-release-main` prüft den Release-Main, E2E `key-unlock` den Release-Build
+- [x] die Release-Variante schaltet diese Funktion ein: `check-build-variant --release-features`
+      verlangt `KEY_UNLOCK_AVAILABLE` an (seit Stufe 7-4 auch Windows Hello) und Browser-Anbindung
+      und Sprachauswahl aus; Unit `key-unlock-release-main` prüft den Release-Main, E2E
+      `key-unlock` den Release-Build
 - [x] fünf neue Kanäle in der Allowlist mit strikten zod-Schemas (unbekannte Felder abgelehnt,
       Größen begrenzt); der Renderer übergibt nur Assertion, PRF-Ergebnis und Kennungen
 - [x] Einrichten verlangt eine entsperrte Sitzung und das Master-Passwort; Ausschalten verlangt
@@ -115,17 +116,23 @@ Passwortwechsel, Wiederherstellung, Backup-Wiederherstellung und die ältere Kop
 
 ## Nachtrag Stufe 7-4: Schnellentsperrung mit Windows Hello
 
-Stand: 18. Dezember 2026. Experimentell; in Release-Builds ist `WINDOWS_HELLO_AVAILABLE` aus.
-Entwurf und Bedrohungsmodell stehen in [ADR 0011](architecture/adr-0011-quick-unlock.md) Teil 2,
-das native Modul in [ADR 0010](architecture/adr-0010-native-rust-components.md).
+Stand: 19. Dezember 2026. Nach der Handabnahme in Release-Builds eingeschaltet
+(`WINDOWS_HELLO_AVAILABLE` an). Entwurf und Bedrohungsmodell stehen in
+[ADR 0011](architecture/adr-0011-quick-unlock.md) Teil 2, das native Modul in
+[ADR 0010](architecture/adr-0010-native-rust-components.md).
 
-- [x] Release-Variante inert: kein Schalter, keine Schaltfläche; jede Anfrage, die Absenderprüfung
-      und Schema bestehen, erhält auf den Windows-Hello-Kanälen `FEATURE_DISABLED`; der
-      Faktorstatus nennt kein Windows Hello. `check-build-variant --release-features`, Unit,
-      Integration und E2E belegen das
-- [x] der Release-Main lädt `kryptris_native.node` nie, obwohl es im Paket liegt: der Lader kehrt
-      vor dem Pfad zurück (Unit `windows-hello-loader`, `windows-hello-release-main` mit
-      `process.dlopen` als Spion)
+- [x] bei ausgeschaltetem Schalter inert (bis zur Freischaltung die Release-Variante): kein
+      Schalter, keine Schaltfläche; jede Anfrage, die Absenderprüfung und Schema bestehen, erhält
+      auf den Windows-Hello-Kanälen `FEATURE_DISABLED`; der Faktorstatus nennt kein Windows Hello,
+      und der Lader kehrt vor `process.dlopen` zurück. Unit `windows-hello-loader`, Integration und
+      UI `windows-hello` belegen das
+- [x] die Release-Variante schaltet Windows Hello ein: `check-build-variant --release-features`
+      verlangt `WINDOWS_HELLO_AVAILABLE` und `KEY_UNLOCK_AVAILABLE` an und Browser-Anbindung und
+      Sprachauswahl aus. Unit `windows-hello-release-main` prüft den Release-Main mit
+      `process.dlopen` als Spion: Er lädt `kryptris_native.node` aus `resources/native/`, keiner
+      der drei Einstiege antwortet mit `FEATURE_DISABLED`, und ohne Windows Hello oder ohne
+      ladbares Modul zeigt er es nur als nicht verfügbar. E2E `windows-hello` prüft das im
+      Release-Build ohne Windows Hello
 - [x] Einrichten verlangt eine entsperrte Sitzung, das Master-Passwort, kein Remotedesktop und den
       Nachweis von Windows, dass der Schlüssel im Sicherheitschip liegt (nur
       `KeyCredentialAttestationStatus.Success`); sonst wird der neue Hello-Schlüssel gelöscht
@@ -164,10 +171,16 @@ Bewusst angenommene Restrisiken, in den Einstellungen und in ADR 0011 benannt:
   austauschen kann, kann auch `Kryptris.exe` austauschen; SmartScreen oder Defender können es eher
   beanstanden (F4, [Erweiterungsplan](extensions.md) Abschnitt 13.2).
 
-Offen bis zur Handabnahme unter Windows ([docs/acceptance.md](acceptance.md)): echte Abfragen mit
-Gesicht, Fingerabdruck und PIN, die Abfrage vor dem Kryptris-Fenster, PIN-Änderung und
-zurückgesetzte PIN, Remotedesktop, der TPM-Nachweis mit und ohne (v)TPM und ob Windows dafür das
-Netz nutzt.
+Die Handabnahme unter Windows ([docs/acceptance.md](acceptance.md)) vom 19. Dezember 2026 hat
+der Projektinhaber mit einem experimentellen Build in den Zeilen 1 bis 19 bestanden: echte
+Abfragen mit Gesicht, Fingerabdruck und PIN, die Abfrage vor dem Kryptris-Fenster, PIN-Änderung
+und zurückgesetzte PIN, Remotedesktop, der TPM-Nachweis mit und ohne (v)TPM und ARM64. Beim
+Einrichten baute weder Kryptris noch Windows eine Verbindung auf, auch der TPM-Nachweis nicht,
+und ohne Netz gelang es ebenso (Messung mit `Get-NetTCPConnection` alle 200 ms und dem DNS-Cache).
+Auf diesem PC lag das AIK-Zertifikat des TPM schon vor. Fehlt es, kann Windows selbst es einmalig
+bei Microsoft abholen; bis dahin lehnt Kryptris das Einrichten ab, wenn `GetAttestationAsync`
+einen vorübergehenden Fehler meldet (nur `success` gilt). Offen ist Zeile 0 mit dem Installer der
+Release-Variante.
 
 ## Nachtrag: Sprachen der Oberfläche
 

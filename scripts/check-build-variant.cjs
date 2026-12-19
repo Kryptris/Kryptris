@@ -21,7 +21,7 @@ const FEATURES_FILE = 'main/shared/features.generated.js';
  */
 const RELEASE_FEATURES = new Map([
   ['KEY_UNLOCK_AVAILABLE', true],
-  ['WINDOWS_HELLO_AVAILABLE', false],
+  ['WINDOWS_HELLO_AVAILABLE', true],
   ['BROWSER_BRIDGE_AVAILABLE', false],
   ['LANGUAGE_CHOICE_AVAILABLE', false],
 ]);

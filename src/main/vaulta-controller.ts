@@ -1560,7 +1560,7 @@ export class VaultaController {
     await this.emitState();
   }
 
-  /** Not in release builds until the owner has accepted the feature (WINDOWS_HELLO_AVAILABLE). */
+  /** The WINDOWS_HELLO_AVAILABLE guard; on in every variant since the owner's acceptance. */
   private assertWindowsHelloAvailable(): void {
     if (!WINDOWS_HELLO_AVAILABLE) {
       throw VaultaError.from('FEATURE_DISABLED', messages().errors.windowsHello.unavailable);

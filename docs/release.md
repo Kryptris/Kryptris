@@ -289,13 +289,15 @@ So entsteht ein Testbuild:
 Für Tests in der CI gibt es die Variante `e2e-flags` mit allen Stufe-7-Schaltern an und den
 Testattrappen aus `src/e2e-support`. Sie entsteht nur mit `pnpm build:e2e-flags` in
 `dist-e2e-flags/`. Der Job `verify` baut sie und belegt damit, dass die Suche nach der Markierung
-die Attrappen findet. Der Job `e2e` führt nach `pnpm test:e2e` (Release-Build, nur die
-Direktentsperrung an) noch `pnpm test:e2e-flags` aus: Das baut `dist-e2e-flags/` und startet die
+die Attrappen findet. Der Job `e2e` führt nach `pnpm test:e2e` (Release-Build, Direktentsperrung
+und Windows Hello an) noch `pnpm test:e2e-flags` aus: Das baut `dist-e2e-flags/` und startet die
 Specs, die einen eingeschalteten Schalter brauchen (seit Stufe 7-2 `tests/e2e/key-unlock.spec.ts`
 mit dem virtuellen Sicherheitsschlüssel von Chromium über CDP, seit der Freischaltung vom
 19.12.2026 auch im Release-Build, seit Stufe 7-4 `tests/e2e/windows-hello.spec.ts` mit dem
 nachgebildeten Windows Hello, das der Main-Prozess dieser Variante statt des nativen Moduls
-nutzt).
+nutzt). Im Release-Build prüft `windows-hello.spec.ts` seit der Freischaltung vom 19.12.2026, dass
+Kryptris ohne Windows Hello den Schalter als nicht verfügbar zeigt; das nicht verpackte Electron
+der CI findet kein natives Modul.
 `pnpm build` und `windows-release.yml` lehnen jeden Build ab, der die Markierung der Attrappen oder
 eine Datei aus `src/e2e-support` enthält. ESLint lässt Importe aus diesem Ordner nur in den
 generierten Dateien zu: `src/shared/features.generated.ts` (Markierung) und
@@ -309,15 +311,17 @@ Ab Stufe 7-4 bringt Kryptris eigenen nativen Code mit ([ADR 0010](architecture/a
 (`native/dist/<arch>/kryptris_native.node`) nach `resources/native/`, außerhalb von `app.asar`.
 
 - **Entscheidung (Stufe 7-4): Auch die Release-Pakete tragen das Modul, solange
-  `WINDOWS_HELLO_AVAILABLE` aus ist.** Gründe: Die Paketprüfung (R4) läuft auf der
-  Inspector-Kopie der installierten App, und die gibt es nur im Job `build`. Installer-Nutzlast,
-  Artefakt-Scan, Hinweise und Prüfsummen decken das Modul damit in jedem Release-Lauf ab, nicht
-  erst mit dem Einschalten; Stufe 7-4 Schritt 7 ändert dann nur den Schalter. Das Verhalten bleibt
-  gleich: Bei ausgeschaltetem Schalter kehrt der Lader zurück, bevor er den Pfad anfasst, und
-  `tests/unit/windows-hello-release-main.test.ts` belegt, dass der Release-Main das Modul nie
-  lädt. Der Preis: eine ungenutzte, wie `Kryptris.exe` noch unsignierte DLL im Programmordner und
-  die Rust-Crates in `THIRD_PARTY_NOTICES.txt`. Der Testbuild `experimental` braucht das Modul
-  ohnehin, weil Windows Hello darin eingeschaltet ist.
+  `WINDOWS_HELLO_AVAILABLE` aus ist.** Gründe: Die Paketprüfung (R4) läuft auf der Inspector-Kopie
+  der installierten App, und die gibt es nur im Job `build`. Installer-Nutzlast, Artefakt-Scan,
+  Hinweise und Prüfsummen decken das Modul damit in jedem Release-Lauf ab, nicht erst mit dem
+  Einschalten; Stufe 7-4 Schritt 7 ändert dann nur den Schalter. Bei ausgeschaltetem Schalter kehrt
+  der Lader zurück, bevor er den Pfad anfasst (`tests/unit/windows-hello-loader.test.ts`). Der Preis
+  bis zum Einschalten: eine ungenutzte, wie `Kryptris.exe` noch unsignierte DLL im Programmordner
+  und die Rust-Crates in `THIRD_PARTY_NOTICES.txt`. Der Testbuild `experimental` braucht das Modul
+  ohnehin, weil Windows Hello darin eingeschaltet ist. Seit der Handabnahme vom 19.12.2026 ist
+  `WINDOWS_HELLO_AVAILABLE` auch in der Release-Variante an; der Release-Main lädt das Modul unter
+  Windows (`tests/unit/windows-hello-release-main.test.ts`), und es wird unsigniert ausgeliefert
+  (F4).
 - Folge für lokale Builds: `pnpm licenses:prod` und die Vitest-Suite lesen die Crates mit
   `cargo metadata` und brauchen die gepinnte Toolchain. `pnpm make` braucht vorher
   `native/dist/x64/` und `native/dist/arm64/`; fehlt ein Modul, lehnt `pnpm security:check-asar`

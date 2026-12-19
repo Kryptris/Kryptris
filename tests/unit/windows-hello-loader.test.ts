@@ -40,10 +40,24 @@ afterEach(() => {
 });
 
 describe('Windows Hello: Laden des nativen Moduls', () => {
-  it('lädt in der Release-Variante nie, auch nicht unter Windows', () => {
-    expect(WINDOWS_HELLO_AVAILABLE).toBe(false);
+  it('lädt in der Release-Variante unter Windows, mit ausgeschaltetem Schalter nie', () => {
+    // On in the release variant since the owner's acceptance (docs/acceptance.md, Stufe 7-4).
+    expect(WINDOWS_HELLO_AVAILABLE).toBe(true);
+    const native = nativeModule();
+    const release = vi.fn<(module: { exports: unknown }, filename: string) => void>((module) => {
+      module.exports = native;
+    });
+    expect(
+      createWindowsHelloLoader({ platform: 'win32', resourcesPath: 'C:\\r', dlopen: release })(),
+    ).not.toBeNull();
+    expect(release).toHaveBeenCalledTimes(1);
     const dlopen = vi.fn();
-    const load = createWindowsHelloLoader({ platform: 'win32', resourcesPath: 'C:\\r', dlopen });
+    const load = createWindowsHelloLoader({
+      available: false,
+      platform: 'win32',
+      resourcesPath: 'C:\\r',
+      dlopen,
+    });
     expect(load()).toBeNull();
     expect(load()).toBeNull();
     expect(dlopen).not.toHaveBeenCalled();

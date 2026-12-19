@@ -21,6 +21,18 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   Profil mit PRF-Schlüssel nicht; bei verlorenem Schlüssel hilft ein zweiter registrierter Schlüssel
   oder der Wiederherstellungsschlüssel. Kryptris 2.0.0 öffnet ein Profil mit eingeschalteter
   Direktentsperrung nur mit dem Wiederherstellungsschlüssel.
+- Schnellentsperrung mit Windows Hello ([ADR 0011](docs/architecture/adr-0011-quick-unlock.md)):
+  Auf diesem PC und in diesem Windows-Konto ersetzt eine Windows-Hello-Geste (Gesicht,
+  Fingerabdruck oder Windows-PIN) beim Entsperren das Master-Passwort; ein Authenticator-Code und
+  ein registrierter Sicherheitsschlüssel werden weiter abgefragt. Eingeschaltet wird sie unter
+  Einstellungen › Sicherheit › Zugang & Faktoren mit dem Master-Passwort, ausgeschaltet ohne. Sie
+  braucht einen Sicherheitschip (TPM), gilt 7 Tage ab der letzten Entsperrung mit dem
+  Master-Passwort, pausiert nach 5 Versuchen ohne Erfolg und entfällt mit jeder Änderung an
+  Master-Passwort oder Faktoren, bei Wiederherstellung, Backup-Wiederherstellung und dem Import
+  eines Tresor-Pakets. Die Gerätedatei liegt nur in `%LOCALAPPDATA%` und nie in einem Backup: Auf
+  einem anderen PC oder nach einem wiederhergestellten Backup richtest du Windows Hello neu ein.
+  Kryptris selbst baut dafür keine Verbindung auf. Kryptris 2.0.0 öffnet ein Profil mit
+  eingerichtetem Windows Hello nur mit dem Wiederherstellungsschlüssel.
 
 ### Geändert
 
@@ -82,9 +94,7 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   `%APPDATA%\Kryptris-Experimentell`, zeigt das Banner „EXPERIMENTELL – nicht für echte Daten“,
   entsteht nur als ZIP und wird nie veröffentlicht. Die Release-Version ändert sich dadurch nicht.
 - Die Direktentsperrung mit Sicherheitsschlüssel (siehe „Hinzugefügt“) ist nach der Abnahme mit
-  echten Schlüsseln unter Windows auch in Release-Builds eingeschaltet. Die CI prüft den
-  Release-Build jetzt mit `check-build-variant.cjs --release-features`: genau diese Funktion an,
-  Windows Hello, Browser-Anbindung und Sprachauswahl aus.
+  echten Schlüsseln unter Windows auch in Release-Builds eingeschaltet.
 - Fundament für native Rust-Komponenten (ADR 0010, kein Umschreiben der App): ein Cargo-Workspace
   mit gepinnter Rust-Version, den die CI unter Windows für x64 und arm64 baut, mit `cargo-deny`
   prüft, auf statisch gelinkte C-Laufzeit untersucht und in Node lädt. Die Lizenzprüfung deckt die
@@ -93,30 +103,24 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   Verfügbarkeit, Remotedesktop-Erkennung, Schlüssel anlegen, öffnen, signieren und löschen sowie
   offene Abfragen abbrechen, damit Beenden und Sperren nicht auf sie warten. Das Modul liefert nur Rohdaten und Fehlercodes, die Kryptografie bleibt in TypeScript. Die CI ruft in
   x64 und arm64 jede Funktion auf, die ohne Nutzer auskommt, mit festen Zeitlimits.
-- Schnellentsperrung mit Windows Hello im Hauptprozess, in Release-Builds noch nicht vorhanden:
-  Eine Hello-Geste ersetzt das Master-Passwort, ein Authenticator-Code und ein registrierter
-  Sicherheitsschlüssel werden weiter abgefragt. Sie gilt 7 Tage ab der letzten Entsperrung mit dem
-  Master-Passwort, pausiert nach 5 Versuchen ohne Erfolg und entfällt mit jeder Änderung an
-  Master-Passwort oder Faktoren, bei Wiederherstellung, Backup-Wiederherstellung und dem Import
-  eines Tresor-Pakets. Release-Builds laden das native Modul nicht.
-- Bedienoberfläche dazu, in Release-Builds noch nicht sichtbar: der Knopf „Mit Windows Hello
-  entsperren“ auf dem Sperrbildschirm, der zuerst sagt, warum Windows Hello gerade pausiert, und der
-  Schalter „Schnell entsperren mit Windows Hello“ in den Faktor-Einstellungen, eingeschaltet mit
-  dem Master-Passwort, ausgeschaltet ohne. Die automatischen Tests nutzen ein nachgebildetes
-  Windows Hello; echtes Windows Hello prüft erst die Abnahme auf Hardware.
-- Das native Modul liegt jetzt in jedem Paket unter `resources\native\kryptris_native.node` (x64
-  und arm64, noch unsigniert wie `Kryptris.exe`), auch in Release-Builds, die es bei
-  ausgeschalteter Schnellentsperrung nie laden. `THIRD_PARTY_NOTICES.txt` nennt dafür die
-  Rust-Crates und die Rust-Standardbibliothek. Der Release-Workflow baut das arm64-Modul auf einem
-  ARM64-Runner, prüft Prüfsummen, Importe und Versionsangaben beider Module vor dem Verpacken und
-  lädt das Modul im verpackten Kryptris auf x64 und arm64. Der Artefakt-Scan lehnt
-  Windows-Hello-Gerätedateien und jedes andere Node-API-Modul ab.
+- Die Schnellentsperrung mit Windows Hello (siehe „Hinzugefügt“) ist nach der Abnahme mit echter
+  Hardware unter Windows auch in Release-Builds eingeschaltet. Die CI prüft den Release-Build jetzt
+  mit `check-build-variant.cjs --release-features`: Direktentsperrung und Windows Hello an,
+  Browser-Anbindung und Sprachauswahl aus. Die automatischen Tests nutzen weiter ein nachgebildetes
+  Windows Hello; ohne Windows Hello zeigt der Release-Build die Funktion als nicht verfügbar.
+- Das native Modul liegt jetzt in jedem Paket unter `resources\native\kryptris_native.node` (x64 und
+  arm64, noch unsigniert wie `Kryptris.exe`); Kryptris lädt es unter Windows für die
+  Schnellentsperrung. `THIRD_PARTY_NOTICES.txt` nennt dafür die Rust-Crates und die
+  Rust-Standardbibliothek. Der Release-Workflow baut das arm64-Modul auf einem ARM64-Runner, prüft
+  Prüfsummen, Importe und Versionsangaben beider Module vor dem Verpacken und lädt das Modul im
+  verpackten Kryptris auf x64 und arm64. Der Artefakt-Scan lehnt Windows-Hello-Gerätedateien und
+  jedes andere Node-API-Modul ab.
 - Dokumentation zur Schnellentsperrung mit Windows Hello: Handabnahme für echte Hardware
   (Einrichten, Neustart, Abbruch und Pause, PIN-Wechsel und zurückgesetzte PIN, zweiter PC, Ablauf
   nach 7 Tagen, Remotedesktop, Geräte ohne TPM, Netzverkehr beim Einrichten), Nachtrag zur
   Sicherheitsprüfung, Fälle der Security-Testmatrix, Grenzen und Datenschutz im README, Hinweise in
-  `SECURITY.md` und die Signatur des nativen Moduls in der Release-Anleitung. Freigeschaltet wird die
-  Funktion erst nach dieser Abnahme.
+  `SECURITY.md` und die Signatur des nativen Moduls in der Release-Anleitung. Freigeschaltet wurde
+  die Funktion erst nach dieser Abnahme.
 - Protokoll für die geplante Browser-Anbindung an Chrome und Edge (ADR 0012), noch ohne Wirkung:
   Rahmen mit Längengrenze, strikt geprüfte Nachrichten, die zweiseitige Kopplung mit einem Code, den
   man in die Erweiterung tippt, verschlüsselte Sitzungen mit Zählern gegen Wiederholung und die

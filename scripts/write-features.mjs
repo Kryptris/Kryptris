@@ -14,7 +14,7 @@ export const BUILD_VARIANTS = ['release', 'experimental', 'e2e-flags'];
  */
 const RELEASE_FEATURES = {
   KEY_UNLOCK_AVAILABLE: true,
-  WINDOWS_HELLO_AVAILABLE: false,
+  WINDOWS_HELLO_AVAILABLE: true,
   BROWSER_BRIDGE_AVAILABLE: false,
   LANGUAGE_CHOICE_AVAILABLE: false,
 };

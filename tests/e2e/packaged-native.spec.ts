@@ -9,7 +9,7 @@ import { closeVaulta, launchVaulta, waitForSetupScreen } from './electron-app';
 // Stage 7-4, packaged smoke (ADR 0010): the module that electron-builder put into
 // resources/native/ loads in the packaged Kryptris under the shipped fuses (only the inspector
 // fuse of the marked e2e copy is on) and answers without a user. It is loaded directly, without
-// WINDOWS_HELLO_AVAILABLE, so the release build is checked while its switch is still off. Since
+// WINDOWS_HELLO_AVAILABLE, so the check does not depend on the switch of the variant. Since
 // stage 7-5 one frame also goes through the pipe server (ADR 0012) and back, so the threadsafe
 // function and the Buffers of the module are exercised in Electron, not only in Node.
 // windows-release.yml runs this on x64 and on arm64 with VAULTA_E2E_MODE=packaged.

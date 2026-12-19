@@ -94,14 +94,14 @@ function checkVariant(args: string[], variant?: string) {
 }
 
 describe('write-features.mjs', () => {
-  it('schaltet im Release-Build nur die Direktentsperrung ein und behält die Identität von 2.0.0', () => {
+  it('schaltet im Release-Build nur Direktentsperrung und Windows Hello ein und behält die Identität von 2.0.0', () => {
     const release = generator.featuresFor();
     expect(generator.featuresFor('')).toEqual(release);
     expect(release).toEqual({
       BUILD_VARIANT: 'release',
-      // Accepted by the owner on 19 Dec 2026 (docs/acceptance.md, Stufe 7-2).
+      // Both accepted by the owner on 19 Dec 2026 (docs/acceptance.md, Stufe 7-2 and 7-4).
       KEY_UNLOCK_AVAILABLE: true,
-      WINDOWS_HELLO_AVAILABLE: false,
+      WINDOWS_HELLO_AVAILABLE: true,
       BROWSER_BRIDGE_AVAILABLE: false,
       LANGUAGE_CHOICE_AVAILABLE: false,
       APP_ID: 'de.kryptris.desktop',
@@ -266,7 +266,7 @@ describe('check-build-variant.cjs', () => {
     expect(wrong.stderr).toContain('Build-Variante ist experimental, erwartet release');
     const on = checkVariant(['--variant=experimental', '--release-features', experimental]);
     expect(on.status).toBe(1);
-    expect(on.stderr).toContain(`Eingeschaltete Funktionen: ${FLAGS.slice(1).join(', ')}`);
+    expect(on.stderr).toContain(`Eingeschaltete Funktionen: ${FLAGS.slice(2).join(', ')}`);
     expect(on.stderr).not.toContain('Ausgeschaltete Funktionen');
     const empty = await tempDir();
     const missing = checkVariant(['--variant=release', empty]);
@@ -289,14 +289,23 @@ describe('check-build-variant.cjs', () => {
     expect(offResult.stderr).toContain('Ausgeschaltete Funktionen: KEY_UNLOCK_AVAILABLE');
     // Without --release-features only the variant counts.
     expect(checkVariant(['--variant=release', off]).status).toBe(0);
-    const hello = await withFeatures(
+    const helloOff = await withFeatures(
       release.replace(
-        'exports.WINDOWS_HELLO_AVAILABLE = false;',
         'exports.WINDOWS_HELLO_AVAILABLE = true;',
+        'exports.WINDOWS_HELLO_AVAILABLE = false;',
       ),
     );
-    expect(checkVariant(['--variant=release', '--release-features', hello]).stderr).toContain(
-      'Eingeschaltete Funktionen: WINDOWS_HELLO_AVAILABLE',
+    const helloOffResult = checkVariant(['--variant=release', '--release-features', helloOff]);
+    expect(helloOffResult.status).toBe(1);
+    expect(helloOffResult.stderr).toContain('Ausgeschaltete Funktionen: WINDOWS_HELLO_AVAILABLE');
+    const bridge = await withFeatures(
+      release.replace(
+        'exports.BROWSER_BRIDGE_AVAILABLE = false;',
+        'exports.BROWSER_BRIDGE_AVAILABLE = true;',
+      ),
+    );
+    expect(checkVariant(['--variant=release', '--release-features', bridge]).stderr).toContain(
+      'Eingeschaltete Funktionen: BROWSER_BRIDGE_AVAILABLE',
     );
     const missing = await withFeatures(
       release.replace(/^exports\.LANGUAGE_CHOICE_AVAILABLE = false;$/mu, ''),

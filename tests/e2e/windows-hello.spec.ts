@@ -1,8 +1,9 @@
 /**
- * Stage 7-4: quick unlock with Windows Hello (ADR 0011). `pnpm test:e2e` runs the release build,
- * where the switch is off; `pnpm test:e2e-flags` runs dist-e2e-flags/ with the switch on, where
- * main uses the software Windows Hello of src/e2e-support instead of the native module. The specs
- * drive that fake in main through `globalThis.kryptrisFakeWindowsHello`.
+ * Stage 7-4: quick unlock with Windows Hello (ADR 0011). The switch is on in both builds since the
+ * owner's acceptance. `pnpm test:e2e` runs the release build, where main would load the native
+ * module but finds no Windows Hello here and offers none; `pnpm test:e2e-flags` runs
+ * dist-e2e-flags/, where main uses the software Windows Hello of src/e2e-support instead of the
+ * native module. The specs drive that fake in main through `globalThis.kryptrisFakeWindowsHello`.
  */
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -40,19 +41,26 @@ interface FakeWindowsHelloControl {
 
 type FakeGlobal = typeof globalThis & { kryptrisFakeWindowsHello?: FakeWindowsHelloControl };
 
-test('zeigt im Release-Build kein Windows Hello und lehnt jeden Kanal ab', async () => {
-  test.skip(E2E_FLAGS_BUILD, 'Nur im Release-Build (Schalter aus).');
+test('zeigt im Release-Build Windows Hello ohne Hello-Unterstützung als nicht verfügbar', async () => {
+  test.skip(E2E_FLAGS_BUILD, 'Nur im Release-Build (natives Modul statt Attrappe).');
   test.setTimeout(120_000);
-  const testRoot = await mkdtemp(path.join(os.tmpdir(), 'kryptris-hello-off-'));
+  const testRoot = await mkdtemp(path.join(os.tmpdir(), 'kryptris-hello-release-'));
   const masterPassword = `Kryptris-E2E-Master-${randomUUID()}!Aa1`;
   let app: VaultaElectronApp | undefined;
   try {
     app = await launchVaulta(path.join(testRoot, 'user-data'));
     const page = await app.firstWindow();
     await setUpProfile(page, masterPassword);
+    // The switch is on, but no Windows Hello answers here: outside Windows main never loads the
+    // native module, and the unpackaged Electron of the Windows CI has none in its resources.
     await openSettings(page);
-    await expect(page.getByRole('checkbox', { name: HELLO_TOGGLE })).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Windows Hello' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Windows Hello', exact: true })).toBeVisible();
+    const toggle = page.getByRole('checkbox', { name: HELLO_TOGGLE });
+    await expect(toggle).toBeDisabled();
+    await expect(toggle).not.toBeChecked();
+    await expect(
+      page.getByText(/Windows Hello ist auf diesem PC nicht verfügbar\./u),
+    ).toBeVisible();
 
     expect(
       await page.evaluate(async (password) => {
@@ -66,15 +74,13 @@ test('zeigt im Release-Build kein Windows Hello und lehnt jeden Kanal ab', async
             window.vaulta.factors.enableWindowsHello({ masterPassword: password }),
           ),
           disable: await codeOf(() => window.vaulta.factors.disableWindowsHello()),
-          unlock: await codeOf(() => window.vaulta.auth.unlockWithWindowsHello()),
-          status: 'windowsHello' in (await window.vaulta.factors.status()),
+          status: (await window.vaulta.factors.status()).windowsHello,
         };
       }, masterPassword),
     ).toEqual({
-      enable: 'FEATURE_DISABLED',
-      disable: 'FEATURE_DISABLED',
-      unlock: 'FEATURE_DISABLED',
-      status: false,
+      enable: 'NOT_FOUND',
+      disable: 'NOT_FOUND',
+      status: { supported: false, enrolled: false, validUntil: null, paused: 'none' },
     });
     // The release main never loads a fake.
     expect(
@@ -90,7 +96,7 @@ test('zeigt im Release-Build kein Windows Hello und lehnt jeden Kanal ab', async
           (error: unknown) => (error as { code?: string }).code,
         ),
       ),
-    ).toBe('FEATURE_DISABLED');
+    ).toBe('NOT_FOUND');
     // The refusal is no failed attempt: the password still unlocks at once.
     await unlockWithPassword(page, masterPassword);
   } finally {

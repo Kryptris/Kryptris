@@ -330,7 +330,9 @@ Variante statt des nativen Moduls nutzt). Im Release-Build prüft `windows-hello
 Freischaltung vom 19.12.2026, dass Kryptris ohne Windows Hello den Schalter als nicht verfügbar
 zeigt; das nicht verpackte Electron der CI findet kein natives Modul. `tests/e2e/language.spec.ts`
 wechselt seit der Freischaltung vom 19.12.2026 auch im Release-Build die Sprache auf dem ersten
-Bildschirm.
+Bildschirm. `tests/e2e/browser-bridge.spec.ts` koppelt in `dist-e2e-flags` über den Dialog mit
+einer nachgebildeten Pipe, sucht und übergibt; im Release-Build prüft es, dass von der
+Browser-Anbindung nichts sichtbar ist.
 `pnpm build` und `windows-release.yml` lehnen jeden Build ab, der die Markierung der Attrappen oder
 eine Datei aus `src/e2e-support` enthält. ESLint lässt Importe aus diesem Ordner nur in den
 generierten Dateien zu: `src/shared/features.generated.ts` (Markierung) und
@@ -392,6 +394,48 @@ Ab Stufe 7-4 bringt Kryptris eigenen nativen Code mit ([ADR 0010](architecture/a
   `THIRD_PARTY_NOTICES.txt` mit `--include-native` aktuell ist und das Modul nennt. Beide Jobs
   prüfen die VERSIONINFO der gebauten Datei gegen `package.json`. Die Module im Paket baut
   `windows-release.yml` selbst (siehe oben).
+
+## Browser-Erweiterung veröffentlichen
+
+Die Browser-Anbindung ([ADR 0012](architecture/adr-0012-browser-bridge.md)) ist in Vorbereitung,
+`BROWSER_BRIDGE_AVAILABLE` ist in der Release-Variante aus. Bis zum Einschalten ist
+`Kryptris-<v>-browser-extension.zip` ein Release-Artefakt zum Vergleich, und Release-Pakete
+enthalten kein Relay (Job `build`, Schritt 10). Die Erweiterung veröffentlicht der Projektinhaber
+von Hand; der Workflow lädt nichts in einen Store.
+
+Einmalig, vor dem ersten Upload:
+
+- Je ein Konto für den Chrome Web Store und für Edge-Add-ons (Microsoft Partner Center) unter
+  einer eigenen Projekt-Mailbox, nicht unter einer privaten Adresse. Anmeldung nur mit
+  Hardware-Zweitfaktor (Sicherheitsschlüssel, ein zweiter als Reserve); SMS und andere schwächere
+  Wege zur Wiederherstellung entfernen, soweit der Anbieter das erlaubt.
+- Chrome Web Store: „Verified Uploads“ einschalten. Danach nimmt der Store nur noch Pakete an, die
+  mit dem privaten Schlüssel des Projekts signiert sind. Den Schlüssel auf einem Rechner ohne
+  Netzwerk erzeugen und dort offline verwahren, mit einer Sicherung an einem zweiten Ort; er kommt
+  nie in das Repository, in GitHub-Secrets oder auf einen Runner.
+- Sichtbarkeit in beiden Stores „nicht gelistet“: Die Erweiterung ist nur über ihren direkten
+  Link zu finden; ihn nennt das README, sobald die Anbindung eingeschaltet ist.
+- Die beiden Store-IDs, die die Stores beim ersten Upload vergeben, kommen in
+  `BROWSER_EXTENSION_IDS` der Release-Variante (`scripts/write-features.mjs`), zusammen mit dem
+  Schalter in einem eigenen Commit nach der Handabnahme in [acceptance.md](acceptance.md). Ab
+  dann trägt das Release-Paket das Relay; vorher die Prüfungen des Jobs `build` erweitern (unten).
+
+Für jede Version, nachdem das Release auf GitHub veröffentlicht ist:
+
+1. `Kryptris-<v>-browser-extension.zip` aus dem Release herunterladen und mit `SHA256SUMS.txt`
+   prüfen. Die Version im Manifest ist genau die Version aus `package.json`.
+2. Edge-Add-ons: dieses ZIP unverändert hochladen.
+3. Chrome Web Store: auf dem Rechner mit dem privaten Schlüssel aus demselben ZIP das signierte
+   Paket für „Verified Uploads“ erzeugen und hochladen. Nichts am Inhalt ändern.
+4. Nach der Freigabe durch die Stores die installierte Erweiterung in Chrome und Edge mit dem ZIP
+   vergleichen (Version, Dateien) und einmal koppeln und füllen.
+
+Das Relay `kryptris-browser-host.exe` wird wie das native Modul zunächst unsigniert ausgeliefert
+(F4) und später über die SignPath Foundation signiert (Auftrag 1, unten). Es trägt ProductName und
+CompanyName „Kryptris“, FileDescription „Kryptris (Browser-Relay)“ und als `FileVersion` und
+`ProductVersion` genau die Version aus `package.json`; der Job `experimental` prüft das schon
+heute. Sobald der Job `build` das Relay verpackt, prüft er es ebenso mit `Assert-VersionInfo` in
+beiden Paketbäumen und Installern.
 
 ## Repository-Einstellungen (einmalig, von Hand)
 

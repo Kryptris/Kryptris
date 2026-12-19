@@ -8,6 +8,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 
+import { useMessages } from '../i18n';
 import { Button, InlineNotice, ToolPage } from './ui';
 
 export function HelpView({
@@ -21,158 +22,123 @@ export function HelpView({
   onOpenBackups: () => void;
   onOpenAbout: () => void;
 }) {
+  const m = useMessages();
+  const h = m.help;
+  // The places the help points to, by the names the navigation shows (ADR 0013).
+  const { tools, settings } = m.nav;
+  const tabs = m.settingsTabs;
+  const transfer = m.workspace.transferPage;
+  const factors = m.settings.factors;
   return (
-    <ToolPage
-      title="Hilfe & Datenschutz"
-      description="Antworten zu Sicherheit, Wiederherstellung und Datenschutz."
-      className="help-view"
-    >
-      <InlineNotice kind="info" title="Offline-Zusage">
-        Kryptris lädt aus dieser Hilfe keine Bilder, Links oder Inhalte nach. Es werden keine
-        Telemetriedaten übertragen.
+    <ToolPage title={m.nav.help} description={h.description} className="help-view">
+      <InlineNotice kind="info" title={h.offline.title}>
+        {h.offline.message}
       </InlineNotice>
 
       <div className="help-view__sections">
         <section className="help-view__section" aria-labelledby="help-lock-title">
           <h2 id="help-lock-title">
             <ShieldCheck aria-hidden="true" />
-            Sicher arbeiten
+            {h.lock.title}
           </h2>
-          <p>
-            Sperre Kryptris sofort, bevor du deinen Platz verlässt. Beim Sperren werden
-            entschlüsselte Ansichten und laufende lokale Aufgaben beendet oder ungültig.
-          </p>
+          <p>{h.lock.intro}</p>
           <ul>
-            <li>Nutze ein langes, einzigartiges Master-Passwort.</li>
-            <li>
-              Prüfe die automatische Sperre unter Einstellungen › Sicherheit und die
-              Zwischenablage-Frist unter Einstellungen › Zwischenablage & Sichtschutz.
-            </li>
-            <li>Unter Sicherheit › Übersicht siehst du, welche Einträge Handlungsbedarf haben.</li>
-            <li>
-              Was Kryptris lokal protokolliert, zeigt Werkzeuge › Aktivitätsprotokoll; Umfang und
-              Aufbewahrung legst du unter Einstellungen › Erweitert fest.
-            </li>
+            <li>{h.lock.masterPassword}</li>
+            <li>{h.lock.settings(settings, tabs.security, tabs.privacy)}</li>
+            <li>{h.lock.overview(m.nav.security, m.workspace.securityPage.overview)}</li>
+            <li>{h.lock.log(tools, m.auditLog.title, settings, tabs.advanced)}</li>
           </ul>
         </section>
 
         <section className="help-view__section" aria-labelledby="help-focus-title">
           <h2 id="help-focus-title">
             <EyeOff aria-hidden="true" />
-            Sichtschutz
+            {h.privacy.title}
           </h2>
-          <p>
-            Der Fokusmodus blendet in Listen Zusatztexte, Tags und Vorschau-Aktionen aus. Er
-            reduziert sichtbare Informationen, verschlüsselt den geöffneten Tresor aber nicht
-            zusätzlich.
-          </p>
-          <p>
-            Der Windows-Inhaltsschutz kann Bildschirmaufnahmen erschweren. Er verhindert keine
-            Aufnahme durch jede Software oder ein anderes Gerät. Beides schaltest du unter
-            Einstellungen › Zwischenablage & Sichtschutz ein.
-          </p>
+          <p>{h.privacy.focusMode}</p>
+          <p>{h.privacy.contentProtection(settings, tabs.privacy)}</p>
           <Button variant="secondary" onClick={onOpenSettings}>
-            Sichtschutz öffnen
+            {h.privacy.open}
           </Button>
         </section>
 
         <section className="help-view__section" aria-labelledby="help-recovery-title">
           <h2 id="help-recovery-title">
             <KeyRound aria-hidden="true" />
-            Wiederherstellung
+            {h.recovery.title}
           </h2>
+          <p>{h.recovery.intro}</p>
           <p>
-            Richte einen Wiederherstellungsschlüssel ein, solange du den Tresor sicher öffnen
-            kannst. Er ist ein separater Zugang und ersetzt kein Master-Passwort.
-          </p>
-          <p>
-            Öffne Einstellungen › Sicherheit › Zugang & Faktoren, wähle beim
-            Wiederherstellungsschlüssel „Einrichten“ oder „Ersetzen“ und bewahre den neuen Schlüssel
-            einmalig und getrennt vom Gerät auf. Teile ihn mit niemandem.
+            {h.recovery.steps(
+              settings,
+              tabs.security,
+              factors.title,
+              factors.setUp,
+              factors.replace,
+            )}
           </p>
           <Button variant="secondary" onClick={onOpenRecovery}>
-            Wiederherstellung öffnen
+            {h.recovery.open}
           </Button>
         </section>
 
         <section className="help-view__section" aria-labelledby="help-backup-title">
           <h2 id="help-backup-title">
             <ArchiveRestore aria-hidden="true" />
-            Backups & Wiederherstellung
+            {h.backup.title}
           </h2>
-          <p>
-            Lege Backups unter Werkzeuge › Sichern & Exportieren › Backup an und prüfe dort mit
-            einem Probelauf, ob ein aktuelles verschlüsseltes Backup lesbar ist. Automatische
-            Backups stellst du unter Einstellungen › Backups ein.
-          </p>
-          <p>
-            Ein Backup schützt nicht vor einem vergessenen Master-Passwort ohne gültigen
-            Wiederherstellungsweg. Stelle nur aus einem erwarteten Backup wieder her und
-            kontrolliere danach die Einträge. Bei endgültig gelöschten Papierkorb-Einträgen hilft
-            nur ein zuvor erstelltes Backup.
-          </p>
+          <p>{h.backup.create(tools, transfer.title, transfer.backup, settings, tabs.backup)}</p>
+          <p>{h.backup.limits}</p>
           <Button variant="secondary" onClick={onOpenBackups}>
-            Backups öffnen
+            {h.backup.open}
           </Button>
         </section>
 
         <section className="help-view__section" aria-labelledby="help-factors-title">
           <h2 id="help-factors-title">
             <ShieldCheck aria-hidden="true" />
-            Zusätzliche Faktoren
+            {h.factors.title}
           </h2>
-          <p>
-            TOTP und kompatible Sicherheitsschlüssel können den Zugang unter Einstellungen ›
-            Sicherheit › Zugang & Faktoren zusätzlich absichern. Halte mindestens einen unabhängigen
-            Wiederherstellungsweg bereit, bevor du einen Faktor entfernst oder ersetzt.
-          </p>
+          <p>{h.factors.description(settings, tabs.security, factors.title)}</p>
         </section>
 
         <section className="help-view__section" aria-labelledby="help-export-title">
           <h2 id="help-export-title">
             <FileWarning aria-hidden="true" />
-            Klartext-Exporte sind riskant
+            {h.export.title}
           </h2>
-          <p>
-            CSV- und ähnliche Klartext-Exporte unter Werkzeuge › Sichern & Exportieren › Export
-            können Geheimnisse ohne Tresorverschlüsselung enthalten. Erstelle sie nur, wenn nötig,
-            auf einem vertrauenswürdigen lokalen Ziel.
-          </p>
-          <p>
-            Öffne sie nicht in synchronisierten Diensten, Messenger-Anhängen oder ungeschützten
-            Tabellen und lösche sie anschließend sicher. Bevorzuge das verschlüsselte
-            Kryptris-Backup, wenn kein Klartextformat erforderlich ist.
-          </p>
+          <p>{h.export.where(tools, transfer.title, transfer.export)}</p>
+          <p>{h.export.handling}</p>
         </section>
 
         <section className="help-view__section" aria-labelledby="help-shortcuts-title">
           <h2 id="help-shortcuts-title">
             <Keyboard aria-hidden="true" />
-            Tastatur
+            {h.keyboard.title}
           </h2>
           <dl className="help-view__shortcuts">
             <div>
-              <dt>Strg + F</dt>
-              <dd>Tresor durchsuchen</dd>
+              <dt>{m.keys.ctrl} + F</dt>
+              <dd>{m.workspace.search.label}</dd>
             </div>
             <div>
-              <dt>Strg + K</dt>
-              <dd>Schnellzugriff öffnen</dd>
+              <dt>{m.keys.ctrl} + K</dt>
+              <dd>{m.shortcuts.openSwitcher}</dd>
             </div>
             <div>
-              <dt>Strg + L</dt>
-              <dd>Kryptris sofort sperren</dd>
+              <dt>{m.keys.ctrl} + L</dt>
+              <dd>{m.shortcuts.lock}</dd>
             </div>
             <div>
               <dt>Esc</dt>
-              <dd>Offene Auswahl oder Navigation schließen</dd>
+              <dd>{h.keyboard.close}</dd>
             </div>
           </dl>
         </section>
       </div>
 
       <Button variant="ghost" icon={<Info />} className="help-view__about" onClick={onOpenAbout}>
-        Über Kryptris
+        {m.about.title}
       </Button>
     </ToolPage>
   );

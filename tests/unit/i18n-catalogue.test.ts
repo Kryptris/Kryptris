@@ -208,6 +208,8 @@ describe('Sprachkataloge', () => {
         'transfer.export.unprotected.message',
         'backup.restore.warning',
         'auditLog.description',
+        'help.offline.message',
+        'help.recovery.steps',
       ]),
     );
   });

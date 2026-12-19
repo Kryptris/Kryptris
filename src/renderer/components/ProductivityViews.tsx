@@ -24,6 +24,7 @@ import type {
   TagSummary,
   VaultSummary,
 } from '../../shared/models';
+import { useMessages } from '../i18n';
 import { MenuButton, MenuItem, MenuSeparator } from './Menu';
 import { Button, Field, IconButton, InlineNotice, Modal, PasswordInput } from './ui';
 
@@ -51,6 +52,8 @@ export function BatchToolbar({
   onSelectAll: () => void;
   onClear: () => void;
 }) {
+  const m = useMessages();
+  const b = m.batch;
   const [tagMode, setTagMode] = useState<'tags-add' | 'tags-remove' | null>(null);
   const [tagValue, setTagValue] = useState('');
   const [purgeOpen, setPurgeOpen] = useState(false);
@@ -95,19 +98,19 @@ export function BatchToolbar({
   return (
     <>
       {/* Pinned over the bottom of the list; the list leaves room for it (BATCH_BAR_INSET). */}
-      <section className="batch-bar" aria-label="Batch-Aktionen" aria-live="polite">
-        <strong className="batch-bar__count">{String(selectedCount)} ausgewählt</strong>
+      <section className="batch-bar" aria-label={b.label} aria-live="polite">
+        <strong className="batch-bar__count">{b.selected(selectedCount)}</strong>
         {trashView ? (
           <>
             <IconButton
-              label="Wiederherstellen"
+              label={b.restore}
               disabled={busy}
               onClick={() => void onRun({ type: 'restore' })}
             >
               <Undo2 />
             </IconButton>
             <IconButton
-              label="Endgültig löschen"
+              label={b.purge}
               className="batch-bar__danger"
               disabled={busy}
               onClick={() => setPurgeOpen(true)}
@@ -119,13 +122,13 @@ export function BatchToolbar({
           <>
             <MenuButton
               iconOnly
-              label="In Ordner …"
+              label={b.toFolder}
               className="icon-button"
               disabled={busy}
               trigger={<FolderInput aria-hidden="true" />}
             >
               <MenuItem onSelect={() => void onRun({ type: 'folder-set', folderId: null })}>
-                Ohne Ordner
+                {m.common.noFolder}
               </MenuItem>
               {folders.map((folder) => (
                 <MenuItem
@@ -136,11 +139,11 @@ export function BatchToolbar({
                 </MenuItem>
               ))}
             </MenuButton>
-            <IconButton label="Tags …" disabled={busy} onClick={() => setTagMode('tags-add')}>
+            <IconButton label={b.tags} disabled={busy} onClick={() => setTagMode('tags-add')}>
               <Tags />
             </IconButton>
             <IconButton
-              label="In Papierkorb"
+              label={b.toTrash}
               disabled={busy}
               onClick={() => void onRun({ type: 'trash' })}
             >
@@ -150,7 +153,7 @@ export function BatchToolbar({
         )}
         <MenuButton
           iconOnly
-          label="Mehr"
+          label={b.more}
           className="icon-button"
           disabled={busy}
           trigger={<Ellipsis aria-hidden="true" />}
@@ -161,25 +164,25 @@ export function BatchToolbar({
                 icon={<Star />}
                 onSelect={() => void onRun({ type: 'favorite', value: true })}
               >
-                Favorisieren
+                {b.favorite}
               </MenuItem>
               <MenuItem
                 icon={<StarOff />}
                 onSelect={() => void onRun({ type: 'favorite', value: false })}
               >
-                Favorit entfernen
+                {b.unfavorite}
               </MenuItem>
               <MenuItem icon={<Tags />} onSelect={() => setTagMode('tags-remove')}>
-                Tags entfernen
+                {b.removeTags}
               </MenuItem>
               {hasOtherVault && (
                 <>
                   <MenuSeparator />
                   <MenuItem icon={<Copy />} onSelect={() => setTransferMode('copy-to-vault')}>
-                    In Tresor kopieren …
+                    {b.copyToVault}
                   </MenuItem>
                   <MenuItem icon={<MoveRight />} onSelect={() => setTransferMode('move-to-vault')}>
-                    In Tresor verschieben …
+                    {b.moveToVault}
                   </MenuItem>
                 </>
               )}
@@ -191,32 +194,32 @@ export function BatchToolbar({
             disabled={selectedCount >= visibleCount}
             onSelect={onSelectAll}
           >
-            Alle auswählen
+            {b.selectAll}
           </MenuItem>
         </MenuButton>
-        <IconButton label="Auswahl aufheben" disabled={busy} onClick={onClear}>
+        <IconButton label={b.clear} disabled={busy} onClick={onClear}>
           <X />
         </IconButton>
       </section>
 
       <Modal
         open={tagMode !== null}
-        title={tagMode === 'tags-add' ? 'Tags hinzufügen' : 'Tags entfernen'}
-        description={`Die Aktion gilt exakt für ${String(selectedCount)} ausgewählte Einträge.`}
+        title={tagMode === 'tags-add' ? b.addTags : b.removeTags}
+        description={b.scope(selectedCount)}
         size="small"
         onClose={closeTags}
         footer={
           <>
             <Button variant="ghost" onClick={closeTags}>
-              Abbrechen
+              {m.common.cancel}
             </Button>
             <Button variant="primary" busy={busy} onClick={() => void runTags()}>
-              Anwenden
+              {b.apply}
             </Button>
           </>
         }
       >
-        <Field label="Tags" hint="Mehrere Tags mit Komma trennen.">
+        <Field label={b.tagsLabel} hint={b.tagsHint}>
           <input
             autoFocus
             value={tagValue}
@@ -227,23 +230,21 @@ export function BatchToolbar({
 
       <Modal
         open={purgeOpen}
-        title="Auswahl endgültig löschen"
-        description="Diese Aktion kann nicht rückgängig gemacht werden. Bestätige Master-Passwort und Anzahl."
+        title={b.purgeDialog.title}
+        description={b.purgeDialog.description}
         size="small"
         onClose={closePurge}
       >
         <div className="stack">
-          <InlineNotice kind="warning">
-            Es werden genau {String(selectedCount)} Einträge endgültig gelöscht.
-          </InlineNotice>
-          <Field label={`Anzahl eingeben (${String(selectedCount)})`}>
+          <InlineNotice kind="warning">{b.purgeDialog.warning(selectedCount)}</InlineNotice>
+          <Field label={b.purgeDialog.count(selectedCount)}>
             <input
               inputMode="numeric"
               value={purgeCount}
               onChange={(event) => setPurgeCount(event.currentTarget.value)}
             />
           </Field>
-          <Field label="Master-Passwort">
+          <Field label={m.common.masterPassword}>
             <PasswordInput
               value={purgePassword}
               onChange={setPurgePassword}
@@ -252,7 +253,7 @@ export function BatchToolbar({
           </Field>
           <div className="modal__inline-actions">
             <Button variant="ghost" onClick={closePurge}>
-              Abbrechen
+              {m.common.cancel}
             </Button>
             <Button
               variant="danger"
@@ -260,7 +261,7 @@ export function BatchToolbar({
               disabled={purgeCount !== String(selectedCount) || purgePassword.length === 0}
               onClick={() => void purge()}
             >
-              Endgültig löschen
+              {b.purgeDialog.confirm}
             </Button>
           </div>
         </div>
@@ -270,7 +271,7 @@ export function BatchToolbar({
         mode={transferMode}
         vaults={vaults}
         activeVaultId={activeVaultId}
-        description={`Die Aktion gilt exakt für ${String(selectedCount)} ausgewählte Einträge.`}
+        description={b.scope(selectedCount)}
         busy={busy}
         onClose={() => setTransferMode(null)}
         onRun={onRun}
@@ -300,6 +301,8 @@ export function VaultTransferDialog({
   /** Resolves true once main has done it; the dialog then closes. */
   onRun: (action: BatchEntryAction) => Promise<boolean>;
 }) {
+  const m = useMessages();
+  const t = m.vaultTransfer;
   const [chosen, setChosen] = useState('');
   const targetVaults = vaults.filter((vault) => vault.id !== activeVaultId);
   // Until the user picks one, the first other vault is the target.
@@ -321,16 +324,14 @@ export function VaultTransferDialog({
   return (
     <Modal
       open={mode !== null}
-      title={
-        mode === 'copy-to-vault' ? 'In anderen Tresor kopieren' : 'In anderen Tresor verschieben'
-      }
+      title={mode === 'copy-to-vault' ? t.copyTitle : t.moveTitle}
       description={description}
       size="small"
       onClose={close}
       footer={
         <>
           <Button variant="ghost" onClick={close}>
-            Abbrechen
+            {m.common.cancel}
           </Button>
           <Button
             variant="primary"
@@ -338,12 +339,12 @@ export function VaultTransferDialog({
             disabled={targetVaultId.length === 0}
             onClick={() => void transfer()}
           >
-            {mode === 'copy-to-vault' ? 'Kopieren' : 'Verschieben'}
+            {mode === 'copy-to-vault' ? t.copy : t.move}
           </Button>
         </>
       }
     >
-      <Field label="Zieltresor">
+      <Field label={t.target}>
         <select value={targetVaultId} onChange={(event) => setChosen(event.currentTarget.value)}>
           {targetVaults.map((vault) => (
             <option value={vault.id} key={vault.id}>
@@ -371,6 +372,7 @@ export function SavedViewManager({
   onReorder: (ids: string[]) => Promise<void>;
   onDelete: (view: SavedView) => Promise<void>;
 }) {
+  const m = useMessages();
   const [names, setNames] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
@@ -395,19 +397,19 @@ export function SavedViewManager({
   return (
     <Modal
       open={open}
-      title="Gespeicherte Ansichten verwalten"
-      description="Ansichten speichern Filterdefinitionen, niemals Ergebnislisten."
+      title={m.commands.labels.manageViews}
+      description={m.savedViewManager.description}
       size="large"
       onClose={close}
     >
       {views.length === 0 ? (
-        <p className="muted-copy">Noch keine eigene Ansicht gespeichert.</p>
+        <p className="muted-copy">{m.savedViewManager.empty}</p>
       ) : (
         <div className="saved-view-manager">
           {views.map((view, index) => (
             <div key={view.id} className="saved-view-manager__row">
               <input
-                aria-label={`Name von ${view.name}`}
+                aria-label={m.savedViewManager.name(view.name)}
                 value={names[view.id] ?? view.name}
                 onChange={(event) => {
                   const value = event.currentTarget.value;
@@ -415,14 +417,14 @@ export function SavedViewManager({
                 }}
               />
               <IconButton
-                label="Nach oben"
+                label={m.savedViewManager.up}
                 disabled={busy || index === 0}
                 onClick={() => void move(index, -1)}
               >
                 <ArrowUp />
               </IconButton>
               <IconButton
-                label="Nach unten"
+                label={m.savedViewManager.down}
                 disabled={busy || index === views.length - 1}
                 onClick={() => void move(index, 1)}
               >
@@ -433,9 +435,12 @@ export function SavedViewManager({
                 disabled={busy || (names[view.id] ?? '').trim().length === 0}
                 onClick={() => void onRename(view, names[view.id] ?? view.name)}
               >
-                Speichern
+                {m.common.save}
               </Button>
-              <IconButton label={`${view.name} löschen`} onClick={() => void onDelete(view)}>
+              <IconButton
+                label={m.common.deleteItem(view.name)}
+                onClick={() => void onDelete(view)}
+              >
                 <Trash2 />
               </IconButton>
             </div>
@@ -461,6 +466,8 @@ export function TagManager({
   onMerge: (source: TagSummary, target: TagSummary) => Promise<void>;
   onDelete: (tag: TagSummary) => Promise<void>;
 }) {
+  const m = useMessages();
+  const t = m.tagManager;
   const [names, setNames] = useState<Record<string, string>>({});
   const [mergeSource, setMergeSource] = useState('');
   const [mergeTarget, setMergeTarget] = useState('');
@@ -482,19 +489,17 @@ export function TagManager({
   return (
     <Modal
       open={open}
-      title="Tags verwalten"
-      description="Schreibweise wird zentral normalisiert; der sichtbare Name bleibt erhalten."
+      title={m.entryList.filters.manageTags}
+      description={t.description}
       size="large"
       onClose={close}
     >
       <div className="tag-manager">
-        {tags.length === 0 && (
-          <p className="muted-copy">Dieser Tresor verwendet noch keine Tags.</p>
-        )}
+        {tags.length === 0 && <p className="muted-copy">{t.empty}</p>}
         {tags.map((tag) => (
           <div className="tag-manager__row" key={tag.normalizedName}>
             <input
-              aria-label={`Tag ${tag.name} umbenennen`}
+              aria-label={t.rename(tag.name)}
               value={names[tag.normalizedName] ?? tag.name}
               onChange={(event) => {
                 const value = event.currentTarget.value;
@@ -504,20 +509,20 @@ export function TagManager({
                 }));
               }}
             />
-            <span>{String(tag.usageCount)} Einträge</span>
+            <span>{t.usage(tag.usageCount)}</span>
             <Button onClick={() => void onRename(tag, names[tag.normalizedName] ?? tag.name)}>
-              Umbenennen
+              {t.renameButton}
             </Button>
-            <IconButton label={`${tag.name} löschen`} onClick={() => void onDelete(tag)}>
+            <IconButton label={m.common.deleteItem(tag.name)} onClick={() => void onDelete(tag)}>
               <Trash2 />
             </IconButton>
           </div>
         ))}
         {tags.length >= 2 && (
           <section className="tag-merge" aria-labelledby="tag-merge-title">
-            <h3 id="tag-merge-title">Tags zusammenführen</h3>
+            <h3 id="tag-merge-title">{t.merge.title}</h3>
             <select
-              aria-label="Quell-Tag"
+              aria-label={t.merge.source}
               value={effectiveSource}
               onChange={(event) => setMergeSource(event.currentTarget.value)}
             >
@@ -529,7 +534,7 @@ export function TagManager({
             </select>
             <span aria-hidden="true">→</span>
             <select
-              aria-label="Ziel-Tag"
+              aria-label={t.merge.target}
               value={effectiveTarget}
               onChange={(event) => setMergeTarget(event.currentTarget.value)}
             >
@@ -543,7 +548,7 @@ export function TagManager({
               disabled={!source || !target || source.normalizedName === target.normalizedName}
               onClick={() => source && target && void onMerge(source, target)}
             >
-              Zusammenführen
+              {t.merge.submit}
             </Button>
           </section>
         )}
@@ -553,22 +558,25 @@ export function TagManager({
 }
 
 export function ShortcutHelp({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const m = useMessages();
+  const s = m.shortcuts;
+  const { ctrl, shift, click } = m.keys;
   const shortcuts = [
-    ['Strg + K', 'Schnellzugriff öffnen'],
-    ['Strg + F', 'Suche fokussieren'],
-    ['Strg + N', 'Neuen Eintrag erstellen'],
-    ['Strg + S', 'Geöffneten Editor speichern'],
-    ['Strg + L', 'Kryptris sofort sperren'],
-    ['Esc', 'Dialog, Editor oder Auswahl schließen'],
-    ['Strg + A', 'Alle Einträge der Liste auswählen'],
-    ['Strg/Klick', 'Einzelne Listeneinträge zur Auswahl hinzufügen'],
-    ['Umschalt/Klick', 'Zusammenhängenden Listenbereich auswählen'],
+    [`${ctrl} + K`, s.openSwitcher],
+    [`${ctrl} + F`, s.focusSearch],
+    [`${ctrl} + N`, s.newEntry],
+    [`${ctrl} + S`, s.save],
+    [`${ctrl} + L`, s.lock],
+    ['Esc', s.close],
+    [`${ctrl} + A`, s.selectAll],
+    [`${ctrl}/${click}`, s.addToSelection],
+    [`${shift}/${click}`, s.selectRange],
   ];
   return (
     <Modal
       open={open}
-      title="Tastenkürzel"
-      description="Alle Kürzel gelten nur im entsperrten Kryptris-Fenster."
+      title={m.commands.labels.shortcuts}
+      description={s.description}
       size="medium"
       dismissOnBackdrop
       onClose={onClose}
@@ -581,12 +589,9 @@ export function ShortcutHelp({ open, onClose }: { open: boolean; onClose: () => 
           </div>
         ))}
       </div>
-      <InlineNotice kind="info">
-        Der Schnellzugriff zeigt von Einträgen nur Titel und Untertitel, nie Passwörter, TOTP-Codes
-        oder andere maskierte Werte.
-      </InlineNotice>
+      <InlineNotice kind="info">{s.switcherPrivacy}</InlineNotice>
       <Button icon={<Keyboard />} onClick={onClose}>
-        Verstanden
+        {s.done}
       </Button>
     </Modal>
   );

@@ -19,7 +19,15 @@ import {
 import { EntryDetailPanel } from '../../src/renderer/components/EntryDetailPanel';
 import { EntryEditor } from '../../src/renderer/components/EntryEditor';
 import { ErrorBoundary } from '../../src/renderer/components/ErrorBoundary';
+import { HelpView } from '../../src/renderer/components/HelpView';
 import { OnboardingModal } from '../../src/renderer/components/OnboardingModal';
+import {
+  BatchToolbar,
+  SavedViewManager,
+  ShortcutHelp,
+  TagManager,
+} from '../../src/renderer/components/ProductivityViews';
+import { ReportsView, TemplatesView } from '../../src/renderer/components/ReportsTemplatesViews';
 import { SecurityView, type SecurityViewProps } from '../../src/renderer/components/SecurityView';
 import { SettingsView } from '../../src/renderer/components/SettingsView';
 import {
@@ -27,6 +35,7 @@ import {
   ImportView,
   VaultPackageExportPanel,
 } from '../../src/renderer/components/TransferViews';
+import { ToolsView } from '../../src/renderer/components/ToolsView';
 import {
   ActionHint,
   BackButton,
@@ -56,9 +65,12 @@ import {
   type DuplicateScanDto,
   type EntryDetail,
   type EntrySummary,
+  type EntryTemplate,
   type ImportCandidate,
   type ImportPreview,
   type IntegrityReportDto,
+  type LocalReport,
+  type SavedView,
   type SecurityCenterReportDto,
 } from '../../src/shared/models';
 import { looksGermanInEnglish } from '../unit/german-text';
@@ -1076,11 +1088,8 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
   });
 
   it('Arbeitsbereich: Titelleiste, Navigation, Liste, Schnellzugriff und Verwaltung', async () => {
-    // The content of the Security and Back up & export pages moves into the catalogues with
-    // its own commits; the unavailable-vault action is main's text.
-    const later = ['.page-tabs__panel'];
-    const german = () =>
-      germanTexts(document.body, later).filter((text) => text !== UNAVAILABLE_VAULT_ACTION);
+    // The unavailable-vault action is main's text (ADR 0013, commit 16).
+    const german = () => germanTexts().filter((text) => text !== UNAVAILABLE_VAULT_ACTION);
     const entry = { ...entrySummary, subtitle: 'lauri@example.com', tags: ['development'] };
     const entries: EntrySummary[] = [
       entry,
@@ -1951,5 +1960,234 @@ describe('Englische Oberfläche ohne deutsche Texte', () => {
         .flat()
         .filter((value) => typeof value === 'string' && looksGermanInEnglish(value)),
     ).toEqual([]);
+  });
+
+  it('Werkzeuge, Hilfe, Auswahl, Verwaltung, Tastenkürzel, Bericht und Vorlagen', async () => {
+    applyLanguage('en');
+    const at = '2026-07-14T02:00:00.000Z';
+    // The pages that name other places name them as the navigation does.
+    render(<ToolsView onOpen={vi.fn()} />);
+    expect(screen.getByRole('heading', { name: 'Tools' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Back up & export: Vault package' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Help & privacy' })).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    cleanup();
+    render(
+      <HelpView
+        onOpenSettings={vi.fn()}
+        onOpenRecovery={vi.fn()}
+        onOpenBackups={vi.fn()}
+        onOpenAbout={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByText(
+        'Open Settings › Security › Access & factors, choose “Set up” or “Replace” for the recovery key, and keep the new key, which is shown only once, separate from this device. Do not share it with anyone.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Create backups under Tools › Back up & export › Backup,/u),
+    ).toBeVisible();
+    expect(screen.getByText('Ctrl + K')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    cleanup();
+
+    // The selection bar with its menus and dialogs, in the list and in the trash.
+    const vault = unlockedState.vaults[0]!;
+    const vaults = [vault, { ...vault, id: 'vault-2', name: 'Work' }];
+    const batch = (count: number, trashView: boolean) => (
+      <BatchToolbar
+        selectedCount={count}
+        trashView={trashView}
+        folders={[{ id: 'folder-1', name: 'Bank', color: '#25d2c8', createdAt: at }]}
+        vaults={vaults}
+        activeVaultId={vault.id}
+        busy={false}
+        visibleCount={5}
+        onRun={vi.fn(async () => false)}
+        onSelectAll={vi.fn()}
+        onClear={vi.fn()}
+      />
+    );
+    render(batch(1, false));
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    for (const name of ['Move to folder …', 'More']) {
+      fireEvent.click(screen.getByRole('button', { name }));
+      expect(await screen.findByRole('menu')).toBeInTheDocument();
+      expect(germanTexts()).toEqual([]);
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Tags …' }));
+    expect(
+      await screen.findByText('The action applies to exactly 1 selected entry.'),
+    ).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    cleanup();
+    for (const item of ['Remove tags', 'Copy to vault …', 'Move to vault …']) {
+      render(batch(3, false));
+      fireEvent.click(screen.getByRole('button', { name: 'More' }));
+      fireEvent.click(await screen.findByRole('menuitem', { name: item }));
+      expect(
+        await screen.findByText('The action applies to exactly 3 selected entries.'),
+      ).toBeInTheDocument();
+      expect(germanTexts()).toEqual([]);
+      cleanup();
+    }
+    render(batch(1234, true));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete permanently' }));
+    expect(
+      await screen.findByText('Exactly 1,234 entries will be permanently deleted.'),
+    ).toBeInTheDocument();
+    // The figure to type stays unformatted, exactly as it must be typed.
+    expect(screen.getByLabelText('Enter the number (1234)')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    cleanup();
+
+    // The managers of saved views and tags, empty and filled, and the shortcut list.
+    const view = {
+      id: 'view-1',
+      vaultId: vault.id,
+      name: 'Bank',
+      filters: {} as SavedView['filters'],
+      order: 0,
+      createdAt: at,
+      updatedAt: at,
+      invalidReferences: { folder: false, tags: [] },
+    };
+    const managers = { onClose: vi.fn(), onRename: vi.fn(), onDelete: vi.fn() };
+    for (const views of [[], [view]]) {
+      render(<SavedViewManager open views={views} onReorder={vi.fn()} {...managers} />);
+      expect(screen.getByRole('dialog', { name: 'Manage saved views' })).toBeInTheDocument();
+      expect(germanTexts()).toEqual([]);
+      cleanup();
+    }
+    for (const tags of [
+      [],
+      [
+        { name: 'work', normalizedName: 'work', usageCount: 1 },
+        { name: 'home', normalizedName: 'home', usageCount: 1234 },
+      ],
+    ]) {
+      render(<TagManager open tags={tags} onMerge={vi.fn()} {...managers} />);
+      expect(screen.getByRole('dialog', { name: 'Manage tags' })).toBeInTheDocument();
+      expect(germanTexts()).toEqual([]);
+      cleanup();
+    }
+    render(<ShortcutHelp open onClose={vi.fn()} />);
+    expect(screen.getByText('Shift/Click')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    cleanup();
+
+    // The report: calculating, filled, without entries and unavailable.
+    const report: LocalReport = {
+      generatedAt: at,
+      vaultCount: 2,
+      entryCount: 1234,
+      favoriteCount: 1,
+      trashCount: 0,
+      attachmentCount: 2,
+      attachmentBytes: 2048,
+      typeCounts: Object.fromEntries(
+        ENTRY_TYPES.map((type) => [type, 1]),
+      ) as LocalReport['typeCounts'],
+      security: {
+        generatedAt: at,
+        score: 87,
+        counts: { good: 1, info: 0, warning: 0, critical: 0 },
+        findings: [],
+        networkUsed: false,
+      },
+      oldestEntries: [{ ...entrySummary, title: 'Bank' }],
+      networkUsed: false,
+    };
+    const reportProps = { onEnsureReport: vi.fn(), onRefresh: vi.fn(), onOpenEntry: vi.fn() };
+    const reportStates: ReadonlyArray<readonly [LocalReport | null, boolean]> = [
+      [null, true],
+      [report, false],
+      [{ ...report, oldestEntries: [] }, true],
+      [null, false],
+    ];
+    for (const [value, loading] of reportStates) {
+      render(<ReportsView report={value} loading={loading} {...reportProps} />);
+      expect(germanTexts()).toEqual([]);
+      cleanup();
+    }
+
+    // Templates: a failed load, the list, the editor, saving and deleting with their messages.
+    const template = (id: string, fields: number): EntryTemplate => ({
+      id,
+      name: `Server ${id}`,
+      entryType: 'credential',
+      fields: Array.from({ length: fields }, (_, index) => ({
+        label: `Field ${String(index)}`,
+        type: 'text',
+        secret: false,
+        defaultValue: '',
+      })),
+      createdAt: at,
+      updatedAt: at,
+    });
+    const api = createApi(unlockedState);
+    vi.mocked(api.templates.list)
+      .mockRejectedValueOnce(mainError('The template file is locked.'))
+      .mockResolvedValue([template('1', 1), template('2', 3)]);
+    vi.mocked(api.templates.save)
+      .mockResolvedValueOnce(template('3', 0))
+      .mockRejectedValueOnce(mainError('The template file is locked.'));
+    vi.mocked(api.templates.delete)
+      .mockResolvedValueOnce()
+      .mockRejectedValueOnce(mainError('The template file is locked.'));
+    window.vaulta = api;
+    const notify = vi.fn();
+    render(<TemplatesView notify={notify} onUseTemplate={vi.fn()} />);
+    expect(
+      await screen.findByText('Templates could not be loaded', { selector: 'strong' }),
+    ).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Logins · 1 field')).toBeInTheDocument();
+    expect(screen.getByText('Logins · 3 fields')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      fireEvent.click(screen.getByRole('button', { name: 'New template' }));
+      const editor = await screen.findByRole('dialog', { name: 'Create template' });
+      fireEvent.click(within(editor).getByRole('button', { name: 'Add field' }));
+      fireEvent.change(within(editor).getByLabelText('Template name'), {
+        target: { value: 'Server' },
+      });
+      expect(germanTexts()).toEqual([]);
+      fireEvent.click(within(editor).getByRole('button', { name: 'Save template' }));
+      await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(attempt + 1));
+    }
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]!);
+    expect(await screen.findByRole('dialog', { name: 'Edit template' })).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    for (const name of ['Delete Server 1', 'Delete Server 2']) {
+      fireEvent.click(await screen.findByRole('button', { name }));
+    }
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(4));
+    expect(notify).toHaveBeenNthCalledWith(1, 'success', 'Template saved', 'Server 3');
+    expect(notify).toHaveBeenNthCalledWith(
+      2,
+      'error',
+      'Template could not be saved',
+      expect.anything(),
+    );
+    expect(notify).toHaveBeenNthCalledWith(3, 'success', 'Template deleted', 'Server 1');
+    expect(notify).toHaveBeenNthCalledWith(
+      4,
+      'error',
+      'Template could not be deleted',
+      expect.anything(),
+    );
+    cleanup();
+
+    vi.mocked(api.templates.list).mockResolvedValue([]);
+    render(<TemplatesView notify={notify} onUseTemplate={vi.fn()} />);
+    expect(await screen.findByText('No templates yet')).toBeInTheDocument();
+    expect(germanTexts()).toEqual([]);
   });
 });

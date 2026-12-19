@@ -50,6 +50,9 @@ Je Sprache gibt es einen typisierten TypeScript-Katalog in `src/shared/i18n/`:
 - Anführungszeichen gehören in den Text („…“ im Deutschen, “…” im Englischen), nie in den Code.
 - Sätze mit eingebetteten Elementen (Links, Schaltflächen) nutzen Platzhalter `{name}`, die der
   Renderer durch React-Knoten ersetzt. Beide Sprachen haben dieselben Platzhalter.
+- Ein Text, der auf einen Ort der App verweist („Einstellungen › Sicherheit“), bekommt dessen
+  Namen als Parameter aus denselben Schlüsseln, aus denen Navigation, Reiter und Seitentitel ihn
+  zeigen. So heißt ein Ort im Hinweis immer so wie in der Oberfläche.
 - Die aktuelle Sprache ist Modulzustand in `src/shared/i18n/index.ts`, eine Instanz je Prozess,
   Standard `de`. Datum, Zahl, Größe und Aufzählung („Ordner, Tags und Ansichten“) formatiert
   `src/shared/i18n/format.ts` mit `meta.locale` der aktuellen Sprache: `de-DE` und `en-GB`

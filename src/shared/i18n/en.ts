@@ -2579,6 +2579,253 @@ export const en: Messages = {
       'browser-credentials-handed-over': 'Login handed over to a browser',
     },
   },
+  batch: {
+    label: 'Batch actions',
+    selected: (count: number) => `${number(count)} selected`,
+    restore: 'Restore',
+    purge: 'Delete permanently',
+    toFolder: 'Move to folder …',
+    tags: 'Tags …',
+    toTrash: 'Move to trash',
+    more: 'More',
+    favorite: 'Add to favourites',
+    unfavorite: 'Remove from favourites',
+    removeTags: 'Remove tags',
+    copyToVault: 'Copy to vault …',
+    moveToVault: 'Move to vault …',
+    selectAll: 'Select all',
+    clear: 'Clear selection',
+    // Sicherheitsaussage
+    scope: (count: number) =>
+      plural(count, {
+        one: `The action applies to exactly ${number(count)} selected entry.`,
+        other: `The action applies to exactly ${number(count)} selected entries.`,
+      }),
+    addTags: 'Add tags',
+    apply: 'Apply',
+    tagsLabel: 'Tags',
+    tagsHint: 'Separate several tags with commas.',
+    purgeDialog: {
+      title: 'Delete selection permanently',
+      // Sicherheitsaussage
+      description:
+        'This action cannot be undone. Confirm with your master password and the number of entries.',
+      // Sicherheitsaussage
+      warning: (count: number) =>
+        plural(count, {
+          one: `Exactly ${number(count)} entry will be permanently deleted.`,
+          other: `Exactly ${number(count)} entries will be permanently deleted.`,
+        }),
+      count: (count: number) => `Enter the number (${String(count)})`,
+      confirm: 'Delete permanently',
+    },
+  },
+  vaultTransfer: {
+    copyTitle: 'Copy to another vault',
+    moveTitle: 'Move to another vault',
+    copy: 'Copy',
+    move: 'Move',
+    target: 'Target vault',
+  },
+  savedViewManager: {
+    // Sicherheitsaussage
+    description: 'Views save filter definitions, never lists of results.',
+    empty: 'No view of your own saved yet.',
+    name: (view: string) => `Name of ${view}`,
+    up: 'Move up',
+    down: 'Move down',
+  },
+  tagManager: {
+    description: 'Tag names are normalised for matching; the name you see is kept.',
+    empty: 'This vault does not use any tags yet.',
+    rename: (tag: string) => `Rename tag ${tag}`,
+    usage: entryCount,
+    renameButton: 'Rename',
+    merge: {
+      title: 'Merge tags',
+      source: 'Source tag',
+      target: 'Target tag',
+      submit: 'Merge',
+    },
+  },
+  shortcuts: {
+    description: 'All shortcuts work only in the unlocked Kryptris window.',
+    openSwitcher: 'Open quick access',
+    focusSearch: 'Focus the search',
+    newEntry: 'Create a new entry',
+    save: 'Save the open editor',
+    lock: 'Lock Kryptris at once',
+    close: 'Close a dialog, the editor or the selection',
+    selectAll: 'Select all entries in the list',
+    addToSelection: 'Add single list entries to the selection',
+    selectRange: 'Select a continuous range of the list',
+    // Sicherheitsaussage
+    switcherPrivacy:
+      'Quick access shows only the title and subtitle of entries, never passwords, TOTP codes or other masked values.',
+    done: 'Got it',
+  },
+  report: {
+    description: 'Figures across all vaults.',
+    descriptionAt: (date: string) => `Figures across all vaults, as of ${date}.`,
+    recalculate: 'Recalculate',
+    loading: 'Calculating the report …',
+    metrics: {
+      entries: 'Entries',
+      vaults: 'Vaults',
+      favorites: 'Favourites',
+      trash: 'In the trash',
+      attachments: (size: string) => `Attachments · ${size}`,
+      score: 'Security score',
+    },
+    byType: 'Distribution by type',
+    oldest: 'Unchanged for longest',
+    noEntries: {
+      title: 'No entries yet',
+      description: 'The report fills up with your data.',
+    },
+    unavailable: {
+      title: 'No report available',
+      description: 'Try the local calculation again.',
+    },
+  },
+  templates: {
+    title: 'Custom templates',
+    description: 'Reusable field structures for entries you need often.',
+    create: 'New template',
+    loadFailed: 'Templates could not be loaded',
+    loading: 'Loading templates …',
+    empty: {
+      title: 'No templates yet',
+      description: 'Create a reusable structure with fields of your own.',
+      create: 'Create first template',
+    },
+    summary: (type: string, fields: number) =>
+      plural(fields, {
+        one: `${type} · ${number(fields)} field`,
+        other: `${type} · ${number(fields)} fields`,
+      }),
+    createEntry: 'Create entry',
+    edit: 'Edit',
+    saved: 'Template saved',
+    saveFailed: 'Template could not be saved',
+    deleted: 'Template deleted',
+    deleteFailed: 'Template could not be deleted',
+    editor: {
+      editTitle: 'Edit template',
+      createTitle: 'Create template',
+      // Sicherheitsaussage
+      description:
+        'Templates contain only field structures and default values, no entry attachments.',
+      name: 'Template name',
+      baseType: 'Base type',
+      fields: 'Fields',
+      addField: 'Add field',
+      fieldLabel: 'Label',
+      fieldType: 'Type',
+      removeField: 'Remove template field',
+      save: 'Save template',
+    },
+  },
+  tools: {
+    description: 'Bring in and back up data, keep things organised, follow changes.',
+    groups: { data: 'Data', order: 'Organisation', log: 'Log & help' },
+    cards: {
+      import: 'Bring in entries from the files of other password managers.',
+      transfer: 'Create backups, export data, pass on vaults.',
+      vaults: 'Create, rename and delete vaults.',
+      folders: 'Create, rename and delete folders.',
+      tags: 'Rename, merge and delete tags.',
+      savedViews: 'Rename, reorder and delete saved views.',
+      templates: 'Create and maintain templates for new entries.',
+      audit: 'See what was changed and when.',
+    },
+    link: (card: string, link: string) => `${card}: ${link}`,
+  },
+  help: {
+    description: 'Answers about security, recovery and privacy.',
+    offline: {
+      title: 'Offline promise',
+      // Sicherheitsaussage
+      message:
+        'Kryptris loads no images, links or other content for this help. No telemetry data is sent.',
+    },
+    lock: {
+      title: 'Working safely',
+      // Sicherheitsaussage
+      intro:
+        'Lock Kryptris at once before you leave your desk. Locking ends decrypted views and running local tasks, or makes them invalid.',
+      // Sicherheitsaussage
+      masterPassword: 'Use a long, unique master password.',
+      settings: (settings: string, security: string, privacy: string) =>
+        `Check the automatic lock under ${settings} › ${security} and the clipboard timeout under ${settings} › ${privacy}.`,
+      overview: (security: string, overview: string) =>
+        `${security} › ${overview} shows which entries need attention.`,
+      // Sicherheitsaussage
+      log: (tools: string, audit: string, settings: string, advanced: string) =>
+        `${tools} › ${audit} shows what Kryptris logs locally; you set how many events it keeps and for how long under ${settings} › ${advanced}.`,
+    },
+    privacy: {
+      title: 'Privacy screen',
+      // Sicherheitsaussage
+      focusMode:
+        'Focus mode hides extra text, tags and preview actions in lists. It reduces what can be seen, but it does not add any encryption to the open vault.',
+      // Sicherheitsaussage
+      contentProtection: (settings: string, privacy: string) =>
+        `Windows content protection can make screen captures harder. It does not prevent capture by every program or by another device. You turn both on under ${settings} › ${privacy}.`,
+      open: 'Open privacy screen settings',
+    },
+    recovery: {
+      title: 'Recovery',
+      // Sicherheitsaussage
+      intro:
+        'Set up a recovery key while you can still open the vault safely. It is a separate way in and does not replace a master password.',
+      // Sicherheitsaussage
+      steps: (
+        settings: string,
+        security: string,
+        factors: string,
+        setUp: string,
+        replace: string,
+      ) =>
+        `Open ${settings} › ${security} › ${factors}, choose “${setUp}” or “${replace}” for the recovery key, and keep the new key, which is shown only once, separate from this device. Do not share it with anyone.`,
+      open: 'Open recovery settings',
+    },
+    backup: {
+      title: 'Backups & restore',
+      // Sicherheitsaussage
+      create: (
+        tools: string,
+        transfer: string,
+        backup: string,
+        settings: string,
+        backups: string,
+      ) =>
+        `Create backups under ${tools} › ${transfer} › ${backup}, and use a dry run there to check that a recent encrypted backup can be read. You set up automatic backups under ${settings} › ${backups}.`,
+      // Sicherheitsaussage
+      limits:
+        'A backup does not help if you forget your master password and have no valid way to recover. Restore only from a backup you expect, and check the entries afterwards. For entries deleted permanently from the trash, only a backup made beforehand can help.',
+      open: 'Open backups',
+    },
+    factors: {
+      title: 'Additional factors',
+      // Sicherheitsaussage
+      description: (settings: string, security: string, factors: string) =>
+        `TOTP and compatible security keys can add protection to access under ${settings} › ${security} › ${factors}. Keep at least one independent way to recover ready before you remove or replace a factor.`,
+    },
+    export: {
+      title: 'Unencrypted exports are risky',
+      // Sicherheitsaussage
+      where: (tools: string, transfer: string, exportTab: string) =>
+        `CSV and similar unencrypted exports under ${tools} › ${transfer} › ${exportTab} can contain secrets without the vault encryption. Create them only when you need to, and only in a trusted local destination.`,
+      // Sicherheitsaussage
+      handling:
+        'Do not open them in synced services, messenger attachments or unprotected spreadsheets, and delete them safely afterwards. Prefer the encrypted Kryptris backup when no unencrypted format is required.',
+    },
+    keyboard: {
+      title: 'Keyboard',
+      close: 'Close an open selection or the navigation',
+    },
+  },
   errors: {
     generic: 'The action could not be completed.',
     securityKey: {

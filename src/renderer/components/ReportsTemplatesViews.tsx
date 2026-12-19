@@ -46,35 +46,33 @@ export function ReportsView({
     <section className="tool-view">
       <header className="tool-view__header">
         <p>
-          {report
-            ? `Kennzahlen über alle Tresore, Stand ${formatDate(report.generatedAt)}.`
-            : 'Kennzahlen über alle Tresore.'}
+          {report ? m.report.descriptionAt(formatDate(report.generatedAt)) : m.report.description}
         </p>
         <Button icon={<RefreshCw />} busy={loading} onClick={onRefresh}>
-          Neu berechnen
+          {m.report.recalculate}
         </Button>
       </header>
       {loading && !report ? (
-        <LoadingState label="Bericht wird berechnet …" />
+        <LoadingState label={m.report.loading} />
       ) : report ? (
         <>
           <div className="metric-grid">
-            <Metric value={report.entryCount} label="Einträge" />
-            <Metric value={report.vaultCount} label="Tresore" />
-            <Metric value={report.favoriteCount} label="Favoriten" />
-            <Metric value={report.trashCount} label="Im Papierkorb" />
+            <Metric value={report.entryCount} label={m.report.metrics.entries} />
+            <Metric value={report.vaultCount} label={m.report.metrics.vaults} />
+            <Metric value={report.favoriteCount} label={m.report.metrics.favorites} />
+            <Metric value={report.trashCount} label={m.report.metrics.trash} />
             <Metric
               value={report.attachmentCount}
-              label={`Anhänge · ${formatBytes(report.attachmentBytes)}`}
+              label={m.report.metrics.attachments(formatBytes(report.attachmentBytes))}
             />
-            <Metric value={report.security.score} label="Sicherheitswert" />
+            <Metric value={report.security.score} label={m.report.metrics.score} />
           </div>
           <div className="dashboard-grid dashboard-grid--two">
             <section className="tool-card type-chart">
               <header>
                 <div>
                   <BarChart3 />
-                  <h2>Verteilung nach Typ</h2>
+                  <h2>{m.report.byType}</h2>
                 </div>
               </header>
               {ENTRY_TYPES.map((type) => {
@@ -95,13 +93,13 @@ export function ReportsView({
               <header>
                 <div>
                   <RefreshCw />
-                  <h2>Am längsten unverändert</h2>
+                  <h2>{m.report.oldest}</h2>
                 </div>
               </header>
               {report.oldestEntries.length === 0 ? (
                 <EmptyState
-                  title="Noch keine Einträge"
-                  description="Der Bericht füllt sich mit deinen Daten."
+                  title={m.report.noEntries.title}
+                  description={m.report.noEntries.description}
                 />
               ) : (
                 report.oldestEntries.map((entry) => (
@@ -123,8 +121,8 @@ export function ReportsView({
         </>
       ) : (
         <EmptyState
-          title="Kein Bericht verfügbar"
-          description="Versuche die lokale Berechnung erneut."
+          title={m.report.unavailable.title}
+          description={m.report.unavailable.description}
         />
       )}
     </section>
@@ -162,6 +160,7 @@ export function TemplatesView({
   onUseTemplate: (template: EntryTemplate) => void;
 }) {
   const m = useMessages();
+  const t = m.templates;
   const [templates, setTemplates] = useState<EntryTemplate[]>([]);
   const [editorOpen, setEditorOpen] = useState(false);
   const [draft, setDraft] = useState<TemplateDraft>(EMPTY_TEMPLATE);
@@ -206,9 +205,9 @@ export function TemplatesView({
         ),
       );
       setEditorOpen(false);
-      notify('success', 'Vorlage gespeichert', saved.name);
+      notify('success', t.saved, saved.name);
     } catch (error: unknown) {
-      notify('error', 'Vorlage konnte nicht gespeichert werden', describeError(error));
+      notify('error', t.saveFailed, describeError(error));
     } finally {
       setBusy(false);
     }
@@ -218,16 +217,16 @@ export function TemplatesView({
     try {
       await window.vaulta.templates.delete(template.id);
       setTemplates((current) => current.filter((item) => item.id !== template.id));
-      notify('success', 'Vorlage gelöscht', template.name);
+      notify('success', t.deleted, template.name);
     } catch (error: unknown) {
-      notify('error', 'Vorlage konnte nicht gelöscht werden', describeError(error));
+      notify('error', t.deleteFailed, describeError(error));
     }
   };
 
   return (
     <ToolPage
-      title="Eigene Vorlagen"
-      description="Wiederverwendbare Feldstrukturen für häufig benötigte Einträge."
+      title={t.title}
+      description={t.description}
       actions={
         <Button
           variant="primary"
@@ -237,26 +236,26 @@ export function TemplatesView({
             setEditorOpen(true);
           }}
         >
-          Neue Vorlage
+          {t.create}
         </Button>
       }
     >
       {loadError !== null ? (
-        <InlineNotice kind="error" title="Vorlagen konnten nicht geladen werden" detail={loadError}>
+        <InlineNotice kind="error" title={t.loadFailed} detail={loadError}>
           {' '}
           <Button variant="ghost" busy={loading} onClick={() => void load()}>
-            Erneut versuchen
+            {m.common.retry}
           </Button>
         </InlineNotice>
       ) : loading && templates.length === 0 ? (
-        <LoadingState label="Vorlagen werden geladen …" />
+        <LoadingState label={t.loading} />
       ) : templates.length === 0 ? (
         <EmptyState
-          title="Noch keine Vorlagen"
-          description="Lege eine wiederverwendbare Struktur mit eigenen Feldern an."
+          title={t.empty.title}
+          description={t.empty.description}
           action={
             <Button icon={<Plus />} onClick={() => setEditorOpen(true)}>
-              Erste Vorlage erstellen
+              {t.empty.create}
             </Button>
           }
         />
@@ -269,9 +268,7 @@ export function TemplatesView({
                   <Blocks aria-hidden="true" />
                   <div>
                     <h2>{template.name}</h2>
-                    <p>
-                      {m.entryTypes[template.entryType]} · {String(template.fields.length)} Felder
-                    </p>
+                    <p>{t.summary(m.entryTypes[template.entryType], template.fields.length)}</p>
                   </div>
                 </div>
               </header>
@@ -289,7 +286,7 @@ export function TemplatesView({
                   icon={<FilePlus2 />}
                   onClick={() => onUseTemplate(template)}
                 >
-                  Eintrag erstellen
+                  {t.createEntry}
                 </Button>
                 <Button
                   onClick={() => {
@@ -302,10 +299,10 @@ export function TemplatesView({
                     setEditorOpen(true);
                   }}
                 >
-                  Bearbeiten
+                  {t.edit}
                 </Button>
                 <IconButton
-                  label={`${template.name} löschen`}
+                  label={m.common.deleteItem(template.name)}
                   onClick={() => void remove(template)}
                 >
                   <Trash2 />
@@ -317,14 +314,14 @@ export function TemplatesView({
       )}
       <Modal
         open={editorOpen}
-        title={draft.id ? 'Vorlage bearbeiten' : 'Vorlage erstellen'}
-        description="Vorlagen enthalten nur Feldstrukturen und Standardwerte, keine Eintragsanhänge."
+        title={draft.id ? t.editor.editTitle : t.editor.createTitle}
+        description={t.editor.description}
         size="large"
         onClose={() => setEditorOpen(false)}
       >
         <form className="stack" onSubmit={(event) => void save(event)}>
           <div className="form-grid form-grid--two">
-            <Field label="Vorlagenname">
+            <Field label={t.editor.name}>
               <input
                 value={draft.name}
                 onChange={(event) => {
@@ -333,7 +330,7 @@ export function TemplatesView({
                 }}
               />
             </Field>
-            <Field label="Basistyp">
+            <Field label={t.editor.baseType}>
               <select
                 value={draft.entryType}
                 onChange={(event) => {
@@ -354,7 +351,7 @@ export function TemplatesView({
           </div>
           <div className="template-field-editor">
             <div className="subsection-heading">
-              <h3>Felder</h3>
+              <h3>{t.editor.fields}</h3>
               <Button
                 type="button"
                 icon={<Plus />}
@@ -368,12 +365,12 @@ export function TemplatesView({
                   }))
                 }
               >
-                Feld hinzufügen
+                {t.editor.addField}
               </Button>
             </div>
             {draft.fields.map((field, index) => (
               <div className="template-field-row" key={index}>
-                <Field label="Bezeichnung">
+                <Field label={t.editor.fieldLabel}>
                   <input
                     value={field.label}
                     onChange={(event) => {
@@ -387,7 +384,7 @@ export function TemplatesView({
                     }}
                   />
                 </Field>
-                <Field label="Typ">
+                <Field label={t.editor.fieldType}>
                   <select
                     value={field.type}
                     onChange={(event) => {
@@ -416,7 +413,7 @@ export function TemplatesView({
                 </Field>
                 <IconButton
                   type="button"
-                  label="Vorlagenfeld entfernen"
+                  label={t.editor.removeField}
                   onClick={() =>
                     setDraft((current) => ({
                       ...current,
@@ -431,7 +428,7 @@ export function TemplatesView({
           </div>
           <div className="modal__inline-actions">
             <Button type="button" variant="ghost" onClick={() => setEditorOpen(false)}>
-              Abbrechen
+              {m.common.cancel}
             </Button>
             <Button
               type="submit"
@@ -440,7 +437,7 @@ export function TemplatesView({
               busy={busy}
               disabled={!draft.name.trim()}
             >
-              Vorlage speichern
+              {t.editor.save}
             </Button>
           </div>
         </form>

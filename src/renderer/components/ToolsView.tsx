@@ -13,6 +13,8 @@ import {
 import type { ReactNode } from 'react';
 import { useId } from 'react';
 
+import type { Messages } from '../../shared/i18n';
+import { useMessages } from '../i18n';
 import { ToolPage, ToolSection } from './ui';
 
 /** Where a card or one of its sub-links leads: a section of the workspace or a dialog. */
@@ -41,103 +43,104 @@ interface ToolCard {
   links?: readonly { label: string; target: ToolTarget }[];
 }
 
-const GROUPS: readonly { title: string; cards: readonly ToolCard[] }[] = [
-  {
-    title: 'Daten',
-    cards: [
-      {
-        title: 'Importieren',
-        description: 'Einträge aus Dateien anderer Passwortmanager übernehmen.',
-        icon: <Import />,
-        target: 'import',
-      },
-      {
-        title: 'Sichern & Exportieren',
-        description: 'Backups anlegen, Daten exportieren, Tresore weitergeben.',
-        icon: <ArchiveRestore />,
-        target: 'backup',
-        links: [
-          { label: 'Backup', target: 'backup' },
-          { label: 'Export', target: 'export' },
-          { label: 'Tresor-Paket', target: 'package' },
-        ],
-      },
-      {
-        title: 'Tresore verwalten',
-        description: 'Tresore anlegen, umbenennen und löschen.',
-        icon: <HardDrive />,
-        target: 'vaults',
-      },
-    ],
-  },
-  {
-    title: 'Ordnung',
-    cards: [
-      {
-        title: 'Ordner verwalten',
-        description: 'Ordner anlegen, umbenennen und löschen.',
-        icon: <FolderClosed />,
-        target: 'folders',
-      },
-      {
-        title: 'Tags verwalten',
-        description: 'Tags umbenennen, zusammenführen und löschen.',
-        icon: <Tags />,
-        target: 'tags',
-      },
-      {
-        title: 'Gespeicherte Ansichten',
-        description: 'Gespeicherte Ansichten umbenennen, ordnen und löschen.',
-        icon: <Bookmark />,
-        target: 'saved-views',
-      },
-      {
-        title: 'Eigene Vorlagen',
-        description: 'Vorlagen für neue Einträge anlegen und pflegen.',
-        icon: <Blocks />,
-        target: 'templates',
-      },
-    ],
-  },
-  {
-    title: 'Protokoll & Hilfe',
-    cards: [
-      {
-        title: 'Aktivitätsprotokoll',
-        description: 'Nachvollziehen, was wann geändert wurde.',
-        icon: <Activity />,
-        target: 'audit',
-      },
-      {
-        title: 'Hilfe & Datenschutz',
-        description: 'Antworten zu Sicherheit, Wiederherstellung und Datenschutz.',
-        icon: <CircleHelp />,
-        target: 'help',
-        links: [{ label: 'Tastenkürzel', target: 'shortcuts' }],
-      },
-      {
-        title: 'Über Kryptris',
-        description: 'Version, Lizenz und Hinweise zu verwendeten Komponenten.',
-        icon: <Info />,
-        target: 'about',
-      },
-    ],
-  },
-];
+/** The cards by group. Each card is named by the title of the place it opens (ADR 0013). */
+function toolGroups(m: Messages): readonly { title: string; cards: readonly ToolCard[] }[] {
+  const transfer = m.workspace.transferPage;
+  return [
+    {
+      title: m.tools.groups.data,
+      cards: [
+        {
+          title: m.common.import,
+          description: m.tools.cards.import,
+          icon: <Import />,
+          target: 'import',
+        },
+        {
+          title: transfer.title,
+          description: m.tools.cards.transfer,
+          icon: <ArchiveRestore />,
+          target: 'backup',
+          links: [
+            { label: transfer.backup, target: 'backup' },
+            { label: transfer.export, target: 'export' },
+            { label: transfer.package, target: 'package' },
+          ],
+        },
+        {
+          title: m.vaultManager.title,
+          description: m.tools.cards.vaults,
+          icon: <HardDrive />,
+          target: 'vaults',
+        },
+      ],
+    },
+    {
+      title: m.tools.groups.order,
+      cards: [
+        {
+          title: m.nav.manageFolders,
+          description: m.tools.cards.folders,
+          icon: <FolderClosed />,
+          target: 'folders',
+        },
+        {
+          title: m.entryList.filters.manageTags,
+          description: m.tools.cards.tags,
+          icon: <Tags />,
+          target: 'tags',
+        },
+        {
+          title: m.listViews.saved,
+          description: m.tools.cards.savedViews,
+          icon: <Bookmark />,
+          target: 'saved-views',
+        },
+        {
+          title: m.templates.title,
+          description: m.tools.cards.templates,
+          icon: <Blocks />,
+          target: 'templates',
+        },
+      ],
+    },
+    {
+      title: m.tools.groups.log,
+      cards: [
+        {
+          title: m.auditLog.title,
+          description: m.tools.cards.audit,
+          icon: <Activity />,
+          target: 'audit',
+        },
+        {
+          title: m.nav.help,
+          description: m.help.description,
+          icon: <CircleHelp />,
+          target: 'help',
+          links: [{ label: m.commands.labels.shortcuts, target: 'shortcuts' }],
+        },
+        {
+          title: m.about.title,
+          description: m.about.description,
+          icon: <Info />,
+          target: 'about',
+        },
+      ],
+    },
+  ];
+}
 
 /** The Werkzeuge page: every tool of Kryptris as a card, grouped by what it is for. */
 export function ToolsView({ onOpen }: { onOpen: (target: ToolTarget) => void }) {
+  const m = useMessages();
   return (
-    <ToolPage
-      title="Werkzeuge"
-      description="Daten übernehmen und sichern, Ordnung halten, Änderungen nachvollziehen."
-      className="tools-page"
-    >
-      {GROUPS.map((group) => (
+    <ToolPage title={m.nav.tools} description={m.tools.description} className="tools-page">
+      {toolGroups(m).map((group) => (
         <ToolSection key={group.title} title={group.title}>
           <div className="tool-cards">
             {group.cards.map((card) => (
-              <ToolCardView key={card.title} card={card} onOpen={onOpen} />
+              <ToolCardView key={card.target} card={card} onOpen={onOpen} />
             ))}
           </div>
         </ToolSection>
@@ -147,6 +150,7 @@ export function ToolsView({ onOpen }: { onOpen: (target: ToolTarget) => void }) 
 }
 
 function ToolCardView({ card, onOpen }: { card: ToolCard; onOpen: (target: ToolTarget) => void }) {
+  const m = useMessages();
   const descriptionId = useId();
   return (
     <article className="tool-link-card">
@@ -170,7 +174,7 @@ function ToolCardView({ card, onOpen }: { card: ToolCard; onOpen: (target: ToolT
             <button
               type="button"
               key={link.label}
-              aria-label={`${card.title}: ${link.label}`}
+              aria-label={m.tools.link(card.title, link.label)}
               onClick={() => onOpen(link.target)}
             >
               {link.label}

@@ -59,9 +59,5 @@
   "src/main/storage/multi-file-transaction.ts": 73,
   "src/main/storage/path-safety.ts": 4,
   "src/main/vaulta-controller.ts": 259,
-  "src/renderer/components/HelpView.tsx": 35,
-  "src/renderer/components/ProductivityViews.tsx": 74,
-  "src/renderer/components/ReportsTemplatesViews.tsx": 45,
-  "src/renderer/components/ToolsView.tsx": 27,
   "src/shared/errors.ts": 11
 }

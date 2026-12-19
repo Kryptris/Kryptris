@@ -2675,6 +2675,267 @@ export const de = {
       'browser-credentials-handed-over': 'Anmeldedaten für Browser freigegeben',
     },
   },
+  /** The bar over the list while entries are selected, and its dialogs. */
+  batch: {
+    label: 'Batch-Aktionen',
+    selected: (count: number) => `${String(count)} ausgewählt`,
+    restore: 'Wiederherstellen',
+    purge: 'Endgültig löschen',
+    toFolder: 'In Ordner …',
+    tags: 'Tags …',
+    toTrash: 'In Papierkorb',
+    more: 'Mehr',
+    favorite: 'Favorisieren',
+    unfavorite: 'Favorit entfernen',
+    /** The menu item and the title of its dialog. */
+    removeTags: 'Tags entfernen',
+    copyToVault: 'In Tresor kopieren …',
+    moveToVault: 'In Tresor verschieben …',
+    selectAll: 'Alle auswählen',
+    clear: 'Auswahl aufheben',
+    // Sicherheitsaussage
+    // German shows the plural for every count, as it always has.
+    scope: (count: number) => `Die Aktion gilt exakt für ${String(count)} ausgewählte Einträge.`,
+    addTags: 'Tags hinzufügen',
+    apply: 'Anwenden',
+    tagsLabel: 'Tags',
+    tagsHint: 'Mehrere Tags mit Komma trennen.',
+    purgeDialog: {
+      title: 'Auswahl endgültig löschen',
+      // Sicherheitsaussage
+      description:
+        'Diese Aktion kann nicht rückgängig gemacht werden. Bestätige Master-Passwort und Anzahl.',
+      // Sicherheitsaussage
+      // German shows the plural for every count, as it always has.
+      warning: (count: number) => `Es werden genau ${String(count)} Einträge endgültig gelöscht.`,
+      /** The figure the user types: unformatted, exactly as it must be typed. */
+      count: (count: number) => `Anzahl eingeben (${String(count)})`,
+      confirm: 'Endgültig löschen',
+    },
+  },
+  /** Copying or moving entries into another vault of the profile. */
+  vaultTransfer: {
+    copyTitle: 'In anderen Tresor kopieren',
+    moveTitle: 'In anderen Tresor verschieben',
+    copy: 'Kopieren',
+    move: 'Verschieben',
+    target: 'Zieltresor',
+  },
+  /** The manager of saved views; its title is commands.labels.manageViews. */
+  savedViewManager: {
+    // Sicherheitsaussage
+    description: 'Ansichten speichern Filterdefinitionen, niemals Ergebnislisten.',
+    empty: 'Noch keine eigene Ansicht gespeichert.',
+    name: (view: string) => `Name von ${view}`,
+    up: 'Nach oben',
+    down: 'Nach unten',
+  },
+  /** The tag manager; its title is entryList.filters.manageTags. */
+  tagManager: {
+    description: 'Schreibweise wird zentral normalisiert; der sichtbare Name bleibt erhalten.',
+    empty: 'Dieser Tresor verwendet noch keine Tags.',
+    rename: (tag: string) => `Tag ${tag} umbenennen`,
+    // German shows the plural for every count, as it always has.
+    usage: (count: number) => `${String(count)} Einträge`,
+    renameButton: 'Umbenennen',
+    merge: {
+      title: 'Tags zusammenführen',
+      source: 'Quell-Tag',
+      target: 'Ziel-Tag',
+      submit: 'Zusammenführen',
+    },
+  },
+  /** What the keyboard shortcuts do, for the shortcut list and the help page. */
+  shortcuts: {
+    description: 'Alle Kürzel gelten nur im entsperrten Kryptris-Fenster.',
+    openSwitcher: 'Schnellzugriff öffnen',
+    focusSearch: 'Suche fokussieren',
+    newEntry: 'Neuen Eintrag erstellen',
+    save: 'Geöffneten Editor speichern',
+    lock: 'Kryptris sofort sperren',
+    close: 'Dialog, Editor oder Auswahl schließen',
+    selectAll: 'Alle Einträge der Liste auswählen',
+    addToSelection: 'Einzelne Listeneinträge zur Auswahl hinzufügen',
+    selectRange: 'Zusammenhängenden Listenbereich auswählen',
+    // Sicherheitsaussage
+    switcherPrivacy:
+      'Der Schnellzugriff zeigt von Einträgen nur Titel und Untertitel, nie Passwörter, TOTP-Codes oder andere maskierte Werte.',
+    done: 'Verstanden',
+  },
+  /** The report tab of the Security page. */
+  report: {
+    description: 'Kennzahlen über alle Tresore.',
+    /** {date} arrives formatted. */
+    descriptionAt: (date: string) => `Kennzahlen über alle Tresore, Stand ${date}.`,
+    recalculate: 'Neu berechnen',
+    loading: 'Bericht wird berechnet …',
+    /** The labels under the bare figures. */
+    metrics: {
+      entries: 'Einträge',
+      vaults: 'Tresore',
+      favorites: 'Favoriten',
+      trash: 'Im Papierkorb',
+      /** {size} arrives formatted. */
+      attachments: (size: string) => `Anhänge · ${size}`,
+      score: 'Sicherheitswert',
+    },
+    byType: 'Verteilung nach Typ',
+    oldest: 'Am längsten unverändert',
+    noEntries: {
+      title: 'Noch keine Einträge',
+      description: 'Der Bericht füllt sich mit deinen Daten.',
+    },
+    unavailable: {
+      title: 'Kein Bericht verfügbar',
+      description: 'Versuche die lokale Berechnung erneut.',
+    },
+  },
+  templates: {
+    title: 'Eigene Vorlagen',
+    description: 'Wiederverwendbare Feldstrukturen für häufig benötigte Einträge.',
+    create: 'Neue Vorlage',
+    loadFailed: 'Vorlagen konnten nicht geladen werden',
+    loading: 'Vorlagen werden geladen …',
+    empty: {
+      title: 'Noch keine Vorlagen',
+      description: 'Lege eine wiederverwendbare Struktur mit eigenen Feldern an.',
+      create: 'Erste Vorlage erstellen',
+    },
+    /** {type} is the entry type. German shows the plural for every count, as it always has. */
+    summary: (type: string, fields: number) => `${type} · ${String(fields)} Felder`,
+    createEntry: 'Eintrag erstellen',
+    edit: 'Bearbeiten',
+    saved: 'Vorlage gespeichert',
+    saveFailed: 'Vorlage konnte nicht gespeichert werden',
+    deleted: 'Vorlage gelöscht',
+    deleteFailed: 'Vorlage konnte nicht gelöscht werden',
+    editor: {
+      editTitle: 'Vorlage bearbeiten',
+      createTitle: 'Vorlage erstellen',
+      // Sicherheitsaussage
+      description:
+        'Vorlagen enthalten nur Feldstrukturen und Standardwerte, keine Eintragsanhänge.',
+      name: 'Vorlagenname',
+      baseType: 'Basistyp',
+      fields: 'Felder',
+      addField: 'Feld hinzufügen',
+      fieldLabel: 'Bezeichnung',
+      fieldType: 'Typ',
+      removeField: 'Vorlagenfeld entfernen',
+      save: 'Vorlage speichern',
+    },
+  },
+  /**
+   * The Werkzeuge page (nav.tools). Each card is named by the title of the place it opens, so the
+   * cards and the help page use the same names.
+   */
+  tools: {
+    description: 'Daten übernehmen und sichern, Ordnung halten, Änderungen nachvollziehen.',
+    groups: { data: 'Daten', order: 'Ordnung', log: 'Protokoll & Hilfe' },
+    /** One line per card. */
+    cards: {
+      import: 'Einträge aus Dateien anderer Passwortmanager übernehmen.',
+      transfer: 'Backups anlegen, Daten exportieren, Tresore weitergeben.',
+      vaults: 'Tresore anlegen, umbenennen und löschen.',
+      folders: 'Ordner anlegen, umbenennen und löschen.',
+      tags: 'Tags umbenennen, zusammenführen und löschen.',
+      savedViews: 'Gespeicherte Ansichten umbenennen, ordnen und löschen.',
+      templates: 'Vorlagen für neue Einträge anlegen und pflegen.',
+      audit: 'Nachvollziehen, was wann geändert wurde.',
+    },
+    /** The accessible name of a direct link: card title and link label. */
+    link: (card: string, link: string) => `${card}: ${link}`,
+  },
+  /**
+   * The help page (nav.help). The places it points to arrive by their names (nav.*,
+   * settingsTabs.*, the page and section titles), so they read as the navigation does.
+   */
+  help: {
+    description: 'Antworten zu Sicherheit, Wiederherstellung und Datenschutz.',
+    offline: {
+      title: 'Offline-Zusage',
+      // Sicherheitsaussage
+      message:
+        'Kryptris lädt aus dieser Hilfe keine Bilder, Links oder Inhalte nach. Es werden keine Telemetriedaten übertragen.',
+    },
+    lock: {
+      title: 'Sicher arbeiten',
+      // Sicherheitsaussage
+      intro:
+        'Sperre Kryptris sofort, bevor du deinen Platz verlässt. Beim Sperren werden entschlüsselte Ansichten und laufende lokale Aufgaben beendet oder ungültig.',
+      // Sicherheitsaussage
+      masterPassword: 'Nutze ein langes, einzigartiges Master-Passwort.',
+      settings: (settings: string, security: string, privacy: string) =>
+        `Prüfe die automatische Sperre unter ${settings} › ${security} und die Zwischenablage-Frist unter ${settings} › ${privacy}.`,
+      overview: (security: string, overview: string) =>
+        `Unter ${security} › ${overview} siehst du, welche Einträge Handlungsbedarf haben.`,
+      // Sicherheitsaussage
+      log: (tools: string, audit: string, settings: string, advanced: string) =>
+        `Was Kryptris lokal protokolliert, zeigt ${tools} › ${audit}; Umfang und Aufbewahrung legst du unter ${settings} › ${advanced} fest.`,
+    },
+    privacy: {
+      title: 'Sichtschutz',
+      // Sicherheitsaussage
+      focusMode:
+        'Der Fokusmodus blendet in Listen Zusatztexte, Tags und Vorschau-Aktionen aus. Er reduziert sichtbare Informationen, verschlüsselt den geöffneten Tresor aber nicht zusätzlich.',
+      // Sicherheitsaussage
+      contentProtection: (settings: string, privacy: string) =>
+        `Der Windows-Inhaltsschutz kann Bildschirmaufnahmen erschweren. Er verhindert keine Aufnahme durch jede Software oder ein anderes Gerät. Beides schaltest du unter ${settings} › ${privacy} ein.`,
+      open: 'Sichtschutz öffnen',
+    },
+    recovery: {
+      title: 'Wiederherstellung',
+      // Sicherheitsaussage
+      intro:
+        'Richte einen Wiederherstellungsschlüssel ein, solange du den Tresor sicher öffnen kannst. Er ist ein separater Zugang und ersetzt kein Master-Passwort.',
+      // Sicherheitsaussage
+      /** {setUp} and {replace} are the buttons of settings.factors. */
+      steps: (
+        settings: string,
+        security: string,
+        factors: string,
+        setUp: string,
+        replace: string,
+      ) =>
+        `Öffne ${settings} › ${security} › ${factors}, wähle beim Wiederherstellungsschlüssel „${setUp}“ oder „${replace}“ und bewahre den neuen Schlüssel einmalig und getrennt vom Gerät auf. Teile ihn mit niemandem.`,
+      open: 'Wiederherstellung öffnen',
+    },
+    backup: {
+      title: 'Backups & Wiederherstellung',
+      // Sicherheitsaussage
+      create: (
+        tools: string,
+        transfer: string,
+        backup: string,
+        settings: string,
+        backups: string,
+      ) =>
+        `Lege Backups unter ${tools} › ${transfer} › ${backup} an und prüfe dort mit einem Probelauf, ob ein aktuelles verschlüsseltes Backup lesbar ist. Automatische Backups stellst du unter ${settings} › ${backups} ein.`,
+      // Sicherheitsaussage
+      limits:
+        'Ein Backup schützt nicht vor einem vergessenen Master-Passwort ohne gültigen Wiederherstellungsweg. Stelle nur aus einem erwarteten Backup wieder her und kontrolliere danach die Einträge. Bei endgültig gelöschten Papierkorb-Einträgen hilft nur ein zuvor erstelltes Backup.',
+      open: 'Backups öffnen',
+    },
+    factors: {
+      title: 'Zusätzliche Faktoren',
+      // Sicherheitsaussage
+      description: (settings: string, security: string, factors: string) =>
+        `TOTP und kompatible Sicherheitsschlüssel können den Zugang unter ${settings} › ${security} › ${factors} zusätzlich absichern. Halte mindestens einen unabhängigen Wiederherstellungsweg bereit, bevor du einen Faktor entfernst oder ersetzt.`,
+    },
+    export: {
+      title: 'Klartext-Exporte sind riskant',
+      // Sicherheitsaussage
+      where: (tools: string, transfer: string, exportTab: string) =>
+        `CSV- und ähnliche Klartext-Exporte unter ${tools} › ${transfer} › ${exportTab} können Geheimnisse ohne Tresorverschlüsselung enthalten. Erstelle sie nur, wenn nötig, auf einem vertrauenswürdigen lokalen Ziel.`,
+      // Sicherheitsaussage
+      handling:
+        'Öffne sie nicht in synchronisierten Diensten, Messenger-Anhängen oder ungeschützten Tabellen und lösche sie anschließend sicher. Bevorzuge das verschlüsselte Kryptris-Backup, wenn kein Klartextformat erforderlich ist.',
+    },
+    keyboard: {
+      title: 'Tastatur',
+      close: 'Offene Auswahl oder Navigation schließen',
+    },
+  },
   errors: {
     generic: 'Die Aktion konnte nicht abgeschlossen werden.',
     /** A security-key prompt that failed in the browser engine, by what went wrong. */

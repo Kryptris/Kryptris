@@ -9,6 +9,7 @@ import {
   BrowserHostRegistration,
   type BrowserHostRegistrationOptions,
   createRegExe,
+  hostManifest,
   isInstalledLocation,
   nativeMessagingKeys,
   parseRegExport,
@@ -123,6 +124,47 @@ describe('BrowserHostRegistration', () => {
     expect(JSON.parse(await readFile(registration.manifestPath, 'utf8'))).toMatchObject({
       path: registration.relayPath,
     });
+  });
+
+  it('schreibt ein Manifest neu, das dieses Relay nennt, aber anders lautet', async () => {
+    const { registration, registry, resourcesPath } = await setup();
+    await registration.sync(true);
+    const expected = hostManifest(HOST, registration.relayPath, [ID]);
+    expect(await readFile(registration.manifestPath, 'utf8')).toBe(expected);
+    const changes: Array<(manifest: Record<string, unknown>) => void> = [
+      // An origin added by someone else, or the IDs of another version (step 9 adds Edge's).
+      (manifest) => {
+        manifest.allowed_origins = [
+          `chrome-extension://${ID}/`,
+          `chrome-extension://${'z'.repeat(32)}/`,
+        ];
+      },
+      (manifest) => {
+        manifest.type = 'other';
+      },
+      // The same relay, written with other case.
+      (manifest) => {
+        manifest.path = path.join(resourcesPath, 'browser-host', 'KRYPTRIS-BROWSER-HOST.EXE');
+      },
+    ];
+    for (const change of changes) {
+      const manifest = JSON.parse(expected) as Record<string, unknown>;
+      change(manifest);
+      await writeFile(registration.manifestPath, JSON.stringify(manifest));
+      expect(await registration.state()).toEqual({ state: 'unregistered' });
+      registry.calls.length = 0;
+      expect(await registration.sync(true)).toEqual({ state: 'registered' });
+      expect(await readFile(registration.manifestPath, 'utf8')).toBe(expected);
+      expect(registry.calls.filter((call) => call.startsWith('write'))).toEqual([
+        `write ${CHROME}`,
+        `write ${EDGE}`,
+      ]);
+    }
+    // Switched off, an outdated manifest of this relay is still removed with its keys.
+    await writeFile(registration.manifestPath, JSON.stringify({ path: registration.relayPath }));
+    expect(await registration.sync(false)).toEqual({ state: 'unregistered' });
+    expect(registry.values.size).toBe(0);
+    await expect(readFile(registration.manifestPath)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('ersetzt einen Schlüssel auf ein anderes Relay erst nach Bestätigung', async () => {

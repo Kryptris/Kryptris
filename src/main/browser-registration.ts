@@ -268,9 +268,10 @@ export class BrowserHostRegistration {
   }
 
   /**
-   * `registered`: both keys and the manifest point to this installation. `stale`: a key points to
-   * another manifest, or the manifest a key points to names another relay. `partial`: anything
-   * else (a key or the manifest missing), which a write repairs without asking.
+   * `registered`: both keys point to the manifest, and it is exactly the one this version writes.
+   * `stale`: a key points to another manifest, or the manifest names another relay. `partial`:
+   * anything else (a key or the manifest missing, the manifest outdated), which a write repairs
+   * without asking, so every unlock brings `allowed_origins` to this version's extension IDs.
    */
   private async inspect(): Promise<'registered' | 'unregistered' | 'stale' | 'partial'> {
     const values = await Promise.all(this.keys.map((key) => this.options.registry.read(key)));
@@ -280,38 +281,49 @@ export class BrowserHostRegistration {
     if (values.every((value) => value === null)) return 'unregistered';
     const manifest = await this.readManifest();
     if (manifest === 'foreign') return 'stale';
-    if (manifest === 'missing' || values.some((value) => value === null)) return 'partial';
+    if (manifest !== 'ours' || values.some((value) => value === null)) return 'partial';
     return 'registered';
   }
 
   private async manifestIsOurs(): Promise<boolean> {
-    return (await this.readManifest()) === 'ours';
+    const manifest = await this.readManifest();
+    return manifest === 'ours' || manifest === 'outdated';
   }
 
-  private async readManifest(): Promise<'ours' | 'foreign' | 'missing'> {
+  /**
+   * `ours`: exactly the manifest this version writes. `outdated`: it names this relay but differs
+   * otherwise (extension IDs of another version, an added origin, another field), which a write
+   * replaces without asking. `foreign`: it names another relay or cannot be read.
+   */
+  private async readManifest(): Promise<'ours' | 'outdated' | 'foreign' | 'missing'> {
     let text: string;
     try {
       text = await readFile(this.manifestPath, 'utf8');
     } catch (error) {
       return (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'foreign';
     }
+    if (text === this.manifestText()) return 'ours';
     try {
       const manifest = JSON.parse(text) as { path?: unknown };
       return typeof manifest.path === 'string' && samePath(manifest.path, this.relayPath)
-        ? 'ours'
+        ? 'outdated'
         : 'foreign';
     } catch {
       return 'foreign';
     }
   }
 
-  /** The manifest first (through a temporary file), then both keys. */
-  private async write(): Promise<void> {
-    const text = hostManifest(
+  private manifestText(): string {
+    return hostManifest(
       this.options.hostName ?? BROWSER_HOST_NAME,
       this.relayPath,
       this.extensionIds,
     );
+  }
+
+  /** The manifest first (through a temporary file), then both keys. */
+  private async write(): Promise<void> {
+    const text = this.manifestText();
     await mkdir(path.dirname(this.manifestPath), { recursive: true });
     const temporary = `${this.manifestPath}.${randomUUID()}.tmp`;
     try {

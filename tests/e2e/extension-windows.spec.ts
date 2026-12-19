@@ -295,11 +295,21 @@ for (const { mode, policy, title } of MODES) {
     });
 
     test.afterAll(async () => {
-      await browser?.context.close();
-      await bridge?.bridge.stop();
-      await servers?.close();
-      registry.restore();
-      if (directory !== '') await rm(directory, { recursive: true, force: true });
+      // The registry is restored whatever fails before, or the next launch mode would refuse to
+      // write over these entries. Chromium may hold its log or profile files a moment longer.
+      try {
+        await browser?.context.close();
+        await bridge?.bridge.stop();
+        await servers?.close();
+      } finally {
+        try {
+          registry.restore();
+        } finally {
+          if (directory !== '') {
+            await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+          }
+        }
+      }
     });
 
     test('koppelt über das Relay, das Chromium in dieser Startart startet', async () => {

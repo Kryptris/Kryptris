@@ -7,7 +7,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import https from 'node:https';
@@ -89,10 +89,16 @@ export interface Servers {
 export async function startServers(directory: string): Promise<Servers> {
   const key = path.join(directory, 'key.pem');
   const cert = path.join(directory, 'cert.pem');
+  // OpenSSL 3 `req` fails when it cannot open its default config file, which a Windows build
+  // may not have; this minimal config makes the image's default irrelevant.
+  const config = path.join(directory, 'req.cnf');
+  writeFileSync(config, '[req]\ndistinguished_name = dn\n[dn]\n');
   execFileSync(
     'openssl',
     [
       'req',
+      '-config',
+      config,
       '-x509',
       '-newkey',
       'rsa:2048',
@@ -108,8 +114,12 @@ export async function startServers(directory: string): Promise<Servers> {
       '-addext',
       'subjectAltName=DNS:kryptris.test,DNS:*.kryptris.test',
     ],
-    // An MSYS build of openssl (Git for Windows) would turn /CN=... into a path.
-    { stdio: 'ignore', env: { ...process.env, MSYS2_ARG_CONV_EXCL: '*' } },
+    // An MSYS build of openssl (Git for Windows) would turn /CN=... into a path. stderr is kept,
+    // so a failure shows openssl's own message.
+    {
+      stdio: ['ignore', 'ignore', 'pipe'],
+      env: { ...process.env, MSYS2_ARG_CONV_EXCL: '*' },
+    },
   );
   const hits: string[] = [];
   let httpsPort = 0;

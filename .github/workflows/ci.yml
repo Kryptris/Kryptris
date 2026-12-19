@@ -303,7 +303,7 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          Get-Process -Name 'kryptris-browser-host' -ErrorAction SilentlyContinue | Stop-Process -Force
+          Get-Process -Name 'kryptris-browser-host' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           $left = @()
           foreach ($browser in @('Google\Chrome', 'Chromium', 'Google\Chrome for Testing')) {
             $hostKey = "HKCU:\Software\$browser\NativeMessagingHosts\org.kryptris.browser.e2e"

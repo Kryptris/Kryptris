@@ -660,18 +660,31 @@ describe('release workflows', () => {
       update,
       "'R6: mit laufendem Relay still auf die aktuelle Version aktualisieren'",
     );
-    expect(upgrade).toContain('[IO.Pipes.NamedPipeServerStream]::new("kryptris-browser-e2e-');
+    expect(upgrade).toContain('$pipe = "kryptris-browser-e2e-$($digest.Substring(0, 32))"');
+    // Two pipe instances: the installed relay and a copy outside the installation folder, which
+    // only the taskkill of build/installer.nsh ends (electron-builder ends what lies in $INSTDIR).
+    expect(upgrade).toContain(
+      '[IO.Pipes.NamedPipeServerStream]::new($pipe, [IO.Pipes.PipeDirection]::InOut, 2,',
+    );
+    expect(upgrade).toContain(
+      "$outside = Join-Path $env:RUNNER_TEMP 'relay-outside\\kryptris-browser-host.exe'",
+    );
+    expect(upgrade).toContain('Copy-Item -LiteralPath $relay -Destination $outside -Force');
+    expect(upgrade).toContain('[Diagnostics.ProcessStartInfo]::new(@($relay, $outside)[$index])');
     expect(upgrade).toContain('$start.RedirectStandardInput = $true');
     expect(upgrade).toContain('if (!$connected.Wait(15000))');
-    expect(upgrade).toContain('if ($relayProcess.HasExited)');
+    expect(upgrade).toContain('if ($running.HasExited)');
     expect(upgrade).toContain(
       "-FilePath $env:KRYPTRIS_NEW_SETUP -ArgumentList @('/currentuser', '/S') -Wait -PassThru",
     );
     expect(upgrade).toContain('if (!$relayProcess.WaitForExit(10000))');
+    expect(upgrade).toContain(
+      "if (!$outsideProcess.WaitForExit(10000)) { throw 'customInit hat das Relay außerhalb",
+    );
     expect(upgrade).toContain('if ($installed -cne $version)');
     expect(upgrade).toContain('throw "Das Update hat $key entfernt."');
     expect(upgrade).toContain('$env:KRYPTRIS_MANIFEST_SHA256');
-    expect(upgrade.indexOf('$relayProcess = [Diagnostics.Process]::Start($start)')).toBeLessThan(
+    expect(upgrade.indexOf('$relays += [Diagnostics.Process]::Start($start)')).toBeLessThan(
       upgrade.indexOf('$env:KRYPTRIS_NEW_SETUP'),
     );
 

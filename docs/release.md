@@ -119,8 +119,10 @@ Testvariante `e2e-flags` (Browser-Anbindung an, Test-Erweiterungs-ID) und mit
 `electron-builder.e2e-flags.cjs` je einen x64-Installer in Version 0.9.0 und in der aktuellen
 Version. Er installiert die ältere still, lässt die installierte App ihr Relay mit dem echten Code
 registrieren (`--kryptris-e2e-register-browser-host`, nur in `e2e-flags`) und prüft Manifest und
-beide Schlüssel. Dann verbindet er das installierte Relay mit einer Test-Pipe und aktualisiert
-still: Das Update muss gelingen, das Relay beenden und Schlüssel und Manifest unverändert lassen.
+beide Schlüssel. Dann verbindet er das installierte Relay und eine Kopie außerhalb des
+Installationsordners mit einer Test-Pipe und aktualisiert still: Das Update muss gelingen, beide
+Relays beenden und Schlüssel und Manifest unverändert lassen. Die Kopie beendet nur das `taskkill`
+aus `build/installer.nsh`; was im Installationsordner läuft, beendet electron-builder selbst.
 Zuletzt deinstalliert er still und prüft, dass Schlüssel, Manifest und Programmordner weg sind. Bei
 einem Fehler gibt er Bericht, Registry, Manifest, Ordner und Prozesse aus. Die Installer verlassen
 den Job nie; `publish` wartet auf ihn.

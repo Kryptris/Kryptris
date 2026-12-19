@@ -923,27 +923,41 @@ jobs:
           # prefix + hex(SHA-256(%APPDATA% with ASCII letters lowered))[0..32].
           $lowered = [regex]::Replace($env:APPDATA, '[A-Z]', { param($letter) $letter.Value.ToLowerInvariant() })
           $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($lowered))).ToLowerInvariant()
-          $server = [IO.Pipes.NamedPipeServerStream]::new("kryptris-browser-e2e-$($digest.Substring(0, 32))", [IO.Pipes.PipeDirection]::InOut, 1, [IO.Pipes.PipeTransmissionMode]::Byte, [IO.Pipes.PipeOptions]::Asynchronous)
+          $pipe = "kryptris-browser-e2e-$($digest.Substring(0, 32))"
+          # electron-builder's own check (_CHECK_APP_RUNNING) already ends every process below
+          # $INSTDIR, the installed relay included. A copy outside it is ended only by the
+          # taskkill of build/installer.nsh (customInit, customUnInit), so it proves that one.
+          $outside = Join-Path $env:RUNNER_TEMP 'relay-outside\kryptris-browser-host.exe'
+          New-Item -ItemType Directory -Force -Path (Split-Path -Parent $outside) | Out-Null
+          Copy-Item -LiteralPath $relay -Destination $outside -Force
+          $servers = @(1, 2) | ForEach-Object { [IO.Pipes.NamedPipeServerStream]::new($pipe, [IO.Pipes.PipeDirection]::InOut, 2, [IO.Pipes.PipeTransmissionMode]::Byte, [IO.Pipes.PipeOptions]::Asynchronous) }
           try {
-            $connected = $server.WaitForConnectionAsync()
-            # Started like Chrome starts it: the origin as argument, stdin held open by this step.
-            $start = [Diagnostics.ProcessStartInfo]::new($relay)
-            $start.ArgumentList.Add($env:KRYPTRIS_TEST_ORIGIN)
-            $start.UseShellExecute = $false
-            $start.RedirectStandardInput = $true
-            $start.RedirectStandardOutput = $true
-            $start.CreateNoWindow = $true
-            $relayProcess = [Diagnostics.Process]::Start($start)
-            if (!$connected.Wait(15000)) { throw 'Das installierte Relay hat sich nicht mit der Test-Pipe verbunden.' }
+            $relays = @()
+            foreach ($index in @(0, 1)) {
+              $connected = $servers[$index].WaitForConnectionAsync()
+              # Started like Chrome starts it: the origin as argument, stdin held open by this step.
+              $start = [Diagnostics.ProcessStartInfo]::new(@($relay, $outside)[$index])
+              $start.ArgumentList.Add($env:KRYPTRIS_TEST_ORIGIN)
+              $start.UseShellExecute = $false
+              $start.RedirectStandardInput = $true
+              $start.RedirectStandardOutput = $true
+              $start.CreateNoWindow = $true
+              $relays += [Diagnostics.Process]::Start($start)
+              if (!$connected.Wait(15000)) { throw "Das Relay $($start.FileName) hat sich nicht mit der Test-Pipe verbunden." }
+            }
+            $relayProcess, $outsideProcess = $relays
             Start-Sleep -Seconds 1
-            if ($relayProcess.HasExited) { throw "Das Relay endete vor dem Update mit Exitcode $($relayProcess.ExitCode)." }
-            "Relay $($relayProcess.Id) hält die Pipe und seine EXE im Installationsordner offen."
+            foreach ($running in $relays) {
+              if ($running.HasExited) { throw "Ein Relay endete vor dem Update mit Exitcode $($running.ExitCode)." }
+            }
+            "Relay $($relayProcess.Id) im Installationsordner und $($outsideProcess.Id) außerhalb halten die Pipe offen."
             $process = Start-Process -FilePath $env:KRYPTRIS_NEW_SETUP -ArgumentList @('/currentuser', '/S') -Wait -PassThru
             if ($process.ExitCode -ne 0) { throw "Das Update endete mit Exitcode $($process.ExitCode)." }
-            # build/installer.nsh, customInit: taskkill ends the relay before the old files go.
             if (!$relayProcess.WaitForExit(10000)) { throw 'Das Relay läuft nach dem Update noch.' }
+            if (!$outsideProcess.WaitForExit(10000)) { throw 'customInit hat das Relay außerhalb des Installationsordners nicht beendet.' }
           } finally {
-            $server.Dispose()
+            foreach ($running in $relays) { if (!$running.HasExited) { $running.Kill() } }
+            foreach ($server in $servers) { $server.Dispose() }
           }
           $exe = Join-Path $env:KRYPTRIS_INSTALL_DIR 'Kryptris E2E.exe'
           $installed = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion

@@ -1,16 +1,18 @@
 /**
  * ADR 0013: the language of the interface. `pnpm test:e2e` runs the release build, where the
  * switch is off; `pnpm test:e2e-flags` runs dist-e2e-flags/ with the picker on the first screen,
- * on the lock screen and in Settings › Erweitert. There one walk visits every view in English and
- * finds no German-looking text (the heuristic of tests/unit/german-text.ts), then switches back
- * to German and keeps the choice over restarts.
+ * on the lock screen and in Settings › Erweitert. There one walk visits the views in English (the
+ * lists, details, editor, generator, batch toolbar, quick access, Security, every tool and every
+ * settings tab) and finds no German-looking text (the heuristic of tests/unit/german-text.ts), then
+ * switches back to German and keeps the choice over restarts. tests/ui/english-smoke.test.tsx
+ * renders the rest, such as folder lists and the filter menus.
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { de } from '../../src/shared/i18n/de';
 import { en } from '../../src/shared/i18n/en';
@@ -124,27 +126,44 @@ const NOT_INTERFACE = [
   '.generator-result code',
 ].join(', ');
 
-/** Every text shown in the window: text nodes and the attributes shown or read out. */
-async function shownTexts(page: Page): Promise<string[]> {
-  return page.evaluate((skipped) => {
-    const attributes = ['aria-label', 'title', 'placeholder', 'alt', 'aria-valuetext'];
+/**
+ * Every text shown in `root`: text nodes, the attributes shown or read out and the values of
+ * text fields (a prefilled default is interface text too); for the whole window also its title.
+ */
+async function shownTexts(root: Locator): Promise<string[]> {
+  return root.evaluate((rootElement, skipped) => {
+    const attributes = [
+      'aria-label',
+      'aria-description',
+      'title',
+      'placeholder',
+      'alt',
+      'aria-valuetext',
+    ];
     // An option is shown with its select.
     const shown = (element: Element) => {
       const box = element.closest('select') ?? element;
       return box.getClientRects().length > 0 && getComputedStyle(box).visibility !== 'hidden';
     };
-    const texts = [document.title];
+    const texts = rootElement === document.body ? [document.title] : [];
     const walker = document.createTreeWalker(
-      document.body,
+      rootElement,
       NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
     );
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    for (let node: Node | null = rootElement; node; node = walker.nextNode()) {
       const element = node instanceof Element ? node : node.parentElement;
       if (!element || element.closest(`script, style, ${skipped}`) || !shown(element)) continue;
       if (node instanceof Element) {
         for (const name of attributes) {
           const value = node.getAttribute(name);
           if (value) texts.push(value);
+        }
+        const field =
+          node instanceof HTMLTextAreaElement ||
+          (node instanceof HTMLInputElement &&
+            ['text', 'search', 'url', 'email', 'tel', ''].includes(node.type));
+        if (field && (node as HTMLInputElement).value.trim()) {
+          texts.push((node as HTMLInputElement).value.trim());
         }
       } else if (node.textContent?.trim()) {
         texts.push(node.textContent.trim());
@@ -154,18 +173,32 @@ async function shownTexts(page: Page): Promise<string[]> {
   }, NOT_INTERFACE);
 }
 
+/** A catalogue text as a whole-text pattern; its numbers may be any number. */
+function catalogueText(text: string): RegExp {
+  const escaped = text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&').replace(/\d+/gu, '\\d+');
+  return new RegExp(`^${escaped}$`, 'u');
+}
+
 /** Whole words and paths of `texts`, for leaving them out of the page's texts. */
 function wordsOf(texts: readonly string[]): RegExp {
   const escaped = texts.map((text) => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'));
   return new RegExp(`(?<![\\p{L}\\p{N}_])(?:${escaped.join('|')})(?![\\p{L}\\p{N}_])`, 'gu');
 }
 
-/** The view has loaded and shows no German-looking text; `own` is left out. */
-async function expectEnglish(page: Page, view: string, own: RegExp): Promise<void> {
+/**
+ * The view has loaded and shows no German-looking text; `own` is left out. `root` narrows the
+ * check, for a dialog whose page was checked before.
+ */
+async function expectEnglish(
+  page: Page,
+  view: string,
+  own: RegExp,
+  root: Locator = page.locator('body'),
+): Promise<void> {
   await expect(
     page.locator('.loading-state:visible, .skeleton-rows:visible, [aria-busy="true"]:visible'),
   ).toHaveCount(0, { timeout: 30_000 });
-  const german = (await shownTexts(page))
+  const german = (await shownTexts(root))
     .map((text) => text.replace(own, ' '))
     .filter(looksGermanInEnglish);
   expect(german, `Deutsch wirkender Text: ${view}`).toEqual([]);
@@ -292,10 +325,57 @@ test('zeigt jede Ansicht auf Englisch, wechselt zurück zu Deutsch und behält d
       await expectEnglish(page, `Details: ${title}`, own);
     }
 
+    // Two entries checked by keyboard: the batch toolbar.
+    for (const title of [UI_ENTRY, 'Router note']) {
+      const option = page.getByRole('option', { name: new RegExp(title, 'u') }).first();
+      await option.focus();
+      await page.keyboard.press('Space');
+      await expect(option).toHaveAttribute('aria-selected', 'true');
+    }
+    const batch = page.getByRole('region', { name: en.batch.label });
+    await expect(batch.getByText(en.batch.selected(2), { exact: true })).toBeVisible();
+    await expectEnglish(page, en.batch.label, own);
+    await batch.getByRole('button', { name: en.batch.clear, exact: true }).click();
+    await expect(batch).toHaveCount(0);
+
+    // Quick access over the list.
+    await page.keyboard.press('Control+K');
+    const switcher = page.getByRole('dialog', { name: en.switcher.title });
+    await expect(switcher.getByLabel(en.switcher.searchLabel)).toBeVisible();
+    await expectDialogEnglish(page, en.switcher.title, own);
+
+    // The other lists: recently used from the view menu, favourites (the network) and the empty
+    // trash from the navigation.
+    const listTitle = page.locator('.entry-list-panel .list-title__text');
+    await expect(listTitle).toHaveText(en.nav.allEntries);
+    await page.getByRole('button', { name: en.entryList.view(en.nav.allEntries) }).click();
+    const viewMenu = page.getByRole('menu');
+    const recent = viewMenu.getByRole('menuitemradio', { name: en.nav.recent });
+    await expect(recent).toBeVisible();
+    await expectEnglish(page, en.entryList.view(en.nav.allEntries), own, viewMenu);
+    await recent.click();
+    await expect(listTitle).toHaveText(en.nav.recent);
+    await expect(
+      page
+        .getByText(en.entryList.empty.recentTitle, { exact: true })
+        .or(page.getByRole('option'))
+        .first(),
+    ).toBeVisible({ timeout: 30_000 });
+    await expectEnglish(page, en.nav.recent, own);
+    for (const [item, ready] of [
+      [en.nav.favorites, page.getByRole('option', { name: /Guest network/u })],
+      [en.nav.trash, page.getByText(en.entryList.empty.trashHint, { exact: true })],
+    ] as const) {
+      await openNavigationItem(page, new RegExp(`^${item}(,|$)`, 'u'));
+      await expect(listTitle).toHaveText(item);
+      await expect(ready.first()).toBeVisible({ timeout: 30_000 });
+      await expectEnglish(page, item, own);
+    }
+
     // Security with its tabs; the checks run, so their findings show.
     await openNavigationItem(page, new RegExp(`^${en.nav.security}(,|$)`, 'u'));
     await expect(page.getByRole('heading', { level: 1, name: en.nav.security })).toBeVisible();
-    await expect(page.getByLabel(/^Local precaution score \d+ out of 100$/u)).toBeVisible({
+    await expect(page.getByLabel(catalogueText(en.security.score.label(0, 100)))).toBeVisible({
       timeout: 30_000,
     });
     await expectEnglish(page, 'Sicherheit', own);
@@ -451,7 +531,7 @@ async function openTab(page: Page, name: string): Promise<void> {
 async function expectDialogEnglish(page: Page, name: string, own: RegExp): Promise<void> {
   const dialog = page.getByRole('dialog', { name });
   await expect(dialog).toBeVisible();
-  await expectEnglish(page, name, own);
+  await expectEnglish(page, name, own, dialog);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 }

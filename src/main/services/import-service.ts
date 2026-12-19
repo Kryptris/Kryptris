@@ -101,11 +101,13 @@ function isWelleTenVendorFormat(format: ImportFormat): boolean {
 interface ImportSession {
   createdAt: number;
   format: SupportedImportFormat;
+  /** The sanitized file name, possibly empty; the fallback name is applied per rebuild. */
   sourceName: string;
   records: RawRecord[];
   mapping: ImportMapping;
   detectedColumns: string[];
-  parserErrors: Array<{ row: number; message: string }>;
+  /** Rows the CSV parser could not read unambiguously; the notice is worded per rebuild. */
+  ambiguousRows: number[];
   prepared: ImportPreparedEntry[];
   preview: ImportPreviewResult;
   /** Counts started rebuilds; a rebuild that is no longer the latest one stops. */
@@ -182,13 +184,13 @@ export class ImportService {
       records: parsed.records,
       mapping,
       detectedColumns: parsed.detectedColumns,
-      parserErrors: parsed.errors,
+      ambiguousRows: parsed.ambiguousRows,
       prepared: [],
       rebuilds: 0,
       preview: {
         token,
         format: input.format,
-        sourceName: sanitizeSourceName(input.sourceName),
+        sourceName: displaySourceName(sanitizeSourceName(input.sourceName)),
         candidates: [],
         errors: [],
         detectedColumns: parsed.detectedColumns,
@@ -311,10 +313,11 @@ export class ImportService {
     // could still be prepared becomes a warning of that row's candidate.
     const preparedByRow = new Map(preparedRows.map((row) => [row.sourceIndex + 1, row.result]));
     const errors: ImportPreview['errors'] = [];
-    for (const error of session.parserErrors) {
-      const result = preparedByRow.get(error.row);
-      if (result === undefined) errors.push(error);
-      else result.warnings.push(error.message);
+    for (const row of session.ambiguousRows) {
+      const message = messages().importPreview.rows.csvAmbiguous;
+      const result = preparedByRow.get(row);
+      if (result === undefined) errors.push({ row, message });
+      else result.warnings.push(message);
     }
     errors.push(...rowErrors);
 
@@ -369,7 +372,7 @@ export class ImportService {
     session.preview = {
       token: session.preview.token,
       format: session.format,
-      sourceName: session.sourceName,
+      sourceName: displaySourceName(session.sourceName),
       candidates,
       errors,
       detectedColumns: session.detectedColumns,
@@ -730,7 +733,7 @@ function parseSource(
 ): {
   records: RawRecord[];
   detectedColumns: string[];
-  errors: Array<{ row: number; message: string }>;
+  ambiguousRows: number[];
 } {
   if (format.endsWith('-csv')) return parseCsv(content);
   return parseJson(format, content);
@@ -839,7 +842,7 @@ function detectCsvDelimiter(text: string): string | undefined {
 function parseCsv(content: string): {
   records: RawRecord[];
   detectedColumns: string[];
-  errors: Array<{ row: number; message: string }>;
+  ambiguousRows: number[];
 } {
   const text = content.replace(/^\uFEFF/u, '');
   const parsed = Papa.parse<Record<string, string>>(text, {
@@ -853,10 +856,7 @@ function parseCsv(content: string): {
   return {
     records: parsed.data.map((record) => ({ ...record })),
     detectedColumns: columns,
-    errors: parsed.errors.map((error) => ({
-      row: (error.row ?? 0) + 1,
-      message: messages().importPreview.rows.csvAmbiguous,
-    })),
+    ambiguousRows: parsed.errors.map((error) => (error.row ?? 0) + 1),
   };
 }
 
@@ -866,7 +866,7 @@ function parseJson(
 ): {
   records: RawRecord[];
   detectedColumns: string[];
-  errors: Array<{ row: number; message: string }>;
+  ambiguousRows: number[];
 } {
   let root: unknown;
   try {
@@ -881,7 +881,7 @@ function parseJson(
   else records = genericJsonRecords(root);
 
   if (records.length > MAX_IMPORT_ROWS) throw invalid(messages().errors.import.tooManyRecords);
-  return { records, detectedColumns: collectColumns(records), errors: [] };
+  return { records, detectedColumns: collectColumns(records), ambiguousRows: [] };
 }
 
 function bitwardenRecords(root: unknown): RawRecord[] {
@@ -1637,7 +1637,12 @@ function sanitizeSourceName(value: string): string {
       })
       .join('')
       .trim() ?? '';
-  return name.slice(0, 120) || messages().importPreview.sourceFallback;
+  return name.slice(0, 120);
+}
+
+/** Read when a preview is built, so a remap after a language switch uses the current language. */
+function displaySourceName(name: string): string {
+  return name || messages().importPreview.sourceFallback;
 }
 
 function ensureSafeSize(content: string): void {

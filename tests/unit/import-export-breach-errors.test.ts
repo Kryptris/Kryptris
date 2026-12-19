@@ -145,6 +145,64 @@ describe('Fehler zu Import, Export und Datenleckabgleich in der Sprache beim Wer
     });
   });
 
+  it('formuliert eine neu zugeordnete Vorschau vollständig in der Sprache beim Zuordnen', async () => {
+    setLanguage('de');
+    const service = new ImportService();
+    // The unterminated quote is a parser notice for a row that is not imported (an error),
+    // the extra column one for a row that is still imported (a warning).
+    const unterminated = await service.preview({
+      format: 'generic-csv',
+      sourceName: '',
+      content: csv('title,username,password,url', 'Mail,nutzer,geheim,"https://a', 'x,y'),
+    });
+    const extraColumn = await service.preview({
+      format: 'generic-csv',
+      sourceName: '',
+      content: csv('title,username,password,url', 'Mail,nutzer,geheim,https://a.example,mehr'),
+    });
+    const texts = (result: typeof unterminated) => ({
+      sourceName: result.sourceName,
+      errors: result.errors,
+      warnings: result.candidates.map((candidate) => candidate.warnings),
+    });
+    const remap = async (preview: typeof unterminated) => {
+      if (preview.mapping === null) throw new Error('Keine Zuordnung erkannt.');
+      return texts(await service.remap(preview.token, preview.mapping));
+    };
+    const remapped = async () => [await remap(unterminated), await remap(extraColumn)];
+
+    const german = [
+      {
+        sourceName: 'Importdatei',
+        errors: [{ row: 2, message: 'Eine CSV-Zeile konnte nicht eindeutig gelesen werden.' }],
+        warnings: [[]],
+      },
+      {
+        sourceName: 'Importdatei',
+        errors: [],
+        warnings: [['Eine CSV-Zeile konnte nicht eindeutig gelesen werden.']],
+      },
+    ];
+    expect([texts(unterminated), texts(extraColumn)]).toEqual(german);
+
+    setLanguage('en');
+    expect(await remapped()).toEqual([
+      {
+        sourceName: 'Import file',
+        errors: [{ row: 2, message: 'A CSV row could not be read unambiguously.' }],
+        warnings: [[]],
+      },
+      {
+        sourceName: 'Import file',
+        errors: [],
+        warnings: [['A CSV row could not be read unambiguously.']],
+      },
+    ]);
+
+    setLanguage('de');
+    expect(await remapped()).toEqual(german);
+  });
+
   it('legt Feldnamen eines Proton-Pass-Imports in der Sprache des Imports an', async () => {
     const labels = async (language: Language) => {
       setLanguage(language);

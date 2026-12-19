@@ -9,6 +9,11 @@ Bereich jeden Text darin ([ADR 0013](architecture/adr-0013-ui-languages.md), Abs
 „Sicherheitsaussagen“). Vor dem Einschalten der Sprachauswahl liest der Projektinhaber sie und
 gibt sie frei ([Produktabnahme](acceptance.md#sprachen-der-oberfläche--deutsch-und-englisch)).
 
+Der Abschnitt [Browser-Erweiterung](#browser-erweiterung) enthält jede Meldung aus
+`extension/_locales/de/messages.json` und `extension/_locales/en/messages.json`, deren
+Beschreibung mit „Sicherheitsaussage“ beginnt. Diese Texte gibt der Projektinhaber vor dem
+Einschalten der Browser-Anbindung frei ([ADR 0012](architecture/adr-0012-browser-bridge.md)).
+
 Texte stehen so, wie sie in der Oberfläche erscheinen. Texte mit Parametern stehen als
 Quelltext: `${…}` setzt einen Wert ein, etwa eine Zahl aus einer Konstante des Programms oder
 einen Namen, und `plural(n, { one, other })` wählt die Form nach der Zahl. Orte der App wie
@@ -17,6 +22,7 @@ Namen wie `FILE_UNCHANGED` oder `entryCount(n)` sind Bausteine des Katalogs; ihr
 am Ende unter [Bausteine](#bausteine). `number(n)` schreibt eine Zahl im Format der Sprache.
 
 Markierungen: 317 in `de.ts`, 317 in `en.ts`. Texte: 329 deutsch, 329 englisch.
+Texte der Browser-Erweiterung: 17 deutsch, 17 englisch.
 
 ## app
 
@@ -506,6 +512,28 @@ Markierungen: 317 in `de.ts`, 317 in `en.ts`. Texte: 329 deutsch, 329 englisch.
 | Nr. | Schlüssel             | Deutsch                                           | Englisch                                |
 | --- | --------------------- | ------------------------------------------------- | --------------------------------------- |
 | 329 | `exports.jsonWarning` | Diese Datei enthält unverschlüsselte Geheimnisse. | This file contains unencrypted secrets. |
+
+## Browser-Erweiterung
+
+| Nr. | Schlüssel              | Deutsch                                                                                                                           | Englisch                                                                                                                         |
+| --- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| 330 | `extensionDescription` | Füllt Anmeldedaten aus Kryptris auf deinen Klick in die angezeigte Website ein. Nur lokal auf diesem PC, ohne Netzwerkverbindung. | Fills login details from Kryptris into the website you see, when you click. Local to this PC only, without a network connection. |
+| 331 | `pairCodePrompt`       | Code aus Kryptris eingeben                                                                                                        | Enter the code from Kryptris                                                                                                     |
+| 332 | `pairCodeHint`         | Kryptris zeigt den Code im Fenster „Browser-Erweiterung verbinden?“. Gib ihn nur hier ein und klicke dort auf „Verbinden“.        | Kryptris shows the code in the window “Connect browser extension?”. Enter it only here and click “Connect” there.                |
+| 333 | `pairCodeMismatch`     | Der Code stimmt nicht. Bitte den Code aus Kryptris erneut eingeben.                                                               | The code does not match. Please enter the code from Kryptris again.                                                              |
+| 334 | `pairDone`             | Mit Kryptris verbunden.                                                                                                           | Connected to Kryptris.                                                                                                           |
+| 335 | `pairRejected`         | Kryptris hat die Verbindung abgelehnt oder beendet.                                                                               | Kryptris declined or ended the connection.                                                                                       |
+| 336 | `locked`               | Kryptris ist gesperrt oder läuft nicht. Bitte Kryptris öffnen und entsperren.                                                     | Kryptris is locked or not running. Please open and unlock Kryptris.                                                              |
+| 337 | `hostMissing`          | Kryptris-Programm nicht gefunden. Bitte Browser-Anbindung in Kryptris einschalten.                                                | Kryptris program not found. Please switch on the browser connection in Kryptris.                                                 |
+| 338 | `filled`               | Benutzername und Passwort eingesetzt. Kryptris schickt das Formular nicht ab.                                                     | Username and password filled in. Kryptris does not submit the form.                                                              |
+| 339 | `httpHint`             | Diese Seite verwendet kein HTTPS.                                                                                                 | This page does not use HTTPS.                                                                                                    |
+| 340 | `nothingFilled`        | Kryptris füllt hier nichts aus.                                                                                                   | Kryptris does not fill anything in here.                                                                                         |
+| 341 | `sandboxed`            | Diese Seite ist abgeschottet (Sandbox).                                                                                           | This page is sandboxed.                                                                                                          |
+| 342 | `unsupported`          | Auf dieser Seite kann Kryptris nichts ausfüllen.                                                                                  | Kryptris cannot fill anything in on this page.                                                                                   |
+| 343 | `originChanged`        | Die Seite im Tab hat sich geändert. Es wurde nichts ausgefüllt.                                                                   | The page in the tab has changed. Nothing was filled in.                                                                          |
+| 344 | `noField`              | Kein eindeutiges sichtbares Passwortfeld auf dieser Seite. Es wurde nichts ausgefüllt.                                            | No single visible password field on this page. Nothing was filled in.                                                            |
+| 345 | `paused`               | Die Verbindung zu Kryptris ist pausiert. Bitte in Kryptris unter „Verbundene Browser“ wieder aktivieren.                          | The connection to Kryptris is paused. Please reactivate it in Kryptris under “Connected browsers”.                               |
+| 346 | `unknownPairing`       | Kryptris kennt diese Verbindung nicht mehr. Bitte neu verbinden.                                                                  | Kryptris no longer knows this connection. Please connect again.                                                                  |
 
 ## Bausteine
 

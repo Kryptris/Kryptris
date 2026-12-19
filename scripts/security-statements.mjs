@@ -1,6 +1,8 @@
 // Writes docs/i18n-sicherheitsaussagen.md: every text marked `// Sicherheitsaussage` in
 // src/shared/i18n/de.ts and en.ts, German next to English, for the owner's review before the
-// language choice is turned on (ADR 0013).
+// language choice is turned on (ADR 0013), and every message of the browser extension whose
+// description starts with "Sicherheitsaussage" in extension/_locales/de and en, for the review
+// before the browser connection is turned on (ADR 0012).
 //
 //   node scripts/security-statements.mjs            writes the file (review the diff, then commit)
 //   node scripts/security-statements.mjs --check    fails if the file is stale
@@ -20,6 +22,11 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUTPUT = path.join(root, 'docs', 'i18n-sicherheitsaussagen.md');
 const CATALOGUES = { de: 'src/shared/i18n/de.ts', en: 'src/shared/i18n/en.ts' };
 const MARKER = '// Sicherheitsaussage';
+const EXTENSION_CATALOGUES = {
+  de: 'extension/_locales/de/messages.json',
+  en: 'extension/_locales/en/messages.json',
+};
+const EXTENSION_MARKER = 'Sicherheitsaussage';
 const REGENERATE = 'Neu erzeugen mit: node scripts/security-statements.mjs';
 /** Catalogue helpers that only format numbers, plurals and lists; the intro explains them. */
 const FORMATTERS = new Set(['LOCALE', 'number', 'plural', 'listOf', 'capitalise']);
@@ -130,6 +137,18 @@ export function markedStatements(file) {
   return { statements, parts, markers: text.split(MARKER).length - 1 };
 }
 
+/** The extension's marked messages by key, in the order of the file. */
+export function markedExtensionMessages(file) {
+  const messages = JSON.parse(readFileSync(path.join(root, file), 'utf8'));
+  const statements = new Map();
+  for (const [key, entry] of Object.entries(messages)) {
+    if (entry.description?.startsWith(EXTENSION_MARKER)) {
+      statements.set(key, { kind: 'text', value: entry.message });
+    }
+  }
+  return statements;
+}
+
 /** A table cell: plain text with Markdown escaped, or source code as a code span. */
 function cell(statement) {
   if (statement === undefined) return '–';
@@ -145,6 +164,10 @@ function cell(statement) {
 export async function renderSecurityStatements() {
   const german = markedStatements(CATALOGUES.de);
   const english = markedStatements(CATALOGUES.en);
+  const extension = {
+    de: markedExtensionMessages(EXTENSION_CATALOGUES.de),
+    en: markedExtensionMessages(EXTENSION_CATALOGUES.en),
+  };
   const keys = [
     ...german.statements.keys(),
     ...[...english.statements.keys()].filter((key) => !german.statements.has(key)),
@@ -166,6 +189,11 @@ export async function renderSecurityStatements() {
     '„Sicherheitsaussagen“). Vor dem Einschalten der Sprachauswahl liest der Projektinhaber sie und',
     'gibt sie frei ([Produktabnahme](acceptance.md#sprachen-der-oberfläche--deutsch-und-englisch)).',
     '',
+    'Der Abschnitt [Browser-Erweiterung](#browser-erweiterung) enthält jede Meldung aus',
+    '`extension/_locales/de/messages.json` und `extension/_locales/en/messages.json`, deren',
+    'Beschreibung mit „Sicherheitsaussage“ beginnt. Diese Texte gibt der Projektinhaber vor dem',
+    'Einschalten der Browser-Anbindung frei ([ADR 0012](architecture/adr-0012-browser-bridge.md)).',
+    '',
     'Texte stehen so, wie sie in der Oberfläche erscheinen. Texte mit Parametern stehen als',
     'Quelltext: `${…}` setzt einen Wert ein, etwa eine Zahl aus einer Konstante des Programms oder',
     'einen Namen, und `plural(n, { one, other })` wählt die Form nach der Zahl. Orte der App wie',
@@ -175,6 +203,7 @@ export async function renderSecurityStatements() {
     '',
     `Markierungen: ${german.markers} in \`de.ts\`, ${english.markers} in \`en.ts\`. Texte: ` +
       `${german.statements.size} deutsch, ${english.statements.size} englisch.`,
+    `Texte der Browser-Erweiterung: ${extension.de.size} deutsch, ${extension.en.size} englisch.`,
   ];
   let number = 0;
   for (const [section, sectionKeys] of sections) {
@@ -189,6 +218,25 @@ export async function renderSecurityStatements() {
       number += 1;
       lines.push(
         `| ${number} | \`${key}\` | ${cell(german.statements.get(key))} | ${cell(english.statements.get(key))} |`,
+      );
+    }
+  }
+  const extensionKeys = [
+    ...extension.de.keys(),
+    ...[...extension.en.keys()].filter((key) => !extension.de.has(key)),
+  ];
+  if (extensionKeys.length > 0) {
+    lines.push(
+      '',
+      '## Browser-Erweiterung',
+      '',
+      '| Nr. | Schlüssel | Deutsch | Englisch |',
+      '| --- | --- | --- | --- |',
+    );
+    for (const key of extensionKeys) {
+      number += 1;
+      lines.push(
+        `| ${number} | \`${key}\` | ${cell(extension.de.get(key))} | ${cell(extension.en.get(key))} |`,
       );
     }
   }

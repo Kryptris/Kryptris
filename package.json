@@ -35,6 +35,7 @@
     "test:coverage": "node scripts/write-features.mjs && vitest run --coverage",
     "test:e2e": "cross-env VAULTA_E2E_MODE=workspace npm run build && cross-env VAULTA_E2E_MODE=workspace playwright test",
     "test:e2e-flags": "cross-env VAULTA_E2E_MODE=workspace npm run build:e2e-flags && cross-env VAULTA_E2E_MODE=workspace KRYPTRIS_E2E_BUILD=e2e-flags playwright test tests/e2e/key-unlock.spec.ts tests/e2e/windows-hello.spec.ts tests/e2e/language.spec.ts",
+    "test:e2e-extension": "npm run build:extension-test && playwright test --config playwright.extension.config.ts",
     "package": "npm run build && node scripts/check-build-variant.cjs --variant=release dist && electron-builder --dir",
     "make": "node scripts/clean-release.mjs && npm run build && node scripts/check-build-variant.cjs --variant=release dist && electron-builder --win --publish never",
     "audit:prod": "node scripts/audit-shipped.mjs",

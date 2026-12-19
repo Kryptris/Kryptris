@@ -97,6 +97,32 @@ jobs:
             throw "Die E2E-Läufe haben im echten AppData-Ordner angelegt: $($found.Name -join ', ')"
           }
 
+  e2e-extension:
+    # The browser extension (ADR 0012) in Chromium with a Node stub as native host that forwards to
+    # the real BrowserBridgeService over a Unix socket. Linux, because Chromium looks up the host
+    # manifest in the test profile there and needs no registry entry; the Windows relay is tested
+    # in native-x64 and native-arm64.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: pnpm 11.29.1 installieren
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.29.1
+          run_install: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Browser-Erweiterung in Chromium (Deutsch und Englisch)
+        # Builds the test variant into dist-extension-test/ and runs tests/e2e/extension.spec.ts.
+        run: pnpm test:e2e-extension
+
   # The Rust workspace in native/ (ADR-0010): built, linted and smoke-loaded with every Windows
   # Hello export on both architectures, and the browser relay (ADR 0012) built and tested.
   # windows-release.yml builds the modules it packages itself.

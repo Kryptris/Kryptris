@@ -184,6 +184,24 @@ describe('release workflows', () => {
     expect(scripts['test:e2e-flags']).toContain('KRYPTRIS_E2E_BUILD=e2e-flags');
   });
 
+  it('run the browser extension spec in CI on Linux with the pinned Playwright Chromium', () => {
+    const extension = job(ci, 'e2e-extension');
+    expect(extension).toContain('runs-on: ubuntu-24.04\n');
+    expect(extension).toContain('- run: pnpm exec playwright install --with-deps chromium\n');
+    const spec = step(extension, 'Browser-Erweiterung in Chromium (Deutsch und Englisch)');
+    expect(spec).toContain('run: pnpm test:e2e-extension');
+    const scripts = (
+      JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> }
+    ).scripts;
+    expect(scripts['test:e2e-extension']).toBe(
+      'npm run build:extension-test && playwright test --config playwright.extension.config.ts',
+    );
+    // The Electron runs leave the extension spec to this job.
+    expect(readFileSync('playwright.config.ts', 'utf8')).toContain(
+      "testIgnore: 'extension.spec.ts'",
+    );
+  });
+
   it('build the release variant only, without fakes, from a tag push or a release dispatch', () => {
     expect(release).toMatch(
       /variant:\n {8}description: .+\n {8}required: true\n {8}default: release\n {8}type: choice\n {8}options: \[release, experimental\]\n/u,

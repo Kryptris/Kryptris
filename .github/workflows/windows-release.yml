@@ -887,6 +887,8 @@ jobs:
           "KRYPTRIS_INSTALL_DIR=$installDir" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
           "KRYPTRIS_MANIFEST=$manifest" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
           "KRYPTRIS_E2E_REGISTRATION_REPORT=$report" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+          # GITHUB_ENV takes effect from the next step on; the app started below needs it now.
+          $env:KRYPTRIS_E2E_REGISTRATION_REPORT = $report
           $keys = @("HKCU:\Software\Google\Chrome\NativeMessagingHosts\$env:KRYPTRIS_HOST_NAME", "HKCU:\Software\Microsoft\Edge\NativeMessagingHosts\$env:KRYPTRIS_HOST_NAME")
           foreach ($path in @($installDir, $manifest) + $keys) {
             if (Test-Path -LiteralPath $path) { throw "Vor dem Test existiert schon $path." }
@@ -901,7 +903,10 @@ jobs:
           }
           Remove-Item -LiteralPath Env:VAULTA_E2E_MODE, Env:KRYPTRIS_E2E_DATA_DIR -ErrorAction SilentlyContinue
           $process = Start-Process -FilePath $exe -ArgumentList @('--kryptris-e2e-register-browser-host') -Wait -PassThru
-          if ($process.ExitCode -ne 0) { throw "Die Registrierung endete mit Exitcode $($process.ExitCode)." }
+          if ($process.ExitCode -ne 0) {
+            if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report }
+            throw "Die Registrierung endete mit Exitcode $($process.ExitCode)."
+          }
           foreach ($key in $keys) {
             $value = (Get-Item -LiteralPath $key).GetValue('')
             if ($value -ne $manifest) { throw "$key zeigt auf '$value', erwartet $manifest." }

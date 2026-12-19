@@ -652,6 +652,11 @@ describe('release workflows', () => {
       "-FilePath $env:KRYPTRIS_OLD_SETUP -ArgumentList @('/currentuser', '/S') -Wait -PassThru",
     );
     expect(install).not.toContain('/D=');
+    // The report must reach the app in this step already; GITHUB_ENV only applies to later ones.
+    expect(install.indexOf('$env:KRYPTRIS_E2E_REGISTRATION_REPORT = $report')).toBeGreaterThan(-1);
+    expect(install.indexOf('$env:KRYPTRIS_E2E_REGISTRATION_REPORT = $report')).toBeLessThan(
+      install.indexOf("-ArgumentList @('--kryptris-e2e-register-browser-host')"),
+    );
     expect(install).toContain("-ArgumentList @('--kryptris-e2e-register-browser-host')");
     expect(install).toContain("(Get-Item -LiteralPath $key).GetValue('')");
     expect(install).toContain('$json.path -ne $relay');

@@ -74,6 +74,7 @@ import {
 import { messages, setLanguage } from '../../src/shared/i18n';
 import {
   BROWSER_PAIRING_CONNECT_DELAY_MS,
+  type BackgroundWarningEvent,
   type BrowserPairingRequestDto,
 } from '../../src/shared/models';
 
@@ -94,6 +95,9 @@ interface Harness {
   flash: ReturnType<typeof vi.fn<(on: boolean) => void>>;
   onChanged: ReturnType<typeof vi.fn<() => void>>;
   registered: () => RegistrationState['state'];
+  /** The keys point to another Kryptris from the next registration sync on. */
+  foreignKeys: () => void;
+  backgroundWarning: ReturnType<typeof vi.fn<(warning: BackgroundWarningEvent) => void>>;
   recoveryKey: string;
   entryId: string;
 }
@@ -330,6 +334,25 @@ describe('Browser-Anbindung im Controller (ADR 0012)', () => {
     expect((await harness.controller.getBrowserBridgeStatus()).enabled).toBe(true);
   });
 
+  it('nennt im Hinweis auf fremde Einträge den Ort mit den Namen der App', async () => {
+    const harness = await createProfile();
+    await harness.controller.setBrowserBridgeEnabled({
+      enabled: true,
+      masterPassword: MASTER_PASSWORD,
+    });
+    await harness.controller.lock();
+    harness.foreignKeys();
+    await harness.controller.unlock({ masterPassword: MASTER_PASSWORD });
+    await vi.waitFor(() =>
+      expect(harness.backgroundWarning).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: messages().browserBridge.warnings.stale.message,
+          action: 'Öffne Einstellungen › Sicherheit › „Browser-Anbindung (Chrome und Edge)“.',
+        }),
+      ),
+    );
+  });
+
   it('lauscht nach dem Entsperren wieder, wenn die Einstellung an ist', async () => {
     const harness = await createProfile();
     await harness.controller.setBrowserBridgeEnabled({
@@ -350,6 +373,8 @@ async function createProfile(options: { recovery?: boolean } = {}): Promise<Harn
   const pipe = new FakeBrowserPipe();
   const pipeName = fakePipeName(base);
   let found: RegistrationState['state'] = 'unregistered';
+  let foreign = false;
+  const backgroundWarning = vi.fn<(warning: BackgroundWarningEvent) => void>();
   const requests: Array<BrowserPairingRequestDto | null> = [];
   const notify = vi.fn<(text: string) => void>();
   const flash = vi.fn<(on: boolean) => void>();
@@ -361,7 +386,7 @@ async function createProfile(options: { recovery?: boolean } = {}): Promise<Harn
       blocker: () => Promise.resolve(null),
       state,
       sync: (enabled) => {
-        found = enabled ? 'registered' : 'unregistered';
+        found = enabled ? (foreign ? 'stale' : 'registered') : 'unregistered';
         return state();
       },
       register: () => {
@@ -393,7 +418,7 @@ async function createProfile(options: { recovery?: boolean } = {}): Promise<Harn
     onStateChanged: vi.fn(),
     onLocked: vi.fn(),
     onClipboardCleared: vi.fn(),
-    onBackgroundWarning: vi.fn(),
+    onBackgroundWarning: backgroundWarning,
     browserBridge: adapters,
   });
   controllers.push(controller);
@@ -446,6 +471,10 @@ async function createProfile(options: { recovery?: boolean } = {}): Promise<Harn
     flash,
     onChanged,
     registered: () => found,
+    foreignKeys: () => {
+      foreign = true;
+    },
+    backgroundWarning,
     recoveryKey: recovery?.displayKey ?? '',
     entryId: entry.id,
   };

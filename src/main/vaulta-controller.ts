@@ -1728,10 +1728,15 @@ export class VaultaController {
       bridge: service,
       registration: adapters.registration,
       onStale: () => {
-        this.backgroundWarnings.report(
-          'browser-registration',
-          messages().browserBridge.warnings.stale,
-        );
+        const m = messages();
+        this.backgroundWarnings.report('browser-registration', {
+          message: m.browserBridge.warnings.stale.message,
+          action: m.browserBridge.warnings.stale.action(
+            m.nav.settings,
+            m.settingsTabs.security,
+            m.browserBridge.title,
+          ),
+        });
         adapters.onChanged();
       },
       report: (error) =>

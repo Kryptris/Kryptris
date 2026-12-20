@@ -5492,7 +5492,8 @@ export const de = {
       stale: {
         message:
           'Chrome und Edge sind mit einem Kryptris an einem anderen Ort verbunden. Kryptris ersetzt die Einträge nur nach deiner Bestätigung.',
-        action: 'Öffne Einstellungen › Sicherheit › „Browser-Anbindung (Chrome und Edge)“.',
+        action: (settings: string, security: string, title: string) =>
+          `Öffne ${settings} › ${security} › „${title}“.`,
       },
       registration: {
         message: 'Die Browser-Anbindung konnte nicht in Windows eingetragen werden.',

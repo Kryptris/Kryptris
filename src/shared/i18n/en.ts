@@ -5097,7 +5097,8 @@ export const en: Messages = {
       stale: {
         message:
           'Chrome and Edge are connected to a Kryptris in another location. Kryptris replaces the entries only after you confirm it.',
-        action: 'Open Settings › Security › “Browser connection (Chrome and Edge)”.',
+        action: (settings: string, security: string, title: string) =>
+          `Open ${settings} › ${security} › “${title}”.`,
       },
       registration: {
         message: 'The browser connection could not be registered with Windows.',

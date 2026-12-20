@@ -298,6 +298,10 @@ Kryptris vollständig getrennt:
   eigenen Autostart-Eintrag und läuft neben der installierten Version.
 - Jedes Fenster zeigt oben „EXPERIMENTELL – nicht für echte Daten“. Nur Testdaten verwenden.
 - Nur als ZIP (`Kryptris-experimentell-<v>-x64.zip` und `-arm64.zip`), ohne Installer.
+- Die Browser-Anbindung ist dort an, registriert aber nichts, solange es keine Entwickler-ID der
+  Erweiterung gibt (`BROWSER_EXTENSION_IDS` leer); die Einstellung zeigt dann „Die
+  Browser-Erweiterung ist für diese Version von Kryptris noch nicht veröffentlicht.“ Geprüft wird
+  die Anbindung mit dem Probebau aus [acceptance.md](acceptance.md).
 
 So entsteht ein Testbuild:
 

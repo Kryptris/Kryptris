@@ -490,7 +490,8 @@ Registrierung und kann die Einträge zuverlässig entfernen.
 Ausnahme ist der experimentelle Testbuild, den es nur als ZIP gibt: Er darf sich aus seinem
 Ordner registrieren, damit der Projektinhaber die Anbindung vor der Freigabe prüfen kann. Er nutzt
 dafür einen eigenen Hostnamen, eine eigene Pipe, einen eigenen Datenordner und nur die
-Entwickler-ID; er ist nicht für echte Daten gedacht.
+Entwickler-ID; er ist nicht für echte Daten gedacht. Bis es eine Entwickler-ID gibt, ist die Liste
+leer und der Testbuild registriert nichts.
 
 ## Registrierung, Update und Deinstallation
 

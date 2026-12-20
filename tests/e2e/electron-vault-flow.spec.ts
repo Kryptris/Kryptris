@@ -84,6 +84,7 @@ test('durchläuft Setup, vollständiges CRUD, Navigation-Härtung und Fresh-Rest
       'audit',
       'auth',
       'backup',
+      'browser',
       'entries',
       'events',
       'factors',

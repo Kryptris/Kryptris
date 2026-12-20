@@ -463,7 +463,10 @@ export interface VaultaApi {
     revoke(input: { pairingId: string }): Promise<BrowserBridgeStatusDto>;
     /** "Wieder aktivieren" after a pause. */
     resume(input: { pairingId: string }): Promise<BrowserBridgeStatusDto>;
-    /** "Verbinden" counts only 1.5 s after the request was shown; "Ablehnen" at once. */
+    /**
+     * "Verbinden" counts only once the extension has sent the code back and 1.5 s after the
+     * request was shown; "Ablehnen" at once.
+     */
     answerPairing(input: {
       requestId: string;
       accept: boolean;

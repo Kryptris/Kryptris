@@ -668,13 +668,13 @@ Sicherheitsaussagen freigegeben sind.
 
 Stand der Umsetzung: Einstellung unter Einstellungen › Sicherheit (Einschalten mit dem
 Master-Passwort, Ausschalten ohne), Dialog „Browser-Erweiterung verbinden?“ (ohne
-Standardschaltfläche, „Verbinden“ erst nach 1,5 Sekunden, auch im Main-Prozess geprüft; Eingabe
-und Leertaste vorher wirkungslos; höchstens eine offene Anfrage, Ende nach zwei Minuten und beim
-Sperren), Liste „Verbundene Browser“ mit „Trennen“ und „Wieder aktivieren“ und den letzten
-Übergaben seit dem Entsperren, Rückfrage vor dem Umstellen der Registry-Einträge einer anderen
-Installation, Windows-Hinweis bei jeder Übergabe ohne Website in der gerade gewählten Sprache,
-Eintrag „Anmeldedaten an Browser übergeben“ im Aktivitätsprotokoll nur mit Eintrags-ID und
-Kopplungs-ID.
+Standardschaltfläche, „Verbinden“ erst nach 1,5 Sekunden und erst, wenn die Erweiterung den Code
+zurückgeschickt hat, beides auch im Main-Prozess geprüft; Eingabe und Leertaste vorher wirkungslos;
+höchstens eine offene Anfrage, Ende nach zwei Minuten und beim Sperren), Liste „Verbundene Browser“
+mit „Trennen“ und „Wieder aktivieren“ und den letzten Übergaben seit dem Entsperren, Rückfrage vor
+dem Umstellen der Registry-Einträge einer anderen Installation, Windows-Hinweis bei jeder Übergabe
+ohne Website in der gerade gewählten Sprache, Eintrag „Anmeldedaten an Browser übergeben“ im
+Aktivitätsprotokoll nur mit Eintrags-ID und Kopplungs-ID.
 
 ### Lokale Prüfungen
 
@@ -716,8 +716,8 @@ auf Deutsch, Zeile 13 wechselt zu Englisch.
 | 0   | x64-Installer „nur für mich“ am vorgeschlagenen Ort installieren, einrichten, Testeinträge anlegen                                | Kryptris startet deutsch; unter Einstellungen › Sicherheit steht „Browser-Anbindung (Chrome und Edge)“, aus                                                                                                                                                                                             | offen    |
 | 1   | Browser-Anbindung einschalten, erst mit falschem, dann mit richtigem Master-Passwort                                              | falsches Passwort abgelehnt, Schalter bleibt aus; danach „Bereit: …“; je ein Schlüssel unter `HKCU\Software\Google\Chrome\NativeMessagingHosts` und `HKCU\Software\Microsoft\Edge\NativeMessagingHosts`, Manifest unter `%APPDATA%\Kryptris\browser\` zeigt auf das Relay im Installationsordner        | offen    |
 | 2   | Erweiterung in Chrome aus dem Store installieren, Kryptris in den Hintergrund legen, in der Erweiterung „Verbinden“ starten       | Erweiterung öffnet einen eigenen Tab; Kryptris nimmt nicht den Fokus, die Taskleiste blinkt; Dialog „Browser-Erweiterung verbinden?“ mit sechsstelligem Code, keine Schaltfläche vorausgewählt                                                                                                          | offen    |
-| 3   | Im Dialog sofort Eingabe und Leertaste drücken und „Verbinden“ anklicken                                                          | nichts geschieht; „Verbinden“ wird nach etwa 1,5 Sekunden aktiv                                                                                                                                                                                                                                         | offen    |
-| 4   | Den Code einmal falsch, dann richtig eintippen, Namen „Chrome Test“ eingeben, „Verbinden“                                         | Erweiterung meldet den Tippfehler und lässt neu eingeben; danach „Browser verbunden.“, „Chrome Test“ unter „Verbundene Browser“                                                                                                                                                                         | offen    |
+| 3   | Im Dialog sofort Eingabe und Leertaste drücken, „Verbinden“ anklicken und zwei Sekunden warten                                    | nichts geschieht; der Dialog bleibt mit dem Code offen, „Verbinden“ bleibt inaktiv mit „„Verbinden“ ist möglich, sobald du den Code in der Erweiterung eingegeben und dort auf „Bestätigen“ geklickt hast.“                                                                                             | offen    |
+| 4   | Den Code einmal falsch, dann richtig eintippen und „Bestätigen“, Namen „Chrome Test“ eingeben, „Verbinden“                        | Erweiterung meldet den Tippfehler und lässt neu eingeben; nach dem richtigen Code wird „Verbinden“ aktiv; danach „Browser verbunden.“, „Chrome Test“ unter „Verbundene Browser“                                                                                                                         | offen    |
 | 5   | Dasselbe in Edge mit der Erweiterung von Edge-Add-ons, Name „Edge Test“                                                           | wie Zeilen 2 bis 4; Edge-Version notieren (mindestens 133)                                                                                                                                                                                                                                              | offen    |
 | 6   | Auf der Anmeldeseite der ersten Website auf das Symbol der Erweiterung klicken, den Eintrag wählen                                | Benutzername und Passwort eingefüllt, Formular nicht abgesendet; Windows-Hinweis „Kryptris hat Anmeldedaten an Chrome Test übergeben.“ ohne Website; unter „Letzte Übergaben“ Uhrzeit, „Chrome Test“ und Host; im Aktivitätsprotokoll „Anmeldedaten an Browser übergeben“ ohne Website und Browsernamen | offen    |
 | 7   | Auf der zweiten Adresse desselben Eintrags und auf der Subdomain der zweiten Website je Strg+Umschalt+L                           | füllt bei genau einem passenden Eintrag ohne Fenster; die Subdomain bekommt nur die Einträge, deren Adresse genau sie nennt                                                                                                                                                                             | offen    |

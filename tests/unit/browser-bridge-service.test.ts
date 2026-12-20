@@ -382,6 +382,33 @@ describe('BrowserBridgeService', () => {
       expect(await service.pairings()).toEqual([]);
     });
 
+    it('meldet dem Dialog den Code erst nach einer gültigen Bestätigung der Erweiterung', async () => {
+      let entered = false;
+      let decide: (decision: { browserName: string }) => void = () => undefined;
+      confirm = (request) => {
+        shownCodes.push(request.code);
+        void request.entered.then(() => {
+          entered = true;
+        });
+        return new Promise((resolve) => {
+          decide = resolve;
+        });
+      };
+      await enable();
+      const client = await connect();
+      const extension = await ExtensionPairing.start();
+      const app = parseAppMessage(await exchange(client, extension.commitMessage()));
+      await exchange(client, await extension.receiveApp(app as PairAppMessage));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(entered).toBe(false);
+      client.send(Buffer.from(JSON.stringify(await extension.confirm(shownCodes[0] ?? ''))));
+      await vi.waitFor(() => expect(entered).toBe(true));
+      decide({ browserName: 'Chrome' });
+      const reply = JSON.parse((await client.next()).toString('utf8')) as AppConfirmMessage;
+      await extension.finish(reply);
+      expect(await service.pairings()).toHaveLength(1);
+    });
+
     it('verwirft eine Kopplung, deren Bestätigung wegen Sperrens nicht mehr ankommt', async () => {
       await enable();
       const client = await connect();

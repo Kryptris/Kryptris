@@ -17,7 +17,11 @@ function setup() {
     now: () => clock,
   });
   const controller = new AbortController();
-  const decision = prompt.confirm({ code: '123456', signal: controller.signal });
+  let markEntered!: () => void;
+  const entered = new Promise<void>((resolve) => {
+    markEntered = resolve;
+  });
+  const decision = prompt.confirm({ code: '123456', signal: controller.signal, entered });
   const request = shown[0] as BrowserPairingRequest;
   return {
     prompt,
@@ -29,24 +33,55 @@ function setup() {
     advance: (ms: number) => {
       clock += ms;
     },
+    /** The extension's pair-confirm has been verified. */
+    enter: async () => {
+      markEntered();
+      await entered;
+      await Promise.resolve();
+    },
   };
 }
+
+const never = new Promise<void>(() => undefined);
 
 describe('BrowserPairingPrompt (ADR 0012)', () => {
   it('zeigt die Anfrage mit dem Code und lässt die Taskleiste blinken', () => {
     const { prompt, request, flash } = setup();
-    expect(request).toEqual({ requestId: expect.any(String) as unknown, code: '123456' });
+    expect(request).toEqual({
+      requestId: expect.any(String) as unknown,
+      code: '123456',
+      entered: false,
+    });
     expect(prompt.current()).toEqual(request);
     expect(flash).toHaveBeenCalledWith(true);
   });
 
+  it('nimmt „Verbinden“ erst an, wenn die Erweiterung den Code geschickt hat', async () => {
+    const { prompt, request, decision, advance, shown, enter } = setup();
+    advance(BROWSER_PAIRING_CONNECT_DELAY_MS);
+    expect(() =>
+      prompt.answer({ requestId: request.requestId, accept: true, browserName: 'Chrome' }),
+    ).toThrow(new BrowserPairingAnswerError('not-entered'));
+    // The request stays open with the code, and nothing was hidden.
+    expect(prompt.current()).toEqual(request);
+    expect(shown).toEqual([request]);
+
+    await enter();
+    const again = { ...request, entered: true };
+    expect(shown).toEqual([request, again]);
+    expect(prompt.current()).toEqual(again);
+    prompt.answer({ requestId: request.requestId, accept: true, browserName: 'Chrome' });
+    await expect(decision).resolves.toEqual({ browserName: 'Chrome' });
+  });
+
   it('nimmt „Verbinden“ erst nach 1,5 Sekunden an', async () => {
-    const { prompt, request, decision, advance, shown, flash } = setup();
+    const { prompt, request, decision, advance, shown, flash, enter } = setup();
+    await enter();
     advance(BROWSER_PAIRING_CONNECT_DELAY_MS - 1);
     expect(() =>
       prompt.answer({ requestId: request.requestId, accept: true, browserName: 'Chrome' }),
     ).toThrow(new BrowserPairingAnswerError('too-early'));
-    expect(prompt.current()).toEqual(request);
+    expect(prompt.current()).toEqual({ ...request, entered: true });
 
     advance(1);
     prompt.answer({ requestId: request.requestId, accept: true, browserName: '  Chrome  ' });
@@ -57,7 +92,8 @@ describe('BrowserPairingPrompt (ADR 0012)', () => {
   });
 
   it('kürzt den Browsernamen auf 60 Zeichen', async () => {
-    const { prompt, request, decision, advance } = setup();
+    const { prompt, request, decision, advance, enter } = setup();
+    await enter();
     advance(BROWSER_PAIRING_CONNECT_DELAY_MS);
     prompt.answer({ requestId: request.requestId, accept: true, browserName: 'x'.repeat(80) });
     await expect(decision).resolves.toEqual({ browserName: 'x'.repeat(60) });
@@ -70,7 +106,8 @@ describe('BrowserPairingPrompt (ADR 0012)', () => {
   });
 
   it('weist eine Antwort auf eine nicht offene Anfrage zurück', async () => {
-    const { prompt, request, decision, advance } = setup();
+    const { prompt, request, decision, advance, enter } = setup();
+    await enter();
     advance(BROWSER_PAIRING_CONNECT_DELAY_MS);
     expect(() => prompt.answer({ requestId: 'eine-andere-anfrage', accept: true })).toThrow(
       new BrowserPairingAnswerError('not-open'),
@@ -95,7 +132,11 @@ describe('BrowserPairingPrompt (ADR 0012)', () => {
     expect(second.flash).toHaveBeenLastCalledWith(false);
 
     const third = setup();
-    const newer = third.prompt.confirm({ code: '654321', signal: new AbortController().signal });
+    const newer = third.prompt.confirm({
+      code: '654321',
+      signal: new AbortController().signal,
+      entered: never,
+    });
     await expect(third.decision).resolves.toBeNull();
     expect(third.prompt.current()).toMatchObject({ code: '654321' });
     third.prompt.cancel();
@@ -110,7 +151,9 @@ describe('BrowserPairingPrompt (ADR 0012)', () => {
     });
     const controller = new AbortController();
     controller.abort();
-    await expect(prompt.confirm({ code: '111111', signal: controller.signal })).resolves.toBeNull();
+    await expect(
+      prompt.confirm({ code: '111111', signal: controller.signal, entered: never }),
+    ).resolves.toBeNull();
     expect(shown).toEqual([]);
   });
 });

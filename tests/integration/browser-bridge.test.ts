@@ -71,7 +71,7 @@ import {
   type PairAppMessage,
   type SealedEnvelope,
 } from '../../src/shared/browser-protocol';
-import { setLanguage } from '../../src/shared/i18n';
+import { messages, setLanguage } from '../../src/shared/i18n';
 import {
   BROWSER_PAIRING_CONNECT_DELAY_MS,
   type BrowserPairingRequestDto,
@@ -265,6 +265,50 @@ describe('Browser-Anbindung im Controller (ADR 0012)', () => {
     await client.closed;
   });
 
+  it('nimmt „Verbinden“ erst an, wenn die Erweiterung den Code geschickt hat', async () => {
+    const harness = await createProfile();
+    await harness.controller.setBrowserBridgeEnabled({
+      enabled: true,
+      masterPassword: MASTER_PASSWORD,
+    });
+    const client = await connect(harness);
+    const extension = await ExtensionPairing.start();
+    const app = parseAppMessage(await exchange(client, extension.commitMessage()));
+    await exchange(client, await extension.receiveApp(app as PairAppMessage));
+    const request = await openRequest(harness);
+    expect(request.entered).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, BROWSER_PAIRING_CONNECT_DELAY_MS + 50));
+
+    // "Verbinden" before the code was typed: refused, and the dialog with the code stays open.
+    await expect(
+      harness.controller.answerBrowserPairing({
+        requestId: request.requestId,
+        accept: true,
+        browserName: 'Chrome',
+      }),
+    ).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: messages().browserBridge.errors.notEntered.message,
+    });
+    expect(harness.requests.at(-1)).toEqual(request);
+    expect((await harness.controller.getBrowserBridgeStatus()).pairingRequest).toEqual(request);
+
+    client.send(Buffer.from(JSON.stringify(await extension.confirm(request.code)), 'utf8'));
+    await vi.waitFor(() => expect(harness.requests.at(-1)).toEqual({ ...request, entered: true }));
+    await harness.controller.answerBrowserPairing({
+      requestId: request.requestId,
+      accept: true,
+      browserName: 'Chrome',
+    });
+    const reply = JSON.parse((await client.next()).toString('utf8')) as AppConfirmMessage;
+    const result = await extension.finish(reply);
+    const status = await harness.controller.getBrowserBridgeStatus();
+    expect(status.pairingRequest).toBeNull();
+    expect(status.pairings).toEqual([
+      expect.objectContaining({ pairingId: result.pairingId, browserName: 'Chrome' }),
+    ]);
+  });
+
   it('beendet nach einer Wiederherstellung alle Kopplungen und lauscht wieder', async () => {
     const harness = await createProfile({ recovery: true });
     await harness.controller.setBrowserBridgeEnabled({
@@ -434,6 +478,7 @@ async function pair(harness: Harness, browserName: string): Promise<ExtensionPai
   });
   const request = await openRequest(harness);
   client.send(Buffer.from(JSON.stringify(await extension.confirm(request.code)), 'utf8'));
+  await vi.waitFor(() => expect(harness.requests.at(-1)).toEqual({ ...request, entered: true }));
   await new Promise((resolve) => setTimeout(resolve, BROWSER_PAIRING_CONNECT_DELAY_MS + 50));
   await harness.controller.answerBrowserPairing({
     requestId: request.requestId,

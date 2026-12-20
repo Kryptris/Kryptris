@@ -274,7 +274,9 @@ Release-Variante aus). Entwurf und Bedrohungsmodell stehen in
       als UUID; der Renderer erhält nie ein Kopplungsgeheimnis, nur Name, Zeitpunkte und Pause
       (Unit `ipc-browser-schemas`, `ipc-channel-coverage`)
 - [x] Kopplungsdialog: Main zeigt höchstens eine Anfrage und nimmt „Verbinden“ erst 1,5 Sekunden
-      nach dem Anzeigen an, auch wenn ein kompromittierter Renderer früher antwortet; die Anfrage
+      nach dem Anzeigen und erst nach dem geprüften `pair-confirm` der Erweiterung an, auch wenn
+      ein kompromittierter Renderer früher antwortet; ein früherer Klick lässt den Dialog mit dem
+      Code offen; die Anfrage
       endet nach zwei Minuten, beim Sperren und beim Beenden. Der Renderer hat keine
       Standardschaltfläche und fängt Eingabe und Leertaste in der Sperrzeit ab; Kryptris nimmt
       nicht den Fokus, die Taskleiste blinkt (Unit `browser-pairing-prompt`, UI und Integration

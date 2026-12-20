@@ -264,11 +264,28 @@ describe('Dialog „Browser-Erweiterung verbinden?“', () => {
   async function openRequest(api: ReturnType<typeof createApi>, faked = false) {
     await subscribed(api);
     if (faked) vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    act(() => main(api).emit('onBrowserPairingRequest', { requestId: REQUEST_ID, code: '482913' }));
+    act(() => {
+      main(api).emit('onBrowserPairingRequest', {
+        requestId: REQUEST_ID,
+        code: '482913',
+        entered: false,
+      });
+    });
     return screen.getByRole('dialog', { name: 'Browser-Erweiterung verbinden?' });
   }
 
-  it('zeigt Code und Namensfeld, hat keinen Standardknopf und nimmt die Taste erst nach 1,5 s', async () => {
+  /** Main shows the same request again once the extension has sent the code back. */
+  function codeEntered(api: ReturnType<typeof createApi>) {
+    act(() => {
+      main(api).emit('onBrowserPairingRequest', {
+        requestId: REQUEST_ID,
+        code: '482913',
+        entered: true,
+      });
+    });
+  }
+
+  it('zeigt Code und Namensfeld, hat keinen Standardknopf, wartet auf den Code und 1,5 s', async () => {
     const { api, notify } = renderDialog();
     const dialog = await openRequest(api, true);
     expect(dialog).toHaveTextContent('482913');
@@ -280,7 +297,9 @@ describe('Dialog „Browser-Erweiterung verbinden?“', () => {
     expect(dialog.querySelector('button[type="submit"]')).toBeNull();
     const connect = within(dialog).getByRole('button', { name: 'Verbinden' });
     expect(connect).toBeDisabled();
-    expect(within(dialog).getByText('„Verbinden“ ist in einem Moment möglich.')).toBeVisible();
+    const enterFirst =
+      '„Verbinden“ ist möglich, sobald du den Code in der Erweiterung eingegeben und dort auf „Bestätigen“ geklickt hast.';
+    expect(within(dialog).getByText(enterFirst)).toBeVisible();
 
     fireEvent.change(name, { target: { value: 'Chrome privat' } });
     // Enter and Space in the first 1.5 s do nothing, wherever the focus is.
@@ -291,7 +310,17 @@ describe('Dialog „Browser-Erweiterung verbinden?“', () => {
       ).toBe(false);
     }
     act(() => {
-      vi.advanceTimersByTime(1_499);
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(connect).toBeDisabled();
+    // The code arrives: same dialog, same name, and the 1.5 s keep running.
+    codeEntered(api);
+    expect(screen.getByRole('dialog', { name: 'Browser-Erweiterung verbinden?' })).toBe(dialog);
+    expect(name).toHaveValue('Chrome privat');
+    expect(within(dialog).queryByText(enterFirst)).not.toBeInTheDocument();
+    expect(within(dialog).getByText('„Verbinden“ ist in einem Moment möglich.')).toBeVisible();
+    act(() => {
+      vi.advanceTimersByTime(499);
     });
     expect(connect).toBeDisabled();
     act(() => {
@@ -359,7 +388,7 @@ describe('Dialog „Browser-Erweiterung verbinden?“', () => {
     const api = createApi(unlockedState);
     vi.mocked(api.browser.status).mockResolvedValue({
       ...enabled,
-      pairingRequest: { requestId: REQUEST_ID, code: '135790' },
+      pairingRequest: { requestId: REQUEST_ID, code: '135790', entered: false },
     });
     window.vaulta = api;
     render(<BrowserPairingDialog notify={vi.fn()} />);

@@ -905,6 +905,8 @@ export interface BrowserPairingRequestDto {
   requestId: string;
   /** The six digits shown to be typed into the extension; no secret. */
   code: string;
+  /** Whether the extension has sent the code back; "Verbinden" counts only then. */
+  entered: boolean;
 }
 
 /** What the setting "Browser-Anbindung (Chrome und Edge)" and its list show. */

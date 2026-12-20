@@ -16,7 +16,9 @@ const MAX_BROWSER_NAME_LENGTH = 60;
 /**
  * The dialog „Browser-Erweiterung verbinden?“ (ADR 0012), shown while Kryptris is unlocked and
  * main has an open pairing request. Main flashes the taskbar instead of taking the focus and
- * holds one request at a time; it ends the request after two minutes and on lock.
+ * holds one request at a time; it ends the request after two minutes and on lock. Once the
+ * extension has sent the code back, main shows the same request again with `entered`; the key
+ * stays, so the name and the 1.5 s keep running.
  */
 export function BrowserPairingDialog({ notify }: { notify: Notify }) {
   const [request, setRequest] = useState<BrowserPairingRequestDto | null>(null);
@@ -126,6 +128,9 @@ function PairingRequest({
     onEnded();
   };
 
+  // "Verbinden" waits for the code in the extension (main checks it, too) and for the 1.5 s.
+  const waiting = !request.entered ? text.enterFirst : !ready ? text.wait : null;
+
   return (
     <Modal
       open
@@ -153,9 +158,9 @@ function PairingRequest({
           />
         </Field>
         <InlineNotice kind="info">{text.expires}</InlineNotice>
-        {!ready && (
+        {waiting !== null && (
           <p className="browser-pairing__wait" id={waitId} aria-live="polite">
-            {text.wait}
+            {waiting}
           </p>
         )}
         {error && <InlineNotice kind="error" detail={error} />}
@@ -174,8 +179,8 @@ function PairingRequest({
             variant="secondary"
             icon={<Link2 />}
             busy={busy}
-            disabled={!ready}
-            aria-describedby={ready ? undefined : waitId}
+            disabled={waiting !== null}
+            aria-describedby={waiting === null ? undefined : waitId}
             onClick={() => void answer(true)}
           >
             {text.connect}

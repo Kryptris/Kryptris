@@ -249,7 +249,10 @@ Beide Seiten erzeugen für jede Kopplung ein neues X25519-Schlüsselpaar und neu
    der Dialog hat keine Standardschaltfläche, „Verbinden“ wird erst nach 1,5 Sekunden aktiv, und
    Eingabe oder Leertaste in dieser Zeit bewirken nichts. Die 1,5 Sekunden prüft auch Main: Es
    nimmt „Verbinden“ erst so lange nach dem Senden der Anfrage an den Renderer an, auch wenn ein
-   Renderer früher antwortet; „Ablehnen“, Schließen und Escape lehnen sofort ab. Der Dialog hat
+   Renderer früher antwortet; „Ablehnen“, Schließen und Escape lehnen sofort ab. Außerdem wird
+   „Verbinden“ erst aktiv und von Main angenommen, wenn das `pair-confirm` aus Schritt 5 geprüft
+   ist; bis dahin bleibt der Dialog mit dem Code offen und sagt, dass zuerst der Code in die
+   Erweiterung gehört. Der Dialog hat
    ein Feld für den Browsernamen (höchstens 60 Zeichen, leer gilt „Browser“). Höchstens eine
    offene Kopplung zugleich, Ablauf nach zwei Minuten, Sperren bricht sie ab. Höchstens 5
    Kopplungsversuche in 10 Minuten: Jedes angenommene `pair-commit` zählt, auch wenn die
@@ -273,14 +276,17 @@ Beide Seiten erzeugen für jede Kopplung ein neues X25519-Schlüsselpaar und neu
    ```
 
    Zeichenketten gehen als UTF-8 ein, alle übrigen Teile haben feste Längen. Kryptris zeigt den
-   Code. **Der Benutzer tippt ihn in die Erweiterung** und klickt in Kryptris auf „Verbinden“.
+   Code. **Der Benutzer tippt ihn in die Erweiterung** und klickt danach in Kryptris auf
+   „Verbinden“.
    Die Erweiterung vergleicht den getippten Code mit ihrem eigenen. Bei Abweichung meldet sie einen
    Tippfehler und lässt den Code erneut eingeben; jeder andere Fehler beendet die Kopplung. Das
    erneute Eingeben gibt einem Angreifer in der Mitte keine weitere Chance, weil sich der Code, mit
    dem die Erweiterung vergleicht, innerhalb der Kopplung nicht ändert.
 
-5. Erweiterung → Kryptris: `pair-confirm { mac: macE }`. Kryptris prüft den Wert und speichert
-   die Kopplung erst, wenn er stimmt **und** der Benutzer „Verbinden“ geklickt hat.
+5. Erweiterung → Kryptris: `pair-confirm { mac: macE }`. Kryptris prüft den Wert; erst dann
+   gibt der Dialog „Verbinden“ frei. Kryptris speichert die Kopplung erst, wenn der Wert stimmt
+   **und** der Benutzer danach „Verbinden“ geklickt hat. Ein früherer Klick zählt nicht und
+   schließt den Dialog nicht, damit der Code sichtbar bleibt.
 6. Kryptris → Erweiterung: `app-confirm { mac: macA }`. Die Erweiterung prüft den Wert und
    speichert die Kopplung erst danach.
 

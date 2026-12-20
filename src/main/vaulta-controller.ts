@@ -1907,9 +1907,14 @@ export class VaultaController {
       }
     }
     if (error instanceof BrowserPairingAnswerError) {
-      return error.code === 'too-early'
-        ? VaultaError.from('CONFLICT', text.errors.tooEarly, { cause: error })
-        : VaultaError.from('NOT_FOUND', text.errors.pairingEnded, { cause: error });
+      switch (error.code) {
+        case 'not-entered':
+          return VaultaError.from('CONFLICT', text.errors.notEntered, { cause: error });
+        case 'too-early':
+          return VaultaError.from('CONFLICT', text.errors.tooEarly, { cause: error });
+        default:
+          return VaultaError.from('NOT_FOUND', text.errors.pairingEnded, { cause: error });
+      }
     }
     if (error instanceof RegistryError) {
       return VaultaError.from('INTERNAL', text.warnings.registration, { cause: error });

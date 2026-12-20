@@ -162,6 +162,10 @@ test('koppelt eine Erweiterung über den Dialog, übergibt Anmeldedaten und tren
       await expect(dialog).toBeVisible();
       const code = (await dialog.locator('.browser-pairing__code strong').textContent()) ?? '';
       expect(code).toMatch(/^\d{6}$/u);
+      // "Verbinden" waits for the code in the extension, also after the 1.5 s.
+      await expect(dialog.getByText(/sobald du den Code in der Erweiterung/u)).toBeVisible();
+      await page.waitForTimeout(1_600);
+      await expect(connect).toBeDisabled();
 
       client.send(Buffer.from(JSON.stringify(await extension.confirm(code)), 'utf8'));
       await name.fill('Chrome E2E');

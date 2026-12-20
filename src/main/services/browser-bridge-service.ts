@@ -121,12 +121,14 @@ export interface BrowserBridgeLogins {
 
 /**
  * The dialog "Browser-Erweiterung verbinden?": shows `code` and resolves with the browser name
- * after "Verbinden", or null after "Ablehnen". `signal` aborts when the pairing ends otherwise
- * (timeout, lock, disconnect); the dialog then closes.
+ * after "Verbinden", or null after "Ablehnen". `entered` resolves once the extension has sent the
+ * code back in a valid pair-confirm; "Verbinden" counts only from then. `signal` aborts when the
+ * pairing ends otherwise (timeout, lock, disconnect); the dialog then closes.
  */
 export type ConfirmPairing = (request: {
   code: string;
   signal: AbortSignal;
+  entered: Promise<void>;
 }) => Promise<{ browserName: string } | null>;
 
 export interface BrowserBridgeOptions {
@@ -172,6 +174,8 @@ interface PendingPairing {
   stage: 'app-sent' | 'revealed' | 'confirming';
   abort: AbortController;
   decision: Promise<{ browserName: string } | null> | null;
+  /** Tells the dialog that the extension's pair-confirm has been verified. */
+  markEntered: () => void;
   timer: ReturnType<typeof setTimeout>;
 }
 
@@ -563,6 +567,7 @@ export class BrowserBridgeService {
       stage: 'app-sent',
       abort,
       decision: null,
+      markEntered: () => undefined,
       timer,
     };
     this.answer(connection, generation, pairing.appMessage());
@@ -578,10 +583,13 @@ export class BrowserBridgeService {
     if (this.pending !== pending || connection.closed) return;
     pending.stage = 'revealed';
     const { signal } = pending.abort;
+    const entered = new Promise<void>((resolve) => {
+      pending.markEntered = resolve;
+    });
     // Resolves null on "Ablehnen", on a failing dialog and when the pairing ends otherwise.
     pending.decision = new Promise((resolve) => {
       signal.addEventListener('abort', () => resolve(null), { once: true });
-      this.options.confirmPairing({ code, signal }).then(resolve, () => resolve(null));
+      this.options.confirmPairing({ code, signal, entered }).then(resolve, () => resolve(null));
     });
     void pending.decision.then((decision) => {
       // "Ablehnen" while the extension still waits for the code: nothing to answer, the
@@ -602,6 +610,8 @@ export class BrowserBridgeService {
     const pending = this.pendingOf(connection, 'revealed');
     pending.stage = 'confirming';
     await pending.pairing.receiveConfirm(message);
+    // The extension has the code: only now may "Verbinden" count.
+    pending.markEntered();
     const decision = await (pending.decision ?? Promise.resolve(null));
     if (this.pending !== pending || connection.closed || generation !== this.generation) return;
     if (decision === null) {

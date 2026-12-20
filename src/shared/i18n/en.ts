@@ -5114,6 +5114,7 @@ export const en: Messages = {
         message: 'The browser connection could not start.',
         action: 'Try again.',
       },
+      notEntered: { message: 'Enter the code in the extension first.' },
       tooEarly: { message: '“Connect” is possible only after a short moment.' },
       pairingEnded: { message: 'This connection request is no longer open.' },
     },
@@ -5128,6 +5129,8 @@ export const en: Messages = {
       namePlaceholder: 'e.g. Chrome personal',
       connect: 'Connect',
       reject: 'Decline',
+      enterFirst:
+        '“Connect” becomes possible once you have entered the code in the extension and clicked “Confirm” there.',
       wait: '“Connect” will be possible in a moment.',
       // Sicherheitsaussage
       expires: 'The request ends after two minutes and when Kryptris locks.',

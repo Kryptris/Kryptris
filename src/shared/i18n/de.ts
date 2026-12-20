@@ -5509,6 +5509,7 @@ export const de = {
         message: 'Die Browser-Anbindung konnte nicht starten.',
         action: 'Versuche es erneut.',
       },
+      notEntered: { message: 'Gib zuerst den Code in der Erweiterung ein.' },
       tooEarly: { message: '„Verbinden“ ist erst nach einem kurzen Moment möglich.' },
       pairingEnded: { message: 'Diese Anfrage zum Verbinden ist nicht mehr offen.' },
     },
@@ -5524,6 +5525,8 @@ export const de = {
       namePlaceholder: 'z. B. Chrome privat',
       connect: 'Verbinden',
       reject: 'Ablehnen',
+      enterFirst:
+        '„Verbinden“ ist möglich, sobald du den Code in der Erweiterung eingegeben und dort auf „Bestätigen“ geklickt hast.',
       wait: '„Verbinden“ ist in einem Moment möglich.',
       // Sicherheitsaussage
       expires: 'Die Anfrage endet nach zwei Minuten und beim Sperren.',

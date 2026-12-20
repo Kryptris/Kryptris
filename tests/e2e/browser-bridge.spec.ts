@@ -5,10 +5,11 @@
  * (src/e2e-support/fake-browser-bridge.ts). The spec plays the extension over that pipe with the
  * protocol of src/shared/browser-protocol.ts and the user in the window.
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { expect, type Page, test } from '@playwright/test';
 
@@ -43,6 +44,20 @@ const TITLE = 'Browser-Anbindung (Chrome und Edge)';
 const TOGGLE = 'Browser-Anbindung';
 const ORIGIN = 'https://login.example.invalid';
 const PASSWORD = 'Synthetisches-Geheimnis-7!xQ#42';
+
+/**
+ * The native pipe the release build would listen on, as browserPipeName in
+ * src/main/native/browser-pipe.ts derives it. The prefix comes from the release variant itself:
+ * features.generated may hold the values of the e2e-flags build in this process.
+ */
+async function releasePipeName(appData: string): Promise<string> {
+  const { featuresFor } = (await import(
+    pathToFileURL(path.resolve('scripts/write-features.mjs')).href
+  )) as { featuresFor: (variant: string) => { PIPE_PREFIX: string } };
+  const lower = appData.replace(/[A-Z]/gu, (letter) => letter.toLowerCase());
+  const digest = createHash('sha256').update(lower, 'utf8').digest('hex').slice(0, 32);
+  return `\\\\.\\pipe\\${featuresFor('release').PIPE_PREFIX}${digest}`;
+}
 
 async function withApp(
   prefix: string,
@@ -79,15 +94,29 @@ test('zeigt im Release-Build nichts von der Browser-Anbindung', async () => {
             () => 'ok',
             (error: unknown) => (error as { code?: string }).code ?? 'unknown',
           );
+        const pairingId = 'A'.repeat(22);
         return [
           await codeOf(() => window.vaulta.browser.status()),
           await codeOf(() =>
             window.vaulta.browser.setEnabled({ enabled: true, masterPassword: password }),
           ),
+          await codeOf(() => window.vaulta.browser.confirmReregistration()),
+          await codeOf(() => window.vaulta.browser.revoke({ pairingId })),
+          await codeOf(() => window.vaulta.browser.resume({ pairingId })),
+          await codeOf(() =>
+            window.vaulta.browser.answerPairing({
+              requestId: '00000000-0000-4000-8000-000000000000',
+              accept: false,
+            }),
+          ),
         ];
       }, masterPassword),
-    ).toEqual(['FEATURE_DISABLED', 'FEATURE_DISABLED']);
+    ).toEqual(Array.from({ length: 6 }, () => 'FEATURE_DISABLED'));
     await expect(readFile(path.join(userData, E2E_BROWSER_PIPE_FILE), 'utf8')).rejects.toThrow();
+    // The real pipe, too: the launch sets APPDATA to userData (electron-app.ts).
+    if (process.platform === 'win32') {
+      await expect(FakePipeClient.connect(await releasePipeName(userData))).rejects.toThrow();
+    }
   });
 });
 

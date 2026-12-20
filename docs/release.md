@@ -243,13 +243,13 @@ Internetverbindung.
 
 ## Download
 
-| Datei                                       | Für                                                 |
-| ------------------------------------------- | --------------------------------------------------- |
-| `Kryptris-<version>-x64-Setup.exe`          | die meisten PCs (Intel/AMD), mit Installation       |
-| `Kryptris-<version>-arm64-Setup.exe`        | Windows auf ARM, mit Installation                   |
-| `Kryptris-<version>-x64.zip` / `-arm64.zip` | ohne Installation                                   |
-| `Kryptris-<version>-browser-extension.zip`  | die Browser-Erweiterung zum Vergleich mit dem Store |
-| `SHA256SUMS.txt`                            | Prüfsummen                                          |
+| Datei                                       | Für                                                                |
+| ------------------------------------------- | ------------------------------------------------------------------ |
+| `Kryptris-<version>-x64-Setup.exe`          | die meisten PCs (Intel/AMD), mit Installation                      |
+| `Kryptris-<version>-arm64-Setup.exe`        | Windows auf ARM, mit Installation                                  |
+| `Kryptris-<version>-x64.zip` / `-arm64.zip` | ohne Installation                                                  |
+| `Kryptris-<version>-browser-extension.zip`  | Browser-Erweiterung, noch nicht freigeschaltet: nicht installieren |
+| `SHA256SUMS.txt`                            | Prüfsummen                                                         |
 
 Prüfe den Download mit `SHA256SUMS.txt`, wie im
 [README](https://github.com/Kryptris/Kryptris#download-prüfen) beschrieben.

@@ -53,6 +53,9 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
 - Der Installer spricht Deutsch oder Englisch, je nach Anzeigesprache von Windows, und fragt nicht
   nach der Sprache: deutsch bei deutscher Anzeigesprache (laut NSIS auch Deutsch für Österreich
   oder die Schweiz), sonst englisch. Die Dateieigenschaften der `Setup.exe` bleiben deutsch.
+- Releases enthalten zusätzlich `Kryptris-<v>-browser-extension.zip`, die Browser-Erweiterung für
+  die Stores. Die Browser-Anbindung ist noch nicht freigeschaltet; die Datei ist nicht zum
+  Installieren gedacht.
 
 ### Behoben
 

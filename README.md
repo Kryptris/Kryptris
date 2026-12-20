@@ -322,8 +322,8 @@ Bekannte Grenzen:
 Kryptris schützt deine Daten auf einem ausgeschalteten oder gesperrten Rechner und erkennt
 veränderte Dateien. Es kann ein bereits kompromittiertes Windows, Schadsoftware mit deinen Rechten
 oder Administratorrechten, Keylogger oder eine manipulierte Zwischenablage nicht zuverlässig
-abwehren. Sperre Kryptris, wenn du deinen Platz verlässt. Die veröffentlichten Versionen haben keine
-Browser-Erweiterung und füllen Passwörter nicht automatisch aus.
+abwehren. Sperre Kryptris, wenn du deinen Platz verlässt. In den veröffentlichten Versionen ist die
+Browser-Anbindung aus; Kryptris füllt Passwörter dort nicht automatisch aus.
 
 Die Browser-Anbindung für Chrome und Edge ist in Vorbereitung und noch nicht freigeschaltet
 ([ADR 0012](docs/architecture/adr-0012-browser-bridge.md)). Freigeschaltet wird sie erst, wenn die

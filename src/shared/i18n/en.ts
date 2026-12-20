@@ -5051,6 +5051,7 @@ export const en: Messages = {
     },
     // Sicherheitsaussage
     disableNote: 'Switching it off disconnects every connected browser.',
+    // Sicherheitsaussage
     listening: 'Ready: the extension can reach Kryptris while it is unlocked.',
     // Sicherheitsaussage
     notListening:

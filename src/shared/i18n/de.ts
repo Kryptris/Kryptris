@@ -5443,6 +5443,7 @@ export const de = {
     },
     // Sicherheitsaussage
     disableNote: 'Ausschalten trennt alle verbundenen Browser.',
+    // Sicherheitsaussage
     listening: 'Bereit: Die Erweiterung erreicht Kryptris, solange es entsperrt ist.',
     // Sicherheitsaussage
     notListening:

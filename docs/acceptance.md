@@ -693,8 +693,8 @@ Aktivitätsprotokoll nur mit Eintrags-ID und Kopplungs-ID.
     Übergabe, „Letzte Übergaben“, Trennen, Sperren schließt die Pipe (1/1).
 - Playwright der Erweiterung in Chromium unter Linux: 16 Tests bestanden, 4 übersprungen (die
   Windows-Fälle aus `tests/e2e/extension-windows.spec.ts`).
-- Sicherheitsaussagen: 330 Markierungen in jedem Katalog, 358 Texte; neu sind die Zeilen 330
-  bis 358 (`browserBridge.*`), die Texte der Erweiterung stehen in den Zeilen 359 bis 377.
+- Sicherheitsaussagen: 331 Markierungen in jedem Katalog, 359 Texte; neu sind die Zeilen 330
+  bis 359 (`browserBridge.*`), die Texte der Erweiterung stehen in den Zeilen 360 bis 378.
 - Nicht lokal geprüft: alles, was echtes Windows, echte Browser oder die Stores braucht. Relay,
   Pipe, Registrierung, Update und Deinstallation prüfen `ci.yml` (Job `native-x64`) und
   `windows-release.yml` (Job `browser-bridge-update`); den echten Windows-Hinweis, die Stores und
@@ -735,8 +735,8 @@ auf Deutsch, Zeile 13 wechselt zu Englisch.
 | 19  | Falls ein arm64-Gerät vorhanden ist: Zeilen 0 bis 6 mit dem arm64-Installer                                                       | wie dort; sonst „nicht geprüft“ notieren                                                                                                                                                                                                                                                                | offen    |
 
 Vor dem Einschalten liest der Projektinhaber außerdem die neuen Sicherheitsaussagen, Deutsch neben
-Englisch, und gibt sie frei: die Zeilen 330 bis 358 (`browserBridge.*`) und den Abschnitt
-„Browser-Erweiterung“ (Zeilen 359 bis 377) in
+Englisch, und gibt sie frei: die Zeilen 330 bis 359 (`browserBridge.*`) und den Abschnitt
+„Browser-Erweiterung“ (Zeilen 360 bis 378) in
 [Sicherheitsaussagen: Deutsch neben Englisch](i18n-sicherheitsaussagen.md). Ergebnis: offen.
 
 ## Festgelegte Produktentscheidungen

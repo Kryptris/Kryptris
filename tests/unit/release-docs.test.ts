@@ -16,6 +16,7 @@ const PUBLIC_DOCS = [
   'CHANGELOG.md',
   'docs/release.md',
   'docs/browser-extension-privacy.md',
+  'docs/browser-stores.md',
   notesFile,
 ];
 const EMAIL_ADDRESS = /[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/iu;

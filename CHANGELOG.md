@@ -90,6 +90,10 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   Feldern, Zeilen, Sekunden und Tagen stehen jetzt in der passenden Einzahl, etwa „1 Eintrag
   importiert“, „Es wird genau 1 Eintrag endgültig gelöscht.“ oder „Jeden Tag“; in der englischen
   Oberfläche ebenso.
+- Nach „Zuordnung anwenden“ zeigten die Auswahlfelder unter „Felder zuordnen“ weiter die vorherige
+  Auswahl, etwa „Nicht importieren“, obwohl Kryptris eine Spalte aus einer gespeicherten Zuordnung
+  in anderer Schreibweise schon zugeordnet hatte. Die Felder zeigen jetzt die Spalten, die der
+  Import tatsächlich verwendet.
 
 ### Sicherheit
 

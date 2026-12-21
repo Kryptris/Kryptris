@@ -175,6 +175,7 @@ export function ImportView({
     try {
       const result = await window.vaulta.transfer.remapImport({ token: preview.token, mapping });
       setPreview(result);
+      setMapping(result.mapping ?? EMPTY_MAPPING);
       setSelected(preselectedRows(result));
       setVisibleRows(IMPORT_PREVIEW_STEP);
       notify('success', t.mapping.remapped);
@@ -581,6 +582,7 @@ export function ImportView({
                   <Field label={t.mapping.fields[key]} key={key}>
                     <select
                       value={mapping[key]}
+                      disabled={busy}
                       onChange={(event) => {
                         const value = event.currentTarget.value;
                         setMapping((current) => ({ ...current, [key]: value }));
@@ -613,6 +615,7 @@ export function ImportView({
                 <Field label={t.mapping.profile}>
                   <select
                     value={selectedMappingProfileId}
+                    disabled={busy}
                     onChange={(event) => applyMappingProfile(event.currentTarget.value)}
                   >
                     <option value="">{t.mapping.newProfile}</option>

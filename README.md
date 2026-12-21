@@ -277,7 +277,8 @@ Tresoren ohne Rückfrage. Kryptris selbst ruft ihn nie auf.
   Erweiterung und Kryptris sprechen über eine Named Pipe, die nur lokale Verbindungen desselben
   Windows-Benutzers annimmt und nur geöffnet ist, solange die Anbindung eingeschaltet und Kryptris
   entsperrt ist. Die Liste der letzten Übergaben mit Website steht nur im Arbeitsspeicher; das
-  Aktivitätsprotokoll und der Windows-Hinweis nennen keine Website.
+  Aktivitätsprotokoll und der Windows-Hinweis nennen keine Website. Was die Erweiterung verarbeitet
+  und speichert, steht in ihrer [Datenschutzerklärung](docs/browser-extension-privacy.md).
 
 ## Sprachen
 

@@ -10,7 +10,14 @@ const { version } = JSON.parse(read('package.json')) as { version: string };
 /** The publish job of windows-release.yml uses this file verbatim as the release text. */
 const notesFile = `docs/release-notes/v${version}.md`;
 /** Documents published with the repository or as the release text. */
-const PUBLIC_DOCS = ['README.md', 'SECURITY.md', 'CHANGELOG.md', 'docs/release.md', notesFile];
+const PUBLIC_DOCS = [
+  'README.md',
+  'SECURITY.md',
+  'CHANGELOG.md',
+  'docs/release.md',
+  'docs/browser-extension-privacy.md',
+  notesFile,
+];
 const EMAIL_ADDRESS = /[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/iu;
 /** windows-release.yml refuses release notes without this link (SignPath Foundation terms). */
 const POLICY_LINK = '(https://github.com/Kryptris/Kryptris#code-signing-policy)';

@@ -660,6 +660,15 @@ describe('release workflows', () => {
     expect(install).toContain("-ArgumentList @('--kryptris-e2e-register-browser-host')");
     expect(install).toContain("(Get-Item -LiteralPath $key).GetValue('')");
     expect(install).toContain('$json.path -ne $relay');
+    // Every process under test leaves its exit code for the diagnosis, also when a later check fails.
+    expect(install).toContain("$exitCodes = Join-Path $env:RUNNER_TEMP 'kryptris-exit-codes.txt'");
+    expect(install).toContain('$env:KRYPTRIS_EXIT_CODES = $exitCodes');
+    const registered = install.indexOf('"Registrierung: Exitcode $($process.ExitCode)"');
+    expect(registered).toBeGreaterThan(
+      install.indexOf("-ArgumentList @('--kryptris-e2e-register-browser-host')"),
+    );
+    expect(registered).toBeLessThan(install.indexOf('throw "Die Registrierung endete'));
+    expect(install).toContain('"Älterer Installer: Exitcode $($process.ExitCode)"');
 
     const upgrade = step(
       update,
@@ -692,16 +701,35 @@ describe('release workflows', () => {
     expect(upgrade.indexOf('$relays += [Diagnostics.Process]::Start($start)')).toBeLessThan(
       upgrade.indexOf('$env:KRYPTRIS_NEW_SETUP'),
     );
+    expect(upgrade).toContain('$state = if ($relays[-1].HasExited)');
+    expect(upgrade).toContain('"Exitcode $($relays[-1].ExitCode)"');
+    expect(upgrade).toContain('$running.WaitForExit(5000)');
+    expect(upgrade).toContain('"Update: Exitcode $($process.ExitCode)"');
 
     const uninstall = step(update, "'R7: still deinstallieren und Registrierung entfernt prüfen'");
     expect(uninstall).toContain("Join-Path $env:KRYPTRIS_INSTALL_DIR 'Uninstall Kryptris E2E.exe'");
     expect(uninstall).toContain(
       '$leftovers = @($env:KRYPTRIS_INSTALL_DIR, $env:KRYPTRIS_MANIFEST, (Split-Path -Parent $env:KRYPTRIS_MANIFEST)) + $keys',
     );
+    expect(uninstall).toContain('"Uninstaller: Exitcode $($process.ExitCode)"');
     const diagnostics = step(update, 'Diagnose der Installer-Prüfung');
     expect(diagnostics).toContain('if: failure()\n');
     expect(diagnostics).toContain('$env:KRYPTRIS_E2E_REGISTRATION_REPORT');
     expect(diagnostics).toContain('NativeMessagingHosts" /s');
+    expect(diagnostics).toContain('Get-Content -LiteralPath $env:KRYPTRIS_EXIT_CODES');
+    expect(diagnostics).toContain('"reg.exe query $($browser): Exitcode $LASTEXITCODE"');
+    // A missing key makes reg.exe end with 1; the diagnosis must not end red because of it.
+    expect(diagnostics.trimEnd().endsWith('exit 0')).toBe(true);
+    // A cancelled job skips `if: failure()` steps: a hang must fail the step, not the job.
+    for (const part of [install, upgrade, uninstall]) {
+      expect(part).toContain('timeout-minutes: 10\n');
+    }
+    expect(diagnostics).toContain('timeout-minutes: 5\n');
+    for (const part of update.split('\n      - ')) {
+      if (part.includes('-Wait -PassThru') || part.includes('if: failure()')) {
+        expect(part).toMatch(/\n {8}timeout-minutes: \d+\n/u);
+      }
+    }
     const steps = [install, upgrade, uninstall, diagnostics].map((part) => update.indexOf(part));
     expect(steps).toEqual([...steps].sort((a, b) => a - b));
   });

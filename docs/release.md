@@ -124,8 +124,10 @@ Installationsordners mit einer Test-Pipe und aktualisiert still: Das Update muss
 Relays beenden und Schlüssel und Manifest unverändert lassen. Die Kopie beendet nur das `taskkill`
 aus `build/installer.nsh`; was im Installationsordner läuft, beendet electron-builder selbst.
 Zuletzt deinstalliert er still und prüft, dass Schlüssel, Manifest und Programmordner weg sind. Bei
-einem Fehler gibt er Bericht, Registry, Manifest, Ordner und Prozesse aus. Die Installer verlassen
-den Job nie; `publish` wartet auf ihn.
+einem Fehler gibt er die Exitcodes von Installern, Registrierung und Relays, Bericht, Registry,
+Manifest, Ordner und Prozesse aus; die Schritte mit Installer haben je 10 Minuten, damit die
+Diagnose auch nach einem Hänger läuft. Die Installer verlassen den Job nie; `publish` wartet auf
+ihn.
 
 Job `publish` (Linux, Schreibrecht nur hier): läuft nur nach grünem `build`,
 `packaged-smoke-arm64` und `browser-bridge-update` und nur bei einem

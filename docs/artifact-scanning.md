@@ -58,14 +58,16 @@ und arm64 (`tests/fixtures/native/`) und auf künstlich erzeugten Headern.
 `pnpm build:extension` für `dist-extension` auf, `npm run security:check-extension` einzeln.
 Geprüft werden das Manifest (genau die Rechte `nativeMessaging`, `activeTab` und `scripting`, kein
 `storage`, keine Host-Rechte, Content-Scripts oder `web_accessible_resources`, leeres
-`externally_connectable`, die Content-Security-Policy und das Tastenkürzel), die beiden Kataloge
-`_locales/de` und `_locales/en` mit gleichen Schlüsseln und Platzhaltern, die erlaubte Dateiliste
-und der gesamte Code: keine Netzwerk-API (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`,
-`sendBeacon`, `importScripts` und weitere), keine Navigation, kein `submit()` oder `click()`,
-keine http(s)-Adresse (auch maskiert oder ohne Schema) außer drei JSON-Schema-Kennungen aus zod,
-kein `onMessageExternal`/`onConnectExternal`, keine Nachrichten zwischen eigenen Teilen, kein
-`chrome.storage`, kein Web-Storage und von `chrome` nur die Aufrufe der Liste `CHROME_APIS`.
-Die Release-Variante darf nichts von der Testvariante enthalten, auch nicht deren Hostnamen
+`externally_connectable`, die Content-Security-Policy, das Tastenkürzel und genau die Symbole
+16/32/48/128 sowie `action.default_icon` 16/32), die beiden Kataloge `_locales/de` und `_locales/en`
+mit gleichen Schlüsseln und Platzhaltern, die erlaubte Dateiliste (jedes Symbol ein PNG seiner Größe
+mit Alphakanal; `scripts/generate-extension-icons.mjs` rendert sie aus `build/icon.svg`) und der
+gesamte Code: keine Netzwerk-API (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`,
+`sendBeacon`, `importScripts` und weitere), keine Navigation, kein `submit()` oder `click()`, keine
+http(s)-Adresse (auch maskiert oder ohne Schema) außer drei JSON-Schema-Kennungen aus zod, kein
+`onMessageExternal`/`onConnectExternal`, keine Nachrichten zwischen eigenen Teilen, kein
+`chrome.storage`, kein Web-Storage und von `chrome` nur die Aufrufe der Liste `CHROME_APIS`. Die
+Release-Variante darf nichts von der Testvariante enthalten, auch nicht deren Hostnamen
 `org.kryptris.browser.e2e`; die Testvariante (`dist-extension-test`) muss die Markierung im
 Manifest, in `sw.js` und im Skript von `popup.html` tragen, damit auch eine einzeln kopierte Datei
 auffällt. `check-build-variant.cjs` lehnt die Markierung in jeder App-Variante ab, der Artefakt-Scan

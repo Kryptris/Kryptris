@@ -5,9 +5,11 @@
 // - manifest.json: Manifest V3 with only the reviewed keys; permissions exactly nativeMessaging,
 //   activeTab and scripting (no storage); no host permissions (the test variant: only its test
 //   domain), content scripts, web-accessible resources or `key`; externally_connectable with
-//   empty lists; the Content-Security-Policy of ADR 0012; the shortcut Ctrl+Shift+L.
+//   empty lists; the Content-Security-Policy of ADR 0012; the shortcut Ctrl+Shift+L; exactly the
+//   icons of EXTENSION_ICONS and EXTENSION_ACTION_ICONS.
 // - _locales: exactly de and en with the same keys and placeholders, every __MSG_…__ defined.
-// - Files: only the manifest, popup.html, sw.js, assets/*.js and *.css, the two catalogues and
+// - Files: only the manifest, popup.html, sw.js, assets/*.js and *.css, the two catalogues, the
+//   four icons (each a PNG with alpha of its size, which the stores and the browsers show) and
 //   LICENSE.txt and THIRD_PARTY_NOTICES.txt, which must equal LICENSE and THIRD_PARTY_NOTICES.txt
 //   of the repository (EXTENSION_LEGAL_FILES): the extension is published on its own, and the
 //   licences of Kryptris (GPL-3.0-or-later) and of the bundled packages (zod) must travel with it.
@@ -45,6 +47,19 @@ export const EXTENSION_LEGAL_FILES = {
   'LICENSE.txt': 'LICENSE',
   'THIRD_PARTY_NOTICES.txt': 'THIRD_PARTY_NOTICES.txt',
 };
+/**
+ * The icons of the manifest: the store and the install dialog show 128 (96 px artwork with 16 px
+ * of transparent padding), chrome://extensions 48, the toolbar 16 and 32 (action.default_icon).
+ * The PNGs in extension/icons/ are rendered from build/icon.svg by
+ * scripts/generate-extension-icons.mjs; after a change of the SVG, run it and commit them too.
+ */
+export const EXTENSION_ICONS = {
+  16: 'icons/icon-16.png',
+  32: 'icons/icon-32.png',
+  48: 'icons/icon-48.png',
+  128: 'icons/icon-128.png',
+};
+export const EXTENSION_ACTION_ICONS = { 16: 'icons/icon-16.png', 32: 'icons/icon-32.png' };
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /**
@@ -153,6 +168,7 @@ const FILE_PATTERNS = [
   /^sw\.js$/u,
   /^assets\/[\w-]+\.(?:js|css)$/u,
   /^_locales\/(?:de|en)\/messages\.json$/u,
+  /^icons\/icon-(?:16|32|48|128)\.png$/u,
   /^LICENSE\.txt$/u,
   /^THIRD_PARTY_NOTICES\.txt$/u,
 ];
@@ -176,6 +192,17 @@ function sameList(actual, expected) {
     Array.isArray(actual) &&
     actual.length === expected.length &&
     [...actual].sort().every((value, index) => value === [...expected].sort()[index])
+  );
+}
+
+/** Whether `actual` is an object with exactly the keys and string values of `expected`. */
+function sameMap(actual, expected) {
+  return (
+    actual !== null &&
+    typeof actual === 'object' &&
+    !Array.isArray(actual) &&
+    sameList(Object.keys(actual), Object.keys(expected)) &&
+    Object.entries(expected).every(([key, value]) => actual[key] === value)
   );
 }
 
@@ -297,6 +324,12 @@ export function manifestProblems(manifest, variant = 'release') {
   if (manifest.action?.default_popup !== 'popup.html') {
     problems.push('action.default_popup muss popup.html sein');
   }
+  if (!sameMap(manifest.icons, EXTENSION_ICONS)) {
+    problems.push(`icons muss genau ${JSON.stringify(EXTENSION_ICONS)} sein`);
+  }
+  if (!sameMap(manifest.action?.default_icon, EXTENSION_ACTION_ICONS)) {
+    problems.push(`action.default_icon muss genau ${JSON.stringify(EXTENSION_ACTION_ICONS)} sein`);
+  }
   const commands = manifest.commands ?? {};
   if (
     !sameList(Object.keys(commands), ['fill-login']) ||
@@ -307,6 +340,25 @@ export function manifestProblems(manifest, variant = 'release') {
   if (manifest.default_locale !== 'en') problems.push('default_locale muss en sein');
   if (!String(manifest.name ?? '').startsWith('__MSG_'))
     problems.push('name kommt nicht aus _locales');
+  return problems;
+}
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/** The problems of an icon (`buffer`, never read as text): a PNG of `size` x `size` with alpha. */
+export function pngProblems(buffer, size) {
+  if (buffer.length < 29 || !buffer.subarray(0, 8).equals(PNG_SIGNATURE)) {
+    return ['ist kein PNG'];
+  }
+  if (buffer.toString('latin1', 12, 16) !== 'IHDR') return ['beginnt nicht mit IHDR'];
+  const problems = [];
+  const width = buffer.readUInt32BE(16);
+  const height = buffer.readUInt32BE(20);
+  if (width !== size || height !== size) {
+    problems.push(`ist ${width}x${height} statt ${size}x${size} Pixel`);
+  }
+  // Colour type 6: RGB with alpha, for the transparent corners and the padding of 128.
+  if (buffer[25] !== 6) problems.push('ist nicht RGBA (Farbtyp 6)');
   return problems;
 }
 
@@ -399,6 +451,15 @@ export function checkExtension(root, variant = 'release') {
   if (variant === 'test') problems.push(...testMarkerProblems(code));
   if (!files.includes('sw.js') || !files.includes('popup.html')) {
     problems.push('sw.js oder popup.html fehlt');
+  }
+  for (const [size, file] of Object.entries(EXTENSION_ICONS)) {
+    if (!files.includes(file)) {
+      problems.push(`${file} fehlt`);
+    } else {
+      for (const problem of pngProblems(readFileSync(path.join(root, file)), Number(size))) {
+        problems.push(`${file} ${problem}`);
+      }
+    }
   }
   for (const [file, source] of Object.entries(EXTENSION_LEGAL_FILES)) {
     if (!files.includes(file)) {

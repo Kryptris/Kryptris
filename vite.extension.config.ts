@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 
 import {
+  EXTENSION_ICONS,
   EXTENSION_LEGAL_FILES,
   EXTENSION_TEST_HOSTS,
   EXTENSION_TEST_MARKER,
@@ -34,7 +35,10 @@ const hostName = featuresFor(test ? 'e2e-flags' : 'release').BROWSER_HOST_NAME;
 const root = resolve(import.meta.dirname, 'extension');
 const outDir = resolve(import.meta.dirname, test ? 'dist-extension-test' : 'dist-extension');
 
-/** Writes manifest.json (version from package.json) and copies the _locales catalogues. */
+/**
+ * Writes manifest.json (version from package.json) and copies the _locales catalogues and the
+ * icons (as bytes).
+ */
 function manifestPlugin(): Plugin {
   return {
     name: 'kryptris-extension-manifest',
@@ -57,6 +61,9 @@ function manifestPlugin(): Plugin {
       for (const language of ['de', 'en']) {
         const fileName = `_locales/${language}/messages.json`;
         this.emitFile({ type: 'asset', fileName, source: read(fileName) });
+      }
+      for (const fileName of Object.values(EXTENSION_ICONS)) {
+        this.emitFile({ type: 'asset', fileName, source: readFileSync(resolve(root, fileName)) });
       }
     },
   };

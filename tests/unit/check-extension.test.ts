@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, unlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { inflateSync } from 'node:zlib';
 
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
@@ -18,10 +19,13 @@ interface CheckExtension {
   EXTENSION_TEST_MARKER: string;
   EXTENSION_TEST_HOSTS: string[];
   EXTENSION_TEST_HOST_NAME: string;
+  EXTENSION_ICONS: Record<string, string>;
+  EXTENSION_ACTION_ICONS: Record<string, string>;
   manifestProblems(manifest: Manifest, variant?: string): string[];
   localeProblems(catalogues: Record<string, Catalogue>, manifestText?: string): string[];
   codeProblems(files: Record<string, string>, variant?: string): string[];
   testMarkerProblems(files: Record<string, string>): string[];
+  pngProblems(buffer: Buffer, size: number): string[];
   missingNotices(packages: Array<{ name: string; version: string }>, notices: string): string[];
 }
 
@@ -38,6 +42,55 @@ function source<T>(file: string): T {
 /** The manifest as vite.extension.config.ts writes it for the store. */
 function releaseManifest(): Manifest {
   return { ...source<Manifest>('manifest.json'), version: '2.0.0' };
+}
+
+function releaseIcons(): Record<string, string> {
+  return releaseManifest().icons as Record<string, string>;
+}
+
+function releaseAction(): Manifest {
+  return releaseManifest().action as Manifest;
+}
+
+function icon(size: number): Buffer {
+  return readFileSync(path.join('extension', 'icons', `icon-${String(size)}.png`));
+}
+
+/** The alpha channel of an 8-bit, non-interlaced RGBA PNG (the icons), as alpha(x, y). */
+function alphaOf(png: Buffer): (x: number, y: number) => number {
+  const width = png.readUInt32BE(16);
+  const height = png.readUInt32BE(20);
+  expect([png[24], png[25], png[28]]).toEqual([8, 6, 0]);
+  const parts: Buffer[] = [];
+  for (let at = 8; at < png.length;) {
+    const length = png.readUInt32BE(at);
+    if (png.toString('latin1', at + 4, at + 8) === 'IDAT') {
+      parts.push(png.subarray(at + 8, at + 8 + length));
+    }
+    at += length + 12;
+  }
+  const data = inflateSync(Buffer.concat(parts));
+  const stride = width * 4;
+  const pixels = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y += 1) {
+    const filter = data[y * (stride + 1)];
+    for (let i = 0; i < stride; i += 1) {
+      const raw = data[y * (stride + 1) + 1 + i] ?? 0;
+      const left = i >= 4 ? (pixels[y * stride + i - 4] ?? 0) : 0;
+      const up = y > 0 ? (pixels[(y - 1) * stride + i] ?? 0) : 0;
+      const upLeft = i >= 4 && y > 0 ? (pixels[(y - 1) * stride + i - 4] ?? 0) : 0;
+      const guess = left + up - upLeft;
+      const [a, b, c] = [left, up, upLeft].map((value) => Math.abs(guess - value)) as [
+        number,
+        number,
+        number,
+      ];
+      const paeth = a <= b && a <= c ? left : b <= c ? up : upLeft;
+      const predictor = [0, left, up, Math.floor((left + up) / 2), paeth][filter ?? 0] ?? 0;
+      pixels[y * stride + i] = (raw + predictor) & 0xff;
+    }
+  }
+  return (x, y) => pixels[y * stride + x * 4 + 3] ?? -1;
 }
 
 function catalogues(): { de: Catalogue; en: Catalogue } {
@@ -63,6 +116,18 @@ describe('extension/manifest.json', () => {
       extension_pages:
         "default-src 'self'; connect-src 'none'; object-src 'none'; form-action 'none'; " +
         "base-uri 'none'",
+    });
+    expect(manifest.icons).toEqual({
+      16: 'icons/icon-16.png',
+      32: 'icons/icon-32.png',
+      48: 'icons/icon-48.png',
+      128: 'icons/icon-128.png',
+    });
+    expect(manifest.icons).toEqual(check.EXTENSION_ICONS);
+    expect((manifest.action as Manifest).default_icon).toEqual(check.EXTENSION_ACTION_ICONS);
+    expect(check.EXTENSION_ACTION_ICONS).toEqual({
+      16: 'icons/icon-16.png',
+      32: 'icons/icon-32.png',
     });
     for (const key of [
       'host_permissions',
@@ -108,6 +173,19 @@ describe('extension/manifest.json', () => {
     ['Testmarkierung', { version_name: '2.0.0 KRYPTRIS_EXTENSION_TEST_BUILD_DO_NOT_SHIP' }],
     ['Tastenkürzel', { commands: { 'fill-login': { suggested_key: { default: 'Ctrl+L' } } } }],
     ['Manifest V2', { manifest_version: 2 }],
+    ['fehlende icons', { icons: undefined }],
+    ['ein fünftes Symbol', { icons: { ...releaseIcons(), 64: 'icons/icon-64.png' } }],
+    ['ein Symbol außerhalb von icons/', { icons: { ...releaseIcons(), 128: 'logo.png' } }],
+    ['icons als Liste', { icons: Object.values(releaseIcons()) }],
+    [
+      'action.default_icon auf eine andere Datei',
+      { action: { ...releaseAction(), default_icon: { 16: 'a.png', 32: 'icons/icon-32.png' } } },
+    ],
+    [
+      'action.default_icon als Zeichenkette',
+      { action: { ...releaseAction(), default_icon: 'a.png' } },
+    ],
+    ['fehlendes action.default_icon', { action: { ...releaseAction(), default_icon: undefined } }],
   ])('lehnt %s im Release-Manifest ab', (_label, change) => {
     expect(check.manifestProblems({ ...releaseManifest(), ...change })).not.toEqual([]);
   });
@@ -124,6 +202,37 @@ describe('extension/manifest.json', () => {
       check.manifestProblems({ ...test, host_permissions: ['<all_urls>'] }, 'test'),
     ).not.toEqual([]);
     expect(check.manifestProblems(test, 'release')).not.toEqual([]);
+  });
+});
+
+describe('extension/icons', () => {
+  it.each([16, 32, 48, 128])('icon-%i.png ist ein RGBA-PNG genau dieser Größe', (size) => {
+    expect(check.pngProblems(icon(size), size)).toEqual([]);
+  });
+
+  it('hält um die 96 Pixel des Symbols in icon-128.png 16 Pixel durchsichtig frei', () => {
+    const alpha = alphaOf(icon(128));
+    for (let y = 0; y < 128; y += 1) {
+      for (let x = 0; x < 128; x += 1) {
+        if (x < 16 || y < 16 || x >= 112 || y >= 112) expect(alpha(x, y), `${x},${y}`).toBe(0);
+      }
+    }
+    expect(alpha(64, 64)).toBe(255);
+    expect(alpha(64, 16)).toBe(255);
+  });
+
+  it('lehnt andere Dateien, Größen und Farbtypen ab', () => {
+    expect(check.pngProblems(Buffer.from('GIF89a, kein PNG, aber lang genug'), 16)).toEqual([
+      'ist kein PNG',
+    ]);
+    expect(check.pngProblems(icon(128), 48)).toEqual(['ist 128x128 statt 48x48 Pixel']);
+    const rgb = Buffer.from(icon(16));
+    rgb[25] = 2;
+    expect(check.pngProblems(rgb, 16)).toEqual(['ist nicht RGBA (Farbtyp 6)']);
+    const chunk = Buffer.from(icon(16));
+    chunk.write('IDAT', 12, 'latin1');
+    expect(check.pngProblems(chunk, 16)).toEqual(['beginnt nicht mit IHDR']);
+    expect(check.pngProblems(Buffer.alloc(0), 16)).toEqual(['ist kein PNG']);
   });
 });
 
@@ -313,6 +422,10 @@ describe('Bundle-Scan', () => {
     await writeFile(path.join(root, 'popup.html'), '<script type="module" src="./a.js"></script>');
     await writeFile(path.join(root, 'sw.js'), 'chrome.runtime.connectNative(h)');
     await writeFile(path.join(root, 'assets', 'popup-1.js'), 'void 0');
+    await mkdir(path.join(root, 'icons'), { recursive: true });
+    for (const size of [16, 32, 48, 128]) {
+      await writeFile(path.join(root, 'icons', `icon-${String(size)}.png`), icon(size));
+    }
 
     const missing = spawnSync(process.execPath, [CHECK_EXTENSION, root], { encoding: 'utf8' });
     expect(missing.status).toBe(1);
@@ -331,6 +444,21 @@ describe('Bundle-Scan', () => {
     const ok = spawnSync(process.execPath, [CHECK_EXTENSION, root], { encoding: 'utf8' });
     expect(ok.stderr).toBe('');
     expect(ok.status).toBe(0);
+
+    await writeFile(path.join(root, 'icons', 'icon-48.png'), icon(128));
+    const size = spawnSync(process.execPath, [CHECK_EXTENSION, root], { encoding: 'utf8' });
+    expect(size.status).toBe(1);
+    expect(size.stderr).toContain('icons/icon-48.png ist 128x128 statt 48x48 Pixel');
+    await unlink(path.join(root, 'icons', 'icon-48.png'));
+    const gone = spawnSync(process.execPath, [CHECK_EXTENSION, root], { encoding: 'utf8' });
+    expect(gone.status).toBe(1);
+    expect(gone.stderr).toContain('icons/icon-48.png fehlt');
+    await writeFile(path.join(root, 'icons', 'icon-48.png'), icon(48));
+    await writeFile(path.join(root, 'icons', 'icon-64.png'), icon(48));
+    const extra = spawnSync(process.execPath, [CHECK_EXTENSION, root], { encoding: 'utf8' });
+    expect(extra.status).toBe(1);
+    expect(extra.stderr).toContain('Unerwartete Datei: icons/icon-64.png');
+    await unlink(path.join(root, 'icons', 'icon-64.png'));
 
     await writeFile(path.join(root, 'assets', 'popup-1.js.map'), '{}');
     const map = spawnSync(process.execPath, [CHECK_EXTENSION, root], { encoding: 'utf8' });

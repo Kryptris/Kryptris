@@ -17,6 +17,7 @@ const pack = (await import(
 )) as PackExtensionModule;
 
 const directories: string[] = [];
+const ICON_SIZES = [16, 32, 48, 128];
 
 afterEach(async () => {
   await Promise.all(directories.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
@@ -37,6 +38,14 @@ async function extensionFolder(): Promise<{ root: string; dir: string }> {
   })) {
     await mkdir(path.dirname(path.join(dir, name)), { recursive: true });
     await writeFile(path.join(dir, name), text);
+  }
+  await mkdir(path.join(dir, 'icons'));
+  for (const size of ICON_SIZES) {
+    const icon = `icon-${String(size)}.png`;
+    await writeFile(
+      path.join(dir, 'icons', icon),
+      await readFile(path.join('extension/icons', icon)),
+    );
   }
   return { root, dir };
 }
@@ -72,6 +81,10 @@ describe('pack-extension.mjs', () => {
       'THIRD_PARTY_NOTICES.txt',
       '_locales/en/messages.json',
       'assets/popup.js',
+      'icons/icon-128.png',
+      'icons/icon-16.png',
+      'icons/icon-32.png',
+      'icons/icon-48.png',
       'popup.html',
       'sw.js',
     ]);
@@ -89,7 +102,7 @@ describe('pack-extension.mjs', () => {
     await expect(readFile(path.join(root, 'c.zip'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
-  it('die gebaute Erweiterung trägt LICENSE.txt und die Hinweise zu jedem gebündelten Paket', async () => {
+  it('die gebaute Erweiterung trägt die Symbole, LICENSE.txt und die Hinweise zu jedem gebündelten Paket', async () => {
     const { build } = await import('vite');
     const { packagesOfBundle } = (await import(
       pathToFileURL(path.resolve('scripts/shipped-packages.mjs')).href
@@ -98,6 +111,7 @@ describe('pack-extension.mjs', () => {
     };
     const bundled: string[] = [];
     const emitted: Record<string, string> = {};
+    const bytes: Record<string, Buffer> = {};
     await build({
       configFile: path.resolve('vite.extension.config.ts'),
       logLevel: 'error',
@@ -107,7 +121,10 @@ describe('pack-extension.mjs', () => {
           generateBundle(_options, bundle) {
             for (const pkg of packagesOfBundle(bundle, process.cwd())) bundled.push(pkg.name);
             for (const [name, item] of Object.entries(bundle)) {
-              if (item.type === 'asset') emitted[name] = String(item.source);
+              if (item.type === 'asset') {
+                emitted[name] = String(item.source);
+                bytes[name] = Buffer.from(item.source);
+              }
             }
           },
         },
@@ -115,6 +132,11 @@ describe('pack-extension.mjs', () => {
       build: { write: false },
     });
     expect(bundled).toContain('zod');
+    // The icons travel as bytes, not as text.
+    for (const size of ICON_SIZES) {
+      const icon = `icons/icon-${String(size)}.png`;
+      expect(bytes[icon], icon).toEqual(await readFile(path.join('extension', icon)));
+    }
     expect(emitted['LICENSE.txt']).toBe(await readFile('LICENSE', 'utf8'));
     const notices = await readFile('THIRD_PARTY_NOTICES.txt', 'utf8');
     expect(emitted['THIRD_PARTY_NOTICES.txt']).toBe(notices);

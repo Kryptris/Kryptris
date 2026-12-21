@@ -2,7 +2,11 @@ import { randomInt } from 'node:crypto';
 
 import { VaultaError } from '../../shared/errors';
 import { type GeneratorCharacterGroup, messages } from '../../shared/i18n';
-import type { GeneratedSecret, PasswordGeneratorOptions } from '../../shared/models';
+import {
+  type GeneratedSecret,
+  GENERATED_PASSWORD_LENGTH,
+  type PasswordGeneratorOptions,
+} from '../../shared/models';
 import { GERMAN_PASSPHRASE_WORDS } from './german-word-list';
 import { evaluatePasswordUncached } from './password-strength';
 
@@ -11,8 +15,6 @@ const LOWERCASE = 'abcdefghijklmnopqrstuvwxyz';
 const NUMBERS = '0123456789';
 const SYMBOLS = '!#$%&()*+,-./:;<=>?@[]^_{|}~';
 const SIMILAR_CHARACTERS = new Set(Array.from('Il1O0o|'));
-const MIN_PASSWORD_LENGTH = 4;
-const MAX_PASSWORD_LENGTH = 256;
 const MIN_WORD_COUNT = 3;
 const MAX_WORD_COUNT = 20;
 const MAX_SEPARATOR_LENGTH = 16;
@@ -40,10 +42,12 @@ export class PasswordGeneratorService {
     const texts = messages().errors.generator;
     if (
       !Number.isInteger(options.length) ||
-      options.length < MIN_PASSWORD_LENGTH ||
-      options.length > MAX_PASSWORD_LENGTH
+      options.length < GENERATED_PASSWORD_LENGTH.min ||
+      options.length > GENERATED_PASSWORD_LENGTH.max
     ) {
-      throw invalid(texts.length.message(MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH));
+      throw invalid(
+        texts.length.message(GENERATED_PASSWORD_LENGTH.min, GENERATED_PASSWORD_LENGTH.max),
+      );
     }
 
     const excluded = new Set(Array.from(options.excludedCharacters));

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   ENTRY_TYPES,
   EXPORT_PASSWORD_MIN_LENGTH,
+  GENERATED_PASSWORD_LENGTH,
   MASTER_PASSWORD_MIN_LENGTH,
   SMART_VIEW_KINDS,
   WIFI_SECURITY_VALUES,
@@ -503,7 +504,7 @@ const mergeFieldSchema = z
 export const passwordGeneratorOptionsSchema = z
   .object({
     mode: z.enum(['password', 'passphrase']),
-    length: z.number().int().min(8).max(512),
+    length: z.number().int().min(GENERATED_PASSWORD_LENGTH.min).max(GENERATED_PASSWORD_LENGTH.max),
     uppercase: z.boolean(),
     lowercase: z.boolean(),
     numbers: z.boolean(),

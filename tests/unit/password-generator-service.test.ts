@@ -59,12 +59,31 @@ describe('PasswordGeneratorService', () => {
     ).toThrow(/ausgeschlossen/u);
   });
 
+  it('erzeugt Passwörter mit der kürzesten und der größten erlaubten Länge', () => {
+    const options = {
+      ...defaults,
+      requiredCharacters: '',
+      minimumUppercase: 1,
+      minimumLowercase: 1,
+      minimumNumbers: 1,
+      minimumSymbols: 1,
+    };
+    expect(service.generate({ ...options, length: 8 }).value).toHaveLength(8);
+    expect(service.generate({ ...options, length: 256 }).value).toHaveLength(256);
+  });
+
   const refusals: [string, Partial<PasswordGeneratorOptions>, string, string][] = [
     [
       'eine zu kurze Länge',
-      { length: 3 },
-      'Die Passwortlänge muss zwischen 4 und 256 Zeichen liegen.',
-      'The password length must be between 4 and 256 characters.',
+      { length: 7 },
+      'Die Passwortlänge muss zwischen 8 und 256 Zeichen liegen.',
+      'The password length must be between 8 and 256 characters.',
+    ],
+    [
+      'eine zu große Länge',
+      { length: 257 },
+      'Die Passwortlänge muss zwischen 8 und 256 Zeichen liegen.',
+      'The password length must be between 8 and 256 characters.',
     ],
     [
       'ein ausgeschlossenes Pflichtzeichen',

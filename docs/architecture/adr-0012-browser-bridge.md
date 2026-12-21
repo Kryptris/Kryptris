@@ -448,7 +448,9 @@ Namen. Das nimmt diese Stufe bewusst in Kauf. Dagegen:
 
 - beide Konten mit Hardware-Zweitfaktor (Sicherheitsschlüssel) und einer eigenen Projekt-Mailbox;
 - im Chrome Web Store „Verified Uploads“: Jedes Update muss mit einem privaten Schlüssel signiert
-  sein, den nur der Projektinhaber offline verwahrt;
+  sein, den nur der Projektinhaber offline verwahrt. Edge-Add-ons dokumentiert dafür nichts
+  Vergleichbares (Stand Dezember 2026, [browser-stores.md](../browser-stores.md)); dort schützt
+  allein das gehärtete Konto vor einem bösartigen Update;
 - als Schadensgrenze für Passwörter die Grenzen oben: höchstens 30 übergebene Passwörter pro
   Stunde, auch über einen Neustart hinweg, nur solange Kryptris entsperrt ist; Kryptris meldet
   jede Übergabe als Windows-Hinweis (sofern Windows Benachrichtigungen zulässt) und in „Verbundene

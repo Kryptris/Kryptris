@@ -407,30 +407,38 @@ Die Browser-Anbindung ([ADR 0012](architecture/adr-0012-browser-bridge.md)) ist 
 enthalten kein Relay (Job `build`, Schritt 10). Die Erweiterung veröffentlicht der Projektinhaber
 von Hand; der Workflow lädt nichts in einen Store.
 
-Einmalig, vor dem ersten Upload:
+Konten, Einträge, Texte, Datenschutzangaben und Bilder für beide Stores beschreibt
+[browser-stores.md](browser-stores.md) Schritt für Schritt. Einmalig, vor dem ersten Upload:
 
 - Je ein Konto für den Chrome Web Store und für Edge-Add-ons (Microsoft Partner Center) unter
   einer eigenen Projekt-Mailbox, nicht unter einer privaten Adresse. Anmeldung nur mit
   Hardware-Zweitfaktor (Sicherheitsschlüssel, ein zweiter als Reserve); SMS und andere schwächere
   Wege zur Wiederherstellung entfernen, soweit der Anbieter das erlaubt.
-- Chrome Web Store: „Verified Uploads“ einschalten. Danach nimmt der Store nur noch Pakete an, die
-  mit dem privaten Schlüssel des Projekts signiert sind. Den Schlüssel auf einem Rechner ohne
+- Chrome Web Store: „Verified CRX Uploads“ einschalten. Danach nimmt der Store nur noch Pakete an,
+  die mit dem privaten Schlüssel des Projekts signiert sind. Den Schlüssel auf einem Rechner ohne
   Netzwerk erzeugen und dort offline verwahren, mit einer Sicherung an einem zweiten Ort; er kommt
   nie in das Repository, in GitHub-Secrets oder auf einen Runner.
-- Sichtbarkeit in beiden Stores „nicht gelistet“: Die Erweiterung ist nur über ihren direkten
-  Link zu finden; ihn nennt das README, sobald die Anbindung eingeschaltet ist.
-- Die beiden Store-IDs, die die Stores beim ersten Upload vergeben, kommen in
-  `BROWSER_EXTENSION_IDS` der Release-Variante (`scripts/write-features.mjs`), zusammen mit dem
-  Schalter in einem eigenen Commit nach der Handabnahme in [acceptance.md](acceptance.md). Ab
-  dann trägt das Release-Paket das Relay; vorher die Prüfungen des Jobs `build` erweitern (unten).
+- Sichtbarkeit in beiden Stores „nicht gelistet“ (Chrome „Unlisted“, Edge „Hidden“): Die
+  Erweiterung ist nur über ihren direkten Link zu finden; ihn nennt das README, sobald die
+  Anbindung eingeschaltet ist.
+- Die beiden Store-IDs kommen in `BROWSER_EXTENSION_IDS` der Release-Variante
+  (`scripts/write-features.mjs`), zusammen mit dem Schalter in einem eigenen Commit nach der
+  Handabnahme in [acceptance.md](acceptance.md). Der Chrome Web Store vergibt seine ID schon beim
+  ersten Hochladen des Entwurfs. Bei Edge-Add-ons ist nicht bestätigt, ob Partner Center die ID
+  schon vor der Prüfung zeigt; spätestens danach steht sie am Ende der Adresse des Eintrags
+  ([browser-stores.md](browser-stores.md#edge-add-ons)). Ab dann trägt das Release-Paket das Relay;
+  vorher die Prüfungen des Jobs `build` erweitern (unten).
 
 Für jede Version, nachdem das Release auf GitHub veröffentlicht ist:
 
 1. `Kryptris-<v>-browser-extension.zip` aus dem Release herunterladen und mit `SHA256SUMS.txt`
    prüfen. Die Version im Manifest ist genau die Version aus `package.json`.
 2. Edge-Add-ons: dieses ZIP unverändert hochladen.
-3. Chrome Web Store: auf dem Rechner mit dem privaten Schlüssel aus demselben ZIP das signierte
-   Paket für „Verified Uploads“ erzeugen und hochladen. Nichts am Inhalt ändern.
+3. Chrome Web Store: auf dem Rechner mit dem privaten Schlüssel dasselbe ZIP in einen Ordner
+   entpacken, ohne etwas zu ändern, mit
+   `chrome.exe --pack-extension=<Ordner> --pack-extension-key=<Schlüssel>.pem` zu `<Ordner>.crx`
+   signieren und diese Datei hochladen
+   ([browser-stores.md](browser-stores.md#chrome-web-store-element-anlegen-und-id)).
 4. Nach der Freigabe durch die Stores die installierte Erweiterung in Chrome und Edge mit dem ZIP
    vergleichen (Version, Dateien) und einmal koppeln und füllen.
 

@@ -475,8 +475,8 @@ Installationsprogramm für das eigene Benutzerkonto am vorgeschlagenen Ort, nich
 
 - **Veröffentlichung (Entscheidung F3):** Chrome Web Store und Edge-Add-ons, jeweils „nicht
   gelistet“, über eine eigene Projekt-Mailbox mit Herausgeber „Kryptris“. Beide Konten haben einen
-  Hardware-Zweitfaktor; im Chrome Web Store gilt „Verified Uploads“ mit einem Schlüssel, den nur
-  der Projektinhaber offline verwahrt.
+  Hardware-Zweitfaktor; im Chrome Web Store gilt „Verified CRX Uploads“ mit einem Schlüssel, den
+  nur der Projektinhaber offline verwahrt.
 - **Signatur (Entscheidung F4):** Relay und natives Modul dürfen **unsigniert** ausgeliefert und
   eingeschaltet werden, sobald der Projektinhaber die Anbindung in Chrome und Edge auf echter
   Hardware geprüft hat (`docs/acceptance.md`); die Anbindung bleibt opt-in. Die Release-Pipeline

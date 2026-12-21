@@ -94,6 +94,10 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   Auswahl, etwa „Nicht importieren“, obwohl Kryptris eine Spalte aus einer gespeicherten Zuordnung
   in anderer Schreibweise schon zugeordnet hatte. Die Felder zeigen jetzt die Spalten, die der
   Import tatsächlich verwendet.
+- Beim Import eines CSV-Exports aus Bitwarden übernahm Kryptris die Einmalpasswörter aus der
+  Spalte „login_totp“ nicht; die Einträge kamen ohne TOTP an. Kryptris übernimmt sie jetzt wie bei
+  anderen Importen, als otpauth-Link oder als reines Geheimnis; ein ungültiger Wert wird mit Hinweis
+  in der Importvorschau ausgelassen.
 
 ### Sicherheit
 

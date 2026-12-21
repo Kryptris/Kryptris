@@ -431,6 +431,7 @@ export class ImportService {
       'otpAuth',
       'otpSecret',
       'totp',
+      'login_totp',
       'one-time password',
       'OTP',
       'Einmalpasswort',

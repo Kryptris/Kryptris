@@ -254,6 +254,47 @@ describe('ImportService', () => {
       value: { username: 'lauri', password: 'pw' },
     });
   });
+
+  it('übernimmt TOTP aus der Spalte login_totp eines Bitwarden-CSV-Exports', async () => {
+    const service = new ImportService();
+    const content = csv(
+      'folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp',
+      'Arbeit,1,login,Portal,Notiz,,0,https://portal.example,user,secret,JBSWY3DPEHPK3PXP',
+      `,,login,Bank,,,0,https://bank.example,kunde,pw2,${quoted('otpauth://totp/Bank:kunde?secret=KRSXG5CTMVRXEZLU&issuer=Bank')}`,
+      ',,login,Kaputt,,,0,https://kaputt.example,u3,pw3,kein-geheimnis',
+    );
+    expect(service.detectFormat('bitwarden.csv', content)).toBe('generic-csv');
+
+    const preview = await service.preview({
+      format: 'generic-csv',
+      sourceName: 'bitwarden.csv',
+      content,
+    });
+
+    expect(preview.errors).toEqual([]);
+    expect(preview.candidates).toHaveLength(3);
+    expect(preview.candidates[0]?.warnings).not.toContain(TOTP_OMITTED);
+    expect(preview.candidates[1]?.warnings).not.toContain(TOTP_OMITTED);
+    expect(preview.candidates[2]?.warnings).toContain(TOTP_OMITTED);
+    const [portal, bank, kaputt] = service.materialize(preview.token, [0, 1, 2]);
+    expect(portal?.folderName).toBe('Arbeit');
+    expect(portal?.entry.favorite).toBe(true);
+    expect(portal?.entry.data.type === 'credential' && portal.entry.data.value.totp).toMatchObject({
+      secret: 'JBSWY3DPEHPK3PXP',
+      issuer: 'Portal',
+      account: 'user',
+    });
+    expect(bank?.entry.data.type === 'credential' && bank.entry.data.value.totp).toMatchObject({
+      secret: 'KRSXG5CTMVRXEZLU',
+      issuer: 'Bank',
+      account: 'kunde',
+    });
+    expect(
+      kaputt?.entry.data.type === 'credential' && kaputt.entry.data.value.totp,
+    ).toBeUndefined();
+    expect(JSON.stringify(preview)).not.toContain('JBSWY3DP');
+    expect(JSON.stringify(preview)).not.toContain('KRSXG5CT');
+  });
 });
 
 describe('ImportService: Grenzen des gespeicherten Eintrags', () => {

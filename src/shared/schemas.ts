@@ -4,6 +4,7 @@ import {
   ENTRY_TYPES,
   EXPORT_PASSWORD_MIN_LENGTH,
   GENERATED_PASSWORD_LENGTH,
+  GENERATOR_RANGES,
   MASTER_PASSWORD_MIN_LENGTH,
   SMART_VIEW_KINDS,
   WIFI_SECURITY_VALUES,
@@ -501,6 +502,16 @@ const mergeFieldSchema = z
   .max(100)
   .regex(/^[a-z][a-z0-9.-]*$/u);
 
+const generatorCharactersSchema = z
+  .string()
+  .min(GENERATOR_RANGES.characters.min)
+  .max(GENERATOR_RANGES.characters.max);
+const generatorMinimumSchema = z
+  .number()
+  .int()
+  .min(GENERATOR_RANGES.minimum.min)
+  .max(GENERATOR_RANGES.minimum.max);
+
 export const passwordGeneratorOptionsSchema = z
   .object({
     mode: z.enum(['password', 'passphrase']),
@@ -510,14 +521,18 @@ export const passwordGeneratorOptionsSchema = z
     numbers: z.boolean(),
     symbols: z.boolean(),
     excludeSimilar: z.boolean(),
-    excludedCharacters: z.string().max(256),
-    requiredCharacters: z.string().max(256),
-    minimumUppercase: z.number().int().min(0).max(512),
-    minimumLowercase: z.number().int().min(0).max(512),
-    minimumNumbers: z.number().int().min(0).max(512),
-    minimumSymbols: z.number().int().min(0).max(512),
-    wordCount: z.number().int().min(3).max(20),
-    separator: z.string().min(1).max(10),
+    excludedCharacters: generatorCharactersSchema,
+    requiredCharacters: generatorCharactersSchema,
+    minimumUppercase: generatorMinimumSchema,
+    minimumLowercase: generatorMinimumSchema,
+    minimumNumbers: generatorMinimumSchema,
+    minimumSymbols: generatorMinimumSchema,
+    wordCount: z
+      .number()
+      .int()
+      .min(GENERATOR_RANGES.wordCount.min)
+      .max(GENERATOR_RANGES.wordCount.max),
+    separator: z.string().min(GENERATOR_RANGES.separator.min).max(GENERATOR_RANGES.separator.max),
     capitalizeWords: z.boolean(),
     includeNumber: z.boolean(),
   })

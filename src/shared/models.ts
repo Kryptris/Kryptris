@@ -1020,6 +1020,17 @@ export const EXPORT_PASSWORD_MIN_LENGTH = 12;
 /** The length range of a generated password, shared by the IPC schema, generator and slider. */
 export const GENERATED_PASSWORD_LENGTH = { min: 8, max: 256 } as const;
 
+/** Limits of the other generator options, shared by the IPC schema, generator and dialog. */
+export const GENERATOR_RANGES = {
+  wordCount: { min: 3, max: 12 },
+  /** In UTF-16 units; an empty separator joins the words directly. */
+  separator: { min: 0, max: 4 },
+  /** The minimum of each character set. */
+  minimum: { min: 0, max: 20 },
+  /** In UTF-16 units, for the excluded and for the required characters. */
+  characters: { min: 0, max: 256 },
+} as const;
+
 /** F2 "Neustartfest, 7 Tage": Windows Hello unlocks at most this long after the master password. */
 export const WINDOWS_HELLO_VALIDITY_DAYS = 7;
 export const WINDOWS_HELLO_VALIDITY_MS = WINDOWS_HELLO_VALIDITY_DAYS * 24 * 60 * 60 * 1_000;

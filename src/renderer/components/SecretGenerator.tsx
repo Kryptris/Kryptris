@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import {
   GENERATED_PASSWORD_LENGTH,
+  GENERATOR_RANGES,
   type GeneratedSecret,
   type PasswordGeneratorOptions,
 } from '../../shared/models';
@@ -229,6 +230,7 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
                 <Field label={g.exclude}>
                   <input
                     value={options.excludedCharacters}
+                    maxLength={GENERATOR_RANGES.characters.max}
                     onChange={(event) => {
                       const value = event.currentTarget.value;
                       setOptions((current) => ({
@@ -241,6 +243,7 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
                 <Field label={g.require}>
                   <input
                     value={options.requiredCharacters}
+                    maxLength={GENERATOR_RANGES.characters.max}
                     onChange={(event) => {
                       const value = event.currentTarget.value;
                       setOptions((current) => ({
@@ -288,8 +291,8 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
             <Field label={g.wordCount(options.wordCount)}>
               <input
                 type="range"
-                min={3}
-                max={12}
+                min={GENERATOR_RANGES.wordCount.min}
+                max={GENERATOR_RANGES.wordCount.max}
                 value={options.wordCount}
                 onChange={(event) => {
                   const value = event.currentTarget.value;
@@ -303,7 +306,7 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
             <Field label={g.separator}>
               <input
                 value={options.separator}
-                maxLength={4}
+                maxLength={GENERATOR_RANGES.separator.max}
                 onChange={(event) => {
                   const value = event.currentTarget.value;
                   setOptions((current) => ({ ...current, separator: value }));
@@ -358,11 +361,17 @@ function NumberField({
     <Field label={label}>
       <input
         type="number"
-        min={0}
-        max={20}
+        min={GENERATOR_RANGES.minimum.min}
+        max={GENERATOR_RANGES.minimum.max}
         value={value}
-        onChange={(event) => onChange(Number(event.currentTarget.value))}
+        onChange={(event) => onChange(clampMinimum(Number(event.currentTarget.value)))}
       />
     </Field>
   );
+}
+
+/** A typed minimum within the shared range; what is not a number counts as the lowest. */
+function clampMinimum(value: number): number {
+  const { min, max } = GENERATOR_RANGES.minimum;
+  return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.trunc(value))) : min;
 }

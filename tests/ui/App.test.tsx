@@ -59,7 +59,8 @@ import {
   SECURITY_CENTER_CARD_IDS,
   unlockedState,
 } from './helpers/api';
-import type { VaultaApi } from '../../src/shared/ipc';
+import { IPC_CHANNELS, type VaultaApi } from '../../src/shared/ipc';
+import { IPC_REQUEST_SCHEMAS } from '../../src/shared/schemas';
 import {
   type AppState,
   type AttachmentMetadata,
@@ -9072,6 +9073,46 @@ describe('Passwortgenerator: kurze Standardansicht', () => {
 
     fireEvent.click(within(footer as HTMLElement).getByRole('button', { name: 'Abbrechen' }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('begrenzt jede Option auf die Grenzen, die auch Main annimmt', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    render(<SecretGenerator open notify={vi.fn()} onClose={vi.fn()} onUse={vi.fn()} />);
+    const dialog = screen.getByRole('dialog', { name: 'Passwort- und Passphrasengenerator' });
+    await waitFor(() => expect(api.generator.generate).toHaveBeenCalledTimes(1));
+    const schema = IPC_REQUEST_SCHEMAS[IPC_CHANNELS.generatorGenerate];
+    expect(schema?.safeParse(vi.mocked(api.generator.generate).mock.calls[0]?.[0]).success).toBe(
+      true,
+    );
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Erweitert' }));
+    expect(within(dialog).getByLabelText('Zeichen ausschließen')).toHaveAttribute(
+      'maxLength',
+      '256',
+    );
+    expect(within(dialog).getByLabelText('Zwingend enthalten')).toHaveAttribute('maxLength', '256');
+    const minimum = within(dialog).getByLabelText('Min. Symbole');
+    expect(minimum).toHaveAttribute('max', '20');
+    fireEvent.change(minimum, { target: { value: '25' } });
+    expect(minimum).toHaveValue(20);
+    await waitFor(() =>
+      expect(api.generator.generate).toHaveBeenLastCalledWith(
+        expect.objectContaining({ minimumSymbols: 20 }),
+      ),
+    );
+    fireEvent.change(minimum, { target: { value: '-3' } });
+    expect(minimum).toHaveValue(0);
+    await waitFor(() =>
+      expect(api.generator.generate).toHaveBeenLastCalledWith(
+        expect.objectContaining({ minimumSymbols: 0 }),
+      ),
+    );
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Passphrase' }));
+    expect(within(dialog).getByRole('slider')).toHaveAttribute('min', '3');
+    expect(within(dialog).getByRole('slider')).toHaveAttribute('max', '12');
+    expect(within(dialog).getByLabelText('Trennzeichen')).toHaveAttribute('maxLength', '4');
   });
 
   it('übernimmt den Wert ins Passwortfeld des Editors und setzt den Fokus dorthin', async () => {

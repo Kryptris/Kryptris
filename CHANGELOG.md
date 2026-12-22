@@ -60,9 +60,13 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   Installieren gedacht.
 - Der Passwortgenerator erzeugt mit dem Regler Passwörter bis 256 Zeichen; der Regler ging bisher
   nur bis 128.
+- Die Mindestanzahl je Zeichengruppe im Passwortgenerator geht bis 20; eine größere Eingabe setzt
+  Kryptris auf 20, eine negative auf 0.
 
 ### Behoben
 
+- Mit leerem Trennzeichen meldete der Passphrasengenerator nur „Die Anfrage enthält ungültige oder
+  zu große Daten.“; jetzt stehen die Wörter direkt hintereinander.
 - Beim Import einer CSV-Datei mit deutschen Spaltennamen wie „Passwort“ oder „Kennwort“ ordnete
   Kryptris diese Spalten nicht zu: Die Einträge wurden ohne Passwort importiert, und der einzige
   Hinweis war „Passwort fehlt.“ in jeder Zeile. Kryptris erkennt jetzt deutsche Spaltennamen für

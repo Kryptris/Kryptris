@@ -5,6 +5,7 @@ import { type GeneratorCharacterGroup, messages } from '../../shared/i18n';
 import {
   type GeneratedSecret,
   GENERATED_PASSWORD_LENGTH,
+  GENERATOR_RANGES,
   type PasswordGeneratorOptions,
 } from '../../shared/models';
 import { GERMAN_PASSPHRASE_WORDS } from './german-word-list';
@@ -15,9 +16,6 @@ const LOWERCASE = 'abcdefghijklmnopqrstuvwxyz';
 const NUMBERS = '0123456789';
 const SYMBOLS = '!#$%&()*+,-./:;<=>?@[]^_{|}~';
 const SIMILAR_CHARACTERS = new Set(Array.from('Il1O0o|'));
-const MIN_WORD_COUNT = 3;
-const MAX_WORD_COUNT = 20;
-const MAX_SEPARATOR_LENGTH = 16;
 
 interface CharacterClass {
   enabled: boolean;
@@ -89,7 +87,11 @@ export class PasswordGeneratorService {
     ];
 
     for (const characterClass of classes) {
-      if (!Number.isInteger(characterClass.minimum) || characterClass.minimum < 0) {
+      if (
+        !Number.isInteger(characterClass.minimum) ||
+        characterClass.minimum < GENERATOR_RANGES.minimum.min ||
+        characterClass.minimum > GENERATOR_RANGES.minimum.max
+      ) {
         throw invalid(texts.minimumInvalid.message(characterClass.group));
       }
       if (!characterClass.enabled && characterClass.minimum > 0) {
@@ -129,12 +131,17 @@ export class PasswordGeneratorService {
     const texts = messages().errors.generator;
     if (
       !Number.isInteger(options.wordCount) ||
-      options.wordCount < MIN_WORD_COUNT ||
-      options.wordCount > MAX_WORD_COUNT
+      options.wordCount < GENERATOR_RANGES.wordCount.min ||
+      options.wordCount > GENERATOR_RANGES.wordCount.max
     ) {
-      throw invalid(texts.wordCount.message(MIN_WORD_COUNT, MAX_WORD_COUNT));
+      throw invalid(
+        texts.wordCount.message(GENERATOR_RANGES.wordCount.min, GENERATOR_RANGES.wordCount.max),
+      );
     }
-    if (options.separator.length > MAX_SEPARATOR_LENGTH || /[\r\n\0]/u.test(options.separator)) {
+    if (
+      options.separator.length > GENERATOR_RANGES.separator.max ||
+      /[\r\n\0]/u.test(options.separator)
+    ) {
       throw invalid(texts.separator.message);
     }
 

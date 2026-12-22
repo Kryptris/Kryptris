@@ -53,6 +53,18 @@ describe('PasswordGeneratorService', () => {
     expect(generated.value).toMatch(/\d{2}/u);
   });
 
+  it('setzt die Wörter ohne Trennzeichen direkt hintereinander', () => {
+    const generated = service.generate({
+      ...defaults,
+      mode: 'passphrase',
+      wordCount: 12,
+      separator: '',
+      includeNumber: false,
+    });
+    expect(generated.value).toMatch(/^[a-zäöüß]+$/u);
+    expect(generated.value.length).toBeGreaterThanOrEqual(12 * 3);
+  });
+
   it('weist widerspruechliche Regeln zurueck', () => {
     expect(() =>
       service.generate({ ...defaults, excludedCharacters: '!', requiredCharacters: '!' }),
@@ -84,6 +96,12 @@ describe('PasswordGeneratorService', () => {
       { length: 257 },
       'Die Passwortlänge muss zwischen 8 und 256 Zeichen liegen.',
       'The password length must be between 8 and 256 characters.',
+    ],
+    [
+      'eine zu große Mindestanzahl',
+      { minimumUppercase: 21, length: 256 },
+      'Die Mindestanzahl für Grossbuchstaben ist ungültig.',
+      'The minimum for uppercase letters is invalid.',
     ],
     [
       'ein ausgeschlossenes Pflichtzeichen',
@@ -134,12 +152,18 @@ describe('PasswordGeneratorService', () => {
     [
       'zu wenige Wörter',
       { mode: 'passphrase', wordCount: 2 },
-      'Eine Passphrase muss aus 3 bis 20 Wörtern bestehen.',
-      'A passphrase must consist of 3 to 20 words.',
+      'Eine Passphrase muss aus 3 bis 12 Wörtern bestehen.',
+      'A passphrase must consist of 3 to 12 words.',
+    ],
+    [
+      'zu viele Wörter',
+      { mode: 'passphrase', wordCount: 13 },
+      'Eine Passphrase muss aus 3 bis 12 Wörtern bestehen.',
+      'A passphrase must consist of 3 to 12 words.',
     ],
     [
       'ein zu langes Trennzeichen',
-      { mode: 'passphrase', separator: '-'.repeat(17) },
+      { mode: 'passphrase', separator: '-'.repeat(5) },
       'Das Trennzeichen ist zu lang oder enthält Steuerzeichen.',
       'The separator is too long or contains control characters.',
     ],

@@ -21,11 +21,11 @@ interface PackageManifest {
 const manifest = JSON.parse(readFileSync('package.json', 'utf8')) as PackageManifest;
 
 describe('release metadata', () => {
-  it('releases version 2.0.0 as Kryptris by Kryptris', () => {
+  it('releases version 2.1.0 as Kryptris by Kryptris', () => {
     // electron-builder writes these into the VersionInfo of Kryptris.exe and the Setup exes:
     // ProductName/FileDescription = productName, CompanyName = author,
     // FileVersion/ProductVersion = version.
-    expect(manifest.version).toBe('2.0.0');
+    expect(manifest.version).toBe('2.1.0');
     expect(manifest.build?.productName).toBe('Kryptris');
     expect(manifest.author).toBe('Kryptris');
     expect(manifest.build?.appId).toBe('de.kryptris.desktop');

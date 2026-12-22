@@ -8,6 +8,12 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
 
 ## [Unreleased]
 
+## [2.1.0] – 2026-12-22
+
+Kryptris gibt es jetzt auch auf Englisch und lässt sich mit Windows Hello oder allein mit einem
+Sicherheitsschlüssel entsperren. Die Browser-Anbindung für Chrome und Edge ist in dieser Version
+noch nicht freigeschaltet.
+
 ### Hinzugefügt
 
 - Direktentsperrung mit Sicherheitsschlüssel
@@ -27,7 +33,7 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   ein registrierter Sicherheitsschlüssel werden weiter abgefragt. Eingeschaltet wird sie unter
   Einstellungen › Sicherheit › Zugang & Faktoren mit dem Master-Passwort, ausgeschaltet ohne. Sie
   braucht einen Sicherheitschip (TPM); kann Windows die Bindung daran beim Einrichten gerade nicht
-  nachweisen, sagt Kryptris das mit einer eigenen Meldung und richtet nichts ein, ein späterer
+  nachweisen, sagt Kryptris das mit einer eigenen Meldung und richtet nichts ein; ein späterer
   Versuch kann gelingen. Sie gilt 7 Tage ab der letzten Entsperrung mit dem Master-Passwort,
   pausiert nach 5 Versuchen ohne Erfolg und entfällt mit jeder Änderung an Master-Passwort oder
   Faktoren, bei Wiederherstellung, Backup-Wiederherstellung und dem Import eines Tresor-Pakets. Die
@@ -129,10 +135,11 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   mit gepinnter Rust-Version, den die CI unter Windows für x64 und arm64 baut, mit `cargo-deny`
   prüft, auf statisch gelinkte C-Laufzeit untersucht und in Node lädt. Die Lizenzprüfung deckt die
   Rust-Crates und die Rust-Standardbibliothek mit ab.
-- Natives Modul mit den Windows-Hello-Aufrufen für die geplante Schnellentsperrung (ADR 0011):
+- Natives Modul mit den Windows-Hello-Aufrufen für die Schnellentsperrung (ADR 0011):
   Verfügbarkeit, Remotedesktop-Erkennung, Schlüssel anlegen, öffnen, signieren und löschen sowie
-  offene Abfragen abbrechen, damit Beenden und Sperren nicht auf sie warten. Das Modul liefert nur Rohdaten und Fehlercodes, die Kryptografie bleibt in TypeScript. Die CI ruft in
-  x64 und arm64 jede Funktion auf, die ohne Nutzer auskommt, mit festen Zeitlimits.
+  offene Abfragen abbrechen, damit Beenden und Sperren nicht auf sie warten. Das Modul liefert nur
+  Rohdaten und Fehlercodes, die Kryptografie bleibt in TypeScript. Die CI ruft in x64 und arm64
+  jede Funktion auf, die ohne Nutzer auskommt, mit festen Zeitlimits.
 - Die Schnellentsperrung mit Windows Hello (siehe „Hinzugefügt“) ist nach der Abnahme mit echter
   Hardware unter Windows auch in Release-Builds eingeschaltet. Die automatischen Tests nutzen weiter
   ein nachgebildetes Windows Hello; ohne Windows Hello zeigt der Release-Build die Funktion als
@@ -165,14 +172,14 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   besetzt statt geteilt. Eine getrennte Verbindung belegt weder eine Instanz noch den Namen, auch
   wenn der Client sein Ende offen lässt. In Main liegt er hinter einer Schnittstelle, die Tests
   durch eine nachgebildete Pipe über `node:net` ersetzen (Unix-Socket, unter Windows eine Named
-  Pipe); die Windows-CI prüft ihn mit dem echten Relay. Main lädt das native Modul jetzt über eine gemeinsame Datei höchstens
-  einmal.
+  Pipe); die Windows-CI prüft ihn mit dem echten Relay. Main lädt das native Modul jetzt über eine
+  gemeinsame Datei höchstens einmal.
 - Dienst der Browser-Anbindung in Main, noch an nichts angeschlossen: Kopplung mit Bestätigung in
   Kryptris, Suche nur nach exakter https-Origin, Übergabe nur kurz nach einer Suche, Grenzen mit
   Pause (die Stundengrenze für Passwörter gilt auch über einen Neustart), Windows-Hinweis und
-  Eintrag „Anmeldedaten an Browser übergeben“ im Aktivitätsprotokoll.
-  Tests mit der nachgebildeten Pipe decken gesperrtes Kryptris, unbekannte und pausierte Kopplungen,
-  fremde Origins, Subdomains, `http`, abgelaufene Suchfenster und Grenzen ab.
+  Eintrag „Anmeldedaten an Browser übergeben“ im Aktivitätsprotokoll. Tests mit der nachgebildeten
+  Pipe decken gesperrtes Kryptris, unbekannte und pausierte Kopplungen, fremde Origins, Subdomains,
+  `http`, abgelaufene Suchfenster und Grenzen ab.
 - Alle Texte der App kommen jetzt aus einem deutschen und einem englischen Katalog (ADR 0013). Beim
   Klartextexport und beim Export eines privaten Schlüssels nimmt der Hauptprozess das
   Bestätigungswort jeder Sprache an, also auch „EXPORT“ und „EXPORT PRIVATE KEY“; die Oberfläche
@@ -213,7 +220,7 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   [Sicherheitsaussagen](docs/i18n-sicherheitsaussagen.md) und die
   [Handabnahme](docs/acceptance.md#browser-anbindung--chrome-und-edge) stehen noch aus.
 - Die Dateieigenschaften von `Kryptris.exe` nennen als Produktversion jetzt genau die Version (etwa
-  „2.0.1“ statt „2.0.1.0“), wie Installer und natives Modul. Der Release-Workflow verlangt das für
+  „2.1.0“ statt „2.1.0.0“), wie Installer und natives Modul. Der Release-Workflow verlangt das für
   jede geprüfte Datei; eine Signatur über die SignPath Foundation setzt es voraus.
 - Dokumentation: Das README hat einen Abschnitt „Code signing policy“. Eine kostenlose Signatur
   über die SignPath Foundation ist beantragt; der Abschnitt nennt die Dateien, die signiert werden
@@ -703,7 +710,8 @@ Die vollständige Liste der Änderungen seit 1.1.0, nach Art geordnet.
   Sicherheitsprüfung, Wiederherstellungsschlüssel, verschlüsselte Backups, Import und Export,
   optionaler FIDO2-Sicherheitsschlüssel und TOTP-Sperre.
 
-[Unreleased]: https://github.com/Kryptris/Kryptris/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/Kryptris/Kryptris/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/Kryptris/Kryptris/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/Kryptris/Kryptris/compare/v1.1.0...v2.0.0
 [1.1.0]: https://github.com/Kryptris/Kryptris/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Kryptris/Kryptris/releases/tag/v1.0.0

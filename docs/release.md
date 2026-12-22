@@ -201,6 +201,9 @@ Dafür gibt es die Liste in Schritt 2.
          `LICENSE.electron.txt` und `LICENSES.chromium.html` liegen im Programmordner.
    - [ ] Mit getrennter Netzwerkverbindung und mit Firewall-Protokollierung: keine ausgehende
          Verbindung.
+   - [ ] Update von 2.0.0: Sprache bleibt deutsch, Entsperren klappt; Windows Hello und
+         Direktentsperrung laut [acceptance.md](acceptance.md); keine Browser-Anbindung sichtbar
+         und kein HKCU-Eintrag für `org.kryptris.browser`.
    - [ ] Die offenen Windows-Prüfungen aus [acceptance.md](acceptance.md) (Infobereich, Schriften,
          Inhaltsschutz, Skalierung 150–200 %, hoher Kontrast, Sicherheitsschlüssel mit PRF).
 
@@ -236,8 +239,8 @@ eine neue Patch-Version (zum Beispiel 2.0.1) folgt.
 ## Release Notes
 
 Der Workflow verwendet `docs/release-notes/v<version>.md` unverändert als Text des Releases. Die
-Datei für 2.0.0 ist [release-notes/v2.0.0.md](release-notes/v2.0.0.md). Vorlage für spätere
-Versionen:
+Dateien früherer Versionen liegen in [release-notes/](release-notes/), zuletzt
+[v2.1.0.md](release-notes/v2.1.0.md). Vorlage für spätere Versionen:
 
 ```markdown
 Kryptris <version> – lokaler Passwort-Manager für Windows 10 und 11, ohne Konto, Cloud und
@@ -416,9 +419,9 @@ Konten, Einträge, Texte, Datenschutzangaben und Bilder für beide Stores beschr
   einer eigenen Projekt-Mailbox, nicht unter einer privaten Adresse. Anmeldung nur mit
   Hardware-Zweitfaktor (Sicherheitsschlüssel, ein zweiter als Reserve); SMS und andere schwächere
   Wege zur Wiederherstellung entfernen, soweit der Anbieter das erlaubt.
-- Der erste Upload in beide Stores ist das unveränderte ZIP des nächsten Releases, nicht das aus
-  Release 2.0.0 (ohne Symbole); bei Chrome mit „Add new item“, noch ohne CRX-Signatur. Beide
-  Einträge beginnen als Entwurf; wann sie zur Prüfung eingereicht werden, steht in
+- Der erste Upload in beide Stores ist das unveränderte ZIP aus Release 2.1.0, nicht das eines
+  Probebaus; bei Chrome mit „Add new item“, noch ohne CRX-Signatur. Beide Einträge beginnen als
+  Entwurf; wann sie zur Prüfung eingereicht werden, steht in
   [browser-stores.md](browser-stores.md#entscheidungen-und-offene-fragen) unter S1. Die Schritte
   unten gelten für jede Version danach.
 - Chrome Web Store: nach dem ersten Upload „Verified CRX Uploads“ einschalten, sobald das
@@ -482,7 +485,7 @@ In dieser Reihenfolge, die erste vor dem ersten Push von `SECURITY.md`:
 
 ## Signatur über die SignPath Foundation (später)
 
-Bis einschließlich 2.0.0 erscheint Kryptris unsigniert. Signiert werden soll über das kostenlose
+Bis einschließlich 2.1.0 erscheint Kryptris unsigniert. Signiert werden soll über das kostenlose
 Open-Source-Programm der [SignPath Foundation](https://signpath.org/). Bedingungen:
 [signpath.org/terms](https://signpath.org/terms), Bewerbung:
 [signpath.org/apply](https://signpath.org/apply) (Stand beider Seiten: 19. Dezember 2026).
@@ -493,7 +496,7 @@ Open-Source-Programm der [SignPath Foundation](https://signpath.org/). Bedingung
 | kein proprietärer Code                         | keiner seit 2.0.0; zu v1.x siehe unten           |
 | keine Schadsoftware, keine Hacking-Tools       | die Seite Sicherheit prüft nur eigene Einträge   |
 | aktiv gepflegt                                 | Commits, Releases                                |
-| in der zu signierenden Form veröffentlicht     | 2.0.0 (NSIS, ZIP, Modul); das Relay noch nicht   |
+| in der zu signierenden Form veröffentlicht     | 2.1.0 (NSIS, ZIP, Modul); das Relay noch nicht   |
 | Funktion auf der Download-Seite beschrieben    | README, Release Notes                            |
 | Deinstallation, Systemänderungen angekündigt   | NSIS-Uninstaller; Autostart nur auf Wunsch       |
 | Datenschutz                                    | README „Datenschutz“ und die Policy              |

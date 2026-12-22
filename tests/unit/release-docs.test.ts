@@ -37,6 +37,8 @@ describe('release documents', () => {
     ]) {
       expect(notes).toContain(asset);
     }
+    // 2.0.0 shipped no extension ZIP; its notes stay as published.
+    if (version !== '2.0.0') expect(notes).toContain(`Kryptris-${version}-browser-extension.zip`);
   });
 
   it('link the Code signing policy from every release after 2.0.0', () => {

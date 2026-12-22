@@ -9,7 +9,8 @@ Sicherheitskorrekturen erscheinen nur für die jeweils neueste veröffentlichte 
 
 | Version                  | Sicherheitskorrekturen |
 | ------------------------ | ---------------------- |
-| 2.0.x                    | ja                     |
+| 2.1.x                    | ja                     |
+| 2.0.x                    | nein                   |
 | 1.x (Datenordner Vaulta) | nein                   |
 
 Kryptris aktualisiert sich nicht selbst. Neue Versionen und Sicherheitshinweise erscheinen auf der
@@ -67,7 +68,7 @@ ein bereits kompromittiertes Windows oder Zugriff auf einen entsperrten Rechner.
 noch nicht digital signiert ist und Windows SmartScreen deshalb warnt, ist bekannt (siehe
 [README](README.md#warnung-der-computer-wurde-durch-windows-geschützt)).
 
-Die Schnellentsperrung mit Windows Hello ist ab der nächsten Version enthalten. Pakete ab dieser
+Die Schnellentsperrung mit Windows Hello ist ab Version 2.1.0 enthalten. Pakete ab dieser
 Version enthalten das native Modul `resources\native\kryptris_native.node`, unsigniert wie
 `Kryptris.exe`; nur der Main-Prozess lädt es, und nur unter Windows. Bekannt und in
 [ADR 0011](docs/architecture/adr-0011-quick-unlock.md) beschrieben ist: Windows Hello
@@ -76,7 +77,7 @@ Oberfläche: Wer die Gerätedatei schreiben kann, setzt den Zähler zurück. Die
 die Sperren von TPM und Windows. Fehlt Windows noch das Zertifikat des TPM für den Nachweis beim
 Einrichten, kann Windows selbst es bei Microsoft abholen (siehe [README](README.md#datenschutz)).
 
-Die Direktentsperrung mit Sicherheitsschlüssel ist ab der nächsten Version enthalten. Bekannt und
+Die Direktentsperrung mit Sicherheitsschlüssel ist ab Version 2.1.0 enthalten. Bekannt und
 ebenfalls in ADR 0011 beschrieben sind ihre Grenzen: Ältere Kopien des Datenordners öffnen sich
 weiter mit Schlüssel und PIN, und wer einmal so entsperrt, kann alle Daten des Profils lesen, auch
 Backups.

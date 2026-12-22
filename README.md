@@ -18,16 +18,16 @@ Kryptris ist freie Software unter der GNU General Public License Version 3 oder 
   Integritätsprüfung; eine Datenleckliste nur, wenn du sie selbst als Datei importierst
 - Master-Passwort, Wiederherstellungsschlüssel und optional ein FIDO2-Sicherheitsschlüssel oder eine
   TOTP-Sperre
-- ab der nächsten Version: Entsperren allein mit Sicherheitsschlüssel und dessen PIN
+- ab Version 2.1.0: Entsperren allein mit Sicherheitsschlüssel und dessen PIN
   (Direktentsperrung, siehe [Grenzen](#grenzen))
 - verschlüsselte Backups mit Probelauf, automatische Backups auf Wunsch
 - Import aus Bitwarden, 1Password, LastPass, KeePass/KeePassXC, Proton Pass (ZIP oder CSV),
   Dashlane, NordPass, RoboForm, Chrome, Edge, Firefox sowie aus beliebigem CSV/JSON; verschlüsselter
   Export als Tresor-Paket, Klartext-Export nur nach ausdrücklicher Bestätigung
 - optional: Symbol im Infobereich, Autostart, lokale Erinnerungen
-- ab der nächsten Version: Entsperren mit Windows Hello statt Master-Passwort
+- ab Version 2.1.0: Entsperren mit Windows Hello statt Master-Passwort
   (Schnellentsperrung, siehe [Grenzen](#grenzen))
-- ab der nächsten Version: die ganze App auf Deutsch oder Englisch, wählbar schon auf dem ersten
+- ab Version 2.1.0: die ganze App auf Deutsch oder Englisch, wählbar schon auf dem ersten
   Bildschirm (siehe [Sprachen](#sprachen))
 - in Vorbereitung, noch nicht freigeschaltet: Browser-Anbindung für Chrome und Edge, die nach
   einem Klick die Anmeldedaten für genau die geöffnete Website einfüllt (siehe [Grenzen](#grenzen))
@@ -37,13 +37,14 @@ Kryptris ist freie Software unter der GNU General Public License Version 3 oder 
 Die aktuelle Version steht auf der Seite
 [Releases](https://github.com/Kryptris/Kryptris/releases/latest). Wähle die passende Datei:
 
-| Datei                            | Für                                                                          |
-| -------------------------------- | ---------------------------------------------------------------------------- |
-| `Kryptris-2.0.0-x64-Setup.exe`   | die meisten PCs (Intel/AMD), mit Installation                                |
-| `Kryptris-2.0.0-arm64-Setup.exe` | Windows-Geräte mit ARM-Prozessor (zum Beispiel Snapdragon), mit Installation |
-| `Kryptris-2.0.0-x64.zip`         | Intel/AMD, ohne Installation: entpacken und `Kryptris.exe` starten           |
-| `Kryptris-2.0.0-arm64.zip`       | ARM, ohne Installation                                                       |
-| `SHA256SUMS.txt`                 | Prüfsummen der vier Dateien                                                  |
+| Datei                                  | Für                                                                          |
+| -------------------------------------- | ---------------------------------------------------------------------------- |
+| `Kryptris-2.1.0-x64-Setup.exe`         | die meisten PCs (Intel/AMD), mit Installation                                |
+| `Kryptris-2.1.0-arm64-Setup.exe`       | Windows-Geräte mit ARM-Prozessor (zum Beispiel Snapdragon), mit Installation |
+| `Kryptris-2.1.0-x64.zip`               | Intel/AMD, ohne Installation: entpacken und `Kryptris.exe` starten           |
+| `Kryptris-2.1.0-arm64.zip`             | ARM, ohne Installation                                                       |
+| `Kryptris-2.1.0-browser-extension.zip` | Browser-Erweiterung, noch nicht freigeschaltet: nicht installieren           |
+| `SHA256SUMS.txt`                       | Prüfsummen der übrigen Dateien                                               |
 
 Welchen Prozessor du hast, zeigt Einstellungen › System › Info › Systemtyp („x64-basierter
 Prozessor“ oder „ARM-basierter Prozessor“).
@@ -62,13 +63,13 @@ erscheinen nur auf der Releases-Seite. Wer benachrichtigt werden möchte, wählt
 Download-Ordner, ob deine Datei unverändert angekommen ist (Dateiname anpassen):
 
 ```powershell
-$datei = 'Kryptris-2.0.0-x64-Setup.exe'
+$datei = 'Kryptris-2.1.0-x64-Setup.exe'
 $soll = ((Get-Content .\SHA256SUMS.txt) | Where-Object { $_ -like "*  $datei" }).Split(' ')[0]
 $ist = (Get-FileHash -Algorithm SHA256 -LiteralPath ".\$datei").Hash
 if ($ist -eq $soll) { 'Prüfsumme stimmt.' } else { 'ACHTUNG: Prüfsumme stimmt nicht!' }
 ```
 
-Ohne PowerShell geht es auch mit `certutil -hashfile Kryptris-2.0.0-x64-Setup.exe SHA256`;
+Ohne PowerShell geht es auch mit `certutil -hashfile Kryptris-2.1.0-x64-Setup.exe SHA256`;
 vergleiche die ausgegebene Zeichenfolge mit der Zeile in `SHA256SUMS.txt` (Groß- und
 Kleinschreibung spielen keine Rolle). Stimmt sie nicht überein, starte die Datei nicht und lade sie
 erneut herunter.
@@ -110,11 +111,11 @@ aus diesem Repository baut, jeweils für x64 und arm64:
 - das Relay `kryptris-browser-host.exe` der Browser-Anbindung, sobald es ausgeliefert wird
 
 Programmbibliotheken von Electron und Chromium (zum Beispiel `ffmpeg.dll`) stammen nicht aus diesem
-Projekt und werden nicht signiert. Ebenfalls nicht über SignPath signiert werden eine künftige
-Browser-Erweiterung (sie soll über Chrome Web Store und Edge-Add-ons erscheinen, die sie selbst
-signieren) und experimentelle Testbuilds. Jede Signatur wird von Hand freigegeben. Die Versionen
-1.0.0 und 1.1.0 erschienen ohne Open-Source-Lizenz, vor dem Wechsel zur GPL, und werden nicht
-signiert.
+Projekt und werden nicht signiert. Ebenfalls nicht über SignPath signiert werden die
+Browser-Erweiterung (`Kryptris-<Version>-browser-extension.zip`; sie soll über Chrome Web Store und
+Edge-Add-ons erscheinen, die sie selbst signieren) und experimentelle Testbuilds. Jede Signatur wird
+von Hand freigegeben. Die Versionen 1.0.0 und 1.1.0 erschienen ohne Open-Source-Lizenz, vor dem
+Wechsel zur GPL, und werden nicht signiert.
 
 Rollen im Team:
 
@@ -139,7 +140,7 @@ Passwort-Manager ist nur so sicher wie das System, auf dem er läuft.
 
 ## Installieren und erster Start
 
-1. Starte `Kryptris-2.0.0-x64-Setup.exe` (oder die `arm64`-Datei) und wähle, ob Kryptris nur für
+1. Starte `Kryptris-2.1.0-x64-Setup.exe` (oder die `arm64`-Datei) und wähle, ob Kryptris nur für
    dich oder für alle Benutzer installiert wird. Für „nur für mich“ brauchst du keine
    Administratorrechte.
 2. Beim ersten Start richtest du dein Profil ein: Name des ersten Tresors und ein Master-Passwort
@@ -214,7 +215,7 @@ eingeben.
     security\                selbst importierte Datenleckliste (nur nach einem Import)
   logs\kryptris-fehler.jsonl lokales Fehlerprotokoll ohne Inhalte (wird nie gesendet)
   data-folder-note.json      Merker zum Ordnerumzug, ohne Inhalte (nur nach Umzug oder Umzugsversuch)
-  preferences.json           gewählte Sprache, unverschlüsselt (ab der nächsten Version)
+  preferences.json           gewählte Sprache, unverschlüsselt (ab Version 2.1.0)
   ...                        Arbeitsdateien der Programmoberfläche (Chromium)
 ```
 
@@ -282,10 +283,9 @@ Tresoren ohne Rückfrage. Kryptris selbst ruft ihn nie auf.
 
 ## Sprachen
 
-Ab der nächsten Version gibt es Kryptris auf Deutsch und Englisch: Oberfläche, Fehlermeldungen,
+Ab Version 2.1.0 gibt es Kryptris auf Deutsch und Englisch: Oberfläche, Fehlermeldungen,
 Dateidialoge, Benachrichtigungen, Infobereich und Installer
-([ADR 0013](docs/architecture/adr-0013-ui-languages.md)). Die veröffentlichte Version 2.0.0 ist nur
-deutsch.
+([ADR 0013](docs/architecture/adr-0013-ui-languages.md)). Version 2.0.0 ist nur deutsch.
 
 So funktioniert die Auswahl:
 
@@ -304,7 +304,7 @@ Bekannte Grenzen:
 - Die Datumsauswahl und andere eingebaute Steuerelemente der Programmoberfläche (Chromium) wechseln
   erst beim nächsten Start von Kryptris. Die Knöpfe der Windows-Dateidialoge und die Abfragen von
   Windows Hello und Sicherheitsschlüsseln zeigt Windows in seiner eigenen Sprache.
-- Der Installer der nächsten Version folgt der Anzeigesprache von Windows: deutsch, wenn Windows
+- Der Installer ab Version 2.1.0 folgt der Anzeigesprache von Windows: deutsch, wenn Windows
   deutsch anzeigt (laut NSIS auch bei Deutsch für Österreich oder die Schweiz), sonst englisch;
   einen Sprachdialog gibt es nicht. Die Dateieigenschaften der `Setup.exe` (die Beschreibung in den
   Eigenschaften der Datei) bleiben deutsch.
@@ -341,7 +341,7 @@ mehr als 3 Übergaben pro Minute oder 30 pro Stunde pausieren die Verbindung, bi
 aktivierst. Gegen Schadsoftware, die mit deinen Rechten läuft, schützt die Anbindung nicht: Sie
 kann eine bestehende Verbindung aus dem Browserprofil nutzen.
 
-Die Direktentsperrung mit Sicherheitsschlüssel ist ab der nächsten Version enthalten
+Die Direktentsperrung mit Sicherheitsschlüssel ist ab Version 2.1.0 enthalten
 ([ADR 0011](docs/architecture/adr-0011-quick-unlock.md)). Du schaltest sie je Schlüssel unter
 Einstellungen › Sicherheit › Zugang & Faktoren ein, mit dem Master-Passwort; sie braucht einen
 FIDO2-Schlüssel mit PRF-Erweiterung und eigener PIN. Ausschalten geht ohne Passwort. Ist sie
@@ -360,7 +360,7 @@ Wiederherstellungsschlüssel. Kryptris 2.0.0 öffnet ein Profil mit eingeschalte
 nur mit dem Wiederherstellungsschlüssel; wer zu 2.0.0 zurück will, schaltet sie vorher aus
 ([Datenmigrationen](docs/data-migrations.md)).
 
-Die Schnellentsperrung mit Windows Hello ist ab der nächsten Version enthalten. Du schaltest sie
+Die Schnellentsperrung mit Windows Hello ist ab Version 2.1.0 enthalten. Du schaltest sie
 unter Einstellungen › Sicherheit › Zugang & Faktoren ein, mit dem Master-Passwort; ausschalten geht
 ohne. Ist sie eingerichtet, ersetzt eine Windows-Hello-Geste auf diesem PC und in diesem
 Windows-Konto das Master-Passwort, höchstens sieben Tage nach dem letzten Entsperren mit dem
@@ -374,12 +374,13 @@ nachweisbar im Sicherheitschip (TPM) ablegt; ohne TPM lehnt Kryptris das Einrich
 Windows noch das Zertifikat des TPM dafür (siehe [Datenschutz](#datenschutz)), lehnt Kryptris das
 Einrichten vorerst ab und meldet, dass Windows den Nachweis gerade nicht erbringen konnte („Windows
 konnte gerade nicht nachweisen, … Versuche es später erneut.“); ein späterer Versuch kann dann
-gelingen. Die Gerätedatei gehört nie zu einem Backup: Nach dem Wiederherstellen eines Backups, auch
-auf einem anderen PC, richtest du Windows Hello neu ein. Kryptris 2.0.0 öffnet ein Profil mit
-eingerichtetem Windows Hello nur mit dem Wiederherstellungsschlüssel; wer zu 2.0.0 zurück will,
-schaltet Windows Hello vorher aus ([Datenmigrationen](docs/data-migrations.md)). Pakete ab der
-nächsten Version enthalten dafür das native Modul `resources\native\kryptris_native.node`,
-unsigniert wie `Kryptris.exe`, das Kryptris unter Windows für die Schnellentsperrung lädt.
+gelingen. Über Remotedesktop steht Windows Hello nicht zur Verfügung. Die Gerätedatei gehört nie zu
+einem Backup: Nach dem Wiederherstellen eines Backups, auch auf einem anderen PC, richtest du
+Windows Hello neu ein. Kryptris 2.0.0 öffnet ein Profil mit eingerichtetem Windows Hello nur mit dem
+Wiederherstellungsschlüssel; wer zu 2.0.0 zurück will, schaltet Windows Hello vorher aus
+([Datenmigrationen](docs/data-migrations.md)). Pakete ab Version 2.1.0 enthalten dafür das native
+Modul `resources\native\kryptris_native.node`, unsigniert wie `Kryptris.exe`, das Kryptris unter
+Windows für die Schnellentsperrung lädt.
 
 ## Hilfe, Fehler und Sicherheitslücken
 

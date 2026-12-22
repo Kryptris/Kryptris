@@ -27,11 +27,10 @@ Stores sprechen; auch die Prüfer der Stores können sie nicht vollständig test
 - Ein Windows-PC ohne Netzwerk mit Chrome und `openssl` (Git für Windows bringt es mit) für den
   Signaturschlüssel von „Verified CRX Uploads“, dazu zwei verschlüsselte Datenträger für dessen
   Sicherungen.
-- Das Paket: `Kryptris-<v>-browser-extension.zip` aus dem nächsten Release, geprüft mit
-  `SHA256SUMS.txt` (Entscheidung des Projektinhabers). Nicht das ZIP aus Release 2.0.0, denn es
-  enthält noch keine Symbole, und nicht das ZIP eines Probebaus. Das Paket muss die Symbole in
-  `icons/` enthalten. Die Version im Manifest ist die aus `package.json`. Jeder spätere Upload
-  braucht eine höhere Version als der vorige, in beiden Stores ([Chrome][cws-update],
+- Das Paket: `Kryptris-<v>-browser-extension.zip` aus Release 2.1.0 oder später, geprüft mit
+  `SHA256SUMS.txt` (Entscheidung des Projektinhabers), und nicht das ZIP eines Probebaus. Das Paket
+  muss die Symbole in `icons/` enthalten. Die Version im Manifest ist die aus `package.json`. Jeder
+  spätere Upload braucht eine höhere Version als der vorige, in beiden Stores ([Chrome][cws-update],
   [Edge][edge-update]); dieselbe Version lässt sich nicht ein zweites Mal hochladen.
 - Die Datenschutzerklärung [browser-extension-privacy.md](browser-extension-privacy.md) muss auf
   `main` bei GitHub stehen, bevor die Einträge eingereicht werden: Beide Stores verlangen ihre
@@ -391,7 +390,7 @@ Handabnahme, Freigabe durch den Projektinhaber, erst dann der Schalter.
 ## Reihenfolge in Kürze
 
 1. Konten anlegen und härten (beide Stores).
-2. Chrome: Entwurf mit dem ZIP des nächsten Releases anlegen; die ID steht sofort fest. „Verified
+2. Chrome: Entwurf mit dem ZIP aus Release 2.1.0 anlegen; die ID steht sofort fest. „Verified
    CRX Uploads“ einschalten, sobald das Dashboard es anbietet.
 3. Edge: Entwurf mit demselben ZIP anlegen; ID unter „Extension identity“ suchen. Nur wenn sie
    dort vor der Prüfung nicht steht, Edge schon jetzt einreichen; die Edge-ID steht spätestens
@@ -409,8 +408,8 @@ Dokumenten verwechselt werden (etwa [extensions.md](extensions.md) und ADR 0012)
 
 Entschieden (Projektinhaber, 22.12.2026):
 
-- Paket: das ZIP des nächsten Releases, nicht das aus Release 2.0.0 (ohne Symbole, die beide
-  Stores verlangen) und nicht das eines Probebaus.
+- Paket: das ZIP aus Release 2.1.0 (dem ersten Release mit Erweiterungs-ZIP und Symbolen, die beide
+  Stores verlangen), nicht das eines Probebaus.
 - S1 Prüfbarkeit: Keine veröffentlichte Kryptris-Version spricht mit der Erweiterung aus den
   Stores (Schalter aus, IDs leer; der Testbuild „experimental“ nutzt einen anderen Hostnamen).
   Chrome lässt keine Erweiterung mit nicht funktionierenden Funktionen zu

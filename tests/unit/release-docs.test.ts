@@ -16,6 +16,7 @@ const PUBLIC_DOCS = [
   'CHANGELOG.md',
   'docs/release.md',
   'docs/browser-extension-privacy.md',
+  'docs/browser-extension-review.md',
   'docs/browser-stores.md',
   notesFile,
 ];

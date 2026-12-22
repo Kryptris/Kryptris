@@ -35,6 +35,9 @@ Stores sprechen; auch die Prüfer der Stores können sie nicht vollständig test
 - Die Datenschutzerklärung [browser-extension-privacy.md](browser-extension-privacy.md) muss auf
   `main` bei GitHub stehen, bevor die Einträge eingereicht werden: Beide Stores verlangen ihre
   Adresse, und Edge prüft, ob Adressen erreichbar sind ([Neuerungen][edge-notes]).
+- Die Seite für die Prüfer [browser-extension-review.md](browser-extension-review.md) muss
+  ebenso auf `main` stehen, mit dem Testbuild aus S1: Die Hinweise für die Prüfer verlinken sie
+  (Abschnitt „Texte“).
 
 ## Chrome Web Store: Konto
 
@@ -168,12 +171,13 @@ als „Hidden“ der letzte Teil der Store-Adresse.
 Diese Texte machen keine Sicherheitsaussage, die nicht schon in der markierten
 `extensionDescription` der Erweiterung, im README unter [Datenschutz](../README.md#datenschutz) oder
 in ADR 0012 steht. Wer dort eine Aussage ändert, ändert sie auch hier, in der
-[Datenschutzerklärung](browser-extension-privacy.md) und in den Stores. Name und Kurzbeschreibung
+[Datenschutzerklärung](browser-extension-privacy.md), auf der
+[Seite für die Prüfer](browser-extension-review.md) und in den Stores. Name und Kurzbeschreibung
 kommen aus `_locales` (`extensionName`, `extensionDescription`, höchstens 132 Zeichen; jetzt 129 auf
 Deutsch und 130 auf Englisch).
 
 In den Kästen sind lange Absätze nur für diese Datei umbrochen. Beim Einfügen bildet jeder
-Absatz eine Zeile; die Zeichenzahlen gelten so. Die nummerierten Schritte bleiben eigene Zeilen.
+Absatz eine Zeile; die Zeichenzahlen gelten so.
 
 ### Beschreibung (beide Stores, je Sprache)
 
@@ -306,35 +310,29 @@ Termin nennt eine E-Mail im Januar ([Dezember 2026][cws-dec-2026]).
 
 ### Hinweise für die Prüfer (Chrome „Test instructions“, Edge „Notes for certification“)
 
-Auf Englisch. `<…>` trägt der Projektinhaber beim Einreichen ein: Version und Link des
-Kryptris-Builds mit eingeschalteter Anbindung (Entscheidung S1). Welcher Build das ist und wo er
-liegt, ist noch offen: S1, Fortsetzung, unter
-[Entscheidungen und offene Fragen](#entscheidungen-und-offene-fragen).
+Die vollständigen Testschritte stehen auf Englisch in
+[browser-extension-review.md](browser-extension-review.md): Testbuild, Schritte vom Installieren
+bis zum Ausfüllen, die Meldungen der Erweiterung und die Aussage zum Netzwerk. Das Feld „Test
+instructions“ des Chrome Web Store nimmt höchstens 500 Zeichen (Angabe des Projektinhabers
+vom 22.12.2026); in beide Felder kommt deshalb nur der folgende Hinweis mit dem Link auf diese
+Seite, bei Edge unter „Notes for certification“ derselbe Text.
+
+Englisch (285 Zeichen, eine Zeile):
 
 ```text
-This extension is the browser part of Kryptris, a local, open source password manager for
-Windows (https://github.com/Kryptris/Kryptris). It needs the Kryptris desktop app on the same
-Windows PC. There is no online account and no server.
-
-To test:
-1. Download Kryptris <version> for Windows from <link> and install it ("only for me").
-2. Create a vault with any master password and add a login entry, for example title "Test",
-   username "tester", password "test-password", website https://<test site>.
-3. In Kryptris: Settings > Security > "Browser connection (Chrome and Edge)": switch it on
-   (Kryptris asks for the master password).
-4. Install this extension and click its icon, then "Connect to Kryptris". Kryptris shows a code
-   in the window "Connect browser extension?". Enter it in the extension and click "Confirm".
-   In Kryptris, fill in "Name of this browser" and click "Connect".
-5. Open the login page of https://<test site>, click the extension's icon and choose "Test". The
-   username and password are filled in; the form is not submitted.
-
-Without the app, the popup shows "Kryptris program not found. Please switch on the browser
-connection in Kryptris." While Kryptris is locked, it shows "Kryptris is locked or not running.
-Please open and unlock Kryptris."
-
-The extension makes no network requests. Its only channel is native messaging to the host
-org.kryptris.browser that the Kryptris app registers.
+Needs the Kryptris desktop app (a local password manager) on the same Windows PC. No network
+requests; the only channel is native messaging to the host org.kryptris.browser. Test build and
+full test steps: https://github.com/Kryptris/Kryptris/blob/main/docs/browser-extension-review.md
 ```
+
+Die Seite nennt noch keinen Testbuild, sondern sagt, dass er noch nicht veröffentlicht ist. Vor
+dem Einreichen ersetzt der Projektinhaber dort im Abschnitt „Test build of Kryptris“ den
+zitierten Hinweis „Not available yet“ durch Version und Download-Adresse des Builds, sobald S1,
+Fortsetzung, unter [Entscheidungen und offene Fragen](#entscheidungen-und-offene-fragen)
+entschieden ist, und schreibt das Datum unter „As of“ neu. Dabei prüft er die Beispielseite in
+Schritt 3 (`https://github.com/login`, abgemeldet): Sie muss genau ein sichtbares Passwortfeld
+haben, sonst nennt er eine andere öffentliche https-Anmeldeseite. Die Seite muss mit diesem Stand
+auf `main` bei GitHub stehen, bevor eingereicht wird: Die Prüfer lesen sie über den Link.
 
 ## Bilder
 
@@ -427,6 +425,9 @@ Entschieden (Projektinhaber, 22.12.2026):
   „Authentication information“ und „Web history“ ankreuzen; alle drei verarbeitet die Erweiterung
   nur lokal auf dem PC. „Other user data“ nicht.
 - S8 Kategorie bei Edge: „Productivity“.
+- Hinweise für die Prüfer: eine eigene englische Seite,
+  [browser-extension-review.md](browser-extension-review.md); in den Feldern der Stores steht nur
+  der Verweis darauf.
 
 Offen:
 

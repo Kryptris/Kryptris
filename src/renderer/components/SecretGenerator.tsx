@@ -190,12 +190,12 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
             <div className="generator-checks">
               {(
                 [
-                  ['uppercase', 'A–Z', g.characters.uppercase],
-                  ['lowercase', 'a–z', g.characters.lowercase],
-                  ['numbers', '0–9', g.characters.numbers],
-                  ['symbols', g.characters.symbols, g.characters.symbols],
+                  ['uppercase', 'minimumUppercase', 'A–Z', g.characters.uppercase],
+                  ['lowercase', 'minimumLowercase', 'a–z', g.characters.lowercase],
+                  ['numbers', 'minimumNumbers', '0–9', g.characters.numbers],
+                  ['symbols', 'minimumSymbols', g.characters.symbols, g.characters.symbols],
                 ] as const
-              ).map(([key, label, name]) => (
+              ).map(([key, minimumKey, label, name]) => (
                 <label className="check-row check-row--compact" key={key}>
                   <input
                     type="checkbox"
@@ -203,7 +203,12 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
                     checked={options[key]}
                     onChange={(event) => {
                       const checked = event.currentTarget.checked;
-                      setOptions((current) => ({ ...current, [key]: checked }));
+                      // Main refuses a minimum for a group that is turned off.
+                      setOptions((current) => ({
+                        ...current,
+                        [key]: checked,
+                        ...(checked ? {} : { [minimumKey]: 0 }),
+                      }));
                     }}
                   />
                   <span>{label}</span>

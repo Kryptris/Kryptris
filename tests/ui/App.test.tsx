@@ -9115,6 +9115,33 @@ describe('Passwortgenerator: kurze Standardansicht', () => {
     expect(within(dialog).getByLabelText('Trennzeichen')).toHaveAttribute('maxLength', '4');
   });
 
+  it('setzt beim Abwählen einer Zeichengruppe ihre Mindestanzahl auf 0, die Main sonst ablehnt', async () => {
+    const api = createApi(unlockedState);
+    window.vaulta = api;
+    render(<SecretGenerator open notify={vi.fn()} onClose={vi.fn()} onUse={vi.fn()} />);
+    const dialog = screen.getByRole('dialog', { name: 'Passwort- und Passphrasengenerator' });
+    await waitFor(() => expect(api.generator.generate).toHaveBeenCalledTimes(1));
+    expect(api.generator.generate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ symbols: true, minimumSymbols: 1 }),
+    );
+
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Sonderzeichen' }));
+    await waitFor(() =>
+      expect(api.generator.generate).toHaveBeenLastCalledWith(
+        expect.objectContaining({ symbols: false, minimumSymbols: 0, minimumNumbers: 1 }),
+      ),
+    );
+
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Sonderzeichen' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Erweitert' }));
+    expect(within(dialog).getByLabelText('Min. Symbole')).toHaveValue(0);
+    await waitFor(() =>
+      expect(api.generator.generate).toHaveBeenLastCalledWith(
+        expect.objectContaining({ symbols: true, minimumSymbols: 0 }),
+      ),
+    );
+  });
+
   it('übernimmt den Wert ins Passwortfeld des Editors und setzt den Fokus dorthin', async () => {
     const api = createApi(unlockedState);
     vi.mocked(api.generator.generate).mockResolvedValue({

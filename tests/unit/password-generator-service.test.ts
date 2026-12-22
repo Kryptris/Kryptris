@@ -39,6 +39,22 @@ describe('PasswordGeneratorService', () => {
     expect(generated.score).toBeGreaterThanOrEqual(0);
   });
 
+  it('erzeugt ohne eine abgewählte Gruppe, deren Mindestanzahl der Dialog auf 0 setzt', () => {
+    // So schickt der Dialog seine Standardoptionen, nachdem die Sonderzeichen abgewählt sind.
+    const generated = service.generate({
+      ...defaults,
+      length: 20,
+      excludedCharacters: '',
+      requiredCharacters: '',
+      minimumUppercase: 1,
+      minimumLowercase: 1,
+      minimumNumbers: 1,
+      symbols: false,
+      minimumSymbols: 0,
+    });
+    expect(generated.value).toMatch(/^[A-Za-z0-9]{20}$/u);
+  });
+
   it('erzeugt lokale Passphrasen mit optionaler Zahl', () => {
     const generated = service.generate({
       ...defaults,

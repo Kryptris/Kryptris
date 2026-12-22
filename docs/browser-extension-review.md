@@ -9,8 +9,8 @@ There is no online account and no server. Without the app, the extension fills i
 
 ## Test build of Kryptris
 
-Released versions of Kryptris cannot connect to the extension yet; a release will switch the
-browser connection on after both stores have approved it.
+Released versions of Kryptris cannot connect to the extension yet. The first release that can,
+Kryptris 2.2.0, will be published before the extension is submitted for review.
 
 > **Not available yet.** The Kryptris build for this review has not been published. Before the
 > extension is submitted for review, this note will be replaced by the version of the test build

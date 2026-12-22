@@ -306,7 +306,7 @@ Kryptris vollständig getrennt:
 - Die Browser-Anbindung ist dort an, registriert aber nichts, solange es keine Entwickler-ID der
   Erweiterung gibt (`BROWSER_EXTENSION_IDS` leer); die Einstellung zeigt dann „Die
   Browser-Erweiterung ist für diese Version von Kryptris noch nicht veröffentlicht.“ Geprüft wird
-  die Anbindung mit dem Probebau aus [acceptance.md](acceptance.md).
+  die Anbindung mit den Probebauten P1 und P2 aus [acceptance.md](acceptance.md).
 
 So entsteht ein Testbuild:
 
@@ -424,8 +424,8 @@ Konten, Einträge, Texte, Datenschutzangaben und Bilder für beide Stores beschr
   Entwurf; wann sie zur Prüfung eingereicht werden, steht in
   [browser-stores.md](browser-stores.md#entscheidungen-und-offene-fragen) unter S1. Die Schritte
   unten gelten für jede Version danach.
-- Chrome Web Store: nach dem ersten Upload „Verified CRX Uploads“ einschalten, sobald das
-  Dashboard es anbietet. Danach nimmt der Store nur noch Pakete an, die mit dem privaten Schlüssel
+- Chrome Web Store: „Verified CRX Uploads“ ist eingeschaltet, schon für den Entwurf
+  (22.12.2026). Seitdem nimmt der Store nur noch Pakete an, die mit dem privaten Schlüssel
   des Projekts signiert sind. Den Schlüssel auf einem Rechner ohne Netzwerk erzeugen und dort
   offline verwahren, mit einer Sicherung an einem zweiten Ort; er kommt nie in das Repository, in
   GitHub-Secrets oder auf einen Runner.
@@ -433,12 +433,15 @@ Konten, Einträge, Texte, Datenschutzangaben und Bilder für beide Stores beschr
   Erweiterung ist nur über ihren direkten Link zu finden; ihn nennt das README, sobald die
   Anbindung eingeschaltet ist.
 - Die beiden Store-IDs kommen in `BROWSER_EXTENSION_IDS` der Release-Variante
-  (`scripts/write-features.mjs`), zusammen mit dem Schalter in einem eigenen Commit nach der
-  Handabnahme in [acceptance.md](acceptance.md). Der Chrome Web Store vergibt seine ID schon beim
-  ersten Hochladen des Entwurfs. Bei Edge-Add-ons ist nicht bestätigt, ob Partner Center die ID
-  schon vor der Prüfung zeigt; spätestens danach steht sie am Ende der Adresse des Eintrags
-  ([browser-stores.md](browser-stores.md#edge-add-ons)). Ab dann trägt das Release-Paket das Relay;
-  vorher die Prüfungen des Jobs `build` erweitern (unten).
+  (`scripts/write-features.mjs`), zusammen mit dem Schalter in einem eigenen Commit, der erst nach
+  der Handabnahme in [acceptance.md](acceptance.md) auf `main` kommt. Dieser Commit und der
+  Versionssprung werden auf einem eigenen Branch probegebaut und abgenommen
+  ([acceptance.md](acceptance.md#handabnahme-in-chrome-und-edge)) und kommen danach unverändert
+  (Fast-Forward) auf `main`; vor dem Tag ändern sich seit P2 nur `*.md`-Dateien. Der Chrome Web
+  Store vergibt seine ID schon beim ersten Hochladen des Entwurfs. Bei Edge-Add-ons ist nicht
+  bestätigt, ob Partner Center die ID schon vor der Prüfung zeigt; spätestens danach steht sie am
+  Ende der Adresse des Eintrags ([browser-stores.md](browser-stores.md#edge-add-ons)). Ab dann trägt
+  das Release-Paket das Relay; vorher die Prüfungen des Jobs `build` erweitern (unten).
 
 Für jede Version, nachdem das Release auf GitHub veröffentlicht ist:
 
@@ -446,7 +449,8 @@ Für jede Version, nachdem das Release auf GitHub veröffentlicht ist:
    prüfen. Die Version im Manifest ist genau die Version aus `package.json`.
 2. Edge-Add-ons: dieses ZIP unverändert hochladen.
 3. Chrome Web Store: auf dem Rechner mit dem privaten Schlüssel dasselbe ZIP in einen Ordner
-   entpacken, ohne etwas zu ändern, mit
+   entpacken, ohne etwas zu ändern (nie aus der Abnahmekopie; vor dem Packen ergibt die Suche nach
+   `"key"` im Manifest nichts), mit
    `chrome.exe --pack-extension=<Ordner> --pack-extension-key=<Schlüssel>.pem` zu `<Ordner>.crx`
    signieren und diese Datei hochladen
    ([browser-stores.md](browser-stores.md#chrome-web-store-element-anlegen-und-id)).

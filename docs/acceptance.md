@@ -656,7 +656,7 @@ dieselbe Meldung wie ohne TPM). Ergebnis: freigegeben (Inhaber, 22.12.2026).
 
 ## Browser-Anbindung – Chrome und Edge
 
-Stand: 19. Dezember 2026
+Stand: 22. Dezember 2026
 
 **Noch nicht freigeschaltet.** Kryptris füllt nach einem Klick auf das Symbol der
 Kryptris-Erweiterung oder mit Strg+Umschalt+L Anmeldedaten in Chrome und Edge ein, nur für genau
@@ -665,8 +665,8 @@ dieselbe `https`-Origin und nur, solange Kryptris entsperrt ist
 ist nur in den Varianten `experimental` und `e2e-flags` an. In der Release-Variante sind
 Einstellung, Kopplungsdialog und „Verbundene Browser“ unsichtbar, alle Kanäle `browser.*`
 antworten mit `FEATURE_DISABLED`, und Kryptris legt keine Pipe an, schreibt nichts in die Registry
-und startet kein Relay. Eingeschaltet wird der Schalter in einem eigenen Commit, nachdem die
-Store-IDs der Erweiterung eingetragen sind, die Handabnahme unten bestanden ist und die
+und startet kein Relay. Die Store-IDs der Erweiterung und der Schalter kommen in einem eigenen
+Commit, der erst auf `main` kommt, nachdem die Handabnahme unten bestanden ist und die
 Sicherheitsaussagen freigegeben sind.
 
 Stand der Umsetzung: Einstellung unter Einstellungen › Sicherheit (Einschalten mit dem
@@ -701,30 +701,185 @@ Aktivitätsprotokoll nur mit Eintrags-ID und Kopplungs-ID.
   (`browserBridge.*`), die Texte der Erweiterung stehen in den Zeilen 361 bis 379.
 - Nicht lokal geprüft: alles, was echtes Windows, echte Browser oder die Stores braucht. Relay,
   Pipe, Registrierung, Update und Deinstallation prüfen `ci.yml` (Job `native-x64`) und
-  `windows-release.yml` (Job `browser-bridge-update`); den echten Windows-Hinweis, die Stores und
-  SmartScreen prüft nur die Tabelle unten.
+  `windows-release.yml` (Job `browser-bridge-update`); den echten Windows-Hinweis und SmartScreen
+  prüft nur die Tabelle unten, die Erweiterung aus den Stores Schritt 4 unter „Für jede Version“ in
+  [release.md](release.md#browser-erweiterung-veröffentlichen).
 
 ### Handabnahme in Chrome und Edge
 
-Mit einem Probebau aus `windows-release.yml` (`publish` aus) eines Stands, in dem die Store-IDs
-eingetragen sind und der Schalter in der Release-Variante an ist; dieser Stand kommt erst nach der
-Abnahme auf `main`. Die Erweiterung kommt über die nicht gelisteten Links aus dem Chrome Web Store
-und von Edge-Add-ons, nicht entpackt. Nur in einer VM oder einem eigenen Windows-Benutzerkonto mit
-einem Testprofil und erfundenen Daten, denn die Release-Variante nutzt `%APPDATA%\Kryptris`. Für
-die Anmeldeseiten Testkonten bei zwei echten Websites mit `https`: Website A mit Eintrag „A“
-(Adressen `https://a.example` und `https://www.a.example`), Website B mit Anmeldung auf einer
-Subdomain (`https://login.b.example`) und Eintrag „B“ nur mit der Hauptadresse `https://b.example`.
-Die Beispieladressen stehen für die echten Testseiten. Begonnen wird auf Deutsch, Zeile 13 wechselt
-zu Englisch.
+Mit zwei Probebauten aus `windows-release.yml` (Variante `release`, `publish` aus, `release_tag`
+leer), gestartet auf einem eigenen Branch des Projektinhabers: P1 beim Commit, der die Store-IDs
+einträgt und den Schalter in der Release-Variante einschaltet (Version unverändert), P2 beim
+folgenden Versionssprung auf 2.2.0 (CHANGELOG noch mit `JJJJ-MM-TT`). Abgenommen wird P2; Zeile
+16 installiert P2 über P1. Lauf und Commit beider Probebauten notieren. Damit `ci.yml` läuft,
+gehört zum Branch ein Pull Request als Entwurf. Beide Commits kommen erst nach der Abnahme
+unverändert (Fast-Forward) auf `main`. Auf dem Branch entsteht kein Tag: `v2.2.0` wird erst nach
+dem Fast-Forward auf den Release-Commit gesetzt, denn Tags werden nie verschoben, und ein einmal
+gepushter Tag bliebe auch nach einem abgebrochenen Lauf auf GitHub stehen. Das `JJJJ-MM-TT` ist nur
+die zweite Sicherung: Ein Tag-Push oder `publish` bricht daran ab.
+
+Die Erweiterung ist die Abnahmekopie (unten), entpackt im Entwicklermodus geladen; aus den Stores
+kommt sie erst nach deren Prüfung (Schritt 4 unter „Für jede Version“ in
+[release.md](release.md#browser-erweiterung-veröffentlichen)). Nur in einer VM oder einem eigenen
+Windows-Benutzerkonto mit einem Testprofil und erfundenen Daten, denn die Release-Variante nutzt
+`%APPDATA%\Kryptris`. Für die Anmeldeseiten Testkonten bei zwei echten Websites mit `https`: Website
+A mit Eintrag „A“ (Adressen `https://a.example` und `https://www.a.example`), Website B mit
+Anmeldung auf einer Subdomain (`https://login.b.example`) und Eintrag „B“ nur mit der Hauptadresse
+`https://b.example`. Die Beispieladressen stehen für die echten Testseiten. Begonnen wird auf
+Deutsch, Zeile 13 wechselt zu Englisch.
+
+Vor dem Start von P1 die beiden IDs mit `BROWSER_EXTENSION_IDS` der Release-Variante vergleichen,
+nicht mit dem Auge: in einem Klon beim Commit von P1 in PowerShell, jede ID aus dem Dashboard
+kopiert (Chrome: Item ID; Edge: aus Partner Center); beide Zeilen müssen `True` ausgeben:
+
+```powershell
+$ids = (node --input-type=module -e "const m = await import('./scripts/write-features.mjs'); console.log(m.featuresFor('release').BROWSER_EXTENSION_IDS)").Trim().Split(',')
+$ids.Count -eq 2 -and $ids -ccontains (Read-Host 'Item ID Chrome').Trim()
+$ids -ccontains (Read-Host 'ID Edge-Add-ons').Trim()
+```
+
+#### Abnahmekopie der Erweiterung
+
+Die Zeilen unten nutzen nicht die Erweiterung aus den Stores, sondern eine entpackte Kopie des
+unveränderten `Kryptris-2.1.0-browser-extension.zip` aus Release 2.1.0, des Pakets, das als Entwurf
+im Chrome Web Store liegt. Nur in dieser Kopie steht der öffentliche Schlüssel des Chrome-Elements
+als `key` im Manifest. Chrome gibt einer entpackten Erweiterung mit `key` die ID, die zu diesem
+Schlüssel gehört ([key](https://developer.chrome.com/docs/extensions/reference/manifest/key)); die
+Kopie hat also die Item ID des Chrome-Elements, die P1 und P2 in `allowed_origins` eintragen. Ob
+Edge die ID ebenso aus `key` bildet, dokumentiert Microsoft nicht (nicht bestätigt); Zeile 5 zeigt
+es. In Edge prüft die Abnahme damit die ID des Chrome-Elements, nicht die von Edge-Add-ons.
+
+Die Kopie aus 2.1.0 taugt nur, solange das ZIP von P2, aus dem 2.2.0 wird, dieselbe Erweiterung
+enthält. Das prüft Schritt 6 unten am Artefakt: dieselben Dateien, alle außer `manifest.json`
+byte-gleich, das Manifest gleich bis auf `version`. Ein Vergleich der Quellen reicht nicht: In das
+ZIP gehen auch `vite.extension.config.ts`, `scripts/write-features.mjs` (`BROWSER_HOST_NAME`),
+`package.json`, zod über `pnpm-lock.yaml`, `LICENSE` und `THIRD_PARTY_NOTICES.txt` ein. Früh
+abschätzen lässt sich das in einem Klon; erwartet sind nur `version` in `package.json` und die IDs
+und der Schalter in `scripts/write-features.mjs` (Stand 22.12.2026: sonst seit 2.1.0
+unverändert):
+
+```sh
+git fetch --tags
+git diff --stat v2.1.0 <P2> -- extension src/shared/browser-protocol.ts vite.extension.config.ts \
+  scripts/write-features.mjs scripts/check-extension.mjs package.json pnpm-lock.yaml \
+  LICENSE THIRD_PARTY_NOTICES.txt
+```
+
+- Nur in den VMs oder Windows-Benutzerkonten der Abnahme (auch in der frischen VM aus Zeile 16),
+  jeweils unter `$HOME\Kryptris-Abnahme\`; nie in einem Klon des Repositorys und nie auf dem PC
+  ohne Netzwerk mit dem Signaturschlüssel.
+- Nie packen, hochladen oder einchecken. Nicht in ein Browserprofil laden, das die Erweiterung aus
+  einem Store hat: Beide hätten dieselbe ID. Die Kopie aktualisiert sich nicht selbst.
+- Der Schlüssel ist der Text aus „View public key“ (Reiter Package des Chrome-Elements), nicht der
+  eigene Schlüssel für „Verified CRX Uploads“ aus Schritt 3 in
+  [browser-stores.md](browser-stores.md#chrome-web-store-element-anlegen-und-id). Die Prüfung der ID
+  in Schritt 3 unten fängt eine Verwechslung ab. Den Text mit den Zeilen `-----BEGIN` und `-----END`
+  in `$HOME\Kryptris-Abnahme\view-public-key.txt` speichern.
+
+In PowerShell, in jeder neuen Sitzung zuerst die folgenden Zeilen; die Schritte 4 und 5 brauchen
+außerdem `$b64`, `$id`, `$text` und `$ins` aus Schritt 3, in einer neuen Sitzung also Schritt 3 ohne
+die letzte Zeile wiederholen:
+
+```powershell
+$base = "$HOME\Kryptris-Abnahme"
+$name = 'Kryptris-2.1.0-browser-extension.zip'
+$zip = "$base\$name"
+$sums = "$base\SHA256SUMS.txt"
+$orig = "$base\original"
+$copy = "$base\abnahmekopie-NICHT-HOCHLADEN"
+$keyFile = "$base\view-public-key.txt"
+```
+
+1. `Kryptris-2.1.0-browser-extension.zip` und `SHA256SUMS.txt` aus Release 2.1.0 nach
+   `$HOME\Kryptris-Abnahme\` laden und prüfen:
+
+   ```powershell
+   $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()
+   if ((Get-Content $sums) -cnotcontains "$hash  $name") { throw 'Prüfsumme passt nicht' }
+   ```
+
+2. Zweimal entpacken, in `original\` und in `abnahmekopie-NICHT-HOCHLADEN\`:
+
+   ```powershell
+   Expand-Archive -LiteralPath $zip -DestinationPath $orig
+   Expand-Archive -LiteralPath $zip -DestinationPath $copy
+   ```
+
+3. Die ID aus dem Schlüssel berechnen, wie Chromium sie bildet (die ersten 16 Byte von SHA-256 über
+   die base64-dekodierten Bytes des Schlüssels, jede Hex-Ziffer 0 bis f als a bis p), mit der Item
+   ID aus dem Dashboard vergleichen (Groß- und Kleinschreibung zählt) und den Schlüssel als Text
+   einfügen, UTF-8 ohne BOM:
+
+   ```powershell
+   $b64 = (Get-Content $keyFile -Raw) -replace '-----[A-Z ]+-----', '' -replace '\s', ''
+   $h = [Security.Cryptography.SHA256]::Create().ComputeHash([Convert]::FromBase64String($b64))
+   $id = -join ($h[0..15] | ForEach-Object { [char](97 + ($_ -shr 4)); [char](97 + ($_ -band 15)) })
+   if ($id -cne (Read-Host 'Item ID').Trim()) { throw "Falscher Schlüssel, er ergibt $id" }
+   $text = [IO.File]::ReadAllText("$orig\manifest.json")
+   if ($text[0] -cne '{') { throw 'manifest.json beginnt nicht mit {' }
+   $ins = "`n  `"key`": `"$b64`","
+   [IO.File]::WriteAllText("$copy\manifest.json", $text.Insert(1, $ins), (New-Object Text.UTF8Encoding $false))
+   ```
+
+4. Die Kopie prüfen; es darf nichts ausgegeben werden (gleiche Dateien, alle außer `manifest.json`
+   gleich, das Manifest gleich bis auf die eingefügte Zeile):
+
+   ```powershell
+   $rel = { param($d) Get-ChildItem -LiteralPath $d -Recurse -File | ForEach-Object { $_.FullName.Substring($d.Length) } | Sort-Object }
+   Compare-Object -CaseSensitive (& $rel $orig) (& $rel $copy)
+   & $rel $orig | Where-Object { $_ -cne '\manifest.json' } | Where-Object { (Get-FileHash -LiteralPath "$orig$_").Hash -cne (Get-FileHash -LiteralPath "$copy$_").Hash }
+   if ([IO.File]::ReadAllText("$copy\manifest.json").Remove(1, $ins.Length) -cne $text) { 'manifest.json weicht ab' }
+   ```
+
+5. Chrome: `chrome://extensions`, „Entwicklermodus“ einschalten, „Entpackte Erweiterung laden“, den
+   Ordner `abnahmekopie-NICHT-HOCHLADEN` wählen. Edge: `edge://extensions`, „Entwicklermodus“,
+   „Entpackt laden“, derselbe Ordner. In beiden die angezeigte ID kopieren und vergleichen, nicht
+   mit dem Auge; es muss `True` herauskommen:
+
+   ```powershell
+   (Get-Clipboard).Trim() -ceq $id
+   ```
+
+   Der Ordner bleibt bis zum Ende der Abnahme liegen; die Browser laden die Erweiterung aus ihm.
+
+   Zeigt Edge eine andere ID als Chrome, die Kopie aus Edge wieder entfernen. Zeile 5 und die
+   Edge-Teile der Zeilen 11 bis 13 sind dann „nicht geprüft“; Edge prüft erst Schritt 4 unter „Für
+   jede Version“ in [release.md](release.md#browser-erweiterung-veröffentlichen) mit der Erweiterung
+   von Edge-Add-ons. Ob der Schalter trotzdem kommt, entscheidet der Projektinhaber und notiert es
+   unter der Tabelle.
+
+6. Sobald P2 vorliegt, vor Zeile 0: das Artefakt `kryptris-windows-v2.2.0` des Laufs von P2 nach
+   `$HOME\Kryptris-Abnahme\P2\` entpacken und dessen Erweiterung mit `original\` vergleichen; es
+   darf nichts ausgegeben werden (braucht `$rel` aus Schritt 4):
+
+   ```powershell
+   $p2 = "$base\P2"
+   $p2name = 'Kryptris-2.2.0-browser-extension.zip'
+   $p2hash = (Get-FileHash -LiteralPath "$p2\$p2name" -Algorithm SHA256).Hash.ToLower()
+   if ((Get-Content "$p2\SHA256SUMS.txt") -cnotcontains "$p2hash  $p2name") { throw 'Prüfsumme passt nicht' }
+   Expand-Archive -LiteralPath "$p2\$p2name" -DestinationPath "$p2\erweiterung"
+   Compare-Object -CaseSensitive (& $rel $orig) (& $rel "$p2\erweiterung")
+   & $rel $orig | Where-Object { $_ -cne '\manifest.json' } | Where-Object { (Get-FileHash -LiteralPath "$orig$_").Hash -cne (Get-FileHash -LiteralPath "$p2\erweiterung$_").Hash }
+   $ver = { param($d) [IO.File]::ReadAllText("$d\manifest.json") -creplace '"version": "[^"]*"', '"version": ""' }
+   if ((& $ver $orig) -cne (& $ver "$p2\erweiterung")) { 'manifest.json weicht nicht nur in version ab' }
+   ```
+
+   Das Ergebnis in Zeile 0 notieren. Gibt es eine Ausgabe, entsteht die Abnahmekopie neu aus dem
+   ZIP von P2: die Kopie aus Chrome und Edge entfernen, `original\` und die Kopie löschen, `$name`,
+   `$zip` und `$sums` auf `$p2name`, `"$p2\$p2name"` und `"$p2\SHA256SUMS.txt"` setzen (auch in
+   jeder neuen Sitzung danach) und die Schritte 1 (ohne das Laden) bis 5 wiederholen.
+
+7. In Zeile 20, nach allen anderen Zeilen: Schritt 4 wiederholen, die Erweiterung aus Chrome und
+   Edge entfernen und beide Ordner, `P2\erweiterung\` und die Schlüsseldatei löschen.
 
 | Nr. | Schritt                                                                                                                                                                                                                                              | Erwartung                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Ergebnis |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| 0   | x64-Installer „nur für mich“ am vorgeschlagenen Ort installieren, einrichten, Testeinträge anlegen                                                                                                                                                   | Kryptris startet deutsch; unter Einstellungen › Sicherheit steht „Browser-Anbindung (Chrome und Edge)“, aus                                                                                                                                                                                                                                                                                                                                                       | offen    |
+| 0   | Den x64-Installer des veröffentlichten 2.1.0 „nur für mich“ am vorgeschlagenen Ort installieren, einrichten, Testeinträge anlegen; dann den x64-Installer von P2 darüber installieren und entsperren                                                 | Lauf und Commit von P2 und das Ergebnis von Schritt 6 der Abnahmekopie notiert; 2.1.0 zeigt die Einstellung nicht; nach dem Update sind die Testeinträge da, Kryptris startet deutsch, unter Einstellungen › Sicherheit steht „Browser-Anbindung (Chrome und Edge)“, aus; unter beiden `NativeMessagingHosts` aus Zeile 1 kein Schlüssel `org.kryptris.browser`, kein Ordner `%APPDATA%\Kryptris\browser\`                                                        | offen    |
 | 1   | Browser-Anbindung einschalten, erst mit falschem, dann mit richtigem Master-Passwort                                                                                                                                                                 | falsches Passwort abgelehnt, Schalter bleibt aus; danach „Bereit: …“; je ein Schlüssel unter `HKCU\Software\Google\Chrome\NativeMessagingHosts` und `HKCU\Software\Microsoft\Edge\NativeMessagingHosts`, Manifest unter `%APPDATA%\Kryptris\browser\` zeigt auf das Relay im Installationsordner                                                                                                                                                                  | offen    |
-| 2   | Erweiterung in Chrome aus dem Store installieren, Kryptris in den Hintergrund legen, in der Erweiterung „Verbinden“ starten                                                                                                                          | Erweiterung öffnet einen eigenen Tab; Kryptris nimmt nicht den Fokus, die Taskleiste blinkt; Dialog „Browser-Erweiterung verbinden?“ mit sechsstelligem Code, keine Schaltfläche vorausgewählt                                                                                                                                                                                                                                                                    | offen    |
+| 2   | Abnahmekopie in Chrome entpackt laden (Entwicklermodus, Schritt 5 oben), Kryptris in den Hintergrund legen, in der Erweiterung „Verbinden“ starten                                                                                                   | ID gleich der Item ID des Chrome-Elements; Erweiterung öffnet einen eigenen Tab; Kryptris nimmt nicht den Fokus, die Taskleiste blinkt; Dialog „Browser-Erweiterung verbinden?“ mit sechsstelligem Code, keine Schaltfläche vorausgewählt                                                                                                                                                                                                                         | offen    |
 | 3   | Im Dialog sofort Eingabe und Leertaste drücken, „Verbinden“ anklicken und zwei Sekunden warten                                                                                                                                                       | nichts geschieht; der Dialog bleibt mit dem Code offen, „Verbinden“ bleibt inaktiv mit „„Verbinden“ ist möglich, sobald du den Code in der Erweiterung eingegeben und dort auf „Bestätigen“ geklickt hast.“                                                                                                                                                                                                                                                       | offen    |
 | 4   | Den Code einmal falsch, dann richtig eintippen und „Bestätigen“, Namen „Chrome Test“ eingeben, „Verbinden“                                                                                                                                           | Erweiterung meldet den Tippfehler und lässt neu eingeben; nach dem richtigen Code wird „Verbinden“ aktiv; danach „Browser verbunden.“, „Chrome Test“ unter „Verbundene Browser“                                                                                                                                                                                                                                                                                   | offen    |
-| 5   | Dasselbe in Edge mit der Erweiterung von Edge-Add-ons, Name „Edge Test“                                                                                                                                                                              | wie Zeilen 2 bis 4; Edge-Version notieren (mindestens 133)                                                                                                                                                                                                                                                                                                                                                                                                        | offen    |
+| 5   | Dasselbe in Edge mit derselben Abnahmekopie (`edge://extensions`, Entwicklermodus, „Entpackt laden“), Name „Edge Test“                                                                                                                               | dieselbe ID wie in Chrome; wie Zeilen 2 bis 4; Edge-Version notieren (mindestens 133)                                                                                                                                                                                                                                                                                                                                                                             | offen    |
 | 6   | Auf der Anmeldeseite von `a.example` auf das Symbol der Erweiterung klicken, „A“ wählen                                                                                                                                                              | Benutzername und Passwort eingefüllt, Formular nicht abgesendet; Windows-Hinweis „Kryptris hat Anmeldedaten an Chrome Test übergeben.“ ohne Website; unter „Letzte Übergaben“ Uhrzeit, „Chrome Test“ und Host; im Aktivitätsprotokoll „Anmeldedaten an Browser übergeben“ ohne Website und Browsernamen                                                                                                                                                           | offen    |
 | 7   | Auf `www.a.example` und auf `login.b.example` je Strg+Umschalt+L                                                                                                                                                                                     | auf `www.a.example` füllt Kryptris „A“ ohne Fenster; auf `login.b.example` öffnet sich das Fenster mit „Keine Einträge für login.b.example.“, nichts gefüllt                                                                                                                                                                                                                                                                                                      | offen    |
 | 8   | Eine Seite über `http` und eine fremde Website öffnen, Symbol klicken                                                                                                                                                                                | `http`: „Diese Seite verwendet kein HTTPS.“; fremde Website: kein Eintrag; nichts gefüllt, kein Hinweis                                                                                                                                                                                                                                                                                                                                                           | offen    |
@@ -735,10 +890,15 @@ zu Englisch.
 | 13  | Unter Einstellungen › Erweitert auf English umstellen, in Chrome füllen, Edge neu koppeln; danach in Edge unter `edge://settings/languages` Englisch als Anzeigesprache setzen, Edge neu starten, auf der Anmeldeseite das Symbol klicken und füllen | Kryptris: Einstellung “Browser connection (Chrome and Edge)”, Dialog “Connect browser extension?” mit “Connect” und “Decline”, Liste “Connected browsers”, “Latest handovers”; Windows-Hinweis „Kryptris has handed login details over to Chrome Test.“ ohne Website. Die Erweiterung bleibt in der Sprache des Browsers (Deutsch); nach dem Neustart ist ihr Fenster in Edge englisch („Fill in“, „Login details filled in. Kryptris does not submit the form.“) | offen    |
 | 14  | Kryptris beenden, im Registrierungs-Editor den Chrome-Schlüssel auf eine andere `.json` zeigen lassen, starten und entsperren                                                                                                                        | Hintergrundwarnung „Chrome und Edge sind mit einem Kryptris an einem anderen Ort verbunden. …“; Kryptris ändert nichts, bis „Prüfen“ und „Umstellen“ bestätigt sind; danach zeigt der Schlüssel wieder auf diese Installation                                                                                                                                                                                                                                     | offen    |
 | 15  | Browser-Anbindung ausschalten                                                                                                                                                                                                                        | ohne Passwort; alle Browser getrennt, Schlüssel und Manifest entfernt                                                                                                                                                                                                                                                                                                                                                                                             | offen    |
-| 16  | Wieder einschalten, koppeln, den Installer einer höheren Version darüber installieren, entsperren und füllen; dann deinstallieren                                                                                                                    | Update gelingt, auch mit offenem Relay; die Kopplung bleibt und füllt; die Deinstallation entfernt Schlüssel und Manifest, `%APPDATA%\Kryptris` bleibt                                                                                                                                                                                                                                                                                                            | offen    |
-| 17  | Das x64-ZIP desselben Probebaus entpacken und starten                                                                                                                                                                                                | Schalter gesperrt mit „Nur in der installierten Version: …“; keine Pipe, keine Schlüssel                                                                                                                                                                                                                                                                                                                                                                          | offen    |
+| 16  | In frischer VM P1 installieren, einschalten, koppeln (mit einer Abnahmekopie in dieser VM), den x64-Installer von P2 darüber installieren, entsperren und füllen; dann deinstallieren; die Abnahmekopie dieser VM wie in Zeile 20 entfernen          | Update gelingt, auch mit offenem Relay; die Kopplung bleibt und füllt; die Deinstallation entfernt Schlüssel und Manifest, `%APPDATA%\Kryptris` bleibt                                                                                                                                                                                                                                                                                                            | offen    |
+| 17  | Das x64-ZIP von P2 entpacken und starten                                                                                                                                                                                                             | Schalter gesperrt mit „Nur in der installierten Version: …“; keine Pipe, keine Schlüssel                                                                                                                                                                                                                                                                                                                                                                          | offen    |
 | 18  | Beim ersten Füllen nach der Installation auf SmartScreen und Microsoft Defender achten                                                                                                                                                               | Ergebnis notieren: Meldung, Quarantäne oder Verzögerung beim Start des unsignierten `kryptris-browser-host.exe`                                                                                                                                                                                                                                                                                                                                                   | offen    |
-| 19  | Falls ein arm64-Gerät vorhanden ist: Zeilen 0 bis 6 mit dem arm64-Installer                                                                                                                                                                          | wie dort; sonst „nicht geprüft“ notieren                                                                                                                                                                                                                                                                                                                                                                                                                          | offen    |
+| 19  | Falls ein arm64-Gerät vorhanden ist: Zeilen 0 bis 6 mit dem arm64-Installer von P2                                                                                                                                                                   | wie dort; sonst „nicht geprüft“ notieren                                                                                                                                                                                                                                                                                                                                                                                                                          | offen    |
+| 20  | Schritt 7 der Abnahmekopie: Prüfung (Schritt 4 oben) wiederholen, die Kopie aus Chrome und Edge entfernen, beide Ordner, `P2\erweiterung\` und die Schlüsseldatei löschen                                                                            | Prüfung ohne Ausgabe; unter `chrome://extensions` und `edge://extensions` keine Kryptris-Erweiterung mehr                                                                                                                                                                                                                                                                                                                                                         | offen    |
+
+Nicht Teil der Tabelle: die Erweiterung aus den Stores, bei Edge mit ihrer eigenen ID; das prüft
+Schritt 4 unter „Für jede Version“ in [release.md](release.md#browser-erweiterung-veröffentlichen)
+nach der Freigabe durch die Stores.
 
 Vor dem Einschalten liest der Projektinhaber außerdem die neuen Sicherheitsaussagen, Deutsch neben
 Englisch, und gibt sie frei: die Zeilen 331 bis 360 (`browserBridge.*`) und den Abschnitt

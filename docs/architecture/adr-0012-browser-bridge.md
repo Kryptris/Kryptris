@@ -38,8 +38,12 @@ Kryptris bekommt eine Browser-Anbindung für Chrome und Edge aus vier Teilen:
    `en.ts` muss sie genau so übernehmen: „Browser-Erweiterung verbinden?“ = “Connect browser
    extension?”, „Verbinden“ = “Connect”, „Verbundene Browser“ = “Connected browsers”, „Wieder
    aktivieren“ = “Reactivate”, „Browser-Anbindung“ = “browser connection”. Das Manifest enthält
-   keinen `key`: Die IDs vergeben die Stores, sie kommen erst mit der Freigabe in
-   `allowed_origins`. Eine Testvariante
+   keinen `key`: Die IDs vergeben die Stores, sie kommen erst mit dem Commit, der den Schalter
+   einschaltet, in `allowed_origins`. Für die Handabnahme ergänzt der Projektinhaber den
+   öffentlichen Schlüssel des Chrome-Elements als `key` nur in einer entpackten Kopie außerhalb des
+   Repositorys; sie hat in Chrome die ID des Chrome-Elements (in Edge nicht bestätigt, die Abnahme
+   prüft es) und schafft kein zusätzliches Vertrauen (siehe „`allowed_origins` und Erweiterungs-ID
+   sind keine Authentisierung“). Eine Testvariante
    (`pnpm build:extension-test`) nutzt den Hostnamen des e2e-flags-Builds und Testrechte für
    `kryptris.test`; sie trägt eine Markierung im Manifest, im Service Worker und im Skript ihres
    Fensters, die jede Prüfung eines ausgelieferten Artefakts ablehnt, auch an einer einzeln
@@ -78,8 +82,9 @@ Signatur über die SignPath Foundation.
 - Die Einstellung und die Liste „Verbundene Browser“ sind unsichtbar; jeder IPC-Kanal der
   Anbindung antwortet mit `FEATURE_DISABLED`, wie bei Stufe 7-2 und 7-4.
 
-Eingeschaltet wird der Schalter in einem eigenen Commit, nachdem die Store-IDs in `allowed_origins`
-stehen und der Projektinhaber die Abnahme in [docs/acceptance.md](../acceptance.md) bestanden hat.
+Der Schalter kommt zusammen mit den Store-IDs für `allowed_origins` in einem eigenen Commit. Auf
+`main` kommt er erst, nachdem der Projektinhaber die Abnahme in
+[docs/acceptance.md](../acceptance.md) mit Probebauten dieses Commits bestanden hat.
 
 ## Bedrohungsmodell
 

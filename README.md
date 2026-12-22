@@ -328,7 +328,7 @@ Browser-Anbindung aus; Kryptris füllt Passwörter dort nicht automatisch aus.
 
 Die Browser-Anbindung für Chrome und Edge ist in Vorbereitung und noch nicht freigeschaltet
 ([ADR 0012](docs/architecture/adr-0012-browser-bridge.md)). Freigeschaltet wird sie erst, wenn die
-Erweiterung in beiden Stores steht und der Projektinhaber sie auf echter Hardware abgenommen hat
+Store-IDs der Erweiterung feststehen und der Projektinhaber sie auf echter Hardware abgenommen hat
 ([Abnahme](docs/acceptance.md#browser-anbindung--chrome-und-edge)). Geplant ist: Du schaltest sie
 unter Einstellungen › Sicherheit › „Browser-Anbindung (Chrome und Edge)“ mit dem Master-Passwort
 ein, ausschalten geht ohne und trennt alle Browser. Sie gibt es nur in der installierten Version,

@@ -35,9 +35,9 @@ Stores sprechen; auch die Prüfer der Stores können sie nicht vollständig test
 - Die Datenschutzerklärung [browser-extension-privacy.md](browser-extension-privacy.md) muss auf
   `main` bei GitHub stehen, bevor die Einträge eingereicht werden: Beide Stores verlangen ihre
   Adresse, und Edge prüft, ob Adressen erreichbar sind ([Neuerungen][edge-notes]).
-- Die Seite für die Prüfer [browser-extension-review.md](browser-extension-review.md) muss
-  ebenso auf `main` stehen, mit dem Testbuild aus S1: Die Hinweise für die Prüfer verlinken sie
-  (Abschnitt „Texte“).
+- Die Seite für die Prüfer [browser-extension-review.md](browser-extension-review.md) muss ebenso
+  auf `main` stehen, mit Kryptris 2.2.0, dem ersten Release mit eingeschalteter Anbindung (S1,
+  Fortsetzung): Die Hinweise für die Prüfer verlinken sie (Abschnitt „Texte“).
 
 ## Chrome Web Store: Konto
 
@@ -67,9 +67,11 @@ nicht über ein zweites Konto ([Mitglieder][cws-members]).
    jeder Prüfung ([key][cws-key], [Veröffentlichen][cws-publish]). Die ID steht im Dashboard als
    „Item ID“: 32 Buchstaben von a bis p. Seit August 2026 prüft der Store das Paket schon beim
    Hochladen mit automatischen Installationstests ([Prüfung 2026][cws-review-2026]).
-2. „View public key“ auf dem Reiter Package nicht ins Manifest übernehmen: Das Manifest enthält
-   keinen `key` (ADR 0012). Ob der Store ein Paket mit `key` ablehnt oder ihn übergeht, ist nicht
-   bestätigt.
+2. „View public key“ (Reiter Package) zeigt den Schlüssel, aus dem Chrome die ID des Elements
+   ableitet. Er kommt nie ins Paket und nie ins Repository, nur in die Abnahmekopie
+   ([acceptance.md](acceptance.md#abnahmekopie-der-erweiterung)). Nicht verwechseln mit dem eigenen
+   Schlüssel aus Schritt 3. Ob der Store ein Paket mit `key` ablehnt, ist nicht bestätigt und spielt
+   keine Rolle: Das Paket trägt nie `key` (ADR 0012).
 3. „Verified CRX Uploads“ einschalten (Reiter Package, Abschnitt „Verified CRX Uploads“, „Opt
    In“). Den Schlüssel dafür auf dem PC ohne Netzwerk erzeugen ([Update][cws-update]):
 
@@ -78,11 +80,10 @@ nicht über ein zweites Konto ([Mitglieder][cws-members]).
    openssl rsa -in kryptris-cws.pem -pubout
    ```
 
-   Die Ausgabe des zweiten Befehls (`-----BEGIN PUBLIC KEY-----` …) ins Dashboard einfügen. Ob das
-   schon für einen nie veröffentlichten Entwurf geht, ist nicht bestätigt; sonst direkt nach der
-   ersten Freigabe. Danach nimmt der Store nur noch CRX-Pakete an, die mit diesem Schlüssel
-   signiert sind. Wie man das wieder ausschaltet und wie es mit „Rollback“ zusammenspielt, ist
-   nicht bestätigt.
+   Die Ausgabe des zweiten Befehls (`-----BEGIN PUBLIC KEY-----` …) ins Dashboard einfügen. Das geht
+   schon für einen nie veröffentlichten Entwurf (Projektinhaber, 22.12.2026). Danach nimmt der Store
+   nur noch CRX-Pakete an, die mit diesem Schlüssel signiert sind. Wie man das wieder ausschaltet
+   und wie es mit „Rollback“ zusammenspielt, ist nicht bestätigt.
 
 4. `kryptris-cws.pem` nie ins Repository, in GitHub-Secrets, auf einen Runner oder in ein
    Google-Konto. Zwei Sicherungen auf den verschlüsselten Datenträgern. Geht der Schlüssel
@@ -101,6 +102,9 @@ nicht über ein zweites Konto ([Mitglieder][cws-members]).
    ([Update][cws-update]). Die CRX-Datei hat eine eigene ID aus diesem Schlüssel. Sie wird nirgends
    verwendet; der Store signiert das Paket mit seinem eigenen Schlüssel neu, die ID des Elements
    bleibt ([Verified CRX Uploads][cws-verified]).
+
+   Nur aus dem geprüften Release-ZIP packen, nie aus der Abnahmekopie; vor dem Packen gibt
+   `Select-String '"key"' <Ordner>\manifest.json` nichts aus.
 
 ## Chrome Web Store: Eintrag
 
@@ -325,14 +329,16 @@ requests; the only channel is native messaging to the host org.kryptris.browser.
 full test steps: https://github.com/Kryptris/Kryptris/blob/main/docs/browser-extension-review.md
 ```
 
-Die Seite nennt noch keinen Testbuild, sondern sagt, dass er noch nicht veröffentlicht ist. Vor
-dem Einreichen ersetzt der Projektinhaber dort im Abschnitt „Test build of Kryptris“ den
-zitierten Hinweis „Not available yet“ durch Version und Download-Adresse des Builds, sobald S1,
-Fortsetzung, unter [Entscheidungen und offene Fragen](#entscheidungen-und-offene-fragen)
-entschieden ist, und schreibt das Datum unter „As of“ neu. Dabei prüft er die Beispielseite in
-Schritt 3 (`https://github.com/login`, abgemeldet): Sie muss genau ein sichtbares Passwortfeld
-haben, sonst nennt er eine andere öffentliche https-Anmeldeseite. Die Seite muss mit diesem Stand
-auf `main` bei GitHub stehen, bevor eingereicht wird: Die Prüfer lesen sie über den Link.
+Die Seite nennt noch keinen Testbuild, sondern sagt, dass er noch nicht veröffentlicht ist. Vor dem
+Einreichen ersetzt der Projektinhaber dort im Abschnitt „Test build of Kryptris“ den zitierten
+Hinweis „Not available yet“ durch Version und Download-Adresse von Kryptris 2.2.0, sobald es
+veröffentlicht ist (S1, Fortsetzung, unter
+[Entscheidungen und offene Fragen](#entscheidungen-und-offene-fragen)), und den Satz davor über
+die veröffentlichten Versionen durch „Kryptris 2.2.0 and later can connect to the extension.“; das
+Datum unter „As of“ schreibt er neu. Dabei prüft er die Beispielseite in Schritt 3
+(`https://github.com/login`, abgemeldet): Sie muss genau ein sichtbares Passwortfeld haben, sonst
+nennt er eine andere öffentliche https-Anmeldeseite. Die Seite muss mit diesem Stand auf `main` bei
+GitHub stehen, bevor eingereicht wird: Die Prüfer lesen sie über den Link.
 
 ## Bilder
 
@@ -380,24 +386,32 @@ Chrome: <32 Buchstaben>
 Edge:   <32 Buchstaben>
 ```
 
-Nichts sonst: keine Product ID, keine Store ID, keinen öffentlichen oder privaten Schlüssel,
-keine E-Mail-Adresse, keine Screenshots aus den Dashboards. Danach, in eigenen Commits und
-nicht Teil dieser Anleitung: die IDs in `BROWSER_EXTENSION_IDS` der Release-Variante, Probebau,
-Handabnahme, Freigabe durch den Projektinhaber, erst dann der Schalter.
+Nichts sonst: keine Product ID, keine Store ID, keinen öffentlichen oder privaten Schlüssel, keine
+E-Mail-Adresse, keine Screenshots aus den Dashboards. Den öffentlichen Schlüssel aus „View public
+key“ braucht nur die Abnahmekopie; er wird nicht zurückgemeldet. Danach, in eigenen Commits und
+nicht Teil dieser Anleitung: ein Commit mit den IDs in `BROWSER_EXTENSION_IDS` der Release-Variante
+und dem Schalter und ein Versionssprung auf einem eigenen Branch, Probebauten P1 und P2, Handabnahme
+mit der Abnahmekopie, Freigabe durch den Projektinhaber, erst dann Fast-Forward auf `main` und
+Release 2.2.0.
 
 ## Reihenfolge in Kürze
 
 1. Konten anlegen und härten (beide Stores).
 2. Chrome: Entwurf mit dem ZIP aus Release 2.1.0 anlegen; die ID steht sofort fest. „Verified
-   CRX Uploads“ einschalten, sobald das Dashboard es anbietet.
+   CRX Uploads“ einschalten; das geht schon für den Entwurf (eingeschaltet am 22.12.2026).
 3. Edge: Entwurf mit demselben ZIP anlegen; ID unter „Extension identity“ suchen. Nur wenn sie
    dort vor der Prüfung nicht steht, Edge schon jetzt einreichen; die Edge-ID steht spätestens
    nach der Prüfung fest.
-4. Einreichen nach Entscheidung S1, sobald es ein Kryptris mit eingeschalteter Anbindung zum
-   Herunterladen gibt: Chrome als „Unlisted“, Edge als „Hidden“, falls noch nicht geschehen.
-5. Keine der beiden IDs kommt in Kryptris, bevor beide bekannt sind. Die Handabnahme installiert
-   aus den Stores; beide Erweiterungen müssen also veröffentlicht sein, bevor der Schalter
-   umgelegt wird.
+4. Abnahmekopie herstellen und ihre ID in Chrome und Edge prüfen
+   ([acceptance.md](acceptance.md#abnahmekopie-der-erweiterung)); das geht schon jetzt.
+5. Sobald beide IDs feststehen (keine der beiden kommt vorher in Kryptris): Commit mit IDs und
+   Schalter und Versionssprung auf einem eigenen Branch, Probebauten P1 und P2, Handabnahme.
+6. Fast-Forward auf `main`, Release 2.2.0, den Weg der Prüfer einmal in einer frischen VM nachgehen
+   (veröffentlichtes 2.2.0 und eine neue Abnahmekopie aus dem ZIP von 2.2.0, das eingereicht wird:
+   Schritte 1 bis 5 in [acceptance.md](acceptance.md#abnahmekopie-der-erweiterung) mit diesem ZIP),
+   Seite für die Prüfer auf 2.2.0 umstellen.
+7. Einreichen: Chrome als „Unlisted“, Edge als „Hidden“, falls nicht schon nach Punkt 3 geschehen;
+   die Prüfer laden das veröffentlichte Kryptris 2.2.0.
 
 ## Entscheidungen und offene Fragen
 
@@ -428,16 +442,19 @@ Entschieden (Projektinhaber, 22.12.2026):
 - Hinweise für die Prüfer: eine eigene englische Seite,
   [browser-extension-review.md](browser-extension-review.md); in den Feldern der Stores steht nur
   der Verweis darauf.
+- „Verified CRX Uploads“ geht schon für einen nie veröffentlichten Entwurf und ist eingeschaltet.
+- S1, Fortsetzung: Die Handabnahme lädt die Erweiterung entpackt aus dem unveränderten ZIP aus
+  2.1.0; nur diese lokale Kopie bekommt den öffentlichen Schlüssel des Chrome-Elements als `key` und
+  hat so in Chrome dessen ID, in Edge wohl ebenso (nicht bestätigt, die Abnahme zeigt es).
+  Abgenommen wird ein Probebau der Release-Variante mit beiden Store-IDs und eingeschaltetem
+  Schalter. Danach erscheint Release 2.2.0; die Prüfer laden dieses veröffentlichte Release. Erst
+  dann wird eingereicht (bei Edge mit der Ausnahme aus S1 oben). Das Store-Paket trägt nie `key`.
 
 Offen:
 
-- S1, Fortsetzung: Welcher Kryptris-Build mit eingeschalteter Anbindung ist das, und wo laden die
-  Prüfer ihn herunter? Ein veröffentlichtes Release kommt dafür nicht in Frage: Der Schalter kommt
-  erst nach der Handabnahme in ein Release, und die Handabnahme installiert die Erweiterung schon
-  aus den Stores. Ein Probebau liegt nur als Artefakt von GitHub Actions vor, und das lässt sich
-  nur mit Anmeldung bei GitHub herunterladen.
 - S5 Edge: Zeigt Partner Center die ID schon nach dem Hochladen des Entwurfs? Klärt sich beim
-  Anlegen des Eintrags.
+  Anlegen des Eintrags. Partner Center leitet den Edge-Arbeitsbereich derzeit auf die Startseite
+  zurück (22.12.2026, Support-Anfrage).
 - S7 Ist eine Seite auf GitHub mit Deutsch und Englisch als Datenschutzerklärung recht, auch für
   Edge (Microsoft: sie soll sich vor allem auf Edge beziehen)? Ob die Stores eine solche Adresse
   annehmen, ist nicht bestätigt; das zeigt sich beim Anlegen der Einträge.
@@ -445,10 +462,9 @@ Offen:
 S9, wo der Signaturschlüssel offline liegt, weiß nur der Projektinhaber; das steht bewusst weder
 hier noch sonst im Repository.
 
-## Nicht bestätigt (Stand 21. Dezember 2026)
+## Nicht bestätigt (Stand 22. Dezember 2026)
 
-- „Verified CRX Uploads“ für einen nie veröffentlichten Entwurf; Ausschalten; Zusammenspiel mit
-  „Rollback“.
+- „Verified CRX Uploads“: Ausschalten; Zusammenspiel mit „Rollback“.
 - Ob der Chrome Web Store ein Paket mit `key` im Manifest ablehnt oder ihn übergeht.
 - Wann Partner Center die Edge-ID zeigt; ob ein `key` sie festlegen könnte (nicht verwenden).
 - Ob ein Microsoft-Konto auf der Projekt-Mailbox Primary Owner bei Edge sein kann.
@@ -457,6 +473,10 @@ hier noch sonst im Repository.
 - Ob eine Seite auf GitHub als Adresse der Datenschutzerklärung angenommen wird.
 - Ob die Mehrfaktor-Pflicht von Partner Center für ein reines Edge-Konto gilt.
 - Ob die Prüfer eine Windows-App installieren und koppeln.
+- Ob Edge einer entpackten Erweiterung mit `key` die ID daraus gibt (Microsoft dokumentiert es
+  nicht; die Abnahmekopie zeigt es).
+- Ob „View public key“ nach dem Einschalten von „Verified CRX Uploads“ weiter den Schlüssel des
+  Elements zeigt (die Abnahmekopie vergleicht mit der Item ID).
 
 [cws-register]: https://developer.chrome.com/docs/webstore/register
 [cws-account]: https://developer.chrome.com/docs/webstore/set-up-account

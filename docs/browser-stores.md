@@ -8,29 +8,31 @@ für jede Version steht in [release.md](release.md#browser-erweiterung-veröffen
 
 Stand: 21. Dezember 2026, nach den Seiten der Stores von diesem Tag. Die Stores ändern Felder und
 Regeln oft; was hier „nicht bestätigt“ heißt, steht auf keiner Seite von Google oder Microsoft und
-muss im Dashboard nachgesehen werden.
+muss im Dashboard nachgesehen werden. Die Entscheidungen des Projektinhabers vom 22. Dezember 2026
+stehen in den Schritten und im Abschnitt „Entscheidungen und offene Fragen“.
 
 Diese Anleitung schaltet nichts ein. In der Release-Variante bleiben `BROWSER_BRIDGE_AVAILABLE`
 aus und `BROWSER_EXTENSION_IDS` leer (`scripts/write-features.mjs`), bis beide Store-IDs bekannt
 sind und die Handabnahme in [acceptance.md](acceptance.md#browser-anbindung--chrome-und-edge)
 bestanden ist. Bis dahin kann keine veröffentlichte Kryptris-Version mit der Erweiterung aus den
 Stores sprechen; auch die Prüfer der Stores können sie nicht vollständig testen (Abschnitt
-„Offene Fragen an den Projektinhaber“).
+„Entscheidungen und offene Fragen“, S1).
 
 ## Vorbereitung
 
 - Eine eigene Projekt-Mailbox für beide Konten, keine private Adresse. Beim Chrome Web Store lässt
-  sich die Adresse des Kontos später nicht mehr ändern.
+  sich die Adresse des Kontos später nicht mehr ändern. Dieselbe Adresse ist auch das
+  Microsoft-Konto, dem das Edge-Konto in Partner Center gehört (Entscheidung S4).
 - Zwei FIDO2-Sicherheitsschlüssel: einer für den Alltag, einer als Reserve an einem anderen Ort.
 - Ein Windows-PC ohne Netzwerk mit Chrome und `openssl` (Git für Windows bringt es mit) für den
   Signaturschlüssel von „Verified CRX Uploads“, dazu zwei verschlüsselte Datenträger für dessen
   Sicherungen.
-- Das Paket: `Kryptris-<v>-browser-extension.zip` aus dem Artefakt `kryptris-windows-v<v>` eines
-  Probebaus ([release.md](release.md#2-probebau-ohne-veröffentlichung)) oder aus einem Release,
-  geprüft mit `SHA256SUMS.txt`. Es muss die Symbole in `icons/` enthalten. Die Version im
-  Manifest ist die aus `package.json`. Jeder spätere Upload braucht eine höhere Version als der
-  vorige, in beiden Stores ([Chrome][cws-update], [Edge][edge-update]); dieselbe Version lässt
-  sich nicht ein zweites Mal hochladen.
+- Das Paket: `Kryptris-<v>-browser-extension.zip` aus dem nächsten Release, geprüft mit
+  `SHA256SUMS.txt` (Entscheidung des Projektinhabers). Nicht das ZIP aus Release 2.0.0, denn es
+  enthält noch keine Symbole, und nicht das ZIP eines Probebaus. Das Paket muss die Symbole in
+  `icons/` enthalten. Die Version im Manifest ist die aus `package.json`. Jeder spätere Upload
+  braucht eine höhere Version als der vorige, in beiden Stores ([Chrome][cws-update],
+  [Edge][edge-update]); dieselbe Version lässt sich nicht ein zweites Mal hochladen.
 - Die Datenschutzerklärung [browser-extension-privacy.md](browser-extension-privacy.md) muss auf
   `main` bei GitHub stehen, bevor die Einträge eingereicht werden: Beide Stores verlangen ihre
   Adresse, und Edge prüft, ob Adressen erreichbar sind ([Neuerungen][edge-notes]).
@@ -47,9 +49,9 @@ Stores sprechen; auch die Prüfer der Stores können sie nicht vollständig test
    eine Veröffentlichung noch ein Update zu ([2SV][cws-2sv]). Die beiden Sicherheitsschlüssel
    eintragen und schwächere Wege (SMS, Anruf) entfernen, soweit Google das erlaubt. Der Store
    selbst schreibt keine bestimmte Art vor.
-4. Erklärung „Trader“ oder „Non-Trader“ nach EU-Recht abgeben; sie ist Pflicht. Bei „Trader“
-   stehen Name, per SMS bestätigte Telefonnummer und Anschrift öffentlich auf der Seite der
-   Erweiterung ([Trader][cws-trader]). Frage S2 unten.
+4. Erklärung nach EU-Recht abgeben; sie ist Pflicht: **„Non-Trader“** (Entscheidung S2). Bei
+   „Trader“ stünden Name, per SMS bestätigte Telefonnummer und Anschrift öffentlich auf der Seite
+   der Erweiterung ([Trader][cws-trader]).
 5. Unter Account die Benachrichtigungen per E-Mail für „published“ und „staged“ einschalten;
    Ablehnungen kommen ohnehin ([Veröffentlichen][cws-publish]).
 
@@ -112,7 +114,8 @@ nicht über ein zweites Konto ([Mitglieder][cws-members]).
   dieselben Regeln und dieselbe Prüfung wie bei „Public“.
 - Test instructions: Hinweise für die Prüfer (Abschnitt „Texte“).
 - Vor dem Einreichen „publish automatically“ abwählen; nach der Freigabe bleiben 30 Tage zum
-  Veröffentlichen ([Veröffentlichen][cws-publish]). Eingereicht wird erst nach Frage S1.
+  Veröffentlichen ([Veröffentlichen][cws-publish]). Bis zum Einreichen bleibt das Element ein
+  Entwurf; eingereicht wird nach Entscheidung S1.
 - Die Prüfung dauert meist einige Tage, manchmal einige Wochen; nach drei Wochen den Support
   fragen ([Prüfung][cws-review]).
 
@@ -120,12 +123,14 @@ nicht über ein zweites Konto ([Mitglieder][cws-members]).
 
 Konto ([Registrierung][edge-register]):
 
-1. In Partner Center (Programm „Microsoft Edge“) mit einem privaten Microsoft-Konto anmelden;
-   Geschäfts- oder Schulkonten gehen nicht. Die Registrierung ist kostenlos. Ob ein Microsoft-Konto
-   auf der Adresse der Projekt-Mailbox als Primary Owner angenommen wird, ist nicht bestätigt
-   (Microsoft nennt nur Adressen bei outlook.com, live.com und hotmail.com); Frage S4.
-2. Kontotyp „Individual“ oder „Company“: lässt sich später nicht ändern, das Land ebenso nicht
-   (Frage S3). „Company“ braucht Unterlagen und eine Prüfung von einigen Tagen bis Wochen.
+1. In Partner Center (Programm „Microsoft Edge“) mit dem Microsoft-Konto der Projekt-Mailbox
+   anmelden (Entscheidung S4); Geschäfts- oder Schulkonten gehen nicht. Die Registrierung ist
+   kostenlos. Ob ein Microsoft-Konto auf der Adresse der Projekt-Mailbox als Primary Owner
+   angenommen wird, ist nicht bestätigt (Microsoft nennt nur Adressen bei outlook.com, live.com und
+   hotmail.com).
+2. Kontotyp **„Individual“** (Einzelperson, Entscheidung S3). Er lässt sich später nicht ändern,
+   das Land ebenso nicht. „Company“ bräuchte Unterlagen und eine Prüfung von einigen Tagen bis
+   Wochen.
 3. „Publisher display name“ (höchstens 50 Zeichen, öffentlich sichtbar): „Kryptris“, wie in
    [extensions.md](extensions.md) unter „Entscheidung F3“ festgelegt.
 4. Dem „Microsoft Store App Developer Agreement“ zustimmen.
@@ -141,9 +146,8 @@ Erweiterung anlegen ([Veröffentlichen][edge-publish]):
    Konto vor einem bösartigen Update.
 2. Availability: Visibility **Hidden**, Markets alle. „Hidden“ heißt: nicht in Suche und Übersicht,
    installierbar nur über den Link. Für „Hidden“ nennt Microsoft keine Ausnahme von der Prüfung.
-3. Properties: Kategorie (Pflicht; Microsoft nennt die Auswahl nicht, Frage S8), „Support
-   contact“ `https://github.com/Kryptris/Kryptris/issues`, „Website“
-   `https://github.com/Kryptris/Kryptris`.
+3. Properties: Kategorie **„Productivity“** (Pflicht, Entscheidung S8), „Support contact“
+   `https://github.com/Kryptris/Kryptris/issues`, „Website“ `https://github.com/Kryptris/Kryptris`.
 4. Privacy: Abschnitt „Texte“; Edge fragt dieselben Punkte wie Chrome.
 5. Store listings, je Sprache (de, en): Beschreibung (mindestens 250, höchstens 10 000 Zeichen),
    Logo 300 × 300, Screenshots, kleine Kachel 440 × 280. Name und Kurzbeschreibung kommen aus
@@ -277,7 +281,8 @@ Remote code: „No, I am not using remote code“.
 Data usage: Ob eine Übergabe nur an ein Programm auf demselben PC als Erhebung zählt, ist nicht
 bestätigt. Google verlangt die Angaben auch für Daten, die nur lokal verarbeitet werden
 ([FAQ Nutzerdaten][cws-user-data], Frage 3), zählt Anmeldedaten ausdrücklich dazu (Frage 4) und
-verlangt dann auch eine Datenschutzerklärung (Frage 14). Vorsichtige Antwort, Frage S6:
+verlangt dann auch eine Datenschutzerklärung (Frage 14). Deshalb die vorsichtige Antwort
+(Entscheidung S6); alle drei Arten verarbeitet die Erweiterung nur lokal auf dem PC:
 
 - ankreuzen: „Personally identifiable information“ (Benutzernamen der passenden Einträge, die das
   Fenster zeigt; Google zählt Benutzernamen dazu, [FAQ Nutzerdaten][cws-user-data], Frage 4),
@@ -289,7 +294,11 @@ verlangt dann auch eine Datenschutzerklärung (Frage 14). Vorsichtige Antwort, F
 - Privacy policy URL:
   `https://github.com/Kryptris/Kryptris/blob/main/docs/browser-extension-privacy.md`
   ([Datenschutzerklärung](browser-extension-privacy.md); sie enthält die Erklärung zu „Limited
-  Use“, die Google auf einer Seite der Erweiterung verlangt, [Limited Use][cws-limited-use]).
+  Use“, die Google auf einer Seite der Erweiterung verlangt, [Limited Use][cws-limited-use]);
+- nicht ankreuzen: die Kategorie „Other user data“, die im Januar 2027 dazukommt. Sie gilt nach
+  Google für Daten, die die Erweiterung vom Gerät überträgt („transmits … off-device“,
+  [Dezember 2026][cws-dec-2026]), und passt also nicht, solange die Erweiterung nichts vom PC
+  überträgt.
 
 Im Januar 2027 stellt der Chrome Web Store den Reiter Privacy um. Nach einer Übergangszeit von
 vier Wochen verlangt er bei jedem Einreichen und Update eine Angabe (mindestens eine Kategorie oder
@@ -298,8 +307,10 @@ Termin nennt eine E-Mail im Januar ([Dezember 2026][cws-dec-2026]).
 
 ### Hinweise für die Prüfer (Chrome „Test instructions“, Edge „Notes for certification“)
 
-Auf Englisch. `<…>` hängt von Frage S1 ab: welche Kryptris-Version mit eingeschalteter
-Anbindung es beim Einreichen gibt und wo sie liegt.
+Auf Englisch. `<…>` trägt der Projektinhaber beim Einreichen ein: Version und Link des
+Kryptris-Builds mit eingeschalteter Anbindung (Entscheidung S1). Welcher Build das ist und wo er
+liegt, ist noch offen: S1, Fortsetzung, unter
+[Entscheidungen und offene Fragen](#entscheidungen-und-offene-fragen).
 
 ```text
 This extension is the browser part of Kryptris, a local, open source password manager for
@@ -380,44 +391,59 @@ Handabnahme, Freigabe durch den Projektinhaber, erst dann der Schalter.
 ## Reihenfolge in Kürze
 
 1. Konten anlegen und härten (beide Stores).
-2. Chrome: Entwurf mit dem ZIP anlegen; die ID steht sofort fest. „Verified CRX Uploads“
-   einschalten, sobald das Dashboard es anbietet.
-3. Edge: Entwurf mit demselben ZIP anlegen; ID unter „Extension identity“ suchen.
-4. Einreichen nach Frage S1: Chrome als „Unlisted“, Edge als „Hidden“. Die Edge-ID steht
-   spätestens nach der Prüfung fest.
+2. Chrome: Entwurf mit dem ZIP des nächsten Releases anlegen; die ID steht sofort fest. „Verified
+   CRX Uploads“ einschalten, sobald das Dashboard es anbietet.
+3. Edge: Entwurf mit demselben ZIP anlegen; ID unter „Extension identity“ suchen. Nur wenn sie
+   dort vor der Prüfung nicht steht, Edge schon jetzt einreichen; die Edge-ID steht spätestens
+   nach der Prüfung fest.
+4. Einreichen nach Entscheidung S1, sobald es ein Kryptris mit eingeschalteter Anbindung zum
+   Herunterladen gibt: Chrome als „Unlisted“, Edge als „Hidden“, falls noch nicht geschehen.
 5. Keine der beiden IDs kommt in Kryptris, bevor beide bekannt sind. Die Handabnahme installiert
    aus den Stores; beide Erweiterungen müssen also veröffentlicht sein, bevor der Schalter
    umgelegt wird.
 
-## Offene Fragen an den Projektinhaber
+## Entscheidungen und offene Fragen
 
 Die Store-Fragen heißen S1 bis S9, damit sie nicht mit den Entscheidungen F1 bis F4 in anderen
 Dokumenten verwechselt werden (etwa [extensions.md](extensions.md) und ADR 0012).
 
+Entschieden (Projektinhaber, 22.12.2026):
+
+- Paket: das ZIP des nächsten Releases, nicht das aus Release 2.0.0 (ohne Symbole, die beide
+  Stores verlangen) und nicht das eines Probebaus.
 - S1 Prüfbarkeit: Keine veröffentlichte Kryptris-Version spricht mit der Erweiterung aus den
   Stores (Schalter aus, IDs leer; der Testbuild „experimental“ nutzt einen anderen Hostnamen).
   Chrome lässt keine Erweiterung mit nicht funktionierenden Funktionen zu
   ([Chrome-Richtlinien][cws-policies], Minimum Functionality); Edge verlangt ausdrücklich
-  vollständige Prüfbarkeit mit allen Testschritten ([Richtlinien][edge-policies], 1.3). Jetzt
-  einreichen und eine Ablehnung riskieren, oder Chrome als Entwurf liegen lassen (die ID steht
-  ohne Einreichen fest) und Edge nur dann einreichen, wenn Partner Center die ID vorher nicht
-  zeigt?
-- S2 Chrome: „Trader“ (Name, Telefon und Anschrift öffentlich) oder „Non-Trader“?
-- S3 Edge: „Individual“ oder „Company“ (nicht änderbar). Der Publisher-Name „Kryptris“ steht
-  schon fest (Entscheidung F3 in [extensions.md](extensions.md)).
-- S4 Edge: Ist die Projekt-Mailbox als Microsoft-Konto des Primary Owner möglich?
-- S5 Edge: Zeigt Partner Center die ID schon nach dem Hochladen des Entwurfs?
-- S6 Data usage: „Personally identifiable information“, „Authentication information“ und „Web
-  history“ ankreuzen (vorsichtig) oder „keine Erhebung“, weil nichts den PC verlässt? Die
-  Kategorie „Other user data“, die im Januar 2027 dazukommt, gilt nach Google für Daten, die die
-  Erweiterung vom Gerät überträgt („transmits … off-device“, [Dezember 2026][cws-dec-2026]); sie
-  passt also nicht, solange die Erweiterung nichts vom PC überträgt.
+  vollständige Prüfbarkeit mit allen Testschritten ([Richtlinien][edge-policies], 1.3). Deshalb
+  zuerst nur Entwürfe: Chrome bleibt ein Entwurf (die ID steht ohne Einreichen fest). Edge wird
+  nur dann vorher eingereicht, wenn Partner Center die ID vor der Prüfung nicht zeigt. Zur
+  Prüfung eingereicht wird, sobald es ein Kryptris mit eingeschalteter Anbindung zum
+  Herunterladen gibt.
+- S2 Chrome: „Non-Trader“.
+- S3 Edge: Kontotyp „Individual“ (Einzelperson). Der Publisher-Name „Kryptris“ stand schon fest
+  (Entscheidung F3 in [extensions.md](extensions.md)).
+- S4 Edge: Das Microsoft-Konto des Primary Owner ist die Projekt-Mailbox.
+- S6 Data usage: die vorsichtige Antwort, „Personally identifiable information“ (Benutzernamen),
+  „Authentication information“ und „Web history“ ankreuzen; alle drei verarbeitet die Erweiterung
+  nur lokal auf dem PC. „Other user data“ nicht.
+- S8 Kategorie bei Edge: „Productivity“.
+
+Offen:
+
+- S1, Fortsetzung: Welcher Kryptris-Build mit eingeschalteter Anbindung ist das, und wo laden die
+  Prüfer ihn herunter? Ein veröffentlichtes Release kommt dafür nicht in Frage: Der Schalter kommt
+  erst nach der Handabnahme in ein Release, und die Handabnahme installiert die Erweiterung schon
+  aus den Stores. Ein Probebau liegt nur als Artefakt von GitHub Actions vor, und das lässt sich
+  nur mit Anmeldung bei GitHub herunterladen.
+- S5 Edge: Zeigt Partner Center die ID schon nach dem Hochladen des Entwurfs? Klärt sich beim
+  Anlegen des Eintrags.
 - S7 Ist eine Seite auf GitHub mit Deutsch und Englisch als Datenschutzerklärung recht, auch für
   Edge (Microsoft: sie soll sich vor allem auf Edge beziehen)? Ob die Stores eine solche Adresse
-  annehmen, ist nicht bestätigt.
-- S8 Kategorie bei Edge: die passendste Auswahl in Partner Center.
-- S9 Wo der Signaturschlüssel offline liegt (welcher PC, welche Datenträger). Das steht nirgends
-  im Repository.
+  annehmen, ist nicht bestätigt; das zeigt sich beim Anlegen der Einträge.
+
+S9, wo der Signaturschlüssel offline liegt, weiß nur der Projektinhaber; das steht bewusst weder
+hier noch sonst im Repository.
 
 ## Nicht bestätigt (Stand 21. Dezember 2026)
 

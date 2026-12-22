@@ -410,16 +410,22 @@ enthalten kein Relay (Job `build`, Schritt 10). Die Erweiterung veröffentlicht 
 von Hand; der Workflow lädt nichts in einen Store.
 
 Konten, Einträge, Texte, Datenschutzangaben und Bilder für beide Stores beschreibt
-[browser-stores.md](browser-stores.md) Schritt für Schritt. Einmalig, vor dem ersten Upload:
+[browser-stores.md](browser-stores.md) Schritt für Schritt. Einmalig, vor und beim ersten Upload:
 
 - Je ein Konto für den Chrome Web Store und für Edge-Add-ons (Microsoft Partner Center) unter
   einer eigenen Projekt-Mailbox, nicht unter einer privaten Adresse. Anmeldung nur mit
   Hardware-Zweitfaktor (Sicherheitsschlüssel, ein zweiter als Reserve); SMS und andere schwächere
   Wege zur Wiederherstellung entfernen, soweit der Anbieter das erlaubt.
-- Chrome Web Store: „Verified CRX Uploads“ einschalten. Danach nimmt der Store nur noch Pakete an,
-  die mit dem privaten Schlüssel des Projekts signiert sind. Den Schlüssel auf einem Rechner ohne
-  Netzwerk erzeugen und dort offline verwahren, mit einer Sicherung an einem zweiten Ort; er kommt
-  nie in das Repository, in GitHub-Secrets oder auf einen Runner.
+- Der erste Upload in beide Stores ist das unveränderte ZIP des nächsten Releases, nicht das aus
+  Release 2.0.0 (ohne Symbole); bei Chrome mit „Add new item“, noch ohne CRX-Signatur. Beide
+  Einträge beginnen als Entwurf; wann sie zur Prüfung eingereicht werden, steht in
+  [browser-stores.md](browser-stores.md#entscheidungen-und-offene-fragen) unter S1. Die Schritte
+  unten gelten für jede Version danach.
+- Chrome Web Store: nach dem ersten Upload „Verified CRX Uploads“ einschalten, sobald das
+  Dashboard es anbietet. Danach nimmt der Store nur noch Pakete an, die mit dem privaten Schlüssel
+  des Projekts signiert sind. Den Schlüssel auf einem Rechner ohne Netzwerk erzeugen und dort
+  offline verwahren, mit einer Sicherung an einem zweiten Ort; er kommt nie in das Repository, in
+  GitHub-Secrets oder auf einen Runner.
 - Sichtbarkeit in beiden Stores „nicht gelistet“ (Chrome „Unlisted“, Edge „Hidden“): Die
   Erweiterung ist nur über ihren direkten Link zu finden; ihn nennt das README, sobald die
   Anbindung eingeschaltet ist.

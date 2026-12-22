@@ -9005,6 +9005,20 @@ describe('Passwortgenerator: jeder Wert frisch', () => {
     expect(onUse).toHaveBeenCalledWith('Generiert-2-xyz');
   });
 
+  it('erzeugt mit dem Regler Passwörter bis 256 Zeichen', async () => {
+    const api = createApi(unlockedState);
+    const generate = sequentialGenerator(api);
+    window.vaulta = api;
+    render(<SecretGenerator open notify={vi.fn()} onClose={vi.fn()} onUse={vi.fn()} />);
+    expect(await screen.findByText('Generiert-1-xyz')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '256' } });
+
+    expect(screen.getByText('Länge: 256')).toBeInTheDocument();
+    expect(await screen.findByText('Generiert-2-xyz')).toBeInTheDocument();
+    expect(generate).toHaveBeenLastCalledWith(expect.objectContaining({ length: 256 }));
+  });
+
   it('fasst schnell aufeinanderfolgende Optionsänderungen zu einer Neuerzeugung zusammen', async () => {
     const api = createApi(unlockedState);
     const generate = sequentialGenerator(api);
@@ -9032,7 +9046,7 @@ describe('Passwortgenerator: kurze Standardansicht', () => {
 
     expect(within(dialog).getByRole('slider')).toHaveValue('20');
     expect(within(dialog).getByRole('slider')).toHaveAttribute('min', '8');
-    expect(within(dialog).getByRole('slider')).toHaveAttribute('max', '128');
+    expect(within(dialog).getByRole('slider')).toHaveAttribute('max', '256');
     expect(
       within(dialog)
         .getAllByRole('checkbox')

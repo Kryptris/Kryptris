@@ -1,7 +1,11 @@
 import { Check, RefreshCw, WandSparkles } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
-import type { GeneratedSecret, PasswordGeneratorOptions } from '../../shared/models';
+import {
+  GENERATED_PASSWORD_LENGTH,
+  type GeneratedSecret,
+  type PasswordGeneratorOptions,
+} from '../../shared/models';
 import { useMessages } from '../i18n';
 import type { Notify } from '../types';
 import { describeError } from '../utils';
@@ -170,8 +174,8 @@ export function SecretGenerator({ open, notify, onClose, onUse }: SecretGenerato
             <Field label={g.length(options.length)}>
               <input
                 type="range"
-                min={8}
-                max={128}
+                min={GENERATED_PASSWORD_LENGTH.min}
+                max={GENERATED_PASSWORD_LENGTH.max}
                 value={options.length}
                 onChange={(event) => {
                   const value = event.currentTarget.value;

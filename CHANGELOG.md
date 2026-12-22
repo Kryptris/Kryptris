@@ -58,6 +58,8 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
 - Releases enthalten zusätzlich `Kryptris-<v>-browser-extension.zip`, die Browser-Erweiterung für
   die Stores. Die Browser-Anbindung ist noch nicht freigeschaltet; die Datei ist nicht zum
   Installieren gedacht.
+- Der Passwortgenerator erzeugt mit dem Regler Passwörter bis 256 Zeichen; der Regler ging bisher
+  nur bis 128.
 
 ### Behoben
 

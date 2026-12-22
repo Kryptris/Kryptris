@@ -372,14 +372,14 @@ andere PCs und die Wiederherstellung brauchen weiter dein Master-Passwort oder d
 Wiederherstellungsschlüssel. Kryptris richtet Windows Hello nur ein, wenn Windows den Schlüssel
 nachweisbar im Sicherheitschip (TPM) ablegt; ohne TPM lehnt Kryptris das Einrichten ab. Fehlt
 Windows noch das Zertifikat des TPM dafür (siehe [Datenschutz](#datenschutz)), lehnt Kryptris das
-Einrichten vorerst mit derselben Meldung wie ohne TPM ab („… nicht nachweisbar an einen
-Sicherheitschip (TPM) gebunden …“); ein späterer Versuch kann dann gelingen. Die Gerätedatei gehört
-nie zu einem Backup: Nach dem Wiederherstellen eines Backups, auch auf einem anderen PC, richtest du
-Windows Hello neu ein. Kryptris 2.0.0 öffnet ein Profil mit eingerichtetem Windows Hello nur mit dem
-Wiederherstellungsschlüssel; wer zu 2.0.0 zurück will, schaltet Windows Hello vorher aus
-([Datenmigrationen](docs/data-migrations.md)). Pakete ab der nächsten Version enthalten dafür das
-native Modul `resources\native\kryptris_native.node`, unsigniert wie `Kryptris.exe`, das Kryptris
-unter Windows für die Schnellentsperrung lädt.
+Einrichten vorerst ab und meldet, dass Windows den Nachweis gerade nicht erbringen konnte („Windows
+konnte gerade nicht nachweisen, … Versuche es später erneut.“); ein späterer Versuch kann dann
+gelingen. Die Gerätedatei gehört nie zu einem Backup: Nach dem Wiederherstellen eines Backups, auch
+auf einem anderen PC, richtest du Windows Hello neu ein. Kryptris 2.0.0 öffnet ein Profil mit
+eingerichtetem Windows Hello nur mit dem Wiederherstellungsschlüssel; wer zu 2.0.0 zurück will,
+schaltet Windows Hello vorher aus ([Datenmigrationen](docs/data-migrations.md)). Pakete ab der
+nächsten Version enthalten dafür das native Modul `resources\native\kryptris_native.node`,
+unsigniert wie `Kryptris.exe`, das Kryptris unter Windows für die Schnellentsperrung lädt.
 
 ## Hilfe, Fehler und Sicherheitslücken
 

@@ -165,7 +165,10 @@ export class QuickUnlockService {
         reportDiagnostic('windows-hello.failed', undefined, {
           reason: `attestation:${attestation}`,
         });
-        throw VaultaError.from('CONFLICT', helloText().noTpm);
+        throw VaultaError.from(
+          'CONFLICT',
+          attestation === 'temporary-failure' ? helloText().tpmPending : helloText().noTpm,
+        );
       }
       assertNotCancelled();
       signature = await adapter.sign(name, challenge, window()).catch((error: unknown) => {

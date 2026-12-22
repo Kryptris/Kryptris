@@ -3643,6 +3643,11 @@ export const en: Messages = {
         message:
           'On this device, Windows Hello is not verifiably bound to a security chip (TPM) and is therefore not supported.',
       },
+      // Sicherheitsaussage
+      tpmPending: {
+        message:
+          'Windows could not verify right now that Windows Hello is bound to a security chip (TPM). Kryptris has not set anything up. Try again later.',
+      },
       unsupportedWindows: {
         message: 'This version of Windows is not supported for Windows Hello.',
       },

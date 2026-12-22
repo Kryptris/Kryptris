@@ -3903,6 +3903,11 @@ export const de = {
         message:
           'Windows Hello ist auf diesem Gerät nicht nachweisbar an einen Sicherheitschip (TPM) gebunden und wird deshalb nicht unterstützt.',
       },
+      // Sicherheitsaussage
+      tpmPending: {
+        message:
+          'Windows konnte gerade nicht nachweisen, dass Windows Hello an einen Sicherheitschip (TPM) gebunden ist. Kryptris hat nichts eingerichtet. Versuche es später erneut.',
+      },
       unsupportedWindows: {
         message: 'Diese Windows-Version wird für Windows Hello nicht unterstützt.',
       },

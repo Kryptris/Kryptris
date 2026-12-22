@@ -284,15 +284,17 @@ eingerichtet (`helloIsSupported()`), und die Sitzung ist keine Remotedesktop-Sit
 2. `helloCreate(Präfix + profileId)` mit `ReplaceExisting` (Hello-Abfrage). Ein älterer Schlüssel
    mit diesem Namen wird dabei ersetzt.
 3. **Nachweis des Sicherheitschips (Allowlist):** Nur `KeyCredentialAttestationStatus.Success` wird
-   angenommen. Jeder andere Status (`NotSupported`, `UnknownError`, `TemporaryFailure`) führt zum
-   Abbruch mit „Windows Hello ist auf diesem Gerät nicht nachweisbar an einen Sicherheitschip (TPM)
-   gebunden und wird deshalb nicht unterstützt.“; der Schlüssel wird gelöscht. Kryptris wertet den
+   angenommen. Jeder andere Status führt zum Abbruch, und der Schlüssel wird gelöscht:
+   `NotSupported` und `UnknownError` mit „Windows Hello ist auf diesem Gerät nicht nachweisbar an
+   einen Sicherheitschip (TPM) gebunden und wird deshalb nicht unterstützt.“, `TemporaryFailure`
+   mit „Windows konnte gerade nicht nachweisen, dass Windows Hello an einen Sicherheitschip (TPM)
+   gebunden ist. Kryptris hat nichts eingerichtet. Versuche es später erneut.“ Kryptris wertet den
    Nachweis nicht selbst aus, sondern nimmt das Ergebnis von Windows. Im Hardwaretest baute dabei
    weder Kryptris noch Windows eine Verbindung auf, auch ohne Netz gelang die Einrichtung; das
    AIK-Zertifikat des TPM lag auf diesem PC schon vor. Fehlt es noch, kann Windows selbst es
    einmalig bei Microsoft abholen und bis dahin `TemporaryFailure` melden; Kryptris lehnt die
-   Einrichtung dann ab, ein späterer Versuch kann gelingen ([docs/acceptance.md](../acceptance.md),
-   Zeile 18).
+   Einrichtung dann mit dieser Meldung ab, ein späterer Versuch kann gelingen
+   ([docs/acceptance.md](../acceptance.md), Zeile 18).
 4. `challenge` = 32 zufällige Bytes; `sig = helloSign(Name, challenge, Fenster)` (Hello-Abfrage;
    Windows kann sie mit der aus Schritt 2 zusammenfassen).
 5. `sig` muss als RSASSA-PKCS1-v1_5 mit SHA-256 zum öffentlichen Schlüssel (SPKI aus Schritt 2)

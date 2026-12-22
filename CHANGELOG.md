@@ -26,13 +26,15 @@ der Seite [Releases](https://github.com/Kryptris/Kryptris/releases).
   Fingerabdruck oder Windows-PIN) beim Entsperren das Master-Passwort; ein Authenticator-Code und
   ein registrierter Sicherheitsschlüssel werden weiter abgefragt. Eingeschaltet wird sie unter
   Einstellungen › Sicherheit › Zugang & Faktoren mit dem Master-Passwort, ausgeschaltet ohne. Sie
-  braucht einen Sicherheitschip (TPM), gilt 7 Tage ab der letzten Entsperrung mit dem
-  Master-Passwort, pausiert nach 5 Versuchen ohne Erfolg und entfällt mit jeder Änderung an
-  Master-Passwort oder Faktoren, bei Wiederherstellung, Backup-Wiederherstellung und dem Import
-  eines Tresor-Pakets. Die Gerätedatei liegt nur in `%LOCALAPPDATA%` und nie in einem Backup: Auf
-  einem anderen PC oder nach einem wiederhergestellten Backup richtest du Windows Hello neu ein.
-  Kryptris selbst baut dafür keine Verbindung auf. Kryptris 2.0.0 öffnet ein Profil mit
-  eingerichtetem Windows Hello nur mit dem Wiederherstellungsschlüssel.
+  braucht einen Sicherheitschip (TPM); kann Windows die Bindung daran beim Einrichten gerade nicht
+  nachweisen, sagt Kryptris das mit einer eigenen Meldung und richtet nichts ein, ein späterer
+  Versuch kann gelingen. Sie gilt 7 Tage ab der letzten Entsperrung mit dem Master-Passwort,
+  pausiert nach 5 Versuchen ohne Erfolg und entfällt mit jeder Änderung an Master-Passwort oder
+  Faktoren, bei Wiederherstellung, Backup-Wiederherstellung und dem Import eines Tresor-Pakets. Die
+  Gerätedatei liegt nur in `%LOCALAPPDATA%` und nie in einem Backup: Auf einem anderen PC oder nach
+  einem wiederhergestellten Backup richtest du Windows Hello neu ein. Kryptris selbst baut dafür
+  keine Verbindung auf. Kryptris 2.0.0 öffnet ein Profil mit eingerichtetem Windows Hello nur mit
+  dem Wiederherstellungsschlüssel.
 - Englische Oberfläche ([ADR 0013](docs/architecture/adr-0013-ui-languages.md)): Kryptris gibt es
   jetzt auf Deutsch und Englisch, mit Fehlermeldungen, Dateidialogen, Benachrichtigungen, dem Menü
   im Infobereich und den Stufen der Passwortstärke. Beim ersten Start wählt Kryptris die

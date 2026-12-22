@@ -541,20 +541,44 @@ describe('Schnellentsperrung mit Windows Hello (ADR 0011)', () => {
     });
   });
 
-  it.each(['not-supported', 'temporary-failure', 'unknown-error'] as const)(
+  const NO_TPM =
+    'Windows Hello ist auf diesem Gerät nicht nachweisbar an einen Sicherheitschip (TPM) gebunden und wird deshalb nicht unterstützt.';
+  const TPM_PENDING =
+    'Windows konnte gerade nicht nachweisen, dass Windows Hello an einen Sicherheitschip (TPM) gebunden ist. Kryptris hat nichts eingerichtet. Versuche es später erneut.';
+
+  it.each([
+    ['not-supported', NO_TPM],
+    ['unknown-error', NO_TPM],
+    ['temporary-failure', TPM_PENDING],
+  ] as const)(
     'richtet ohne bestätigte TPM-Bindung (%s) nichts ein und löscht den neuen Schlüssel',
-    async (attestation) => {
+    async (attestation, message) => {
       const harness = await createProfile();
       harness.hello.attestation = attestation;
       await expect(
         harness.controller.enableWindowsHello({ masterPassword: MASTER_PASSWORD }),
-      ).rejects.toMatchObject({
-        code: 'CONFLICT',
-        message: expect.stringContaining('Sicherheitschip (TPM)') as unknown,
-      });
+      ).rejects.toMatchObject({ code: 'CONFLICT', message });
       await expectNothingEnrolled(harness);
     },
   );
+
+  it('meldet einen vorübergehend fehlenden TPM-Nachweis auch auf Englisch', async () => {
+    const harness = await createProfile();
+    harness.hello.attestation = 'temporary-failure';
+    setLanguage('en');
+    try {
+      await expect(
+        harness.controller.enableWindowsHello({ masterPassword: MASTER_PASSWORD }),
+      ).rejects.toMatchObject({
+        code: 'CONFLICT',
+        message:
+          'Windows could not verify right now that Windows Hello is bound to a security chip (TPM). Kryptris has not set anything up. Try again later.',
+      });
+    } finally {
+      setLanguage('de');
+    }
+    await expectNothingEnrolled(harness);
+  });
 
   it('richtet nichts ein, wenn Windows nicht mit RSASSA-PKCS1-v1_5 signiert', async () => {
     const harness = await createProfile();

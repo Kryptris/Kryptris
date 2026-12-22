@@ -86,7 +86,7 @@
     "eslint-plugin-react-refresh": "0.5.8",
     "fast-check": "4.11.0",
     "globals": "17.15.0",
-    "jsdom": "29.1.1",
+    "jsdom": "31.0.1",
     "lucide-react": "1.89.0",
     "pnpm": "11.29.1",
     "prettier": "3.10.2",

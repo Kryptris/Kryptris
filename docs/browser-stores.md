@@ -407,11 +407,12 @@ Release 2.2.0.
 5. Sobald beide IDs feststehen (keine der beiden kommt vorher in Kryptris): Commit mit IDs und
    Schalter und Versionssprung auf einem eigenen Branch, Probebauten P1 und P2, Handabnahme.
 6. Fast-Forward auf `main`, Release 2.2.0, den Weg der Prüfer einmal in einer frischen VM nachgehen
-   (veröffentlichtes 2.2.0 und eine neue Abnahmekopie aus dem ZIP von 2.2.0, das eingereicht wird:
-   Schritte 1 bis 5 in [acceptance.md](acceptance.md#abnahmekopie-der-erweiterung) mit diesem ZIP),
+   (veröffentlichtes 2.2.0 und eine neue Abnahmekopie aus dem ZIP, das eingereicht wird, also dem
+   aus 2.1.0: Schritte 1 bis 5 in [acceptance.md](acceptance.md#abnahmekopie-der-erweiterung)),
    Seite für die Prüfer auf 2.2.0 umstellen.
-7. Einreichen: Chrome als „Unlisted“, Edge als „Hidden“, falls nicht schon nach Punkt 3 geschehen;
-   die Prüfer laden das veröffentlichte Kryptris 2.2.0.
+7. Einreichen: Chrome als „Unlisted“, Edge als „Hidden“, falls nicht schon nach Punkt 3 geschehen,
+   jeweils der Entwurf mit dem ZIP aus 2.1.0; die Prüfer laden das veröffentlichte
+   Kryptris 2.2.0. Das ZIP aus 2.2.0 ist das erste Update.
 
 ## Entscheidungen und offene Fragen
 
@@ -449,6 +450,20 @@ Entschieden (Projektinhaber, 22.12.2026):
   Abgenommen wird ein Probebau der Release-Variante mit beiden Store-IDs und eingeschaltetem
   Schalter. Danach erscheint Release 2.2.0; die Prüfer laden dieses veröffentlichte Release. Erst
   dann wird eingereicht (bei Edge mit der Ausnahme aus S1 oben). Das Store-Paket trägt nie `key`.
+
+Entschieden (Projektinhaber, 25.12.2026):
+
+- Die Probebauten P1 und P2 entstehen auf einem eigenen Branch, nicht auf `main`.
+- Edge-ID: Kein Schalter, keine Probebauten und kein Release 2.2.0, bevor auch die Edge-ID
+  feststeht; 2.2.0 kommt nicht mit der Chrome-ID allein.
+- Erste Einreichung: in beiden Stores der Entwurf mit dem unveränderten ZIP aus 2.1.0.
+  Das ZIP aus 2.2.0 ist das erste Update; die Abnahme prüft, dass die Erweiterung darin bis auf
+  `version` dieselbe ist.
+- Release 2.2.0 erscheint als normales Release („Latest“), nicht als Vorabversion. Seine
+  Release-Notes sagen, dass sich die Erweiterung erst nach der Prüfung durch die Stores
+  installieren lässt.
+- Die Abnahmekopie wird schon vor P1 hergestellt und ihre ID in Chrome und Edge geprüft (Punkt 4
+  unter „Reihenfolge in Kürze“).
 
 Offen:
 

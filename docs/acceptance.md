@@ -656,7 +656,7 @@ dieselbe Meldung wie ohne TPM). Ergebnis: freigegeben (Inhaber, 22.12.2026).
 
 ## Browser-Anbindung – Chrome und Edge
 
-Stand: 22. Dezember 2026
+Stand: 25. Dezember 2026
 
 **Noch nicht freigeschaltet.** Kryptris füllt nach einem Klick auf das Symbol der
 Kryptris-Erweiterung oder mit Strg+Umschalt+L Anmeldedaten in Chrome und Edge ein, nur für genau
@@ -667,7 +667,11 @@ Einstellung, Kopplungsdialog und „Verbundene Browser“ unsichtbar, alle Kanä
 antworten mit `FEATURE_DISABLED`, und Kryptris legt keine Pipe an, schreibt nichts in die Registry
 und startet kein Relay. Die Store-IDs der Erweiterung und der Schalter kommen in einem eigenen
 Commit, der erst auf `main` kommt, nachdem die Handabnahme unten bestanden ist und die
-Sicherheitsaussagen freigegeben sind.
+Sicherheitsaussagen freigegeben sind. Die Sicherheitsaussagen der Anbindung, Nr. 331 bis 360
+(`browserBridge`) und 361 bis 379 (Browser-Erweiterung) in
+[i18n-sicherheitsaussagen.md](i18n-sicherheitsaussagen.md), hat der Inhaber gelesen. Ergebnis:
+freigegeben (Inhaber, 25.12.2026). Ändert sich danach einer dieser Texte, braucht er dieselbe
+Durchsicht.
 
 Stand der Umsetzung: Einstellung unter Einstellungen › Sicherheit (Einschalten mit dem
 Master-Passwort, Ausschalten ohne), Dialog „Browser-Erweiterung verbinden?“ (ohne
@@ -708,7 +712,7 @@ Aktivitätsprotokoll nur mit Eintrags-ID und Kopplungs-ID.
 ### Handabnahme in Chrome und Edge
 
 Mit zwei Probebauten aus `windows-release.yml` (Variante `release`, `publish` aus, `release_tag`
-leer), gestartet auf einem eigenen Branch des Projektinhabers: P1 beim Commit, der die Store-IDs
+leer), gestartet auf einem eigenen Branch, nicht auf `main`: P1 beim Commit, der die Store-IDs
 einträgt und den Schalter in der Release-Variante einschaltet (Version unverändert), P2 beim
 folgenden Versionssprung auf 2.2.0 (CHANGELOG noch mit `JJJJ-MM-TT`). Abgenommen wird P2; Zeile
 16 installiert P2 über P1. Lauf und Commit beider Probebauten notieren. Damit `ci.yml` läuft,
